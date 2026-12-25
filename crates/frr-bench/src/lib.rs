@@ -10,6 +10,7 @@ pub mod durability;
 pub mod host;
 pub mod receipt;
 pub mod run;
+pub mod t_kern_17;
 pub mod workload;
 pub mod workloads;
 

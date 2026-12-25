@@ -142,6 +142,8 @@ pub struct SweepMeasurements {
     pub peak_retained_maps: usize,
     pub teams: usize,
     pub team_time_ns: u128,
+    /// After the last worker joins, through publication and durable settlement.
+    pub finalizer_ns: u128,
     pub largest_team: usize,
 }
 
@@ -351,6 +353,15 @@ struct PoolState<S: SweepStore> {
     abandoned: Vec<Arc<Shared<S>>>,
     waiters: Vec<Waker>,
 }
+impl<S: SweepStore> PoolState<S> {
+    fn admit(
+        &mut self,
+        req: &AdmissionRequest,
+        now: u64,
+    ) -> Result<AdmittedTicket, AdmissionDenied> {
+        self.admitter.admit(req, now, &mut self.store)
+    }
+}
 struct Pool<S: SweepStore> {
     state: Mutex<PoolState<S>>,
     clock: MonotonicDeadlineClock,
@@ -537,9 +548,7 @@ impl<S: SweepStore> SweepPool<S> {
                 {
                     Ok(()) => completed += 1,
                     Err(fault) => {
-                        if error.is_none() {
-                            error = Some(fault);
-                        }
+                        error.get_or_insert(fault);
                     }
                 }
             }
@@ -713,12 +722,7 @@ impl<S: SweepStore> SweepPool<S> {
                         checkpoint: None,
                     });
                 }
-                let PoolState {
-                    admitter, store, ..
-                } = &mut *state;
-                let finalizer = admitter
-                    .admit(&request, now, store)
-                    .map_err(SweepError::Admission)?;
+                let finalizer = state.admit(&request, now).map_err(SweepError::Admission)?;
                 state.reserved_results += count;
                 state.reserved_result_bytes += projected_results;
                 let shared = Arc::new(Shared {
@@ -819,6 +823,31 @@ impl<S: SweepStore> SweepHandle<S> {
     }
     pub fn progress(&self) -> SweepProgress {
         locked(&self.shared.state).progress.clone()
+    }
+
+    /// A separate protected request for the active world count. Use the
+    /// connected owner's scope, then settle the exact big-endian reply.
+    pub fn query_active(&self, key: IdemKey) -> Result<u64, SweepError> {
+        let id = self.id();
+        let request = AdmissionRequest {
+            idem_key: scoped_key(b"frr.runtime.sweep/active/v1\0", id, &key.to_bytes()),
+            class: RequestClass::Interactive,
+            read_set: self.shared.binding,
+            input_bytes: 0,
+            projected_output_bytes: 8,
+            active_worlds: 0,
+            retained_results: 0,
+            ..self.shared.plan.request.clone()
+        };
+        let mut state = locked(&self.pool.state);
+        let ticket = state
+            .admit(&request, self.pool.now())
+            .map_err(SweepError::Admission)?;
+        let count = locked(&self.shared.state).progress.active as u64;
+        let artifact = Digest::hash(&count.to_be_bytes());
+        let disposition = ReservationDisposition::Committed { artifact };
+        settle_admission(&mut state, id, ticket, disposition)?;
+        Ok(count)
     }
 
     pub fn cancel(&self) -> Result<bool, SweepError> {
@@ -1091,11 +1120,7 @@ impl<S: SweepStore> Pool<S> {
             request.projected_output_bytes = world.result_bytes;
             request.active_worlds = 1;
             request.retained_results = 1;
-            let now = self.now();
-            let PoolState {
-                admitter, store, ..
-            } = &mut *state;
-            let ticket = match admitter.admit(&request, now, store) {
+            let ticket = match state.admit(&request, self.now()) {
                 Ok(ticket) => ticket,
                 Err(error) => {
                     // Only a live owner can free a resource. Rate/store/terminal
@@ -1130,11 +1155,9 @@ impl<S: SweepStore> Pool<S> {
             state.live_workers += 1;
             job.working_bytes += world.working_bytes;
             job.progress.active += 1;
-            job.progress.measurements.peak_active = job
-                .progress
-                .measurements
-                .peak_active
-                .max(job.progress.active);
+            let active = job.progress.active;
+            let peak = &mut job.progress.measurements.peak_active;
+            *peak = (*peak).max(active);
             job.progress.admitted += 1;
             if job.progress.phase == SweepPhase::Queued {
                 job.progress.phase = SweepPhase::Running;
@@ -1746,14 +1769,12 @@ impl<S: SweepStore> Pool<S> {
             eprintln!("MUTANT_ACTIVATED: mut-sweep-finalizer-shares-workers");
             let mut request = shared.plan.request.clone();
             request.idem_key = scoped_key(b"mut-sweep-shared-finalizer", shared.plan.id(), &[]);
-            let PoolState {
-                admitter, store, ..
-            } = &mut *state;
-            let mut ticket = admitter
-                .admit(&request, self.now(), store)
+            let mut ticket = state
+                .admit(&request, self.now())
                 .map_err(SweepError::Admission)?;
-            admitter.release_ticket(&mut ticket);
+            state.admitter.release_ticket(&mut ticket);
         }
+        let finalizing = self.clock.mark();
         let (receipt, audit) = if success {
             let mut bytes = b"frr.runtime.sweep/manifest/v1\0".to_vec();
             bytes.extend(shared.binding.to_bytes());
@@ -1769,16 +1790,10 @@ impl<S: SweepStore> Pool<S> {
             (JobReceipt::Complete { artifact, anchor }, None)
         } else {
             worlds = Vec::new();
-            let reason = failure.as_ref().map_or_else(
-                || {
-                    if expired {
-                        "expired".into()
-                    } else {
-                        "cancelled".into()
-                    }
-                },
-                ToString::to_string,
-            );
+            let fallback = if expired { "expired" } else { "cancelled" };
+            let reason = failure
+                .as_ref()
+                .map_or_else(|| fallback.to_owned(), ToString::to_string);
             let audit = self.audit(&mut state, &shared, &mut job, reason.as_bytes())?;
             let receipt = if cancelled {
                 JobReceipt::Cancelled {
@@ -1802,6 +1817,8 @@ impl<S: SweepStore> Pool<S> {
             },
         };
         settle_admission(&mut state, shared.plan.id(), finalizer, disposition)?;
+        job.progress.measurements.finalizer_ns =
+            self.clock.elapsed_since(finalizing).as_std().as_nanos();
         self.terminal(&mut state, &shared, &mut job, receipt, worlds, audit)
     }
 

@@ -113,6 +113,18 @@ pub fn validate(receipt: &Value) -> Vec<(&'static str, String)> {
             "the receipt carries no host load (load_milli)".to_string(),
         ));
     }
+    if receipt["schema"] == crate::t_kern_17::SCHEMA
+        || receipt.get("manifest_sha256").is_some()
+        || receipt.get("strata").is_some()
+    {
+        if let Err(detail) = serde_json::from_value::<crate::t_kern_17::Receipt>(receipt.clone())
+            .map_err(|e| e.to_string())
+            .and_then(|run| run.validate())
+        {
+            out.push(("bench/t-kern-17", detail));
+        }
+        return out;
+    }
     if receipt["schema"] == crate::durability::SCHEMA
         || receipt.get("classes").is_some()
         || receipt["workload"]["name"] == crate::durability::NAME

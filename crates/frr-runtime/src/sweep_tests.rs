@@ -1254,6 +1254,49 @@ fn planted_non_cooperative_handler() {
 }
 
 #[test]
+fn protected_progress_uses_same_pool_and_settles_once() {
+    let rt = runtime();
+    let owner = daemon(&rt);
+    for budget in [7, 8] {
+        let mut cfg = config(1);
+        cfg.interactive.max_projected_output_bytes = budget;
+        let pool = SweepPool::new(MemoryStore::new(), cfg, cells(), 1 << 20).unwrap();
+        let batch = plan(812, 4);
+        let (runner, gate) = gated(&batch.worlds);
+        let release = ReleaseGate(Arc::clone(&gate));
+        let handle = pool.start(&owner, batch, runner).unwrap();
+        rt.block_on(async {
+            gate.entered(&handle).await;
+            let key = IdemKey::from_digest(Digest::hash(b"active query"));
+            let head = || pool.inspect(|store| store.head(cells().admission));
+            let before = head();
+            let first = handle.query_active(key);
+            let after = head();
+            eprintln!("active reply budget {budget}, response {first:?}, admission {before:?} -> {after:?}");
+            if budget == 7 {
+                assert!(matches!(first, Err(SweepError::Admission(_))));
+                assert_eq!(before, after, "denied read changed the durable ledger");
+            } else {
+                assert_eq!(first.unwrap(), 1);
+                assert_ne!(before, after);
+                assert!(matches!(handle.query_active(key), Err(SweepError::Admission(_))));
+                assert_eq!(after, head(), "duplicate read must not reserve again");
+            }
+            let live = pool.admission_metrics().occupancy;
+            assert_eq!((live.interactive, live.sweep_workers, live.finalizer), (0, 1, 1));
+            assert!(handle.cancel().unwrap());
+            gate.release();
+            let report = handle.wait().await.unwrap();
+            assert!(matches!(report.receipt, JobReceipt::Cancelled { .. }));
+            assert!(report.audit.is_some());
+            assert_eq!(pool.admission_metrics().occupancy, Default::default());
+            eprintln!("durably cancelled, finalizer {}ns", report.progress.measurements.finalizer_ns);
+        });
+        drop(release);
+    }
+}
+
+#[test]
 fn saturating_sweep_preserves_interactive() {
     let rt = runtime();
     let owner = daemon(&rt);

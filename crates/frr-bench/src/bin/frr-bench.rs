@@ -1,6 +1,7 @@
 //! `frr-bench` CLI (BD-0045; flags HYPOTHESIS):
 //! - `frr-bench run --workload <name> --allocation <unpinned|cores=<list>> --out <dir> [--diag-budget <bytes>]`
 //!   writes `<dir>/receipt.json` (exit 0; 2 usage; 5 run or I/O failure);
+//! - `--workload t-kern-17` writes a pre-daemon dry run and its pinned `manifest.json` in a new directory.
 //! - `--workload native-durability` requires feature `native-store`. Use a fresh output
 //!   directory to retain the 3 native compartments and the separate publication receipt.
 //! - `frr-bench validate <receipt>` prints `{valid, violations, host_contended, calibration_ok}` (exit 0
@@ -35,7 +36,22 @@ fn run(args: &[String]) -> Result<u8, (u8, String)> {
     };
     let out = out.ok_or((2, "--out is required".to_string()))?;
     let path = out.join("receipt.json");
-    let text = if name == frr_bench::durability::NAME {
+    let text = if name == frr_bench::t_kern_17::NAME {
+        if out.exists() {
+            return Err((2, "t-kern-17 requires a new output directory".into()));
+        }
+        let run = frr_bench::t_kern_17::measure(&cfg.allocation).map_err(|e| (5, e))?;
+        if let Some(parent) = out.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| (5, e.to_string()))?;
+        }
+        std::fs::create_dir(&out).map_err(|e| (5, e.to_string()))?;
+        std::fs::write(
+            out.join("manifest.json"),
+            run.manifest.bytes().map_err(|e| (5, e))?,
+        )
+        .map_err(|e| (5, e.to_string()))?;
+        serde_json::to_string_pretty(&run)
+    } else if name == frr_bench::durability::NAME {
         #[cfg(not(feature = "native-store"))]
         return Err((
             2,
@@ -66,7 +82,18 @@ fn validate(args: &[String]) -> Result<u8, (u8, String)> {
     };
     let text = std::fs::read_to_string(path).map_err(|e| (5, format!("{path}: {e}")))?;
     let v: Value = serde_json::from_str(&text).map_err(|e| (5, format!("{path}: {e}")))?;
-    let violations = frr_bench::validate(&v);
+    let mut violations = frr_bench::validate(&v);
+    if v["schema"] == frr_bench::t_kern_17::SCHEMA {
+        let manifest = PathBuf::from(path).with_file_name("manifest.json");
+        let actual = std::fs::read(&manifest)
+            .map(|b| format!("sha256:{}", frr_harness::criteria::sha256_hex(&b)));
+        if actual.ok().as_deref() != v["manifest_sha256"].as_str() {
+            violations.push((
+                "bench/t-kern-17",
+                "missing or changed hand-off manifest".into(),
+            ));
+        }
+    }
     let mut report = json!({
         "valid": violations.is_empty(),
         "violations": violations.iter().map(|(rule, detail)| json!({"rule": rule, "detail": detail})).collect::<Vec<_>>(),
@@ -75,6 +102,11 @@ fn validate(args: &[String]) -> Result<u8, (u8, String)> {
         "calibration_ok": v["calibration"]["within_band"],
         "load_milli": v["host"]["load_milli"],
     });
+    if v["schema"] == frr_bench::t_kern_17::SCHEMA {
+        report["schema"] = v["schema"].clone();
+        report["manifest_sha256"] = v["manifest_sha256"].clone();
+        report["strata"] = json!(v["strata"].as_array().map(Vec::len));
+    }
     if v["schema"] == frr_bench::durability::SCHEMA {
         report["schema"] = v["schema"].clone();
         report["declared_allocation"] = v["declared_allocation"].clone();
