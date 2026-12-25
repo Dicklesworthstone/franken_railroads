@@ -69,6 +69,40 @@ impl fmt::Display for SrcIdError {
 
 impl std::error::Error for SrcIdError {}
 
+/// Opaque versions shared by the renderer and the custody envelope.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct RendererVersion(pub Digest);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct SealedRunNamespace(pub Digest);
+
+/// A world, a renderer version and a sealed-run namespace (§14.4); absorbing under NL-9.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SyntheticOrigin {
+    pub world: Digest,
+    pub renderer: RendererVersion,
+    pub run_namespace: SealedRunNamespace,
+}
+
+/// Cross-layer input to a synthetic importer. The receiver pins the
+/// expected origin and schema independently. No marker is added to the
+/// ordinary source bytes seen by the parser.
+pub trait SyntheticReport {
+    fn origin(&self) -> SyntheticOrigin;
+    fn schema(&self) -> &SchemaVersion;
+    fn reads(&self) -> &Taint;
+    fn payload(&self) -> Vec<u8>;
+}
+
+/// A source's schema version; a minor bump may only add columns.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SchemaVersion {
+    pub source: SrcId,
+    pub major: u16,
+    pub minor: u16,
+}
+
 /// A syntactically valid source id. The source registry owns never-reuse rules.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct SrcId(String);

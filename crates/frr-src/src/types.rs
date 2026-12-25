@@ -15,14 +15,8 @@ use serde::{Deserialize, Serialize};
 
 // ---------- identity ----------
 
-/// A source's schema version; a minor bump may only add columns.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct SchemaVersion {
-    pub source: SrcId,
-    pub major: u16,
-    pub minor: u16,
-}
+// The mirror and Waybill share the same version without a generator-to-parser dependency.
+pub use frr_core::lane::SchemaVersion;
 
 // ---------- licence, lane, admissibility ----------
 

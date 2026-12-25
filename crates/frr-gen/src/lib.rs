@@ -2,6 +2,7 @@
 //! Each graph is a versioned input for downstream simulation. Incidence alone
 //! carries no legal-turn, occupancy, access-right or operating-plan decision.
 mod card;
+pub mod disclosure;
 mod draw;
 pub mod movement;
 pub mod performance;

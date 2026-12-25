@@ -45,6 +45,10 @@ references!(
     FootprintId,
     RegimeVersionId,
     DisclosureMirrorId,
+    OperatorVersionId,
+    ReleaseRuleId,
+    AggregationRuleId,
+    DisclosureTransformId,
     HazardHyperpriorId,
     IndependenceReviewId,
     ScenarioCardSetId,
@@ -221,6 +225,10 @@ pub struct TruthWorld {
 }
 
 impl TruthWorld {
+    pub(crate) fn owns(&self, streams: &WorldStreams) -> bool {
+        self.world == streams.world
+    }
+
     pub fn from_draw(streams: &WorldStreams, data: Realization) -> Self {
         let Realization {
             topology,

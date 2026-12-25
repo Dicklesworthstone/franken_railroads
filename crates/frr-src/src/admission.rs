@@ -12,12 +12,15 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use frr_core::digest::ContentHash;
 use frr_core::key::SnapshotId;
+use frr_core::lane::{SchemaVersion, SyntheticReport};
 use frr_core::refusal::RefusalCode;
 use frr_core::time::witness::RecordStamp;
+use frr_store::object::{BlobRef, BlobStore};
 
 use crate::check::{CompletenessVerdict, DriftKind, DriftVerdict, ReaderRunRef};
-use crate::custody::{Enc, Interpretation, InterpretationId};
+use crate::custody::{Enc, Interpretation, InterpretationId, Snapshot};
 use crate::layout::STAGING_DIR;
+use crate::parse::{ParseRefusal, Parser};
 use crate::types::Role;
 
 macro_rules! hash_ref {
@@ -39,17 +42,79 @@ hash_ref!(
     /// Content hash of the versioned enrolled-reader roster of one default scope.
     ReaderRosterVersion,
     /// The read policy an admission was committed under.
-    ReadPolicyRef,
-    RendererVersion,
-    SealedRunNamespace
+    ReadPolicyRef
 );
 
-/// A world, a renderer version and a sealed-run namespace (§14.4); absorbing under NL-9.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct SyntheticOrigin {
-    pub world: ContentHash,
-    pub renderer: RendererVersion,
-    pub run_namespace: SealedRunNamespace,
+pub use frr_core::lane::{RendererVersion, SealedRunNamespace, SyntheticOrigin};
+
+/// Synthetic admission is only available to the importer for this world,
+/// renderer and sealed run. The trusted composition root supplies the scope
+/// from the episode registration, independently of the offered report.
+pub struct SyntheticImport {
+    expected: SyntheticOrigin,
+    schema: SchemaVersion,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ImportError {
+    WrongScope,
+    WrongSnapshot,
+    Parse(ParseRefusal),
+    WrongInterpretation,
+    Admission(AdmissionError),
+}
+
+/// Confine a normal parser to the exact bytes being admitted.
+struct ReportBlob(BlobRef, Vec<u8>);
+
+impl BlobStore for ReportBlob {
+    fn read(&self, blob: &BlobRef) -> Option<Vec<u8>> {
+        (*blob == self.0).then(|| self.1.clone())
+    }
+}
+
+impl SyntheticImport {
+    pub fn new(expected: SyntheticOrigin, schema: SchemaVersion) -> Self {
+        Self { expected, schema }
+    }
+
+    pub fn admit<P: Parser>(
+        &self,
+        report: &dyn SyntheticReport,
+        snapshot: &Snapshot,
+        parser: &P,
+        mut parts: AdmissionParts,
+    ) -> Result<(AdmissionReceipt, Interpretation), ImportError> {
+        if report.origin() != self.expected || report.schema() != &self.schema {
+            return Err(ImportError::WrongScope);
+        }
+        let bytes = report.payload();
+        let raw = BlobRef::for_bytes(&bytes);
+        let manifest = snapshot.manifest();
+        if manifest.raw != [raw]
+            || manifest.source != self.schema.source
+            || manifest.schema != self.schema
+            || manifest.lane != report.reads().lane()
+        {
+            return Err(ImportError::WrongSnapshot);
+        }
+        let table = parser
+            .parse(snapshot, &ReportBlob(raw, bytes))
+            .map_err(ImportError::Parse)?;
+        let interpretation = Interpretation {
+            snapshot: snapshot.id(),
+            parser: parser.version(),
+            schema: self.schema.clone(),
+            canonical: table.digest,
+        };
+        if interpretation.id() != parts.interpretation {
+            return Err(ImportError::WrongInterpretation);
+        }
+        // The origin in a proposed set of checks is never authoritative.
+        parts.origin = OriginBinding::Synthetic(self.expected);
+        let receipt = AdmissionReceipt::admit(parts).map_err(ImportError::Admission)?;
+        Ok((receipt, interpretation))
+    }
 }
 
 /// Set by the importer's scoped capability, never by the parser.
@@ -232,12 +297,25 @@ impl ReadGate {
         self.admissions.push((adm, interp));
     }
 
-    /// A consumer read of `path` for a snapshot and use.
+    /// An unscoped consumer read is a real-data read. Synthetic consumers
+    /// must name their sealed namespace explicitly via `read_for`.
     pub fn read(
         &self,
         path: &str,
         snapshot: SnapshotId,
         use_scope: &str,
+    ) -> Result<&AdmissionReceipt, ReadRefusal> {
+        self.read_for(path, snapshot, use_scope, ReadTarget::RealDefaultHead)
+    }
+
+    /// Apply the origin check during selection. A synthetic row with the
+    /// same interpretation must neither authorize nor shadow a real one.
+    pub fn read_for(
+        &self,
+        path: &str,
+        snapshot: SnapshotId,
+        use_scope: &str,
+        target: ReadTarget,
     ) -> Result<&AdmissionReceipt, ReadRefusal> {
         if path == STAGING_DIR || path.starts_with(&format!("{STAGING_DIR}/")) {
             return Err(ReadRefusal::Staging);
@@ -251,7 +329,8 @@ impl ReadGate {
                     OriginBinding::Real { custody } => custody == snapshot,
                     OriginBinding::Synthetic(_) => true,
                 };
-                custody_matches
+                eligible(a, target).is_ok()
+                    && custody_matches
                     && i.snapshot == snapshot
                     && a.interpretation == i.id()
                     && a.admits_use(use_scope)

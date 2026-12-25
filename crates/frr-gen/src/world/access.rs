@@ -4,7 +4,7 @@ use super::*;
 use frr_core::ids::{DeskId, PrincipalRef};
 use std::sync::Arc;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub enum Audience {
     Public {
         mirror: Digest,
@@ -67,6 +67,24 @@ pub struct Recipient {
 impl Recipient {
     pub(super) fn issued_by(&self, owner: &Evaluator) -> bool {
         Arc::ptr_eq(&self.issuer, &owner.issuer)
+    }
+
+    pub(crate) fn principal_id(&self) -> frr_core::ids::PrincipalId {
+        self.principal.id
+    }
+
+    pub(crate) fn accepts(&self, access: frr_core::ids::AccessClass) -> bool {
+        use frr_core::ids::AccessClass;
+        match (&self.role, access) {
+            (Role::Actor { .. }, AccessClass::Actor(id)) => self.principal.id == id,
+            (Role::Critic { .. }, AccessClass::CriticOnly)
+            | (Role::Learner { .. }, AccessClass::TrainerOnly)
+            | (
+                Role::Scorer | Role::PrivilegedOracle | Role::PrivilegedFoil,
+                AccessClass::EvaluationOnly,
+            ) => true,
+            _ => false,
+        }
     }
 
     pub(super) fn scorer(&self) -> bool {

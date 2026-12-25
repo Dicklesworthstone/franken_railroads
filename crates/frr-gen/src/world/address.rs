@@ -213,6 +213,17 @@ impl WorldStreams {
         Ok(Self { world, streams })
     }
 
+    /// An operator gets only its registered report process. In particular it
+    /// cannot draw the other arm's observations or inspect the holdout card.
+    pub(crate) fn report_stream(&self, report: u16) -> Option<Self> {
+        let stream = Process::Report(report).row().0;
+        let entry = self.streams.iter().find(|(id, _)| *id == stream)?;
+        Some(Self {
+            world: self.world,
+            streams: vec![*entry],
+        })
+    }
+
     pub fn draws(&self, process: Process) -> Result<ProcessDraws, WorldError> {
         let (raw, code, unit, meaning) = process.row();
         let card = self

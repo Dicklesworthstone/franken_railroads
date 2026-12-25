@@ -30,6 +30,15 @@ fn scope() -> DefaultScope {
 }
 
 fn admission(n: u8) -> AdmissionReceipt {
+    admission_with(
+        n,
+        OriginBinding::Real {
+            custody: SnapshotId(Sha256([n; 32])),
+        },
+    )
+}
+
+fn admission_with(n: u8, origin: OriginBinding) -> AdmissionReceipt {
     let stat = DriftStat {
         value: DriftValue::Count(0),
         threshold: DriftValue::Count(1),
@@ -59,9 +68,7 @@ fn admission(n: u8) -> AdmissionReceipt {
             UtcMillis::new(1_796_464_800_000),
             AnchorRef::from_digest(h("anchor")),
         ),
-        origin: OriginBinding::Real {
-            custody: SnapshotId(Sha256([n; 32])),
-        },
+        origin,
         prev: None,
         uses: BTreeSet::from(["default".to_owned()]),
     })
@@ -73,8 +80,9 @@ fn release_set(
     lines: &AdmissionReceipt,
     nodes: &AdmissionReceipt,
     predecessor: Option<ReleaseSetId>,
-) -> ReleaseSetId {
-    ReleaseSetManifest {
+    expected_roster: ReaderRosterVersion,
+) -> EligibleRelease {
+    let manifest = ReleaseSetManifest {
         contract: ReleaseSetContractRef(h("narn-contract")),
         members: BTreeMap::from([
             (MemberRole::NarnLines, lines.id()),
@@ -82,16 +90,89 @@ fn release_set(
         ]),
         coherence: CoherenceReceiptRef(h("coherent")),
         expected_predecessor: predecessor,
-        expected_roster: ReaderRosterVersion(h("roster")),
+        expected_roster,
+    };
+    let admitted = EligibleRelease::for_default(&manifest, &[lines, nodes]).unwrap();
+    assert_eq!(admitted.id(), manifest.id());
+    admitted
+}
+
+#[test]
+fn every_member_must_be_admitted_for_the_real_head() {
+    let (lines, nodes, substitute) = (admission(1), admission(2), admission(3));
+    let mut manifest = ReleaseSetManifest {
+        contract: ReleaseSetContractRef(h("narn-contract")),
+        members: BTreeMap::from([
+            (MemberRole::NarnLines, lines.id()),
+            (MemberRole::NarnNodes, nodes.id()),
+        ]),
+        coherence: CoherenceReceiptRef(h("coherent")),
+        expected_predecessor: None,
+        expected_roster: Roster::default().version(),
+    };
+    let complete = EligibleRelease::for_default(&manifest, &[&nodes, &lines]).unwrap();
+    assert_eq!(complete.id(), manifest.id());
+    for supplied in [
+        vec![],
+        vec![&lines],
+        vec![&lines, &lines],
+        vec![&lines, &substitute],
+        vec![&nodes, &lines, &substitute],
+    ] {
+        assert_eq!(
+            EligibleRelease::for_default(&manifest, &supplied),
+            Err(ReleaseFault::AdmissionSetMismatch)
+        );
     }
-    .id()
+    let synth = admission_with(
+        2,
+        OriginBinding::Synthetic(SyntheticOrigin {
+            world: h("world"),
+            renderer: RendererVersion(h("renderer")),
+            run_namespace: SealedRunNamespace(h("namespace")),
+        }),
+    );
+    assert_eq!(nodes.interpretation(), synth.interpretation());
+    assert_ne!(nodes.id(), synth.id());
+    manifest.members.insert(MemberRole::NarnNodes, synth.id());
+    assert_eq!(
+        EligibleRelease::for_default(&manifest, &[&lines, &nodes]),
+        Err(ReleaseFault::AdmissionSetMismatch)
+    );
+    assert!(matches!(
+        EligibleRelease::for_default(&manifest, &[&lines, &synth]),
+        Err(ReleaseFault::Ineligible(
+            EligibilityError::SyntheticOfferedAsReal { .. }
+        ))
+    ));
+    manifest.members.insert(MemberRole::NarnNodes, lines.id());
+    assert_eq!(
+        EligibleRelease::for_default(&manifest, &[&lines]),
+        Err(ReleaseFault::AdmissionSetMismatch)
+    );
+    manifest.members.clear();
+    assert_eq!(
+        EligibleRelease::for_default(&manifest, &[]),
+        Err(ReleaseFault::AdmissionSetMismatch)
+    );
+    eprintln!("Only the complete set of distinct real admissions authorizes the default head");
 }
 
-fn candidate(n: u8) -> ReleaseSetId {
-    release_set(&admission(2 * n), &admission(2 * n + 1), None)
+fn candidate(
+    n: u8,
+    predecessor: Option<ReleaseSetId>,
+    roster: ReaderRosterVersion,
+) -> EligibleRelease {
+    release_set(
+        &admission(2 * n),
+        &admission(2 * n + 1),
+        predecessor,
+        roster,
+    )
 }
 
-fn run(reader: &str, version: &str, on: ReleaseSetId, outcome: ReaderOutcome) -> ReaderRunRef {
+fn run(reader: &str, version: &str, on: EligibleRelease, outcome: ReaderOutcome) -> ReaderRunRef {
+    let on = on.id();
     let id = h(reader);
     let receipt =
         Digest::hash(&[&id.as_bytes()[..], &on.0.as_bytes()[..], version.as_bytes()].concat());
@@ -109,7 +190,7 @@ fn run(reader: &str, version: &str, on: ReleaseSetId, outcome: ReaderOutcome) ->
     }
 }
 
-fn pass(reader: &str, on: ReleaseSetId) -> ReaderRunRef {
+fn pass(reader: &str, on: EligibleRelease) -> ReaderRunRef {
     run(reader, "v1", on, ReaderOutcome::Pass)
 }
 
@@ -127,10 +208,10 @@ fn stale_at(store: &MemoryStore) -> ReleaseFault {
     })
 }
 
-/// A store whose scope has head H1 = `candidate(1)` and `readers` enrolled against it at v1.
-fn setup(readers: &[&str]) -> (MemoryStore, ReleaseSetId) {
+/// A store whose scope has head H1 and `readers` enrolled against it at v1.
+fn setup(readers: &[&str]) -> (MemoryStore, EligibleRelease) {
     let mut store = MemoryStore::new();
-    let h1 = candidate(1);
+    let h1 = candidate(1, None, Roster::default().version());
     advance_head(
         &mut store,
         &scope(),
@@ -147,13 +228,13 @@ fn setup(readers: &[&str]) -> (MemoryStore, ReleaseSetId) {
             &mut store,
             &scope(),
             &pass(r, h1),
-            Some(h1),
+            Some(h1.id()),
             r0,
             key(&format!("setup/enroll/{r}")),
         )
         .expect("enrol against the head it tested");
     }
-    assert_eq!(view(&store).state.head, Some(h1));
+    assert_eq!(view(&store).state.head, Some(h1.id()));
     assert_eq!(view(&store).state.roster.readers().len(), readers.len());
     (store, h1)
 }
@@ -164,12 +245,13 @@ fn setup(readers: &[&str]) -> (MemoryStore, ReleaseSetId) {
 fn cas_two_successors() {
     let (mut store, h1) = setup(&["a", "b"]);
     let r1 = roster(&store);
-    let (c2, c3) = (candidate(2), candidate(3));
+    let c2 = candidate(2, Some(h1.id()), r1);
+    let c3 = candidate(3, Some(h1.id()), r1);
     let p2 = prepare_promotion(
         &store,
         &scope(),
         c2,
-        Some(h1),
+        Some(h1.id()),
         r1,
         &[pass("a", c2), pass("b", c2)],
     )
@@ -178,15 +260,15 @@ fn cas_two_successors() {
         &store,
         &scope(),
         c3,
-        Some(h1),
+        Some(h1.id()),
         r1,
         &[pass("a", c3), pass("b", c3)],
     )
     .expect("prepared");
 
     let won = commit_promotion(&mut store, &p2, key("t1/p2")).expect("first commit wins");
-    assert_eq!(won.head, c2);
-    assert_eq!(won.predecessor, Some(h1));
+    assert_eq!(won.head, c2.id());
+    assert_eq!(won.predecessor, Some(h1.id()));
     assert_eq!(won.roster, r1);
     let after = view(&store);
 
@@ -199,7 +281,7 @@ fn cas_two_successors() {
         }))
     );
     assert_eq!(view(&store), after, "the winning head H2 is unchanged");
-    assert_eq!(view(&store).state.head, Some(c2));
+    assert_eq!(view(&store).state.head, Some(c2.id()));
     eprintln!("cas_two_successors: H2 committed, loser stale at H2's commit");
 }
 
@@ -208,15 +290,15 @@ fn cas_two_successors() {
 fn cas_superseded_roster() {
     let (mut store, h1) = setup(&["a"]);
     let r1 = roster(&store);
-    let c2 = candidate(2);
-    let p = prepare_promotion(&store, &scope(), c2, Some(h1), r1, &[pass("a", c2)])
+    let c2 = candidate(2, Some(h1.id()), r1);
+    let p = prepare_promotion(&store, &scope(), c2, Some(h1.id()), r1, &[pass("a", c2)])
         .expect("complete at R1");
 
     let r2 = enroll_reader(
         &mut store,
         &scope(),
         &pass("b", h1),
-        Some(h1),
+        Some(h1.id()),
         r1,
         key("t2/b"),
     )
@@ -229,17 +311,39 @@ fn cas_superseded_roster() {
         Err(stale_at(&store)),
         "a new reader must not be skipped"
     );
-    assert_eq!(view(&store).state.head, Some(h1));
+    assert_eq!(view(&store).state.head, Some(h1.id()));
 
     assert_eq!(
-        prepare_promotion(&store, &scope(), c2, Some(h1), r2.roster, &[pass("a", c2)]),
+        prepare_promotion(
+            &store,
+            &scope(),
+            c2,
+            Some(h1.id()),
+            r2.roster,
+            &[pass("a", c2), pass("b", c2)]
+        ),
+        Err(ReleaseFault::ManifestCoordinates),
+        "even complete receipts cannot change the roster in a checked manifest"
+    );
+    let refreshed = candidate(2, Some(h1.id()), r2.roster);
+    assert_ne!(c2.id(), refreshed.id());
+    let c2 = refreshed;
+    assert_eq!(
+        prepare_promotion(
+            &store,
+            &scope(),
+            c2,
+            Some(h1.id()),
+            r2.roster,
+            &[pass("a", c2)]
+        ),
         Err(ReleaseFault::ReaderUnavailable { reader: h("b") })
     );
     let ok = advance_head(
         &mut store,
         &scope(),
         c2,
-        Some(h1),
+        Some(h1.id()),
         r2.roster,
         &[pass("a", c2), pass("b", c2)],
         key("t2/p-refreshed"),
@@ -255,15 +359,40 @@ fn cas_superseded_roster() {
 fn cas_exact_retry() {
     let (mut store, h1) = setup(&["a"]);
     let r = roster(&store);
-    let (c2, c3, c4) = (candidate(2), candidate(3), candidate(4));
+    let c2 = candidate(2, Some(h1.id()), r);
+    let c3 = candidate(3, Some(c2.id()), r);
+    let c4 = candidate(4, Some(c3.id()), r);
+    let before = view(&store);
+    assert_eq!(
+        advance_head(
+            &mut store,
+            &scope(),
+            c3,
+            Some(h1.id()),
+            r,
+            &[pass("a", c3)],
+            key("t3/skipped")
+        ),
+        Err(ReleaseFault::ManifestCoordinates),
+        "a release pinned to H2 must not skip H2"
+    );
+    assert_eq!(view(&store), before);
     let k = key("t3/k");
-    let first =
-        advance_head(&mut store, &scope(), c2, Some(h1), r, &[pass("a", c2)], k).expect("commit");
+    let first = advance_head(
+        &mut store,
+        &scope(),
+        c2,
+        Some(h1.id()),
+        r,
+        &[pass("a", c2)],
+        k,
+    )
+    .expect("commit");
     advance_head(
         &mut store,
         &scope(),
         c3,
-        Some(c2),
+        Some(c2.id()),
         r,
         &[pass("a", c3)],
         key("t3/later"),
@@ -271,18 +400,95 @@ fn cas_exact_retry() {
     .expect("later advance");
     let at_h3 = view(&store);
 
-    let again = advance_head(&mut store, &scope(), c2, Some(h1), r, &[pass("a", c2)], k);
+    let again = advance_head(
+        &mut store,
+        &scope(),
+        c2,
+        Some(h1.id()),
+        r,
+        &[pass("a", c2)],
+        k,
+    );
     assert_eq!(again, Ok(first), "the original result, not a second commit");
     assert_eq!(view(&store), at_h3);
 
-    let other = advance_head(&mut store, &scope(), c4, Some(c3), r, &[pass("a", c4)], k);
+    let other = advance_head(
+        &mut store,
+        &scope(),
+        c4,
+        Some(c3.id()),
+        r,
+        &[pass("a", c4)],
+        k,
+    );
     assert_eq!(other, Err(ReleaseFault::Cell(CellFault::KeyConflict)));
-    let enrol = enroll_reader(&mut store, &scope(), &pass("z", c3), Some(c3), r, k);
+    let enrol = enroll_reader(&mut store, &scope(), &pass("z", c3), Some(c3.id()), r, k);
     assert_eq!(enrol, Err(ReleaseFault::Cell(CellFault::KeyConflict)));
     assert_eq!(view(&store), at_h3);
     eprintln!(
         "cas_exact_retry: retry returned seq {}; reuse refused",
         first.seq
+    );
+}
+
+#[test]
+fn exact_retry_binds_the_entire_reader_run() {
+    let (mut store, h1) = setup(&[]);
+    let r0 = roster(&store);
+    let original = pass("a", h1);
+    let enrol = |store: &mut MemoryStore, run: &ReaderRunRef| {
+        enroll_reader(
+            store,
+            &scope(),
+            run,
+            Some(h1.id()),
+            r0,
+            key("binding/enrol"),
+        )
+    };
+    let enrolled = enrol(&mut store, &original).unwrap();
+    let mut changed = original.clone();
+    changed.candidate = CandidateRef::Interpretation(h("other"));
+    assert_eq!(
+        enrol(&mut store, &changed),
+        Err(ReleaseFault::Cell(CellFault::KeyConflict))
+    );
+    assert_eq!(enrol(&mut store, &original), Ok(enrolled.clone()));
+
+    let c2 = candidate(2, Some(h1.id()), enrolled.roster);
+    let accepted = pass("a", c2);
+    let offer = |store: &mut MemoryStore, run: &ReaderRunRef| {
+        advance_head(
+            store,
+            &scope(),
+            c2,
+            Some(h1.id()),
+            enrolled.roster,
+            std::slice::from_ref(run),
+            key("binding/promote"),
+        )
+    };
+    let first = offer(&mut store, &accepted).unwrap();
+    let after = view(&store);
+    let mut failed = accepted.clone();
+    failed.outcome = ReaderOutcome::Fail { diff: h("diff") };
+    let mut fixture = accepted.clone();
+    fixture.fixture = h("other fixture");
+    let mut narrower = accepted.clone();
+    narrower.applicability.sources.clear();
+    let mut newer = accepted.clone();
+    newer.version = CodeVersion(h("v2"));
+    for altered in [failed, fixture, narrower, newer] {
+        assert_eq!(altered.receipt, accepted.receipt);
+        assert_eq!(
+            offer(&mut store, &altered),
+            Err(ReleaseFault::Cell(CellFault::KeyConflict))
+        );
+    }
+    assert_eq!(offer(&mut store, &accepted), Ok(first));
+    assert_eq!(view(&store), after);
+    eprintln!(
+        "same locator, altered candidate, outcome, fixture, scope or version rejected before replay"
     );
 }
 
@@ -292,12 +498,12 @@ fn cas_enrollment_checks_head() {
     let (mut store, h1) = setup(&["a"]);
     let r = roster(&store);
     let tested_h1 = pass("c", h1);
-    let c2 = candidate(2);
+    let c2 = candidate(2, Some(h1.id()), r);
     advance_head(
         &mut store,
         &scope(),
         c2,
-        Some(h1),
+        Some(h1.id()),
         r,
         &[pass("a", c2)],
         key("t4/h2"),
@@ -308,7 +514,7 @@ fn cas_enrollment_checks_head() {
         &mut store,
         &scope(),
         &tested_h1,
-        Some(h1),
+        Some(h1.id()),
         r,
         key("t4/c-old"),
     );
@@ -319,7 +525,7 @@ fn cas_enrollment_checks_head() {
         &mut store,
         &scope(),
         &tested_h1,
-        Some(c2),
+        Some(c2.id()),
         r,
         key("t4/c-claim"),
     );
@@ -335,12 +541,12 @@ fn cas_enrollment_checks_head() {
         &mut store,
         &scope(),
         &pass("c", c2),
-        Some(c2),
+        Some(c2.id()),
         r,
         key("t4/c-new"),
     )
     .expect("re-tested against H2");
-    assert_eq!(ok.head, Some(c2));
+    assert_eq!(ok.head, Some(c2.id()));
     assert!(view(&store).state.roster.readers().contains_key(&h("c")));
     eprintln!("cas_enrollment_checks_head: stale enrolment refused; re-test enrols");
 }
@@ -350,10 +556,11 @@ fn cas_enrollment_checks_head() {
 fn cas_receipts_bound() {
     let (mut store, h1) = setup(&["a"]);
     let r = roster(&store);
-    let (c1, c2) = (candidate(5), candidate(6));
+    let c1 = candidate(5, Some(h1.id()), r);
+    let c2 = candidate(6, Some(h1.id()), r);
     let before = view(&store);
     let offer = |store: &mut MemoryStore, receipt: ReaderRunRef, k: &str| {
-        advance_head(store, &scope(), c2, Some(h1), r, &[receipt], key(k))
+        advance_head(store, &scope(), c2, Some(h1.id()), r, &[receipt], key(k))
     };
     assert_eq!(
         offer(&mut store, pass("a", c1), "t5/c1"),
@@ -391,18 +598,18 @@ fn cas_receipts_bound() {
 fn cas_reader_unavailable_pins() {
     let (mut store, h1) = setup(&["a", "b", "c"]);
     let r = roster(&store);
-    let c2 = candidate(2);
+    let c2 = candidate(2, Some(h1.id()), r);
     let out = advance_head(
         &mut store,
         &scope(),
         c2,
-        Some(h1),
+        Some(h1.id()),
         r,
         &[pass("a", c2), pass("c", c2)],
         key("t6"),
     );
     assert_eq!(out, Err(ReleaseFault::ReaderUnavailable { reader: h("b") }));
-    assert_eq!(view(&store).state.head, Some(h1));
+    assert_eq!(view(&store).state.head, Some(h1.id()));
     eprintln!("cas_reader_unavailable_pins: default pinned at H1");
 }
 
@@ -410,27 +617,35 @@ fn cas_reader_unavailable_pins() {
 /// retry returns the committed result.
 #[test]
 fn cas_crash_points() {
-    let c2 = candidate(2);
     let mut results = Vec::new();
     for point in CrashPoint::ALL {
         let (mut store, h1) = setup(&["a"]);
         let r = roster(&store);
+        let c2 = candidate(2, Some(h1.id()), r);
         let before = view(&store);
         let k = key("t7/k");
         store.set_crash_plan(CrashPlan::at(point, 1, 0x2505));
-        let out = advance_head(&mut store, &scope(), c2, Some(h1), r, &[pass("a", c2)], k);
+        let out = advance_head(
+            &mut store,
+            &scope(),
+            c2,
+            Some(h1.id()),
+            r,
+            &[pass("a", c2)],
+            k,
+        );
         assert!(out.is_err(), "{point:?}: a crash is reported");
         assert_eq!(store.crashed_at(), Some(point));
 
         let mut reopened = store.reopen();
         let seen = read_head(&reopened, &scope()).expect("head readable after reopen");
         let expect_head = if point == CrashPoint::Acknowledgement {
-            Some(c2)
+            Some(c2.id())
         } else {
-            Some(h1)
+            Some(h1.id())
         };
         assert_eq!(seen.state.head, expect_head, "{point:?}");
-        assert!(seen.state.head == Some(h1) || seen.state.head == Some(c2));
+        assert!(seen.state.head == Some(h1.id()) || seen.state.head == Some(c2.id()));
         let cell = scope().cell();
         let prefix = reopened
             .resolve(cell, AnchorRef::from_digest(seen.cell_commit.digest()))
@@ -443,21 +658,21 @@ fn cas_crash_points() {
             &mut reopened,
             &scope(),
             c2,
-            Some(h1),
+            Some(h1.id()),
             r,
             &[pass("a", c2)],
             k,
         )
         .expect("retry");
-        assert_eq!(retry.head, c2);
-        assert_eq!(retry.predecessor, Some(h1));
+        assert_eq!(retry.head, c2.id());
+        assert_eq!(retry.predecessor, Some(h1.id()));
         assert_eq!(retry.seq, before.state.seq + 1);
-        assert_eq!(view(&reopened).state.head, Some(c2));
+        assert_eq!(view(&reopened).state.head, Some(c2.id()));
         let again = advance_head(
             &mut reopened,
             &scope(),
             c2,
-            Some(h1),
+            Some(h1.id()),
             r,
             &[pass("a", c2)],
             k,
@@ -525,9 +740,7 @@ fn admissions_immutable() {
     assert_eq!(adm_bytes.len(), 6);
 
     let s = scope();
-    let h1 = release_set(&adms[0], &adms[1], None);
-    let h2 = release_set(&adms[2], &adms[3], Some(h1));
-    let h3 = release_set(&adms[4], &adms[5], Some(h2));
+    let h1 = release_set(&adms[0], &adms[1], None, Roster::default().version());
     let mut history: Vec<(AnchorRef, Vec<Vec<u8>>)> = Vec::new();
     let check = |store: &MemoryStore, history: &mut Vec<(AnchorRef, Vec<Vec<u8>>)>, step: &str| {
         assert_eq!(store.head(adm_cell), adm_head, "{step}: admissions cell");
@@ -566,16 +779,27 @@ fn admissions_immutable() {
     let r0 = Roster::default().version();
     advance_head(&mut store, &s, h1, None, r0, &[], key("t8/h1")).unwrap();
     check(&store, &mut history, "first head");
-    let ra = enroll_reader(&mut store, &s, &pass("a", h1), Some(h1), r0, key("t8/a"))
-        .unwrap()
-        .roster;
+    let ra = enroll_reader(
+        &mut store,
+        &s,
+        &pass("a", h1),
+        Some(h1.id()),
+        r0,
+        key("t8/a"),
+    )
+    .unwrap()
+    .roster;
     check(&store, &mut history, "enrol a");
-    let racer = prepare_promotion(&store, &s, h3, Some(h1), ra, &[pass("a", h3)]).unwrap();
+    let h2 = release_set(&adms[2], &adms[3], Some(h1.id()), ra);
+    let h3 = release_set(&adms[4], &adms[5], Some(h2.id()), ra);
+    let rival = release_set(&adms[4], &adms[5], Some(h1.id()), ra);
+    let racer =
+        prepare_promotion(&store, &s, rival, Some(h1.id()), ra, &[pass("a", rival)]).unwrap();
     advance_head(
         &mut store,
         &s,
         h2,
-        Some(h1),
+        Some(h1.id()),
         ra,
         &[pass("a", h2)],
         key("t8/h2"),
@@ -588,7 +812,7 @@ fn admissions_immutable() {
         &mut store,
         &s,
         h3,
-        Some(h2),
+        Some(h2.id()),
         ra,
         &[pass("b", h3)],
         key("t8/x"),
@@ -598,7 +822,7 @@ fn admissions_immutable() {
         &mut store,
         &s,
         h3,
-        Some(h2),
+        Some(h2.id()),
         ra,
         &[pass("a", h3)],
         key("t8/h2"),
@@ -609,7 +833,7 @@ fn admissions_immutable() {
         &mut store,
         &s,
         h3,
-        Some(h2),
+        Some(h2.id()),
         ra,
         &[pass("a", h3)],
         key("t8/h3"),
@@ -620,12 +844,12 @@ fn admissions_immutable() {
         &mut store,
         &s,
         h3,
-        Some(h2),
+        Some(h2.id()),
         ra,
         &[pass("a", h3)],
         key("t8/h3"),
     )
     .unwrap();
     check(&store, &mut history, "retry");
-    assert_eq!(view(&store).state.head, Some(h3));
+    assert_eq!(view(&store).state.head, Some(h3.id()));
 }

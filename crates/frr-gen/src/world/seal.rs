@@ -32,6 +32,18 @@ pub(super) struct Stored {
     hazard: Option<HazardCard>,
     carriers: CarrierRegistry,
     roots: SealRoots,
+    disclosure: MirrorScope,
+}
+
+/// This immutable evaluator-side binding survives a report restart. No part
+/// of it, including the draw namespace, is exported on the public handle.
+pub(crate) struct MirrorScope {
+    pub mirror: DisclosureMirrorId,
+    pub regimes: Vec<RegimeVersionId>,
+    pub cut: EvidenceCutId,
+    pub horizon_ms: i64,
+    pub use_case: WorldUse,
+    pub streams: WorldStreams,
 }
 
 /// Opaque commitments for the evaluator's audit. No realized table is
@@ -178,6 +190,17 @@ impl Evaluator {
                 hazard: hazard.cloned(),
                 carriers,
                 roots,
+                disclosure: MirrorScope {
+                    mirror: spec.disclosure,
+                    regimes: spec.regimes.clone(),
+                    cut: spec.condition_on,
+                    horizon_ms: spec.horizon_ms,
+                    use_case: spec.use_case,
+                    streams: WorldStreams {
+                        world: streams.world,
+                        streams: streams.streams.clone(),
+                    },
+                },
             })
         });
         Ok(SealedWorld {
@@ -192,6 +215,14 @@ impl Evaluator {
             return Err(Denied::WrongWorld);
         }
         Ok(row)
+    }
+
+    pub(crate) fn mirror_scope(
+        &self,
+        world: &SealedWorld,
+    ) -> Result<(&TruthWorld, &MirrorScope), Denied> {
+        let row = self.record(world)?;
+        Ok((&row.truth, &row.disclosure))
     }
 
     pub fn open(&self, grant: &Recipient, world: &SealedWorld) -> Result<AnswerKey<'_>, Denied> {

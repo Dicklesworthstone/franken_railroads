@@ -18,7 +18,10 @@ use frr_store::lease::Lease;
 use frr_store::object::{BlobRef, BlobStore, ObjectFault, ObjectStaging};
 use frr_store::read::CellRead;
 
-use crate::admission::{ReaderRosterVersion, ReleaseSetId};
+use crate::admission::{
+    AdmissionReceipt, EligibilityError, ReadTarget, ReaderRosterVersion, ReleaseSetId,
+    ReleaseSetManifest, eligible,
+};
 use crate::check::{CandidateRef, CodeVersion, ReaderOutcome, ReaderRunRef};
 
 const CELL_TAG: &[u8] = b"frr.src.release-head.cell/1\0";
@@ -133,19 +136,33 @@ pub enum Unbound {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ReleaseFault {
+    /// An absent, repeated or substituted admission prevents a complete origin check.
+    AdmissionSetMismatch,
+    /// A caller cannot rebase a checked manifest by changing its CAS arguments.
+    ManifestCoordinates,
+    Ineligible(EligibilityError),
     /// A store fault: `StaleExpected { current }` on a lost comparison of either coordinate,
     /// `KeyConflict` for a reused key with a different proposal, `Durability` on a crash.
     Cell(CellFault),
     /// Staging or persisting the new state failed.
     Object(ObjectFault),
     /// A receipt does not bind to this candidate and roster.
-    ReceiptUnbound { reader: Digest, why: Unbound },
+    ReceiptUnbound {
+        reader: Digest,
+        why: Unbound,
+    },
     /// An enrolled reader has no receipt for the candidate: the default stays where it is.
-    ReaderUnavailable { reader: Digest },
+    ReaderUnavailable {
+        reader: Digest,
+    },
     /// A reader's receipt is not a pass.
-    ReaderNotPassed { reader: Digest },
+    ReaderNotPassed {
+        reader: Digest,
+    },
     /// The cell's committed state could not be read back.
-    CorruptState { cell: CellId },
+    CorruptState {
+        cell: CellId,
+    },
 }
 
 impl From<CellFault> for ReleaseFault {
@@ -219,6 +236,46 @@ impl RosterCommit {
         let seq = d.u64()?;
         d.end()?;
         Some(Self { roster, head, seq })
+    }
+}
+
+/// Origin is checked before any CAS, including an exact retry. A digest alone
+/// does not establish what the release contains. Only the immutable receipt
+/// for every named member can establish eligibility for the real head.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct EligibleRelease {
+    id: ReleaseSetId,
+    predecessor: Option<ReleaseSetId>,
+    roster: ReaderRosterVersion,
+}
+
+impl EligibleRelease {
+    pub fn for_default(
+        manifest: &ReleaseSetManifest,
+        members: &[&AdmissionReceipt],
+    ) -> Result<Self, ReleaseFault> {
+        let mut missing: BTreeSet<_> = manifest.members.values().copied().collect();
+        if missing.is_empty()
+            || missing.len() != manifest.members.len()
+            || missing.len() != members.len()
+        {
+            return Err(ReleaseFault::AdmissionSetMismatch);
+        }
+        for receipt in members {
+            if !missing.remove(&receipt.id()) {
+                return Err(ReleaseFault::AdmissionSetMismatch);
+            }
+            eligible(receipt, ReadTarget::RealDefaultHead).map_err(ReleaseFault::Ineligible)?;
+        }
+        Ok(Self {
+            id: manifest.id(),
+            predecessor: manifest.expected_predecessor,
+            roster: manifest.expected_roster,
+        })
+    }
+
+    pub const fn id(self) -> ReleaseSetId {
+        self.id
     }
 }
 
@@ -303,11 +360,15 @@ fn stale(view: &HeadView) -> ReleaseFault {
 pub fn prepare_promotion<S: HeadStore>(
     store: &S,
     scope: &DefaultScope,
-    candidate: ReleaseSetId,
+    candidate: EligibleRelease,
     expected_head: Option<ReleaseSetId>,
     expected_roster: ReaderRosterVersion,
     receipts: &[ReaderRunRef],
 ) -> Result<Promotion, ReleaseFault> {
+    if candidate.predecessor != expected_head || candidate.roster != expected_roster {
+        return Err(ReleaseFault::ManifestCoordinates);
+    }
+    let candidate = candidate.id();
     let view = read_head(store, scope)?;
     if !coordinates_hold(&view.state, expected_head, expected_roster) {
         return Err(stale(&view));
@@ -343,8 +404,17 @@ pub fn prepare_promotion<S: HeadStore>(
     })
 }
 
-/// The request digest, from the inputs alone, so an exact retry is recognised before any state is
-/// read: scope, candidate, both coordinates and the set of (reader, receipt) pairs.
+/// Retry lookup precedes validation. Bind the whole run, since the external
+/// receipt locator can stay the same when a caller substitutes an outcome,
+/// candidate, fixture or applicability. Share admission's canonical encoding.
+fn reader_binding(run: &ReaderRunRef) -> Digest {
+    let mut encoded = crate::custody::Enc(b"frr.src.release-head.reader/1\0".to_vec());
+    run.encode(&mut encoded);
+    Digest::hash(&encoded.0)
+}
+
+/// The request digest binds the scope, candidate, both coordinates and
+/// complete reader runs, independently of receipt ordering.
 fn promotion_request(
     scope: &DefaultScope,
     candidate: ReleaseSetId,
@@ -352,8 +422,10 @@ fn promotion_request(
     expected_roster: ReaderRosterVersion,
     receipts: &[ReaderRunRef],
 ) -> Digest {
-    let pairs: BTreeSet<(Digest, Digest)> =
-        receipts.iter().map(|r| (r.reader, r.receipt)).collect();
+    let pairs: BTreeSet<(Digest, Digest)> = receipts
+        .iter()
+        .map(|r| (r.reader, reader_binding(r)))
+        .collect();
     let mut e = Enc(PROMOTE_TAG.to_vec());
     e.str(&scope.0);
     e.digest(&candidate.0);
@@ -414,13 +486,19 @@ pub fn commit_promotion<S: HeadStore>(
 pub fn advance_head<S: HeadStore>(
     store: &mut S,
     scope: &DefaultScope,
-    candidate: ReleaseSetId,
+    candidate: EligibleRelease,
     expected_head: Option<ReleaseSetId>,
     expected_roster: ReaderRosterVersion,
     receipts: &[ReaderRunRef],
     key: IdempotencyKey,
 ) -> Result<HeadCommit, ReleaseFault> {
-    let request = promotion_request(scope, candidate, expected_head, expected_roster, receipts);
+    let request = promotion_request(
+        scope,
+        candidate.id(),
+        expected_head,
+        expected_roster,
+        receipts,
+    );
     if let Some(receipt) = prior(store, &key, &disposition(PROMOTE_TAG, request))? {
         return HeadCommit::decode(&receipt)
             .ok_or(ReleaseFault::CorruptState { cell: scope.cell() });
@@ -451,7 +529,7 @@ pub fn enroll_reader<S: HeadStore>(
     e.str(&scope.0);
     e.digest(&run.reader);
     e.digest(&run.version.0);
-    e.digest(&run.receipt);
+    e.digest(&reader_binding(run));
     e.opt(tested_head.map(|h| h.0));
     e.digest(&expected_roster.0);
     let request = Digest::hash(&e.0);

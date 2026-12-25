@@ -61,4 +61,6 @@ mut-fw-normal-deps-only = []
 mut-fw-name-match-only = []
 
 [dev-dependencies]
+frr-src.workspace = true
+rustix.workspace = true
 serde_json.workspace = true
