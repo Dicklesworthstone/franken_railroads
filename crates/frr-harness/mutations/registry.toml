@@ -1365,6 +1365,13 @@ kills = ["condition_as_rating_mutant_fails", "open_e_finding_gives_insufficiency
 bead = "BD-0358"
 
 [[mutant]]
+id = "mut-airtest-sets-handbrake"
+package = "frr-degrade"
+test = "brake"
+kills = ["airtest_sets_handbrake_mutant_fails", "field_scope_not_inherited"]
+bead = "BD-0359"
+
+[[mutant]]
 id = "mut-score-is-half-penalty"
 package = "frr-claim"
 test = "issued_scores"
@@ -1489,6 +1496,27 @@ kills = ["exit_table_matches_registry"]
 bead = "BD-0055"
 
 [[mutant]]
+id = "mut-kernel-native-only"
+package = "xtask"
+test = "kernel_closure"
+kills = ["planted_asupersync_dev_feature_fails"]
+bead = "BD-0058"
+
+[[mutant]]
+id = "mut-kernel-hashset-allowed"
+package = "xtask"
+test = "kernel_closure"
+kills = ["planted_hashmap_iteration_fails_clippy"]
+bead = "BD-0058"
+
+[[mutant]]
+id = "mut-kernel-shallow-state"
+package = "xtask"
+test = "kernel_closure"
+kills = ["planted_float_state_field_fails"]
+bead = "BD-0058"
+
+[[mutant]]
 id = "mut-spike-unstable-tie"
 package = "frr-bench"
 test = "spike"
@@ -1585,6 +1613,184 @@ package = "frr-gen"
 test = "sealed_world"
 kills = ["seal_commitment_covers_hazard"]
 bead = "BD-0065.1"
+
+# BD-0334. Fixed-shape projections and derived guarantee wording.
+[[mutant]]
+id = "mut-epi8-nan-missing"
+package = "frr-claim"
+test = "epi8_projection"
+kills = ["epi8_vectors_isa_stable", "exact_zero_vs_missing", "state_only_and_refused_roundtrip"]
+bead = "BD-0334"
+
+[[mutant]]
+id = "mut-epi8-r6-triple"
+package = "frr-claim"
+test = "epi8_projection"
+kills = ["epi8_vectors_isa_stable", "equal_intervals_distinct_vectors", "exact_zero_vs_missing", "knowledge_tag_distinct", "observation_age_and_evidence_follow_the_delivered_claim", "projected_point_with_rule", "state_only_and_refused_roundtrip"]
+bead = "BD-0334"
+
+[[mutant]]
+id = "mut-epi8-midpoint-fill"
+package = "frr-claim"
+test = "epi8_projection"
+kills = ["epi8_vectors_isa_stable", "equal_intervals_distinct_vectors", "interval_no_point", "knowledge_tag_distinct"]
+bead = "BD-0334"
+
+[[mutant]]
+id = "mut-epi8-unregistered-summary"
+package = "frr-claim"
+test = "epi8_projection"
+kills = ["distribution_summary_only_by_rule"]
+bead = "BD-0334"
+
+[[mutant]]
+id = "mut-epi8-ordinal-reuse"
+package = "frr-claim"
+test = "epi8_projection"
+kills = ["epi8_vectors_isa_stable", "exact_zero_vs_missing", "ordinals_golden"]
+bead = "BD-0334"
+
+[[mutant]]
+id = "mut-epi8-interval-as-point"
+package = "frr-claim"
+test = "epi8_guarantee"
+kills = ["interval_coerced_to_point_fails"]
+bead = "BD-0334"
+
+[[mutant]]
+id = "mut-epi8-sensitivity-confidence-wording"
+package = "frr-claim"
+test = "epi8_guarantee"
+kills = ["sensitivity_with_confidence_wording_fails"]
+bead = "BD-0334"
+
+[[mutant]]
+id = "mut-epi8-reservation-loss-bound"
+package = "frr-claim"
+test = "epi8_guarantee"
+kills = ["reservation_loss_wording_fails"]
+bead = "BD-0334"
+
+[[mutant]]
+id = "mut-epi8-strongest-headline"
+package = "frr-claim"
+test = "epi8_guarantee"
+kills = ["exposure_receipt_kinds", "kinds_by_row"]
+bead = "BD-0334"
+
+# BDX-0020. Public reporting populations and native record support.
+[[mutant]]
+id = "mut-recipe-up-include-runthrough"
+package = "frr-claim"
+test = "recipe_known_answers"
+kills = ["up_dwell_known_answer"]
+bead = "BDX-0020"
+
+[[mutant]]
+id = "mut-recipe-up-inventory-denominator"
+package = "frr-claim"
+test = "recipe_known_answers"
+kills = ["up_dwell_known_answer"]
+bead = "BDX-0020"
+
+[[mutant]]
+id = "mut-recipe-up-physical-end"
+package = "frr-claim"
+test = "recipe_known_answers"
+kills = ["up_dwell_constructive_end", "up_dwell_known_answer"]
+bead = "BDX-0020"
+
+[[mutant]]
+id = "mut-recipe-statcan-sum-receipt"
+package = "frr-claim"
+test = "recipe_known_answers"
+kills = ["containment_152_vs_151", "statcan_double_count_refused"]
+bead = "BDX-0020"
+
+[[mutant]]
+id = "mut-recipe-statcan-table-selects-measure"
+package = "frr-claim"
+test = "recipe_known_answers"
+kills = ["statcan_measure_binding"]
+bead = "BDX-0020"
+
+[[mutant]]
+id = "mut-recipe-attrapi-ratio-as-mean-haul"
+package = "frr-claim"
+test = "recipe_known_answers"
+kills = ["attrapi_record_known_answer", "attrapi_tonne_km_only_plant"]
+bead = "BDX-0020"
+
+[[mutant]]
+id = "mut-recipe-attrapi-tonnes-all-types"
+package = "frr-claim"
+test = "recipe_known_answers"
+kills = ["attrapi_perimeters", "attrapi_tonne_km_only_plant"]
+bead = "BDX-0020"
+
+[[mutant]]
+id = "mut-recipe-float-ratio"
+package = "frr-claim"
+test = "recipe_known_answers"
+kills = ["attrapi_record_known_answer"]
+bead = "BDX-0020"
+
+[[mutant]]
+id = "mut-recipe-gateway-as-rc202"
+package = "frr-claim"
+test = "recipe_known_answers"
+kills = ["code_boundaries", "statcan_measure_binding"]
+bead = "BDX-0020"
+
+# BD-0023.2. PO-EPI-10 uses the two BD-0019.4 ratio mutants above too.
+[[mutant]]
+id = "mut-epi10-revision-only-key"
+package = "frr-claim"
+test = "po_epi_10"
+kills = ["activation_and_reverse_order", "report_and_grant_expiry"]
+bead = "BD-0023.2"
+
+[[mutant]]
+id = "mut-epi10-upper-bound-only"
+package = "frr-claim"
+test = "po_epi_10"
+kills = ["activation_and_reverse_order"]
+bead = "BD-0023.2"
+
+[[mutant]]
+id = "mut-epi10-cut-taint"
+package = "frr-claim"
+test = "po_epi_10"
+kills = ["producer_access_and_delivery"]
+bead = "BD-0023.2"
+
+[[mutant]]
+id = "mut-epi10-caller-context"
+package = "frr-claim"
+test = "po_epi_10"
+kills = ["stale_caller_context"]
+bead = "BD-0023.2"
+
+[[mutant]]
+id = "mut-epi10-head-ignored"
+package = "frr-claim"
+test = "po_epi_10"
+kills = ["dependency_heads_and_recipient_bytes"]
+bead = "BD-0023.2"
+
+[[mutant]]
+id = "mut-epi10-double-count-receipt"
+package = "frr-claim"
+test = "po_epi_10"
+kills = ["same_receipt_two_ledgers"]
+bead = "BD-0023.2"
+
+[[mutant]]
+id = "mut-epi10-unique-from-units"
+package = "frr-claim"
+test = "po_epi_10"
+kills = ["equal_units_do_not_link_shipments"]
+bead = "BD-0023.2"
 
 # BD-0070. The Gate-EPI-1 fixtures exercise the same pure ports as production.
 [[mutant]]

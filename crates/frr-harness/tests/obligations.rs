@@ -476,3 +476,47 @@ fn obligations_reject_unevidenced_status() {
         "obligations_reject_unevidenced_status: unevidenced/unknown/malformed statuses, claim_type and guarantee rejected"
     );
 }
+
+#[test]
+fn registry_claim_labels_are_unresolved_wire_targets() {
+    use frr_core::gauge_wire::ClaimTypeTarget;
+    use frr_harness::obligations::{RegistryClaimType, VALID_CLAIM_TYPES};
+    let labels = [
+        "KnownAnswer",
+        "Parity",
+        "ValidatedScoped(Holdout)",
+        "ValidatedScoped(Prospective)",
+        "Reconciliation",
+        "Performance",
+    ];
+    assert_eq!(VALID_CLAIM_TYPES, labels);
+    for label in labels {
+        let toml = patch_obligation_line(
+            OBLIGATIONS_TOML,
+            "PO-KERN-4",
+            "status = \"pending\"",
+            &format!("claim_type = \"{label}\"\nstatus = \"pending\""),
+        );
+        let registry = ObligationRegistry::load_from_str(&toml).unwrap();
+        let token: &RegistryClaimType = registry
+            .get("PO-KERN-4")
+            .unwrap()
+            .row
+            .claim_type
+            .as_ref()
+            .unwrap();
+        assert_eq!(token.as_str(), label);
+        assert_eq!(serde_json::to_value(token).unwrap(), label);
+    }
+    for invalid in [
+        ClaimTypeTarget::None.as_label(),
+        "Reconciliation(42)",
+        "ValidatedScoped",
+    ] {
+        assert!(matches!(
+            RegistryClaimType::new("PO-KERN-4", invalid),
+            Err(ObligationError::InvalidClaimType { .. })
+        ));
+    }
+    eprintln!("six registry labels survive TOML and JSON without inventing a receipt partner");
+}

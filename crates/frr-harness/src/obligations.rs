@@ -8,16 +8,16 @@
 //! - [`ObligationStatus`]: the plan states every PO starts `pending` and advances only
 //!   on its required evidence (§39.9), without naming the advanced states; this loader
 //!   uses `pending` and `evidenced { receipts }` (requiring at least one receipt).
-//! - [`ClaimType`] and [`GuaranteeKind`]: §8.3 owns `ClaimType` (`frr-core`) and
-//!   `GuaranteeKind` (`frr-claim`, never redefined as an enum here). Until BD-0019 lands
-//!   and `frr-harness` edges are admitted, both are validated string wrappers over the
-//!   §39.2 / §8.3 closed sets.
+//! - [`RegistryClaimType`] and [`GuaranteeKind`] validate registry spellings.
+//!   A reconciliation row has no partner ID. Only a resolved receipt can
+//!   supply the corresponding [`frr_core::gauge_wire::ClaimType`].
 //! - [`Determinism`]: §36.2 owns `D0..=D4` in `frr-core`; mirrored here for week one
 //!   because `frr-harness` has no `frr-core` edge in `registries/topology.toml` yet.
 //! - [`FixtureId`]: OPEN (CV-14, OR4-04) week-one home in `frr-harness`, to be re-typed
 //!   when a shared `frr-core::key::FixtureId` is admitted.
 
 use core::fmt;
+use frr_core::gauge_wire::{ClaimTypeTarget, PublicLeg};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -35,12 +35,12 @@ pub const SCHEMA_VERSION: u32 = 1;
 
 /// Valid §39.2 / §8.3 `ClaimType` wire spellings (HYPOTHESIS week-one string form).
 pub const VALID_CLAIM_TYPES: &[&str] = &[
-    "KnownAnswer",
-    "Parity",
-    "ValidatedScoped(Holdout)",
-    "ValidatedScoped(Prospective)",
-    "Reconciliation",
-    "Performance",
+    ClaimTypeTarget::KnownAnswer.as_label(),
+    ClaimTypeTarget::Parity.as_label(),
+    ClaimTypeTarget::ValidatedScoped(PublicLeg::Holdout).as_label(),
+    ClaimTypeTarget::ValidatedScoped(PublicLeg::Prospective).as_label(),
+    ClaimTypeTarget::ReconciliationPartner.as_label(),
+    ClaimTypeTarget::Performance.as_label(),
 ];
 
 /// Valid D2 §8.3 `GuaranteeKind` variant names (cited here, never redefined as an enum).
@@ -178,8 +178,8 @@ impl Determinism {
 }
 
 validated_newtype!(
-    ClaimType,
-    "Validated §39.2 / §8.3 claim-type string wrapper.",
+    RegistryClaimType,
+    "Expected §39.2 claim label in the registry, before a receipt is resolved.",
     |v| VALID_CLAIM_TYPES.contains(&v),
     |id, v| ObligationError::InvalidClaimType {
         id: id.into(),
@@ -215,7 +215,7 @@ pub struct ObligationRow {
     pub fixtures: Vec<FixtureId>,
     pub reach: Reach,
     pub det_class: Determinism,
-    pub claim_type: Option<ClaimType>,
+    pub claim_type: Option<RegistryClaimType>,
     pub guarantee: Option<GuaranteeKind>,
     pub counterexamples: Vec<CounterexampleRef>,
     pub doctor_check: Option<DoctorCheckId>,
@@ -608,7 +608,10 @@ fn validate_obligation(
     let fixtures = collect_unique(s, raw.fixtures, "fixture", FixtureId::new)?;
     let reach = validate_reach(s, raw.reach)?;
     let det_class = Determinism::parse(s, &raw.det_class)?;
-    let claim_type = raw.claim_type.map(|v| ClaimType::new(s, v)).transpose()?;
+    let claim_type = raw
+        .claim_type
+        .map(|v| RegistryClaimType::new(s, v))
+        .transpose()?;
     let guarantee = raw
         .guarantee
         .map(|v| GuaranteeKind::new(s, v))
