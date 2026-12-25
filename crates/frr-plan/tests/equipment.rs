@@ -793,3 +793,68 @@ mod dated {
         }
     }
 }
+
+#[path = "../../../fixtures/assets/brake/fixture.rs"]
+pub mod brake_fixture;
+
+#[test]
+fn admitted_route_reads_brakes_in_vehicle_order() {
+    use brake_fixture as b;
+    use frr_assets::brake::{BrakeError, HandBrakeState, LeakageEvidence};
+    let fleet = b::Fleet::synthetic();
+    let mut store = fleet.store();
+    for event in b::mixed(b::LeakAt::Rear) {
+        store.append(event, None).unwrap();
+    }
+    let mut cars = consist(18_290);
+    cars.truncate(3);
+    for (vehicle, id) in cars.iter_mut().zip(b::CARS.into_iter().rev()) {
+        vehicle.entity = b::entity(id);
+    }
+    let mut bridge = span(9);
+    bridge.occupied = time(50, 60);
+    let route = [bridge];
+    let proposal = check_equipment_route(train(), &cars, &route, card())
+        .unwrap()
+        .into_owned();
+    let first = b::key(50, 4);
+    assert_eq!(
+        proposal.brake_equipment_at(&store, b::key(49, 1)),
+        Err(BrakeError::MissingCondition(b::REAR))
+    );
+    let at_entry = proposal.brake_equipment_at(&store, first).unwrap();
+    assert_eq!(
+        at_entry.iter().map(|r| r.asset).collect::<Vec<_>>(),
+        [b::REAR, b::MIDDLE, b::HEAD]
+    );
+    assert_eq!(
+        at_entry[0].leakage,
+        LeakageEvidence::Measured {
+            value: 35,
+            unit: b::LEAK_UNIT,
+            test: b::evidence(3)
+        }
+    );
+    for (event, case) in b::verification() {
+        store.append(event, case).unwrap();
+    }
+    let verified = proposal.brake_equipment_at(&store, b::key(50, 6)).unwrap();
+    assert_eq!(verified[0].hand_brake, HandBrakeState::Unknown);
+    assert!(matches!(
+        verified[1].hand_brake,
+        HandBrakeState::Inoperative { .. }
+    ));
+    assert_eq!(
+        proposal.brake_equipment_at(&store, first).unwrap(),
+        at_entry
+    );
+    cars[1].entity = key(3, b::MIDDLE.get());
+    let missing = check_equipment_route(train(), &cars, &route, card()).unwrap();
+    assert_eq!(
+        missing.brake_equipment_at(&store, first),
+        Err(BrakeError::UnregisteredEntity(cars[1].entity))
+    );
+    eprintln!(
+        "checked route in reverse order, preserved the located leak and refused an unmapped vehicle with the same serial as an asset ID"
+    );
+}

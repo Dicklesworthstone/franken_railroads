@@ -3,9 +3,10 @@
 //! split at changes of geometry or structure. Inputs include yard and industry tracks.
 use std::{borrow::Cow, collections::BTreeSet};
 
+use frr_assets::brake::{BrakeEquipmentCondition, BrakeError, BrakeStore};
 use frr_core::{
     Digest,
-    key::{ConsistRevision, EntityKey, EntityKindRegistry},
+    key::{ConsistRevision, EntityKey, EntityKindRegistry, EventKey},
     time::{Tick, TickInterval},
 };
 use frr_net_schema::SpanRef;
@@ -469,6 +470,20 @@ impl EquipmentRouteCompatibility<'_> {
 
     pub fn admissions(&self) -> &[SpanAdmission] {
         &self.admissions
+    }
+
+    /// Resolve the exact admitted vehicles in physical order at the caller's
+    /// event. Unknown fields stay explicit for the relevant D5 check. A route
+    /// admission is never evidence of brake operability.
+    pub fn brake_equipment_at(
+        &self,
+        store: &BrakeStore<'_>,
+        at: EventKey,
+    ) -> Result<Vec<BrakeEquipmentCondition>, BrakeError> {
+        self.vehicles
+            .iter()
+            .map(|v| store.for_entity_at(v.entity, at).copied())
+            .collect()
     }
 
     /// Evaluate the proposed operating conditions against the binding span.
