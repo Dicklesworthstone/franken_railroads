@@ -120,7 +120,10 @@ jobs:
   lane-aarch64-macos:
     if: github.event_name != 'schedule'
     runs-on: macos-15
-    timeout-minutes: 120
+    # The macOS lane step alone took 1h54m at 316f73d and was still running
+    # at the 120-minute cutoff at ee31271, so the README replay never ran and
+    # the merge gate could not see a complete macOS report.
+    timeout-minutes: 240
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
