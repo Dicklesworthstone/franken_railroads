@@ -153,6 +153,14 @@ jobs:
             if [ "$rc" -ne 0 ]; then
               failed=$(( failed + 1 ))
               tail -n 40 "$RUNNER_TEMP/e2e-logs/$name.log"
+              # Print what each failed step's producer said (steps/<id>/*.diag).
+              run_dir="$(find "target/e2e/$name" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | sort | tail -n 1)"
+              grep -oE 'step .[^ ]+. (FAILED|runner_fault)' "$RUNNER_TEMP/e2e-logs/$name.log" \
+                | sed -E 's/^step .([^ ]+). .*/\1/' | while read -r step; do
+                for diag in "$run_dir/steps/$step"/*.diag; do
+                  [ -s "$diag" ] && { echo "--- $diag"; tail -n 25 "$diag"; }
+                done
+              done
             fi
           done
           echo "[e2e-ci] scripts with a nonzero exit: $failed"

@@ -10,7 +10,10 @@ on:
     - cron: "0 4 * * *"
 
 concurrency:
-  group: lanes-${{ github.ref }}
+  # One queue per event: a push replaces only an older pending push, so it
+  # can no longer cancel a pending scheduled or dispatched run, which carry
+  # the mutation jobs.
+  group: lanes-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: false
 
 permissions:
