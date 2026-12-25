@@ -2,6 +2,7 @@
 //! execution on that same host, as in xtask mutants.
 use super::*;
 use std::{
+    collections::BTreeSet,
     path::PathBuf,
     process::{Command, Output, Stdio},
 };
@@ -20,7 +21,31 @@ fn capture(root: &Path, name: &str, out: Output, code: i32) -> Result<String> {
     Ok(String::from_utf8(out.stdout)?)
 }
 
-fn build(root: &Path) -> Result<BTreeMap<String, PathBuf>> {
+struct Artifacts {
+    tools: BTreeMap<String, PathBuf>,
+    dependencies: BTreeSet<PathBuf>,
+}
+
+// Cargo may give each dependency its own build/<pkg>/<hash>/out directory.
+// Use only library artifacts from this build, including host proc macros.
+fn add_dependencies(message: &Value, dirs: &mut BTreeSet<PathBuf>) -> Result<()> {
+    for file in message["filenames"]
+        .as_array()
+        .ok_or("no Cargo filenames")?
+    {
+        let path = Path::new(file.as_str().ok_or("invalid Cargo filename")?);
+        if matches!(
+            path.extension().and_then(|s| s.to_str()),
+            Some("rlib" | "so" | "dylib")
+        ) {
+            require(path.is_absolute(), "relative Cargo library path")?;
+            dirs.insert(path.parent().ok_or("missing library directory")?.to_owned());
+        }
+    }
+    Ok(())
+}
+
+fn build(root: &Path) -> Result<Artifacts> {
     // Cargo links the package binaries for integration tests. Never scan
     // target for an executable, where a later mutant may also be present.
     let output = Command::new("cargo")
@@ -46,11 +71,13 @@ fn build(root: &Path) -> Result<BTreeMap<String, PathBuf>> {
         ])
         .output()?;
     let mut paths = BTreeMap::new();
+    let mut dependencies = BTreeSet::new();
     for line in capture(root, "build", output, 0)?.lines() {
         let m: Value = serde_json::from_str(line)?;
         if m["reason"] != "compiler-artifact" {
             continue;
         }
+        add_dependencies(&m, &mut dependencies)?;
         let name = m["target"]["name"].as_str().ok_or("missing target")?;
         let (kind, pkg) = match name {
             "frr_core" => ("lib", "frr-core"),
@@ -98,10 +125,20 @@ fn build(root: &Path) -> Result<BTreeMap<String, PathBuf>> {
         paths.len() == 5,
         "need both test binaries, frr-core, xtask and frr-harness",
     )?;
-    Ok(paths)
+    Ok(Artifacts {
+        tools: paths,
+        dependencies,
+    })
 }
 
-fn compile(root: &Path, library: &Path, arm: &str, op: &str, ty: &str, code: i32) -> Result<()> {
+fn compile(
+    root: &Path,
+    artifacts: &Artifacts,
+    arm: &str,
+    op: &str,
+    ty: &str,
+    code: i32,
+) -> Result<()> {
     let mut rustc = Command::new("rustc");
     rustc
         .args([
@@ -112,14 +149,12 @@ fn compile(root: &Path, library: &Path, arm: &str, op: &str, ty: &str, code: i32
             "--error-format=json",
             "--extern",
         ])
-        .arg(format!("frr_core={}", library.display()));
-    for dir in library.ancestors().skip(1) {
-        if dir.ends_with("debug") {
-            rustc
-                .arg("-L")
-                .arg(format!("dependency={}", dir.join("deps").display()));
-            break;
-        }
+        .arg(format!(
+            "frr_core={}",
+            artifacts.tools["frr_core"].display()
+        ));
+    for dir in &artifacts.dependencies {
+        rustc.arg("-L").arg(format!("dependency={}", dir.display()));
     }
     let mut child = rustc
         .arg("-o")
@@ -146,7 +181,8 @@ pub(super) fn run(candidate: &str, parent: &str, dir: &Path) -> Result<()> {
     )?;
     fs::create_dir(dir)?;
     let root = fs::canonicalize(dir)?;
-    let tools = build(&root)?;
+    let artifacts = build(&root)?;
+    let tools = &artifacts.tools;
     let mut lane = Lane {
         candidate: candidate.to_owned(),
         parent: parent.to_owned(),
@@ -161,7 +197,7 @@ pub(super) fn run(candidate: &str, parent: &str, dir: &Path) -> Result<()> {
         binaries: BTreeMap::new(),
         files: BTreeMap::new(),
     };
-    for (name, path) in &tools {
+    for (name, path) in tools {
         lane.binaries.insert(name.clone(), digest(&fs::read(path)?));
     }
     for (suite, expected) in SUITES {
@@ -191,7 +227,7 @@ pub(super) fn run(candidate: &str, parent: &str, dir: &Path) -> Result<()> {
         ("units", "==", "CarHours", 1),
         ("sum", "+", "CarHours", 1),
     ] {
-        compile(&root, &tools["frr_core"], name, op, ty, code)?;
+        compile(&root, &artifacts, name, op, ty, code)?;
         lane.files.insert(
             format!("{name}.stderr"),
             fs::read_to_string(root.join(format!("{name}.stderr")))?,
@@ -244,7 +280,7 @@ pub(super) fn run(candidate: &str, parent: &str, dir: &Path) -> Result<()> {
         lane.files
             .insert(name.into(), fs::read_to_string(child.join(name))?);
     }
-    for (name, path) in &tools {
+    for (name, path) in tools {
         require(
             lane.binaries[name] == digest(&fs::read(path)?),
             "executable changed during collection",
@@ -255,5 +291,35 @@ pub(super) fn run(candidate: &str, parent: &str, dir: &Path) -> Result<()> {
     let bytes = serde_json::to_vec(&lane)?;
     write(&root.join("inputs.json"), &bytes)?;
     println!("{} {parent} {host} {}", candidate, digest(&bytes));
+    Ok(())
+}
+
+#[test]
+fn compiler_uses_only_reported_dependency_directories() -> Result<()> {
+    let mut dirs = BTreeSet::new();
+    for files in [
+        json!([
+            "/build/blake3/1/out/libblake3-1.rlib",
+            "/build/blake3/1/out/libblake3-1.rmeta"
+        ]),
+        json!([
+            "/host/deps/libserde_derive-2.dylib",
+            "/host/deps/libother-3.so"
+        ]),
+        json!([
+            "/debug/deps/libfrr_core-4.rlib",
+            "/debug/deps/libserde-5.rlib"
+        ]),
+        json!(["/other/unrelated-test", "/stale/unused.rmeta"]),
+    ] {
+        add_dependencies(&json!({"filenames":files}), &mut dirs)?;
+    }
+    assert_eq!(
+        dirs,
+        BTreeSet::from(["/build/blake3/1/out", "/host/deps", "/debug/deps"].map(PathBuf::from))
+    );
+    assert!(add_dependencies(&json!({"filenames":["libunbound.rlib"]}), &mut dirs).is_err());
+    assert!(add_dependencies(&json!({"filenames":[null]}), &mut dirs).is_err());
+    eprintln!("Compiler search paths from the current Cargo build: {dirs:?}");
     Ok(())
 }
