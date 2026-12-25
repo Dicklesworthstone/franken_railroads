@@ -9,6 +9,12 @@
 //! remain separate work. Domain crates export pure steps; kernel adapters own
 //! scheduling and commit semantics.
 
+#![deny(
+    clippy::disallowed_types,
+    clippy::disallowed_methods,
+    clippy::float_arithmetic
+)]
+
 pub mod authority;
 pub mod boarding;
 pub mod entity;
