@@ -1,0 +1,93 @@
+name: Web and tool checks
+
+# The website and the public-rail tools have their own test suites (bun tests
+# in web/test, Python suites in tools/public_rail and e2e/lib, and node checks
+# in tools/public_rail), and no workflow ran any of them. This job runs every
+# one that needs only tracked files. Not run here: the site build itself
+# (bun run build needs the Git-ignored, SHA-pinned data/simulator.html) and the
+# node checks that drive Chromium against a built twin or call a native xtask
+# (they need FRR_CHROMIUM, FRR_PLAYWRIGHT_CORE, FRR_TWIN or FRR_XTASK). Like
+# e2e.yml this is its own red/green signal and does not feed the lanes gate.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: web-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  web-tools-linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: "3.15"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: "26.8.1"
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: "1.4.3"
+      - name: Install the pinned Python packages the public-rail tools import
+        shell: bash
+        run: python3 -m pip install --disable-pip-version-check numpy==2.5.4 scipy==1.18.1 pillow==13.0.0 lxml==6.1.3
+      - name: Run the suites
+        shell: bash
+        run: |
+          set +e
+          set -uo pipefail
+          repo="$PWD"
+          mkdir -p "$RUNNER_TEMP/web-logs"
+          failed=0
+          echo "| suite | exit | seconds |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| --- | --- | --- |" >> "$GITHUB_STEP_SUMMARY"
+          check() { # name dir command...
+            local name="$1" dir="$2"; shift 2
+            local start rc
+            start=$(date +%s)
+            (cd "$repo/$dir" && timeout 900 "$@") > "$RUNNER_TEMP/web-logs/$name.log" 2>&1
+            rc=$?
+            echo "| $name | $rc | $(( $(date +%s) - start )) |" >> "$GITHUB_STEP_SUMMARY"
+            echo "[web-ci] $name exit=$rc"
+            if [ "$rc" -ne 0 ]; then
+              failed=$(( failed + 1 ))
+              tail -n 40 "$RUNNER_TEMP/web-logs/$name.log"
+            fi
+          }
+          for f in tools/public_rail/test_*.py; do
+            check "$(basename "$f" .py).py" tools/public_rail python3 -B "$(basename "$f")"
+          done
+          # e2e/lib/test_*.py that are unittest suites; the others are plant
+          # libraries the e2e scripts import.
+          for f in e2e/lib/test_*.py; do
+            grep -qE '^(import|from) unittest' "$f" || continue
+            check "$(basename "$f" .py).py" . python3 -B "$f"
+          done
+          check test_terrain.py web python3 -B test/test_terrain.py
+          check "bun test" web bun test test/
+          # The node checks that pass from a clean checkout with no browser.
+          for t in hose loco_brake mojave motion render sheet sheet_crew sheet_line \
+            sheet_shift sheet_stock through_chart through_connection through_freight \
+            through_graph through_plan through_timeline work_timing work_windows; do
+            check "test_$t.cjs" web node "../tools/public_rail/test_$t.cjs"
+          done
+          test -z "$(git status --porcelain --untracked-files=no)" || { echo "[web-ci] a suite changed tracked files"; git status --short; failed=$(( failed + 1 )); }
+          echo "[web-ci] suites with a nonzero exit: $failed"
+          exit $(( failed > 0 ? 1 : 0 ))
+      - name: Upload logs
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: web-tools-linux
+          path: ${{ runner.temp }}/web-logs
+          if-no-files-found: warn
