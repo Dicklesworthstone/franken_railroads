@@ -80,6 +80,7 @@ fn make_cut(ev: &mut FixtureEvidence, anchor: AnchorRef, cutoff: UtcMillis) -> E
 
 fn make_claim(
     ev: &mut FixtureEvidence,
+    cut_id: EvidenceCutId,
     body: &[u8],
     sc: ScopeKey,
     lane: LicenceLane,
@@ -90,6 +91,8 @@ fn make_claim(
     ev.insert_claim(
         canonical,
         ClaimGuardMeta {
+            issued_at: cut_id,
+            used_inputs: ev.resolved_cut(cut_id).unwrap().eligible(),
             scope: sc,
             unit: UnitRef::from_digest(h(50)),
             lane,
@@ -118,7 +121,14 @@ fn suspension_new_use_only() {
     let sc = scope(70);
     let cutoff = UtcMillis::new(T0);
     let cut_id = make_cut(&mut ev, anchor, cutoff);
-    let claim_id = make_claim(&mut ev, b"claim-7-suspension", sc, LicenceLane::Open, 1);
+    let claim_id = make_claim(
+        &mut ev,
+        cut_id,
+        b"claim-7-suspension",
+        sc,
+        LicenceLane::Open,
+        1,
+    );
 
     let ledger_v1 = LedgerPositionRef::new(h(71), 1);
     let ledger_v2 = LedgerPositionRef::new(h(72), 2);
@@ -237,7 +247,14 @@ fn caller_context_rejected() {
     let cut_id = make_cut(&mut ev, new_anchor, cutoff);
     ev.insert_anchor(old_anchor, UtcMillis::new(T0 - 10_000));
     ev.insert_anchor(new_anchor, cutoff);
-    let claim_id = make_claim(&mut ev, b"claim-8-caller-ctx", sc, LicenceLane::Open, 1);
+    let claim_id = make_claim(
+        &mut ev,
+        cut_id,
+        b"claim-8-caller-ctx",
+        sc,
+        LicenceLane::Open,
+        1,
+    );
 
     let perms_old = PermissionRevisionRef::new(h(83), 1);
     let perms_new = PermissionRevisionRef::new(h(84), 2);
@@ -347,7 +364,14 @@ fn dependency_head_replacement() {
     ev.insert_anchor(head_replaced_right, cutoff);
     ev.insert_anchor(head_other_week, cutoff);
 
-    let claim_id = make_claim(&mut ev, b"claim-9-dep-head", sc, LicenceLane::Open, 1);
+    let claim_id = make_claim(
+        &mut ev,
+        cut_id,
+        b"claim-9-dep-head",
+        sc,
+        LicenceLane::Open,
+        1,
+    );
     let ledger = LedgerPositionRef::new(h(95), 1);
     let perms = PermissionRevisionRef::new(h(96), 1);
     let caps = AccessScopeRef::new(h(97), 1);
@@ -519,9 +543,9 @@ fn uu_exactly_one() {
     let cutoff = UtcMillis::new(T0);
     let cut_id = make_cut(&mut ev, anchor, cutoff);
 
-    let c_zero = make_claim(&mut ev, b"claim-11-uu-0", sc, LicenceLane::Open, 0);
-    let c_one = make_claim(&mut ev, b"claim-11-uu-1", sc, LicenceLane::Open, 1);
-    let c_two = make_claim(&mut ev, b"claim-11-uu-2", sc, LicenceLane::Open, 2);
+    let c_zero = make_claim(&mut ev, cut_id, b"claim-11-uu-0", sc, LicenceLane::Open, 0);
+    let c_one = make_claim(&mut ev, cut_id, b"claim-11-uu-1", sc, LicenceLane::Open, 1);
+    let c_two = make_claim(&mut ev, cut_id, b"claim-11-uu-2", sc, LicenceLane::Open, 2);
 
     let view_ref = CurrentUseViewRef::new(h(112), 1);
     ev.insert_current_view(
@@ -575,7 +599,7 @@ fn refusal_discloses_nothing_private() {
     let cut_id = make_cut(&mut ev, anchor, cutoff);
 
     let secret_payload = b"SECRET_ACTUATION_STATE_PARTNER_CONFIDENTIAL_TRAIN_909";
-    let hidden_claim = make_claim(&mut ev, secret_payload, sc, LicenceLane::Private, 1);
+    let hidden_claim = make_claim(&mut ev, cut_id, secret_payload, sc, LicenceLane::Private, 1);
 
     let view_ref = CurrentUseViewRef::new(h(122), 1);
     ev.insert_current_view(
@@ -802,6 +826,7 @@ fn historical_replay_enforces_lane_scope_and_principal_authz() {
 
     let claim_id = make_claim(
         &mut ev,
+        cut_id,
         b"private-hist-claim",
         sc_a,
         LicenceLane::Private,
@@ -943,7 +968,14 @@ fn missing_guard_meta_and_inverted_grant_fail_closed() {
     assert_eq!(err_meta.code.raw(), 250);
 
     // Inverted GrantWindow refuses RC-301 cleanly with zero panic.
-    let good_id = make_claim(&mut ev, b"claim-inverted-grant", sc, LicenceLane::Open, 1);
+    let good_id = make_claim(
+        &mut ev,
+        cut_id,
+        b"claim-inverted-grant",
+        sc,
+        LicenceLane::Open,
+        1,
+    );
     let inverted = GrantWindow {
         activate_at: UtcMillis::new(T0 + 5_000),
         expire_at: UtcMillis::new(T0 + 1_000),

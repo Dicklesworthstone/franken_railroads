@@ -125,6 +125,8 @@ fn base_fixture(grant: GrantWindow) -> FixtureSetup {
     ev.insert_claim(
         canonical,
         ClaimGuardMeta {
+            issued_at: cut_id,
+            used_inputs: ReadSetRef::new(h(3), 1),
             scope: sc,
             unit: UnitRef::from_digest(h(20)),
             lane: LicenceLane::Open,
@@ -583,4 +585,43 @@ fn second_principal_and_purpose() {
         "no cross-reuse across principal or purpose"
     );
     assert_eq!(svc.cache().expect("cache").entry_count(), 3);
+}
+
+#[test]
+fn stability_intersection_agrees_with_both_windows() {
+    use Bound::{Closed, Open, Unbounded};
+    use frr_claim::intersect_stability;
+    let a = UtcMillis::new(T0);
+    let b = UtcMillis::new(T0 + 2);
+    let ends = [Unbounded, Open(a), Closed(a), Open(b), Closed(b)];
+    let windows: Vec<_> = ends
+        .into_iter()
+        .flat_map(|lo| {
+            ends.into_iter()
+                .filter_map(move |hi| Bounds::new(lo, hi).ok())
+        })
+        .collect();
+    let mut pairs = 0;
+    for &x in &windows {
+        for &y in &windows {
+            let intersection = intersect_stability(x, y);
+            assert_eq!(intersection, intersect_stability(y, x));
+            let mut nonempty = false;
+            for offset in -1..=3 {
+                let t = UtcMillis::new(T0 + offset);
+                let both = x.contains(&t) && y.contains(&t);
+                nonempty |= both;
+                assert_eq!(
+                    intersection.is_some_and(|r| r.contains(&t)),
+                    both,
+                    "{x:?} ∩ {y:?} at {t:?}"
+                );
+            }
+            assert_eq!(intersection.is_some(), nonempty, "{x:?} ∩ {y:?}");
+            pairs += 1;
+        }
+    }
+    eprintln!(
+        "{pairs} pairs of open, closed and unbounded stability windows checked in both orders"
+    );
 }

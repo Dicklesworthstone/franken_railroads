@@ -24,6 +24,19 @@ use crate::scope::{
 };
 use crate::value::KnowledgeState;
 
+// Mutate a specific rule predicate or computation. Emit the marker only
+// when execution actually reaches the corresponding alternative.
+macro_rules! planted {
+    ($id:literal) => {{
+        if cfg!(feature = $id) {
+            eprintln!(concat!("MUTANT_ACTIVATED: ", $id));
+            true
+        } else {
+            false
+        }
+    }};
+}
+
 /// The rules, in check order.
 #[repr(u8)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -331,19 +344,32 @@ pub fn computed_colour(
     about: About,
     scope_qualification: Option<QualificationRef>,
 ) -> EvidenceColour {
-    let meet = inputs
-        .iter()
-        .map(|i| i.colour)
-        .reduce(colour_meet)
-        .unwrap_or(EvidenceColour::Unrated);
-    match (about, meet) {
-        (About::Record | About::Rule, c) => c,
-        (_, EvidenceColour::Verified { .. }) => match scope_qualification {
-            Some(receipt) => EvidenceColour::Validated { receipt },
-            None => EvidenceColour::Estimated,
-        },
-        (_, c) => c,
+    let colours = inputs.iter().map(|i| i.colour);
+    let meet = if planted!("mut-epi05-colour-max") {
+        colours.max_by_key(|c| c.rank())
+    } else {
+        colours.reduce(colour_meet)
+    };
+    cap_colour(
+        meet.unwrap_or(EvidenceColour::Unrated),
+        Some(about),
+        scope_qualification,
+    )
+}
+
+pub(crate) fn cap_colour(
+    meet: EvidenceColour,
+    about: Option<About>,
+    scope_qualification: Option<QualificationRef>,
+) -> EvidenceColour {
+    if matches!(about, Some(About::Record | About::Rule))
+        || !matches!(meet, EvidenceColour::Verified { .. })
+    {
+        return meet;
     }
+    scope_qualification.map_or(EvidenceColour::Estimated, |receipt| {
+        EvidenceColour::Validated { receipt }
+    })
 }
 
 // ---------- NL-5: availability ----------
@@ -356,26 +382,48 @@ pub fn conjunction(
     adjudication: Option<bool>,
     coverage_model: Option<ContentHash>,
 ) -> (Availability, bool) {
-    let has = |a: Availability| inputs.iter().any(|i| i.availability == a);
-    if has(Availability::Redacted) {
-        return (Availability::Redacted, false);
+    let inputs = inputs
+        .iter()
+        .map(|i| i.availability)
+        .filter(|&a| a != Availability::Stale || !planted!("mut-epi05-drop-stale"));
+    required_availability(inputs, adjudication == Some(true), coverage_model.is_some())
+}
+
+/// Preserve the most restrictive status, including an explicit redaction
+/// requested on the result. A missing observation is not an observed zero.
+pub(crate) fn required_availability(
+    inputs: impl IntoIterator<Item = Availability>,
+    independent: bool,
+    covered: bool,
+) -> (Availability, bool) {
+    use Availability::*;
+    let mut missing = false;
+    let mut result = Current;
+    for input in inputs {
+        match input {
+            NotObservable => missing = true,
+            Conflicted if independent => {}
+            _ => result = restrict(result, input),
+        }
     }
-    if has(Availability::Conflicted) && adjudication != Some(true) {
-        return (Availability::Conflicted, false);
+    if result != Current || !missing {
+        (result, false)
+    } else if covered {
+        (Current, true)
+    } else {
+        (Unknown, false)
     }
-    if has(Availability::Stale) {
-        return (Availability::Stale, false);
+}
+
+pub(crate) fn restrict(a: Availability, b: Availability) -> Availability {
+    use Availability::*;
+    match (a, b) {
+        (Redacted, _) | (_, Redacted) => Redacted,
+        (Conflicted, _) | (_, Conflicted) => Conflicted,
+        (Stale, _) | (_, Stale) => Stale,
+        (Unknown, _) | (_, Unknown) => Unknown,
+        _ => a,
     }
-    if has(Availability::Unknown) {
-        return (Availability::Unknown, false);
-    }
-    if has(Availability::NotObservable) {
-        return match coverage_model {
-            Some(_) => (Availability::Current, true),
-            None => (Availability::Unknown, false),
-        };
-    }
-    (Availability::Current, false)
 }
 
 // ---------- NL-10: the C-B1-01 constructor ----------
@@ -412,11 +460,68 @@ pub fn role_overlaps(fit: &[SliceUse], confirm: &[SliceUse]) -> Vec<ContentHash>
     confirm
         .iter()
         .filter(|c| {
-            fit.iter()
-                .any(|f| f.slice == c.slice || !f.lineage.is_disjoint(&c.lineage))
+            fit.iter().any(|f| {
+                f.slice == c.slice
+                    || f.lineage.contains(&c.slice)
+                    || c.lineage.contains(&f.slice)
+                    || !f.lineage.is_disjoint(&c.lineage)
+            })
         })
         .map(|c| c.slice)
         .collect()
+}
+
+/// Seasonal-naive comparator for one preselected season of the same
+/// series. The calendar and Waybill supply the eligible period and
+/// confirmatory slice. Gauge checks the complete read set at this origin
+/// before the fitted value can be used in a forecast (PO-YC-5).
+pub fn seasonal_naive<Q: crate::CanonicalQuantity>(
+    prior: &crate::Claim<Q>,
+    at: &crate::ClaimUse,
+    target: &SliceUse,
+    ev: &dyn crate::EvidenceRead,
+) -> Result<Q, Box<Refusal>> {
+    use crate::{ClaimValue, EvidenceRole, RoleBinding, UsePurpose, UseService};
+    let invalid =
+        || registered_refusal_by_code(250, "season unavailable at this origin", "PO-YC-5");
+    let overlap = || {
+        registered_refusal_by_code(
+            code_of(NlRule::Nl15).unwrap(),
+            "invalid fit or reused target",
+            "NL-15",
+        )
+    };
+    let RoleBinding::Assigned {
+        role: EvidenceRole::Calibrate,
+        plan,
+        slice,
+    } = *prior.scope().role()
+    else {
+        return Err(overlap());
+    };
+    let assessed = UseService::new_uncached().assess(prior.id(), at, ev)?;
+    let cut = ev.resolved_cut(at.cut())?;
+    if at.purpose() != UsePurpose::DecisionInput
+        || prior.availability() != Availability::Current
+        || assessed.freshness() != Availability::Current
+        || cut.roles() != Some(plan)
+    {
+        return Err(invalid());
+    }
+    let lineage = crate::recipient::delivered_inputs(prior, &prior.canonical(), at, &cut, ev)
+        .filter(|ids| !ids.is_empty())
+        .ok_or_else(invalid)?;
+    let fit = SliceUse {
+        slice: slice.digest(),
+        lineage,
+    };
+    if !role_overlaps(&[fit], std::slice::from_ref(target)).is_empty() {
+        return Err(overlap());
+    }
+    match prior.value() {
+        ClaimValue::Exact(q) => Ok(q.clone()),
+        _ => Err(invalid()),
+    }
 }
 
 // ---------- the derivation check ----------
@@ -428,259 +533,222 @@ pub fn check_derivation(
     draft: &DerivationDraft,
     closure: &[ClosureInput],
 ) -> Result<(CheckedLabels, Vec<NlFinding>), Vec<NlFinding>> {
+    use NlRule::*;
     let at = draft.id;
-    let mut f: Vec<NlFinding> = Vec::new();
+    let mut findings = Vec::new();
+    let mut lower =
+        |rule, field, requested: &dyn std::fmt::Debug, computed: &dyn std::fmt::Debug| {
+            findings.push(demote(
+                rule,
+                at,
+                field,
+                format!("{requested:?}"),
+                format!("{computed:?}"),
+            ));
+        };
 
-    // NL-1 colour.
+    // NL-1…5. Compute the label before comparing it with the request.
     let colour = computed_colour(closure, draft.about, draft.scope_qualification);
     if !colour_le(draft.requested_colour, colour) {
-        f.push(demote(
-            NlRule::Nl1,
-            at,
-            "colour",
-            format!("{:?}", draft.requested_colour),
-            format!("{colour:?}"),
-        ));
+        lower(Nl1, "colour", &draft.requested_colour, &colour);
     }
-
-    // NL-2 class and floor: a derivation is Derived; the input floor survives; never Measured.
-    let floor: BTreeSet<EvidenceClass> = closure
+    let floor: BTreeSet<_> = closure
         .iter()
         .flat_map(|i| i.floor.iter().copied().chain([i.class]))
         .collect();
-    let class = if closure.iter().any(|i| i.synthetic) {
+    let origin = closure.iter().find(|i| {
+        i.synthetic
+            || i.class == EvidenceClass::Synthetic
+            || i.floor.contains(&EvidenceClass::Synthetic)
+    });
+    let synthetic = origin.is_some();
+    let class = if synthetic {
         EvidenceClass::Synthetic
+    } else if draft.requested_class == EvidenceClass::Measured
+        && planted!("mut-epi05-derived-as-measured")
+    {
+        EvidenceClass::Measured
     } else {
         EvidenceClass::Derived
     };
     if draft.requested_class != class {
-        f.push(demote(
-            NlRule::Nl2,
-            at,
-            "class",
-            format!("{:?}", draft.requested_class),
-            format!("{class:?}"),
-        ));
+        lower(Nl2, "class", &draft.requested_class, &class);
     }
-
-    // NL-3 attestation may change only authority.
-    if let Some(a) = draft.attestation
-        && (a.colour || a.class || a.support)
-    {
-        f.push(refuse_rule(NlRule::Nl3, at, None, "an attestation may change only authority; colour, class or support changed in the same step"));
-    }
-
-    // NL-4 calibration starts Unearned; only a receipt for the output's own family, scope, method
-    // and outcome record qualifies it.
+    let ledger = draft.calibration_source == CalibrationSource::Ledger;
     let calibration = match &draft.calibration_receipt {
-        Some((receipt, scope))
-            if *scope == draft.own_scope
-                && draft.calibration_source == CalibrationSource::Ledger =>
-        {
+        Some((receipt, scope)) if ledger && *scope == draft.own_scope => {
             CalibrationStatus::Qualified { receipt: *receipt }
+        }
+        _ if ledger
+            && closure.iter().any(|i| {
+                i.calibration == draft.requested_calibration
+                    && matches!(i.calibration, CalibrationStatus::Qualified { .. })
+            })
+            && planted!("mut-epi05-propagate-qualified") =>
+        {
+            draft.requested_calibration
         }
         _ => CalibrationStatus::Unearned,
     };
-    if draft.requested_calibration != calibration
-        && draft.calibration_source == CalibrationSource::Ledger
-    {
-        f.push(demote(
-            NlRule::Nl4,
-            at,
+    if ledger && draft.requested_calibration != calibration {
+        lower(
+            Nl4,
             "calibration",
-            format!("{:?}", draft.requested_calibration),
-            format!("{calibration:?}"),
-        ));
+            &draft.requested_calibration,
+            &calibration,
+        );
     }
-
-    // NL-5 availability conjunction.
     let (availability, negative_evidence) =
         conjunction(closure, draft.adjudication, draft.coverage_model);
     if draft.requested_availability != availability {
-        f.push(demote(
-            NlRule::Nl5,
-            at,
+        lower(
+            Nl5,
             "availability",
-            format!("{:?}", draft.requested_availability),
-            format!("{availability:?}"),
-        ));
+            &draft.requested_availability,
+            &availability,
+        );
     }
 
-    // NL-6 refusal absorption.
-    let refused_input = closure.iter().find(|i| i.refused.is_some());
-    let mut refused = None;
-    if let Some(r) = refused_input {
-        match &draft.refused_input {
-            Some(RefusedInputHandling::Fill) => {
-                f.push(refuse_rule(
-                    NlRule::Nl6,
-                    at,
-                    Some(r.id),
-                    "a zero, midpoint or imputed fill for a refused input",
-                ));
-            }
-            Some(RefusedInputHandling::Fallback {
-                names,
-                reruns_guards: true,
-            }) if *names == r.id => {}
-            _ => {
-                let code = r.refused.expect("refused input");
-                refused = Some(code);
-                f.push(refuse(
-                    NlRule::Nl6,
-                    at,
-                    Some(r.id),
-                    code,
-                    "a required input is refused; the refusal absorbs the output",
-                ));
-            }
-        }
-    }
-
-    // NL-7 confidentiality joins monotonically; release beyond the audience is refused.
-    let restrictions: BTreeSet<String> = closure
-        .iter()
-        .flat_map(|i| i.restrictions.iter().cloned())
-        .chain(draft.session_restrictions.iter().cloned())
-        .collect();
-    if !restrictions.is_subset(&draft.audience) {
-        f.push(refuse_rule(
-            NlRule::Nl7,
-            at,
-            None,
-            "the output inherits restrictions its audience may not read",
-        ));
-    }
-
-    // NL-8 caller-supplied scores or statuses.
-    if draft.calibration_source == CalibrationSource::Caller
-        && draft.requested_calibration != CalibrationStatus::Unearned
-    {
-        f.push(refuse_rule(
-            NlRule::Nl8,
-            at,
-            None,
-            "a caller-supplied calibration status or score; only the ledger computes it",
-        ));
-    }
-
-    // NL-9 synthetic origin is absorbing.
-    let synthetic = closure.iter().any(|i| i.synthetic);
-    if synthetic && draft.offered_as_reported_real {
-        let cause = closure.iter().find(|i| i.synthetic).map(|i| i.id);
-        f.push(refuse_rule(
-            NlRule::Nl9,
-            at,
-            cause,
-            "synthetic lineage offered as reported real-world data",
-        ));
-    }
-
-    // NL-10 valid time.
-    if draft.valid_time == Some(ValidTimeSource::PublicationBracket) {
-        f.push(refuse_rule(
-            NlRule::Nl10,
-            at,
-            None,
-            "a publication bracket used as a valid-time bound",
-        ));
-    }
-    // A re-stamp with unchanged activity evidence never refreshes the vintage: the vintage stays the
-    // inputs' activity evidence, and the draft's fresher stamp is demoted.
-    let input_activity = closure.iter().filter_map(|i| i.activity).max();
+    // Re-stamping unchanged activity is a demotion, never a new observation.
+    let activity = closure.iter().filter_map(|i| i.activity);
     let vintage = match draft.restamped_activity {
-        Some(stamp) if closure.iter().any(|i| i.activity == Some(stamp)) => {
-            f.push(demote(
-                NlRule::Nl10,
+        Some(stamp) if activity.clone().any(|a| a == stamp) => {
+            findings.push(demote(
+                Nl10,
                 at,
                 "vintage",
                 "re-stamped".into(),
                 "unchanged activity evidence".into(),
             ));
-            input_activity
+            activity.max()
         }
         Some(stamp) => Some(stamp),
-        None => input_activity,
+        None => activity.max(),
     };
 
-    // NL-11 taint joins over inputs and read capabilities (LIC-3); ShareAlike never reaches Open.
+    // A fallback covers only the named input. In particular, its position
+    // must not allow a second refused parent to disappear.
+    for input in closure {
+        let Some(code) = input.refused else { continue };
+        let cause = Some(input.id);
+        match &draft.refused_input {
+            Some(RefusedInputHandling::Fill) => {
+                if !planted!("mut-epi05-midpoint-fill") {
+                    findings.push(refuse_rule(
+                        Nl6,
+                        at,
+                        cause,
+                        "a zero, midpoint or imputed fill for a refused input",
+                    ));
+                }
+            }
+            Some(RefusedInputHandling::Fallback {
+                names,
+                reruns_guards: true,
+            }) if *names == input.id => {}
+            _ => findings.push(refuse(
+                Nl6,
+                at,
+                cause,
+                code,
+                "a required input is refused; the refusal absorbs the output",
+            )),
+        }
+    }
+    let mut reject = |rule, cause, message| findings.push(refuse_rule(rule, at, cause, message));
+    if draft
+        .attestation
+        .is_some_and(|a| a.colour || a.class || a.support)
+        && !planted!("mut-epi05-attest-raises")
+    {
+        reject(Nl3, None, "attestation changed colour, class or support");
+    }
+    let restrictions: BTreeSet<_> = closure
+        .iter()
+        .flat_map(|i| &i.restrictions)
+        .chain(&draft.session_restrictions)
+        .cloned()
+        .collect();
+    if !restrictions.is_subset(&draft.audience) && !planted!("mut-epi05-digest-unrestricted") {
+        reject(Nl7, None, "audience lacks inherited permissions");
+    }
+    if !ledger
+        && draft.requested_calibration != CalibrationStatus::Unearned
+        && !planted!("mut-epi05-accept-caller-score")
+    {
+        reject(Nl8, None, "only the ledger can issue a score or status");
+    }
+    if let Some(input) = origin
+        && draft.offered_as_reported_real
+        && !planted!("mut-epi05-mirror-as-reported")
+    {
+        reject(Nl9, Some(input.id), "synthetic data offered as reported");
+    }
+    if draft.valid_time == Some(ValidTimeSource::PublicationBracket)
+        && !planted!("mut-epi05-bracket-as-valid")
+    {
+        reject(Nl10, None, "publication bracket used as valid time");
+    }
+
+    // LIC-3 includes comparison and training reads, not only direct inputs.
     let taint = closure
         .iter()
         .map(|i| &i.taint)
-        .chain(draft.read_capabilities.iter())
+        .chain(&draft.read_capabilities)
         .fold(Taint::default(), |acc, t| acc.join(t));
-    if draft.output_lane == LicenceLane::Open && !taint.publishable_open() {
-        f.push(refuse_rule(
-            NlRule::Nl11,
-            at,
-            None,
-            "ShareAlike or Private taint cannot reach an Open-lane output",
-        ));
+    if draft.output_lane == LicenceLane::Open
+        && !taint.publishable_open()
+        && !planted!("mut-epi05-sharealike-open")
+    {
+        reject(Nl11, None, "ShareAlike or Private inputs cannot be Open");
     }
-
-    // NL-12 fuel and shares.
-    if let Some(s) = draft.shares {
-        let fuel = closure.iter().find(|i| {
+    if let Some(share) = draft.shares {
+        if let Some(input) = closure.iter().find(|i| {
             matches!(
                 i.basis,
                 InputBasis::NeiInventoryFuel | InputBasis::LengthAllocation
             )
-        });
-        if let Some(i) = fuel {
-            f.push(refuse_rule(
-                NlRule::Nl12,
-                at,
-                Some(i.id),
-                "inventory-allocated fuel or a length allocation is no operator-share evidence",
-            ));
-        } else if s.shared_track && !s.independent_support {
-            f.push(refuse_rule(
-                NlRule::Nl12,
-                at,
-                None,
-                "operator shares on shared track without independent support",
-            ));
+        }) {
+            reject(
+                Nl12,
+                Some(input.id),
+                "fuel and length cannot establish shares",
+            );
+        } else if share.shared_track
+            && !share.independent_support
+            && !planted!("mut-epi05-shares-unsupported")
+        {
+            reject(Nl12, None, "shared track needs independent share evidence");
         }
     }
-
-    // NL-13 Form 55 stays system x month.
+    let basis = |b| closure.iter().find(|i| i.basis == b).map(|i| i.id);
     if draft.geographic_output
-        && let Some(i) = closure
-            .iter()
-            .find(|i| i.basis == InputBasis::Form55SystemMonth)
+        && let Some(id) = basis(InputBasis::Form55SystemMonth)
+        && !planted!("mut-epi05-hq-county")
     {
-        f.push(refuse_rule(
-            NlRule::Nl13,
-            at,
-            Some(i.id),
-            "Form 55 train-miles are system x month; no join makes them geographic",
-        ));
+        reject(Nl13, Some(id), "Form 55 has no geographic support");
     }
-
-    // NL-14 excluded-source tags never enter a consequential closure.
     if draft.consequential_use
-        && let Some(i) = closure
-            .iter()
-            .find(|i| i.basis == InputBasis::ExcludedSourceTag)
+        && let Some(id) = basis(InputBasis::ExcludedSourceTag)
+        && !planted!("mut-epi05-ett-tag")
     {
-        f.push(refuse_rule(NlRule::Nl14, at, Some(i.id), "an operating tag from an excluded source in a fitting, validation, attestation, curation or export closure"));
+        reject(Nl14, Some(id), "excluded tag in consequential use");
     }
-
-    // NL-15 fit and confirmation are disjoint per lineage group.
-    if !role_overlaps(&draft.fit, &draft.confirm).is_empty() {
-        f.push(refuse_rule(
-            NlRule::Nl15,
-            at,
-            None,
-            "a confirmatory slice shares a lineage group with a fit slice",
-        ));
+    if !role_overlaps(&draft.fit, &draft.confirm).is_empty()
+        && (!planted!("mut-epi05-mirror-as-validate")
+            || draft
+                .fit
+                .iter()
+                .any(|f| draft.confirm.iter().any(|c| f.slice == c.slice)))
+    {
+        reject(Nl15, None, "fit and confirmation share evidence");
     }
-
-    f.sort_by_key(|x| x.rule);
-    if f.iter()
+    findings.sort_by_key(|x| x.rule);
+    if findings
+        .iter()
         .any(|x| matches!(x.outcome, NlOutcome::Refuse { .. }))
     {
-        return Err(f);
+        return Err(findings);
     }
     Ok((
         CheckedLabels {
@@ -693,10 +761,10 @@ pub fn check_derivation(
             taint,
             synthetic,
             restrictions,
-            refused,
+            refused: None,
             vintage,
         },
-        f,
+        findings,
     ))
 }
 
@@ -784,7 +852,8 @@ pub struct ClaimView {
 }
 
 fn fresher(shown: Availability, assessed: Availability) -> bool {
-    shown == Availability::Current && assessed != Availability::Current
+    restrict(shown, assessed) != shown
+        || (shown == Availability::Current && assessed != Availability::Current)
 }
 
 /// The renderer gate: a value for a refusal (KILL-EPI-3), a dropped scope, a fresher availability than
@@ -802,32 +871,107 @@ pub fn check_rendering(r: &RenderedProjection, claim: &ClaimView) -> Vec<NlFindi
         x.kill_epi3 = kill;
         f.push(x);
     };
-    if claim.refused && r.value_shown {
+    if claim.id != r.claim {
+        gate(NlRule::Render, "display belongs to another Claim", true);
+    }
+    if claim.refused && r.value_shown && !planted!("mut-epi05-render-value-for-refusal") {
         gate(NlRule::Nl6, "a value rendered for a refused Claim", true);
     }
     if !r.scope_shown {
-        gate(
-            NlRule::Render,
-            "the rendering drops the evidence scope",
-            true,
-        );
+        gate(NlRule::Render, "evidence scope missing or changed", true);
     }
     if fresher(r.availability_shown, claim.availability) {
-        gate(
-            NlRule::Render,
-            "the rendering shows a fresher availability than the Claim's assessment",
-            false,
-        );
+        gate(NlRule::Render, "display is fresher than assessment", false);
+    }
+    if claim.availability == Availability::Redacted && r.value_shown {
+        gate(NlRule::Render, "display exposes a redacted value", false);
     }
     if claim.has_redactions
         && (r.leaked_in_counts || r.leaked_in_explanation || r.leaked_in_repair_hint)
     {
-        gate(
-            NlRule::Render,
-            "a redaction leaks through a count, an explanation or a repair hint",
-            false,
-        );
+        gate(NlRule::Render, "display exposes redacted data", false);
     }
     f.sort_by_key(|x| x.rule);
     f
+}
+
+/// Actual slots offered to an outward renderer. The policy shape deliberately
+/// has no actor or scope slots. Its companion scope must travel with it.
+/// A redacted result cannot supply even the presence of an annotation.
+pub struct Display<'a> {
+    pub claim: ClaimId,
+    pub scope: Option<&'a crate::ScopeKey>,
+    pub features: &'a crate::FixedShape,
+    pub observed_at: Option<frr_core::time::UtcMillis>,
+    pub count: Option<u64>,
+    pub explanation: Option<&'a str>,
+    pub repair_hint: Option<&'a str>,
+}
+
+impl<'a> Display<'a> {
+    /// Bind generated documentation and the reference encoder to the same
+    /// assessment. Only the checked document implements Serialize.
+    pub fn checked<Q: crate::CanonicalQuantity>(
+        self,
+        source: &crate::Claim<Q>,
+        assessment: Option<&crate::UseAssessment>,
+    ) -> Result<impl serde::Serialize + 'a + use<'a, Q>, Box<Refusal>> {
+        let status = assessment.map_or(source.availability(), |a| a.freshness());
+        let availability = restrict(status, source.availability());
+        let view = ClaimView {
+            id: source.id(),
+            availability,
+            refused: matches!(source.value(), crate::ClaimValue::Refused(_)),
+            has_redactions: availability == Availability::Redacted,
+        };
+        let shown = RenderedProjection {
+            claim: self.claim,
+            value_shown: self.features.presence().has_any_numeric()
+                || self.features.category().is_some(),
+            scope_shown: self.scope == Some(source.scope())
+                && assessment.is_none_or(|a| {
+                    a.claim() == source.id() && a.use_at().expected_scope() == source.scope()
+                }),
+            availability_shown: self.features.availability(),
+            leaked_in_counts: self.count.is_some(),
+            leaked_in_explanation: self.explanation.is_some(),
+            leaked_in_repair_hint: self.repair_hint.is_some(),
+        };
+        for finding in check_rendering(&shown, &view) {
+            if let NlOutcome::Refuse { refusal, .. } = finding.outcome {
+                return Err(refusal);
+            }
+        }
+        // A self-consistent mask does not bind the displayed value to the
+        // issued Claim. Check the exact reference, including any reported age.
+        let matches = match self.observed_at {
+            Some(at) => crate::proj::encode_at(source, at).is_ok_and(|f| &f == self.features),
+            None => &crate::proj::encode(source) == self.features,
+        };
+        if !matches || source.verify_id().is_err() || crate::proj::conforms(self.features).is_err()
+        {
+            return Err(registered_refusal_by_code(
+                code_of(NlRule::Render).unwrap(),
+                "projection does not match the issued Claim",
+                "KILL-EPI-3",
+            ));
+        }
+        #[derive(serde::Serialize)]
+        struct Document<'a> {
+            claim: ClaimId,
+            scope: &'a crate::ScopeKey,
+            features: &'a crate::FixedShape,
+            count: Option<u64>,
+            explanation: Option<&'a str>,
+            repair_hint: Option<&'a str>,
+        }
+        Ok(Document {
+            claim: self.claim,
+            scope: self.scope.expect("scope checked"),
+            features: self.features,
+            count: self.count,
+            explanation: self.explanation,
+            repair_hint: self.repair_hint,
+        })
+    }
 }

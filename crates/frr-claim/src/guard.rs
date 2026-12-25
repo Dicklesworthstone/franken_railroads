@@ -184,29 +184,12 @@ impl ClaimUse {
         }
     }
 
-    pub const fn cut(&self) -> EvidenceCutId {
-        self.cut
-    }
-
-    pub const fn principal(&self) -> PrincipalRef {
-        self.principal
-    }
-
-    pub const fn purpose(&self) -> UsePurpose {
-        self.purpose
-    }
-
-    pub const fn expected_scope(&self) -> &ScopeKey {
-        &self.expected_scope
-    }
-
-    pub const fn requested_lane(&self) -> LicenceLane {
-        self.requested_lane
-    }
-
-    pub const fn context(&self) -> &UseContext {
-        &self.context
-    }
+    read_field!(cut: EvidenceCutId);
+    read_field!(principal: PrincipalRef);
+    read_field!(purpose: UsePurpose);
+    read_field!(expected_scope: &ScopeKey);
+    read_field!(requested_lane: LicenceLane);
+    read_field!(context: &UseContext);
 }
 
 /// Separate use-time answer referencing an immutable [`ClaimId`] without ever
@@ -240,29 +223,12 @@ impl UseAssessment {
         }
     }
 
-    pub const fn claim(&self) -> ClaimId {
-        self.claim
-    }
-
-    pub const fn use_at(&self) -> &ClaimUse {
-        &self.use_at
-    }
-
-    pub const fn freshness(&self) -> Availability {
-        self.freshness
-    }
-
-    pub const fn redaction(&self) -> RedactionRef {
-        self.redaction
-    }
-
-    pub const fn qualification(&self) -> QualificationStateRef {
-        self.qualification
-    }
-
-    pub fn witnesses(&self) -> &[GuardWitness] {
-        &self.witnesses
-    }
+    read_field!(claim: ClaimId);
+    read_field!(use_at: &ClaimUse);
+    read_field!(freshness: Availability);
+    read_field!(redaction: RedactionRef);
+    read_field!(qualification: QualificationStateRef);
+    read_field!(witnesses: &[GuardWitness]);
 
     /// Rebuild a cache-hit assessment carrying the actual `new_use_at` (with
     /// its actual `evaluated_at`) while preserving static witnesses.
@@ -324,33 +290,13 @@ impl CurrentUseView {
         }
     }
 
-    pub const fn principal(&self) -> PrincipalRef {
-        self.principal
-    }
-
-    pub const fn capabilities(&self) -> AccessScopeRef {
-        self.capabilities
-    }
-
-    pub const fn purpose(&self) -> UsePurpose {
-        self.purpose
-    }
-
-    pub const fn delivery(&self) -> Option<DeliveryCursor> {
-        self.delivery
-    }
-
-    pub const fn permissions(&self) -> PermissionRevisionRef {
-        self.permissions
-    }
-
-    pub const fn dependency_heads(&self) -> AnchorRef {
-        self.dependency_heads
-    }
-
-    pub const fn qualification_ledger(&self) -> LedgerPositionRef {
-        self.qualification_ledger
-    }
+    read_field!(principal: PrincipalRef);
+    read_field!(capabilities: AccessScopeRef);
+    read_field!(purpose: UsePurpose);
+    read_field!(delivery: Option<DeliveryCursor>);
+    read_field!(permissions: PermissionRevisionRef);
+    read_field!(dependency_heads: AnchorRef);
+    read_field!(qualification_ledger: LedgerPositionRef);
 }
 
 /// Immutable check record returned by [`EvidenceRead::resolve_check`] (§8.3,
@@ -388,33 +334,13 @@ impl ResolvedCheck {
         }
     }
 
-    pub const fn receipt(&self) -> ContentHash {
-        self.receipt
-    }
-
-    pub const fn kind(&self) -> Option<ClaimType> {
-        self.kind
-    }
-
-    pub const fn specification(&self) -> ContentHash {
-        self.specification
-    }
-
-    pub const fn producer(&self) -> ProducerRef {
-        self.producer
-    }
-
-    pub const fn evaluated_subject(&self) -> ContentHash {
-        self.evaluated_subject
-    }
-
-    pub const fn scope(&self) -> EvaluationScopeRef {
-        self.scope
-    }
-
-    pub const fn result(&self) -> VerdictRef {
-        self.result
-    }
+    read_field!(receipt: ContentHash);
+    read_field!(kind: Option<ClaimType>);
+    read_field!(specification: ContentHash);
+    read_field!(producer: ProducerRef);
+    read_field!(evaluated_subject: ContentHash);
+    read_field!(scope: EvaluationScopeRef);
+    read_field!(result: VerdictRef);
 }
 
 /// Use-time guard trait (§8.2, BD-0019.4).
@@ -442,6 +368,9 @@ pub enum DependencyHeadStatus {
 /// arbitrary subsystem quantity types.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ClaimGuardMeta {
+    /// The immutable provenance pins, even when use requests a later cut.
+    pub issued_at: EvidenceCutId,
+    pub used_inputs: ReadSetRef,
     pub scope: ScopeKey,
     pub unit: UnitRef,
     pub lane: LicenceLane,
@@ -519,6 +448,35 @@ pub(crate) fn principal_safe_wall_refusal(code: u16, restricted_count: usize) ->
     )
 }
 
+fn unbounded() -> Bounds<UtcMillis> {
+    Bounds::new(Bound::Unbounded, Bound::Unbounded).expect("unbounded")
+}
+
+fn guard_meta(evidence: &dyn EvidenceRead, claim: ClaimId) -> Result<ClaimGuardMeta, Box<Refusal>> {
+    evidence.claim_guard_meta(claim).ok_or_else(|| {
+        registered_refusal_by_name(
+            ROW_INFORMATION_CUT_INELIGIBLE,
+            "missing ClaimGuardMeta for canonical Claim",
+            "frr-claim::guard::missing_meta",
+        )
+    })
+}
+
+fn verified_cut(
+    evidence: &dyn EvidenceRead,
+    id: EvidenceCutId,
+) -> Result<ResolvedCut, Box<Refusal>> {
+    let cut = evidence.resolved_cut(id)?;
+    if verify_resolved_cut(&cut, id).is_err() {
+        return Err(registered_refusal_by_code(
+            ROW_DIGEST_FAILURE_CODE,
+            "resolved evidence cut digest verification failed",
+            "frr-claim::guard::row1::cut_digest",
+        ));
+    }
+    Ok(cut)
+}
+
 /// Bind the view before a cache lookup and in standalone guard/port calls.
 pub(crate) fn checked_view(
     view: CurrentUseViewRef,
@@ -537,7 +495,7 @@ pub(crate) fn checked_view(
 
     // Bind the already-resolved cut to this desk before either a warm or
     // cold use. A current view cannot spend a later delivery revision.
-    let cut = evidence.resolved_cut(use_at.cut())?;
+    let cut = verified_cut(evidence, use_at.cut())?;
     if let crate::InformationCut::Actor {
         principal,
         delivery,
@@ -567,6 +525,9 @@ pub(crate) fn checked_view(
     if let Some(trusted_ref) = evidence.trusted_current_view(use_at.principal(), use_at.purpose())
         && trusted_ref != view
     {
+        #[cfg(feature = "mut-epi10-caller-context")]
+        eprintln!("MUTANT_ACTIVATED: mut-epi10-caller-context (accept superseded caller view)");
+        #[cfg(not(feature = "mut-epi10-caller-context"))]
         return Err(registered_refusal_by_code(
             ROW_STALE_ANCHOR_CODE,
             "superseded CurrentUseViewRef rejected for current use",
@@ -575,15 +536,12 @@ pub(crate) fn checked_view(
     }
     if let Some(trusted_head) =
         evidence.trusted_dependency_head(use_at.principal(), use_at.purpose())
-        && let (Some(supplied_ts), Some(trusted_ts)) = (
-            evidence.anchor_time(current_view.dependency_heads()),
-            evidence.anchor_time(trusted_head),
-        )
-        && supplied_ts < trusted_ts
+        // Commits can share a clock tick. Missing times also prove no identity.
+        && current_view.dependency_heads() != trusted_head
     {
         return Err(registered_refusal_by_code(
             ROW_STALE_ANCHOR_CODE,
-            "supplied dependency_heads anchor is older than trusted current anchor",
+            "supplied dependency_heads anchor differs from trusted current anchor",
             "frr-claim::guard::row1::caller_anchor",
         ));
     }
@@ -612,14 +570,27 @@ impl ClaimGuard for AnchorDeliveryVintageGuard {
             ));
         }
 
-        // 2. Resolve EvidenceCutId and verify cut body digest (RC-525).
-        let cut = evidence.resolved_cut(use_at.cut())?;
-        if verify_resolved_cut(&cut, use_at.cut()).is_err() {
-            return Err(registered_refusal_by_code(
-                ROW_DIGEST_FAILURE_CODE,
-                "resolved evidence cut digest verification failed",
-                "frr-claim::guard::row1::cut_digest",
-            ));
+        let cut = verified_cut(evidence, use_at.cut())?;
+        let meta = guard_meta(evidence, claim)?;
+        if meta.issued_at != use_at.cut() {
+            let issued = verified_cut(evidence, meta.issued_at)?;
+            let world = |c: &ResolvedCut| c.as_of().simulation().map(|s| (s.world, s.epoch));
+            // A new cutoff may admit additional bytes. It cannot change the
+            // actor, role plan or simulated world, or hide a consumed input.
+            if issued.roles() != cut.roles()
+                || world(&issued) != world(&cut)
+                || issued.as_of().information() != cut.as_of().information()
+                || !evidence
+                    .read_set_members(meta.used_inputs)
+                    .zip(evidence.resolved_cut_eligible(use_at.cut()))
+                    .is_some_and(|(used, allowed)| used.is_subset(&allowed))
+            {
+                return Err(registered_refusal_by_name(
+                    ROW_INFORMATION_CUT_INELIGIBLE,
+                    "requested cut does not preserve the issuance scope and inputs",
+                    "frr-claim::guard::row1::issuance",
+                ));
+            }
         }
 
         let stable_during = match use_at.context() {
@@ -648,6 +619,11 @@ impl ClaimGuard for AnchorDeliveryVintageGuard {
                     current_view.delivery(),
                 ) {
                     DependencyHeadStatus::Current => {}
+                    #[cfg(feature = "mut-epi10-head-ignored")]
+                    _ => eprintln!(
+                        "MUTANT_ACTIVATED: mut-epi10-head-ignored (ignore changed dependency)"
+                    ),
+                    #[cfg(not(feature = "mut-epi10-head-ignored"))]
                     DependencyHeadStatus::Stale | DependencyHeadStatus::Conflicted => {
                         return Err(registered_refusal_by_code(
                             ROW_STALE_ANCHOR_CODE,
@@ -669,33 +645,15 @@ impl ClaimGuard for AnchorDeliveryVintageGuard {
                     ));
                 }
 
-                // Check report freshness window at evaluated_at (two-sided stability).
-                if let Some(meta) = evidence.claim_guard_meta(claim) {
-                    if let Some(fresh_bounds) = meta.freshness_window {
-                        let in_lower = match fresh_bounds.lower() {
-                            Bound::Unbounded => true,
-                            Bound::Closed(lo) => *evaluated_at >= *lo,
-                            Bound::Open(lo) => *evaluated_at > *lo,
-                        };
-                        let in_upper = match fresh_bounds.upper() {
-                            Bound::Unbounded => true,
-                            Bound::Closed(hi) => *evaluated_at <= *hi,
-                            Bound::Open(hi) => *evaluated_at < *hi,
-                        };
-                        if !(in_lower && in_upper) {
-                            return Err(registered_refusal_by_code(
-                                ROW_STALE_ANCHOR_CODE,
-                                "Claim freshness window does not cover evaluated_at",
-                                "frr-claim::guard::row1::freshness",
-                            ));
-                        }
-                        Some(fresh_bounds)
-                    } else {
-                        Some(Bounds::new(Bound::Unbounded, Bound::Unbounded).expect("unbounded"))
-                    }
-                } else {
-                    Some(Bounds::new(Bound::Unbounded, Bound::Unbounded).expect("unbounded"))
+                let bounds = meta.freshness_window.unwrap_or_else(unbounded);
+                if !bounds.contains(evaluated_at) {
+                    return Err(registered_refusal_by_code(
+                        ROW_STALE_ANCHOR_CODE,
+                        "Claim freshness window does not cover evaluated_at",
+                        "frr-claim::guard::row1::freshness",
+                    ));
                 }
+                Some(bounds)
             }
         };
 
@@ -719,13 +677,7 @@ impl ClaimGuard for SupportArithmeticGuard {
         use_at: &ClaimUse,
         evidence: &dyn EvidenceRead,
     ) -> Result<GuardWitness, Box<Refusal>> {
-        let meta = evidence.claim_guard_meta(claim).ok_or_else(|| {
-            registered_refusal_by_name(
-                ROW_INFORMATION_CUT_INELIGIBLE,
-                "missing ClaimGuardMeta for canonical Claim (fail closed on scope/unit check)",
-                "frr-claim::guard::row2::missing_meta",
-            )
-        })?;
+        let meta = guard_meta(evidence, claim)?;
         if let Some(expected_unit) = meta.expected_unit
             && meta.unit != expected_unit
         {
@@ -746,7 +698,7 @@ impl ClaimGuard for SupportArithmeticGuard {
             guard_id_support_arithmetic(),
             builtin_guard_revision(),
             Blake3::hash(b"row2:pass"),
-            Some(Bounds::new(Bound::Unbounded, Bound::Unbounded).expect("unbounded")),
+            Some(unbounded()),
         ))
     }
 }
@@ -763,13 +715,7 @@ impl ClaimGuard for IdentifiabilityUncertaintyGuard {
         use_at: &ClaimUse,
         evidence: &dyn EvidenceRead,
     ) -> Result<GuardWitness, Box<Refusal>> {
-        let meta = evidence.claim_guard_meta(claim).ok_or_else(|| {
-            registered_refusal_by_name(
-                ROW_INFORMATION_CUT_INELIGIBLE,
-                "missing ClaimGuardMeta for canonical Claim (fail closed on UU/applicability check)",
-                "frr-claim::guard::row3::missing_meta",
-            )
-        })?;
+        let meta = guard_meta(evidence, claim)?;
         if !meta.within_applicability_domain {
             return Err(registered_refusal_by_code(
                 ROW_UNIDENTIFIED_CODE,
@@ -796,7 +742,7 @@ impl ClaimGuard for IdentifiabilityUncertaintyGuard {
             guard_id_identifiability_uncertainty(),
             builtin_guard_revision(),
             Blake3::hash(b"row3:pass"),
-            Some(Bounds::new(Bound::Unbounded, Bound::Unbounded).expect("unbounded")),
+            Some(unbounded()),
         ))
     }
 }
@@ -822,13 +768,7 @@ impl ClaimGuard for LicenceWallDisclosureGuard {
             ));
         }
 
-        let meta = evidence.claim_guard_meta(claim).ok_or_else(|| {
-            registered_refusal_by_name(
-                ROW_INFORMATION_CUT_INELIGIBLE,
-                "missing ClaimGuardMeta for canonical Claim (fail closed on licence wall check)",
-                "frr-claim::guard::row4::missing_meta",
-            )
-        })?;
+        let meta = guard_meta(evidence, claim)?;
         if !lane_permits(meta.lane, use_at.requested_lane()) {
             // Principal-safe refusal: zero hidden ClaimId or private state (test 12).
             let code = if meta.lane == LicenceLane::Private {
@@ -865,7 +805,7 @@ impl ClaimGuard for LicenceWallDisclosureGuard {
                     }
                     Some(bounds)
                 } else {
-                    Some(Bounds::new(Bound::Unbounded, Bound::Unbounded).expect("unbounded"))
+                    Some(unbounded())
                 }
             }
         };
@@ -943,6 +883,7 @@ pub struct FixtureEvidence {
     historical_allowed_principals: BTreeSet<(PrincipalRef, AssessmentRef)>,
     historical_revoked_principals: BTreeSet<(PrincipalRef, AssessmentRef)>,
     dependency_statuses: BTreeMap<(ClaimId, AnchorRef), DependencyHeadStatus>,
+    delivery_statuses: BTreeMap<(ClaimId, AnchorRef, Vec<u8>), DependencyHeadStatus>,
     qualification_statuses: BTreeMap<(ClaimId, LedgerPositionRef), CalibrationStatus>,
     grant_windows:
         BTreeMap<(PermissionRevisionRef, PrincipalRef, UsePurpose, ClaimId), GrantWindow>,
@@ -1172,6 +1113,19 @@ impl FixtureEvidence {
         status: DependencyHeadStatus,
     ) {
         self.dependency_statuses.insert((claim, head), status);
+    }
+
+    /// Pin the dependency projection at an exact recipient position. Other
+    /// positions retain the general status for this claim and anchor.
+    pub fn set_delivery_status(
+        &mut self,
+        claim: ClaimId,
+        head: AnchorRef,
+        cursor: DeliveryCursor,
+        status: DependencyHeadStatus,
+    ) {
+        self.delivery_statuses
+            .insert((claim, head, cursor.to_bytes()), status);
     }
 
     pub fn set_qualification_status(
@@ -1449,10 +1403,11 @@ impl EvidenceRead for FixtureEvidence {
         &self,
         claim: ClaimId,
         head: AnchorRef,
-        _delivery: Option<DeliveryCursor>,
+        delivery: Option<DeliveryCursor>,
     ) -> DependencyHeadStatus {
-        self.dependency_statuses
-            .get(&(claim, head))
+        delivery
+            .and_then(|d| self.delivery_statuses.get(&(claim, head, d.to_bytes())))
+            .or_else(|| self.dependency_statuses.get(&(claim, head)))
             .copied()
             .unwrap_or(DependencyHeadStatus::Current)
     }

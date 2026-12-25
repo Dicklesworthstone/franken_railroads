@@ -130,21 +130,10 @@ impl AsOf {
         }
     }
 
-    pub const fn anchor(&self) -> AnchorRef {
-        self.anchor
-    }
-
-    pub const fn cutoff(&self) -> UtcMillis {
-        self.cutoff
-    }
-
-    pub const fn information(&self) -> &InformationCut {
-        &self.information
-    }
-
-    pub const fn simulation(&self) -> Option<SimCursor> {
-        self.simulation
-    }
+    read_field!(anchor: AnchorRef);
+    read_field!(cutoff: UtcMillis);
+    read_field!(information: &InformationCut);
+    read_field!(simulation: Option<SimCursor>);
 
     pub(crate) fn encode_canonical(&self, out: &mut Vec<u8>) {
         put_anchor(out, self.anchor);
@@ -232,21 +221,10 @@ pub struct ResolvedCut {
 }
 
 impl ResolvedCut {
-    pub const fn as_of(&self) -> &AsOf {
-        &self.as_of
-    }
-
-    pub const fn lane_ceiling(&self) -> LicenceLane {
-        self.lane_ceiling
-    }
-
-    pub const fn roles(&self) -> Option<RolePlanRef> {
-        self.roles
-    }
-
-    pub const fn eligible(&self) -> ReadSetRef {
-        self.eligible
-    }
+    read_field!(as_of: &AsOf);
+    read_field!(lane_ceiling: LicenceLane);
+    read_field!(roles: Option<RolePlanRef>);
+    read_field!(eligible: ReadSetRef);
 
     /// True iff this cut is a `PublicHindcast` and its outputs must be labelled
     /// `reconstructed_first_known` (§6.3, §11, BD-0019.3 test 11).
@@ -554,6 +532,18 @@ pub fn resolve(
             materialized_anchor_time.get(),
             requested_anchor_time.get()
         )));
+    }
+
+    // Check both the eligible read set and (below) its declared closure.
+    // A manifest can omit a member from the dependency list.
+    if let Some(witness) = &hindcast_witness
+        && !evidence
+            .read_set_members(manifest.eligible)
+            .is_some_and(|inputs| inputs.is_subset(&witness.covered_inputs))
+    {
+        return Err(refuse_hindcast_no_witness(
+            "availability witness does not establish public release of the eligible read set",
+        ));
     }
 
     // Eligibility of the cursor does not confer visibility of all the

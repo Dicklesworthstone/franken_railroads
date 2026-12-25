@@ -68,6 +68,7 @@ fn leaf(
     let access = ReadSetRef::from_digest(h(32));
     ev.insert_anchor(anchor, time);
     ev.insert_read_set(used, [source.digest()].into());
+    ev.insert_read_set(access, [source.digest()].into());
     ev.insert_cut_manifest(
         anchor,
         time,
@@ -117,6 +118,7 @@ fn leaf(
     let (mut reread, ..) = common::MemoryEvidenceReader::standard();
     reread.cuts.insert(id, [source.digest()].into());
     reread.read_sets.insert(used, [source.digest()].into());
+    reread.read_sets.insert(access, [source.digest()].into());
     reread.recomputed_digests.insert(source, source.digest());
     assert_eq!(
         Claim::source_leaf(req.clone(), &reread).unwrap().id(),

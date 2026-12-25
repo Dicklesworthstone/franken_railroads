@@ -840,3 +840,123 @@ fn derive_applies_nl4_nl5() {
         Availability::Current
     );
 }
+
+/// A declared parent that never entered the closure would escape both the
+/// inherited licence and the evidence-colour calculation.
+#[test]
+fn derive_binds_the_complete_parent_list() {
+    let (reader, cut, used, access, src) = MemoryEvidenceReader::standard();
+    let leaf = base_leaf_request(cut, used, access, src);
+    let a = Claim::source_leaf(leaf.clone(), &reader).unwrap();
+    let mut other = leaf;
+    other.value = ClaimValue::Exact(43);
+    let b = Claim::source_leaf(other, &reader).unwrap();
+    let request = |parents: &[&Claim<i64>]| {
+        base_derive_request(
+            parents,
+            cut,
+            used,
+            access,
+            a.unit(),
+            *a.scope().support().space(),
+        )
+    };
+    for ids in [vec![&a, &b], vec![&a, &a], vec![&b]] {
+        let err = Claim::derive(request(&ids), &[&a], &reader).unwrap_err();
+        assert_eq!(
+            err.row_name(),
+            Some(frr_claim::ROW_INFORMATION_CUT_INELIGIBLE)
+        );
+    }
+    let implicit = Claim::derive(request(&[]), &[&a], &reader).unwrap();
+    assert_eq!(implicit.provenance().parents(), &[a.id()]);
+    let explicit = Claim::derive(request(&[&b, &a]), &[&a, &b], &reader).unwrap();
+    assert_eq!(explicit.provenance().parents(), &[b.id(), a.id()]);
+    let mut body = serde_json::to_value(&a).unwrap();
+    body["id"] = serde_json::to_value(b.id()).unwrap();
+    let substituted: Claim<i64> = serde_json::from_value(body).unwrap();
+    let err = Claim::derive(request(&[&b]), &[&substituted], &reader).unwrap_err();
+    assert_eq!(err.code().unwrap().raw(), ROW_DIGEST_FAILURE_CODE);
+    eprintln!("only the supplied parents enter the closure, each with a verified body");
+}
+
+/// County fuel to freight work changes the unit. It can be an uncertain
+/// estimate on the same cohort, never an exact sum or a lane upgrade.
+#[test]
+fn scale_estimate_preserves_parent_restrictions() {
+    let (mut reader, cut, used, access, src) = MemoryEvidenceReader::standard();
+    let mut leaf = base_leaf_request(cut, used, access, src);
+    leaf.declared_taint = Taint::new(BTreeSet::new(), true, BTreeSet::new());
+    leaf.availability = Availability::Stale;
+    let parent = Claim::source_leaf(leaf, &reader).unwrap();
+    let mut q = base_derive_request(
+        &[&parent],
+        cut,
+        used,
+        access,
+        UnitRef::from_digest(h(177)),
+        *parent.scope().support().space(),
+    );
+    reader
+        .estimand_abouts
+        .insert(q.scope.estimand(), About::World);
+    q.plane = parent.plane();
+    q.knowledge = KnowledgeState::Bounded(BoundWitnessRef::from_digest(h(181)));
+    q.value = ClaimValue::Interval {
+        ends: Bounds::new(Bound::Closed(8), Bound::Closed(12)).unwrap(),
+        kind: IntervalKind::FeasibleSet {
+            region: RegionSemantics::Sensitivity(SensitivityDomain::new(
+                DomainRule::Registered {
+                    spec: ScenarioSpecRef::from_digest(h(180)),
+                },
+                frr_claim::scope::MethodCardId::from_digest(h(179)),
+            )),
+        },
+    };
+    let apply = |request| Claim::estimate_from(request, &parent, &reader);
+    assert_eq!(
+        apply(q.clone()).unwrap_err().code().unwrap().raw(),
+        151,
+        "no scale witness"
+    );
+    q.provenance = Provenance::new(
+        vec![parent.id()],
+        vec![src],
+        Some(RecipeRef::from_digest(h(69))),
+        cut,
+        used,
+        access,
+        vec![WitnessRef::from_digest(h(178))],
+    );
+    assert_eq!(
+        Claim::derive(q.clone(), &[&parent], &reader)
+            .unwrap_err()
+            .code()
+            .unwrap()
+            .raw(),
+        150
+    );
+    let estimate = apply(q.clone()).unwrap();
+    estimate.verify_id().unwrap();
+    assert_eq!(estimate.availability(), Availability::Stale);
+    assert_eq!(estimate.class(), EvidenceClass::Estimated);
+    assert_eq!(estimate.colour(), EvidenceColour::Estimated);
+    assert!(estimate.licence().taint().share_alike());
+    assert_eq!(estimate.provenance().parents(), &[parent.id()]);
+    let mut wrong = q.clone();
+    wrong.scope = ScopeKey::new(
+        q.scope.estimand(),
+        *q.scope.support(),
+        VintageRef::from_digest(h(99)),
+        *q.scope.role(),
+    );
+    assert_eq!(apply(wrong).unwrap_err().code().unwrap().raw(), 151);
+    let mut qualified = q.clone();
+    qualified.scope_qualification = Some(QualificationRef::from_digest(h(75)));
+    assert_eq!(apply(qualified).unwrap_err().code().unwrap().raw(), 151);
+    q.value = ClaimValue::Exact(10);
+    assert_eq!(apply(q).unwrap_err().code().unwrap().raw(), 151);
+    eprintln!(
+        "estimated scale inherits ShareAlike and stale, exact or qualified conversions denied"
+    );
+}

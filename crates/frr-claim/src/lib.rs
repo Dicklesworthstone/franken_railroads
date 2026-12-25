@@ -7,6 +7,26 @@
 
 #![forbid(unsafe_code)]
 
+// One immutable accessor convention for Claim and the evidence records it
+// exposes. Collections only yield slices, never mutable storage.
+macro_rules! read_field {
+    ($field:ident: &[$element:ty]) => {
+        pub fn $field(&self) -> &[$element] {
+            &self.$field
+        }
+    };
+    ($field:ident: &$ty:ty) => {
+        pub const fn $field(&self) -> &$ty {
+            &self.$field
+        }
+    };
+    ($field:ident: $ty:ty) => {
+        pub const fn $field(&self) -> $ty {
+            self.$field
+        }
+    };
+}
+
 mod encode;
 
 pub mod cache;

@@ -12,6 +12,35 @@ pub struct RecipientProjection {
     pub continuation: ContentHash,
 }
 
+/// Recheck the actor's actual read set before the values can cross into
+/// either a report or a fitted comparator. Fail closed before disclosure.
+pub(crate) fn delivered_inputs<Q: CanonicalQuantity>(
+    claim: &Claim<Q>,
+    body: &CanonicalClaim,
+    at: &ClaimUse,
+    cut: &ResolvedCut,
+    ev: &dyn EvidenceRead,
+) -> Option<std::collections::BTreeSet<ContentHash>> {
+    let p = claim.provenance();
+    let InformationCut::Actor { principal, .. } = cut.as_of().information() else {
+        return None;
+    };
+    let (_, checked) = resolve(cut.as_of(), cut.lane_ceiling(), cut.roles(), ev).ok()?;
+    let allowed = ev.read_set_members(cut.eligible())?;
+    let used = ev.read_set_members(p.used_inputs())?;
+    let matches = checked == at.cut()
+        && p.cut() == checked
+        && *principal == at.principal()
+        && claim.scope() == at.expected_scope()
+        && lane_permits(claim.licence().lane(), at.requested_lane())
+        && used.is_subset(&allowed)
+        && p.sources().iter().all(|s| used.contains(&s.digest()))
+        && p.parents().iter().all(|c| used.contains(&c.digest()))
+        && body.verify_digest().is_ok()
+        && ev.claim(claim.id()).ok()?.eq(body);
+    matches.then_some(used)
+}
+
 /// Only an already actor-scoped Claim may be rendered. Never re-label a truth
 /// Claim by substituting the actor's cut. Recheck the actual read set and the
 /// current permissions, then replace the internal view reference with one
@@ -44,32 +73,14 @@ pub fn project<Q: CanonicalQuantity>(
     else {
         return Err(wall());
     };
-    let p = claim.provenance();
-    if *principal != at.principal()
-        || current.delivery() != *delivery
+    if current.delivery() != *delivery
         || ev.trusted_current_view(*principal, at.purpose()) != Some(view)
-        || p.cut() != at.cut()
-        || claim.scope() != at.expected_scope()
-        || !lane_permits(claim.licence().lane(), at.requested_lane())
         || !matches!(at.purpose(), UsePurpose::Render | UsePurpose::Export)
-        || resolve(cut.as_of(), cut.lane_ceiling(), cut.roles(), ev)
-            .map_err(|_| wall())?
-            .1
-            != at.cut()
     {
         return Err(wall());
     }
     let body = claim.canonical();
-    let allowed = ev.read_set_members(cut.eligible()).ok_or_else(wall)?;
-    let used = ev.read_set_members(p.used_inputs()).ok_or_else(wall)?;
-    if !used.is_subset(&allowed)
-        || p.sources().iter().any(|s| !used.contains(&s.digest()))
-        || p.parents().iter().any(|c| !used.contains(&c.digest()))
-        || body.verify_digest().is_err()
-        || ev.claim(claim.id()).map_err(|_| wall())? != body
-    {
-        return Err(wall());
-    }
+    delivered_inputs(claim, &body, at, &cut, ev).ok_or_else(wall)?;
     let assessed = UseService::new_uncached()
         .assess(claim.id(), at, ev)
         .map_err(|_| wall())?;
@@ -102,9 +113,20 @@ pub fn project<Q: CanonicalQuantity>(
         CurrentUseViewRef::from_digest(continuation),
         evaluated_at,
     );
+    let features = proj::encode_at(claim, observed_at).map_err(|_| wall())?;
+    nl::Display {
+        claim: body.id(),
+        scope: Some(at.expected_scope()),
+        features: &features,
+        observed_at: Some(observed_at),
+        count: None,
+        explanation: None,
+        repair_hint: None,
+    }
+    .checked(claim, Some(&assessed))?;
     Ok(RecipientProjection {
         body,
-        features: proj::encode(claim),
+        features,
         assessment: assessed.rebuild_for_use(visible),
         observed_at,
         continuation,

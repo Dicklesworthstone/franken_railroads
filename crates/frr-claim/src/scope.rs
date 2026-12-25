@@ -446,17 +446,9 @@ impl Support {
         }
     }
 
-    pub const fn space(&self) -> &SpatialSupport {
-        &self.space
-    }
-
-    pub const fn target_period(&self) -> PeriodRef {
-        self.target_period
-    }
-
-    pub const fn population(&self) -> PopulationRef {
-        self.population
-    }
+    read_field!(space: &SpatialSupport);
+    read_field!(target_period: PeriodRef);
+    read_field!(population: PopulationRef);
 
     pub(crate) fn encode_canonical(&self, out: &mut Vec<u8>) {
         self.space.encode_canonical(out);
@@ -490,21 +482,10 @@ impl ScopeKey {
         }
     }
 
-    pub const fn estimand(&self) -> EstimandRef {
-        self.estimand
-    }
-
-    pub const fn support(&self) -> &Support {
-        &self.support
-    }
-
-    pub const fn vintage(&self) -> VintageRef {
-        self.vintage
-    }
-
-    pub const fn role(&self) -> &RoleBinding {
-        &self.role
-    }
+    read_field!(estimand: EstimandRef);
+    read_field!(support: &Support);
+    read_field!(vintage: VintageRef);
+    read_field!(role: &RoleBinding);
 
     pub(crate) fn encode_canonical(&self, out: &mut Vec<u8>) {
         self.estimand.encode_canonical(out);
@@ -782,29 +763,12 @@ impl GaugeEnvelope {
         }
     }
 
-    pub const fn mode(&self) -> Mode {
-        self.mode
-    }
-
-    pub const fn anchor(&self) -> AnchorRef {
-        self.anchor
-    }
-
-    pub const fn simulation(&self) -> Option<SimCursor> {
-        self.simulation
-    }
-
-    pub fn claims(&self) -> &[ClaimId] {
-        &self.claims
-    }
-
-    pub const fn reality(&self) -> &Reality {
-        &self.reality
-    }
-
-    pub const fn certificate(&self) -> Option<CertificateRef> {
-        self.certificate
-    }
+    read_field!(mode: Mode);
+    read_field!(anchor: AnchorRef);
+    read_field!(simulation: Option<SimCursor>);
+    read_field!(claims: &[ClaimId]);
+    read_field!(reality: &Reality);
+    read_field!(certificate: Option<CertificateRef>);
 
     pub fn to_canonical_bytes(&self) -> Vec<u8> {
         let mut out = Vec::new();
@@ -848,9 +812,7 @@ impl AttributionSet {
         Self { obligations }
     }
 
-    pub fn obligations(&self) -> &BTreeSet<AttributionId> {
-        &self.obligations
-    }
+    read_field!(obligations: &BTreeSet<AttributionId>);
 
     pub fn is_empty(&self) -> bool {
         self.obligations.is_empty()
@@ -926,17 +888,9 @@ impl LicenceScope {
         Self::from_taint(self.taint.join(&other.taint))
     }
 
-    pub const fn lane(&self) -> LicenceLane {
-        self.lane
-    }
-
-    pub fn taint(&self) -> &Taint {
-        &self.taint
-    }
-
-    pub fn attribution(&self) -> &AttributionSet {
-        &self.attribution
-    }
+    read_field!(lane: LicenceLane);
+    read_field!(taint: &Taint);
+    read_field!(attribution: &AttributionSet);
 
     pub(crate) fn encode_canonical(&self, out: &mut Vec<u8>) {
         put_licence_lane(out, self.lane);

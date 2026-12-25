@@ -21,7 +21,7 @@ use frr_core::time::{
 use serde::{Deserialize, Serialize};
 
 use crate::claim::{
-    CanonicalClaim, ROW_QUALIFICATION_MISSING_CODE, ROW_STALE_ANCHOR_CODE,
+    CanonicalClaim, ClaimRefusal, ROW_QUALIFICATION_MISSING_CODE, ROW_STALE_ANCHOR_CODE,
     registered_refusal_by_code, registered_refusal_by_name,
 };
 use crate::cut::{
@@ -66,21 +66,10 @@ impl GuardWitness {
         }
     }
 
-    pub const fn guard(&self) -> GuardId {
-        self.guard
-    }
-
-    pub const fn revision(&self) -> GuardRevisionRef {
-        self.revision
-    }
-
-    pub const fn outcome(&self) -> ContentHash {
-        self.outcome
-    }
-
-    pub const fn stable_during(&self) -> Option<Bounds<UtcMillis>> {
-        self.stable_during
-    }
+    read_field!(guard: GuardId);
+    read_field!(revision: GuardRevisionRef);
+    read_field!(outcome: ContentHash);
+    read_field!(stable_during: Option<Bounds<UtcMillis>>);
 
     /// Full canonical byte key (including `stable_during`) so [`GuardReceiptSet`]
     /// is 100% ISA- and insertion-order-independent even when two witnesses share
@@ -115,9 +104,7 @@ impl GuardReceiptSet {
         Self { witnesses }
     }
 
-    pub fn witnesses(&self) -> &[GuardWitness] {
-        &self.witnesses
-    }
+    read_field!(witnesses: &[GuardWitness]);
 
     pub fn is_empty(&self) -> bool {
         self.witnesses.is_empty()
@@ -152,17 +139,9 @@ impl ProducerAccessProof {
         }
     }
 
-    pub const fn read_set(&self) -> ReadSetRef {
-        self.read_set
-    }
-
-    pub fn taint(&self) -> &Taint {
-        &self.taint
-    }
-
-    pub const fn adapter_attestation(&self) -> ContentHash {
-        self.adapter_attestation
-    }
+    read_field!(read_set: ReadSetRef);
+    read_field!(taint: &Taint);
+    read_field!(adapter_attestation: ContentHash);
 }
 
 /// Full immutable provenance closure carried by every [`crate::claim::Claim`] (§8.2).
@@ -199,33 +178,33 @@ impl Provenance {
         }
     }
 
-    pub fn parents(&self) -> &[ClaimId] {
-        &self.parents
+    /// Keep the caller's wire order, but require exactly the supplied
+    /// parents, including multiplicities. An omitted list is filled in.
+    pub(crate) fn bind_parents(mut self, mut supplied: Vec<ClaimId>) -> Result<Self, ClaimRefusal> {
+        if self.parents.is_empty() {
+            self.parents = supplied;
+        } else if self.parents != supplied {
+            let mut declared = self.parents.clone();
+            declared.sort_unstable();
+            supplied.sort_unstable();
+            if declared != supplied {
+                return Err(ClaimRefusal::registered_by_name(
+                    ROW_INFORMATION_CUT_INELIGIBLE,
+                    "declared parents differ from the supplied Claim closure",
+                    "frr-claim::provenance::parents",
+                ));
+            }
+        }
+        Ok(self)
     }
 
-    pub fn sources(&self) -> &[SourceArtifactRef] {
-        &self.sources
-    }
-
-    pub const fn transformation(&self) -> Option<RecipeRef> {
-        self.transformation
-    }
-
-    pub const fn cut(&self) -> EvidenceCutId {
-        self.cut
-    }
-
-    pub const fn used_inputs(&self) -> ReadSetRef {
-        self.used_inputs
-    }
-
-    pub const fn producer_access(&self) -> ReadSetRef {
-        self.producer_access
-    }
-
-    pub fn witnesses(&self) -> &[WitnessRef] {
-        &self.witnesses
-    }
+    read_field!(parents: &[ClaimId]);
+    read_field!(sources: &[SourceArtifactRef]);
+    read_field!(transformation: Option<RecipeRef>);
+    read_field!(cut: EvidenceCutId);
+    read_field!(used_inputs: ReadSetRef);
+    read_field!(producer_access: ReadSetRef);
+    read_field!(witnesses: &[WitnessRef]);
 
     pub(crate) fn encode_canonical(&self, out: &mut Vec<u8>) {
         put_slice(out, &self.parents, |o, p| put_claim_id(o, *p));
@@ -255,7 +234,7 @@ pub trait EvidenceRead {
     /// Commit timestamp (UTC ms) of an arbitrary `AnchorRef`, for staleness checks (`RC-608`).
     fn anchor_time(&self, anchor: AnchorRef) -> Option<UtcMillis>;
 
-    /// Member artifact digests contained in `read_set` (`used_inputs`).
+    /// Member digests for an eligible, consumed or producer-access read set.
     fn read_set_members(&self, read_set: ReadSetRef) -> Option<BTreeSet<ContentHash>>;
 
     /// Waybill-adapter-bound LIC-3 proof for `producer_access`.

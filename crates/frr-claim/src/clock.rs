@@ -206,13 +206,8 @@ impl ValidWindow {
         Self { start, end }
     }
 
-    pub const fn start(&self) -> TimeBound {
-        self.start
-    }
-
-    pub const fn end(&self) -> TimeBound {
-        self.end
-    }
+    read_field!(start: TimeBound);
+    read_field!(end: TimeBound);
 
     pub(crate) fn encode_canonical(&self, out: &mut Vec<u8>) {
         self.start.encode_canonical(out);
@@ -248,21 +243,10 @@ impl TickWindow {
         })
     }
 
-    pub const fn world(&self) -> WorldId {
-        self.world
-    }
-
-    pub const fn epoch(&self) -> ScenarioEpochId {
-        self.epoch
-    }
-
-    pub const fn start_ms(&self) -> Tick {
-        self.start_ms
-    }
-
-    pub const fn end_ms(&self) -> Tick {
-        self.end_ms
-    }
+    read_field!(world: WorldId);
+    read_field!(epoch: ScenarioEpochId);
+    read_field!(start_ms: Tick);
+    read_field!(end_ms: Tick);
 
     /// Half-open membership `[start_ms, end_ms)`.
     pub fn contains(&self, tick: Tick) -> bool {
@@ -511,21 +495,10 @@ impl ClockStamp {
         }
     }
 
-    pub const fn valid(&self) -> &Validity {
-        &self.valid
-    }
-
-    pub const fn record(&self) -> RecordStamp {
-        self.record
-    }
-
-    pub const fn publication(&self) -> Option<ReleaseStamp> {
-        self.publication
-    }
-
-    pub const fn simulation(&self) -> Option<SimCursor> {
-        self.simulation
-    }
+    read_field!(valid: &Validity);
+    read_field!(record: RecordStamp);
+    read_field!(publication: Option<ReleaseStamp>);
+    read_field!(simulation: Option<SimCursor>);
 
     pub(crate) fn encode_canonical(&self, out: &mut Vec<u8>) {
         self.valid.encode_canonical(out);

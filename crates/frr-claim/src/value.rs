@@ -451,17 +451,9 @@ impl IdentifiabilityCrosswalk {
         }
     }
 
-    pub const fn knowledge(&self) -> KnowledgeState {
-        self.knowledge
-    }
-
-    pub const fn equivalent_pair(&self) -> Option<(ContentHash, ContentHash)> {
-        self.equivalent_pair
-    }
-
-    pub const fn outer_bound(&self) -> Option<BoundWitnessRef> {
-        self.outer_bound
-    }
+    read_field!(knowledge: KnowledgeState);
+    read_field!(equivalent_pair: Option<(ContentHash, ContentHash)>);
+    read_field!(outer_bound: Option<BoundWitnessRef>);
 }
 
 /// Sensitivity-domain definition rule (§8.2; Rule-36 shared-vocabulary home `frr-claim`).
@@ -510,13 +502,8 @@ impl SensitivityDomain {
         Self { rule, rationale }
     }
 
-    pub fn rule(&self) -> &DomainRule {
-        &self.rule
-    }
-
-    pub const fn rationale(&self) -> MethodCardId {
-        self.rationale
-    }
+    read_field!(rule: &DomainRule);
+    read_field!(rationale: MethodCardId);
 
     pub(crate) fn encode_canonical(&self, out: &mut Vec<u8>) {
         self.rule.encode_canonical(out);
@@ -613,25 +600,11 @@ impl ConfidenceRegion {
         }
     }
 
-    pub const fn level(&self) -> CoverageLevel {
-        self.level
-    }
-
-    pub fn target(&self) -> &RegionTarget {
-        &self.target
-    }
-
-    pub const fn construction(&self) -> RegionConstruction {
-        self.construction
-    }
-
-    pub fn assumptions(&self) -> &[AssumptionRef] {
-        &self.assumptions
-    }
-
-    pub const fn calibration(&self) -> CalibrationRef {
-        self.calibration
-    }
+    read_field!(level: CoverageLevel);
+    read_field!(target: &RegionTarget);
+    read_field!(construction: RegionConstruction);
+    read_field!(assumptions: &[AssumptionRef]);
+    read_field!(calibration: CalibrationRef);
 
     pub(crate) fn encode_canonical(&self, out: &mut Vec<u8>) {
         self.level.encode_canonical(out);

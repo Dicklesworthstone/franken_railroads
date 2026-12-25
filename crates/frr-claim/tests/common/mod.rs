@@ -106,7 +106,8 @@ impl MemoryEvidenceReader {
 
         let mut used_set = BTreeSet::new();
         used_set.insert(src_a.digest());
-        r.read_sets.insert(used, used_set);
+        r.read_sets.insert(used, used_set.clone());
+        r.read_sets.insert(prod_access, used_set);
 
         r.producer_proofs.insert(
             prod_access,
@@ -175,6 +176,16 @@ pub fn base_leaf_request(
     prod_access: ReadSetRef,
     src_a: SourceArtifactRef,
 ) -> SourceLeafRequest<i64> {
+    leaf_with_value(cut, used, prod_access, src_a, ClaimValue::Exact(42))
+}
+
+pub fn leaf_with_value<Q>(
+    cut: EvidenceCutId,
+    used: ReadSetRef,
+    prod_access: ReadSetRef,
+    src_a: SourceArtifactRef,
+    value: ClaimValue<Q>,
+) -> SourceLeafRequest<Q> {
     SourceLeafRequest {
         scope: default_scope(1),
         plane: Plane::Record,
@@ -191,7 +202,7 @@ pub fn base_leaf_request(
             63,
         ))),
         availability: Availability::Current,
-        value: ClaimValue::Exact(42),
+        value,
         provenance: Provenance::new(
             Vec::new(),
             vec![src_a],

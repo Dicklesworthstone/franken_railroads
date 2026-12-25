@@ -303,6 +303,9 @@ fn check_basis_and_double_counts(
         if let Some(key) = part.counted_key
             && !seen_keys.insert(key)
         {
+            #[cfg(feature = "mut-epi10-double-count-receipt")]
+            eprintln!("MUTANT_ACTIVATED: mut-epi10-double-count-receipt (trust duplicate reports)");
+            #[cfg(not(feature = "mut-epi10-double-count-receipt"))]
             return Err(registered_refusal_by_name(
                 ROW_DOUBLE_COUNT,
                 "duplicate counted_key proves double count",
@@ -354,6 +357,9 @@ pub fn reduce_extensive(
     // Check disjointness proof (unless bypassed by the planted containment mutant).
     match disjointness {
         DisjointnessWitness::InferredFromEqualUnits => {
+            #[cfg(feature = "mut-epi10-unique-from-units")]
+            eprintln!("MUTANT_ACTIVATED: mut-epi10-unique-from-units (sum without linkage)");
+            #[cfg(not(feature = "mut-epi10-unique-from-units"))]
             return Err(registered_refusal_by_name(
                 ROW_INVALID_SUPPORT_OPERATION,
                 "cannot infer unique cargo from equal units without an admitted linkage witness",
@@ -407,18 +413,26 @@ pub fn reduce_extensive(
         ));
     }
 
-    let mut total = Rational::ZERO;
-    for part in parts {
-        total = total.checked_add(part.value.value).map_err(|_| {
+    Ok(Quantity::new(
+        exact_sum(
+            parts,
+            "exact rational addition overflowed during extensive reduction",
+        )?,
+        unit,
+        measure,
+    ))
+}
+
+fn exact_sum(parts: &[Contribution], message: &'static str) -> Result<Rational, Box<Refusal>> {
+    parts.iter().try_fold(Rational::ZERO, |total, part| {
+        total.checked_add(part.value.value).map_err(|_| {
             registered_refusal_by_name(
                 ROW_INVALID_SUPPORT_OPERATION,
-                "exact rational addition overflowed during extensive reduction",
+                message,
                 "frr-claim::reduce::overflow",
             )
-        })?;
-    }
-
-    Ok(Quantity::new(total, unit, measure))
+        })
+    })
 }
 
 /// Pool a ratio by summing compatible numerator and denominator contributions
@@ -459,47 +473,24 @@ pub fn reduce_ratio(
         ));
     }
 
-    // Check compatible target periods and spatial supports across numerator and denominator.
-    let num_periods: BTreeSet<PeriodRef> = num.iter().map(|c| c.support.target_period()).collect();
-    let den_periods: BTreeSet<PeriodRef> = den.iter().map(|c| c.support.target_period()).collect();
-    if num_periods != den_periods {
+    // Compare whole support cells, preserving multiplicity. Checking the
+    // dimensions independently accepts crossed regions and periods, and a
+    // set loses a missing duration when two runs have the same support.
+    let cells = |parts: &[Contribution]| {
+        let mut supports: Vec<_> = parts.iter().map(|p| p.support).collect();
+        supports.sort_unstable();
+        supports
+    };
+    if cells(num) != cells(den) {
         return Err(registered_refusal_by_name(
             ROW_INVALID_SUPPORT_OPERATION,
-            "numerator and denominator cover different target periods",
-            "frr-claim::reduce::mixed_period",
-        ));
-    }
-    let num_spaces: BTreeSet<_> = num.iter().map(|c| *c.support.space()).collect();
-    let den_spaces: BTreeSet<_> = den.iter().map(|c| *c.support.space()).collect();
-    if num_spaces != den_spaces {
-        return Err(registered_refusal_by_name(
-            ROW_INVALID_SUPPORT_OPERATION,
-            "numerator and denominator cover different spatial supports",
-            "frr-claim::reduce::mixed_space",
+            "numerator and denominator components do not cover the same support cells",
+            "frr-claim::reduce::unpaired_support",
         ));
     }
 
-    let mut sum_num = Rational::ZERO;
-    for c in num {
-        sum_num = sum_num.checked_add(c.value.value).map_err(|_| {
-            registered_refusal_by_name(
-                ROW_INVALID_SUPPORT_OPERATION,
-                "numerator sum overflowed",
-                "frr-claim::reduce::overflow",
-            )
-        })?;
-    }
-
-    let mut sum_den = Rational::ZERO;
-    for c in den {
-        sum_den = sum_den.checked_add(c.value.value).map_err(|_| {
-            registered_refusal_by_name(
-                ROW_INVALID_SUPPORT_OPERATION,
-                "denominator sum overflowed",
-                "frr-claim::reduce::overflow",
-            )
-        })?;
-    }
+    let sum_num = exact_sum(num, "numerator sum overflowed")?;
+    let sum_den = exact_sum(den, "denominator sum overflowed")?;
 
     if sum_den <= Rational::ZERO {
         return Err(registered_refusal_by_name(
@@ -509,81 +500,44 @@ pub fn reduce_ratio(
         ));
     }
 
-    #[cfg(feature = "mut-reduce-mean-of-ratios")]
-    if num.len() == den.len() && num.len() > 1 && den.iter().all(|d| d.value.value > Rational::ZERO)
-    {
-        eprintln!(
-            "MUTANT_ACTIVATED: mut-reduce-mean-of-ratios (computing arithmetic mean of {} individual ratios instead of sum(num)/sum(den))",
-            num.len()
-        );
-        let mut sum_ratios = Rational::ZERO;
-        for (n, d) in num.iter().zip(den.iter()) {
-            let r = n.value.value.checked_div(d.value.value).map_err(|_| {
+    #[cfg(any(
+        feature = "mut-reduce-mean-of-ratios",
+        feature = "mut-reduce-time-weighted-harmonic"
+    ))]
+    if num.len() > 1 && den.iter().all(|p| p.value.value > Rational::ZERO) {
+        // Both plants deliberately divide before pooling, using the matched
+        // lengths established by the support check above.
+        let arithmetic = cfg!(feature = "mut-reduce-mean-of-ratios");
+        if arithmetic || num.iter().all(|p| p.value.value > Rational::ZERO) {
+            let wrong_mean = || {
+                let mut total = Rational::ZERO;
+                for (n, d) in num.iter().zip(den) {
+                    let (x, y) = (n.value.value, d.value.value);
+                    let term = if arithmetic {
+                        x.checked_div(y)?
+                    } else {
+                        y.checked_mul(y)?.checked_div(x)?
+                    };
+                    total = total.checked_add(term)?;
+                }
+                if arithmetic {
+                    eprintln!("MUTANT_ACTIVATED: mut-reduce-mean-of-ratios (average ratios)");
+                    total.checked_div(Rational::from_integer(num.len() as i128))
+                } else {
+                    eprintln!(
+                        "MUTANT_ACTIVATED: mut-reduce-time-weighted-harmonic (sum d / sum d²/n)"
+                    );
+                    sum_den.checked_div(total)
+                }
+            };
+            return wrong_mean().map_err(|_| {
                 registered_refusal_by_name(
                     ROW_INVALID_SUPPORT_OPERATION,
-                    "division fault",
+                    "arithmetic fault computing mean",
                     "frr-claim::reduce::mutant",
                 )
-            })?;
-            sum_ratios = sum_ratios.checked_add(r).map_err(|_| {
-                registered_refusal_by_name(
-                    ROW_INVALID_SUPPORT_OPERATION,
-                    "overflow",
-                    "frr-claim::reduce::mutant",
-                )
-            })?;
+            });
         }
-        let n_rat = Rational::from_integer(num.len() as i128);
-        return sum_ratios.checked_div(n_rat).map_err(|_| {
-            registered_refusal_by_name(
-                ROW_INVALID_SUPPORT_OPERATION,
-                "division fault",
-                "frr-claim::reduce::mutant",
-            )
-        });
-    }
-
-    #[cfg(feature = "mut-reduce-time-weighted-harmonic")]
-    if num.len() == den.len()
-        && num.len() > 1
-        && num.iter().all(|n| n.value.value > Rational::ZERO)
-        && den.iter().all(|d| d.value.value > Rational::ZERO)
-    {
-        eprintln!(
-            "MUTANT_ACTIVATED: mut-reduce-time-weighted-harmonic (computing time-weighted harmonic mean instead of sum(num)/sum(den))"
-        );
-        // sum(den_i) / sum(den_i^2 / num_i)
-        let mut harmonic_den = Rational::ZERO;
-        for (n, d) in num.iter().zip(den.iter()) {
-            let d_sq = d.value.value.checked_mul(d.value.value).map_err(|_| {
-                registered_refusal_by_name(
-                    ROW_INVALID_SUPPORT_OPERATION,
-                    "overflow",
-                    "frr-claim::reduce::mutant",
-                )
-            })?;
-            let term = d_sq.checked_div(n.value.value).map_err(|_| {
-                registered_refusal_by_name(
-                    ROW_INVALID_SUPPORT_OPERATION,
-                    "division fault",
-                    "frr-claim::reduce::mutant",
-                )
-            })?;
-            harmonic_den = harmonic_den.checked_add(term).map_err(|_| {
-                registered_refusal_by_name(
-                    ROW_INVALID_SUPPORT_OPERATION,
-                    "overflow",
-                    "frr-claim::reduce::mutant",
-                )
-            })?;
-        }
-        return sum_den.checked_div(harmonic_den).map_err(|_| {
-            registered_refusal_by_name(
-                ROW_INVALID_SUPPORT_OPERATION,
-                "division fault",
-                "frr-claim::reduce::mutant",
-            )
-        });
     }
 
     sum_num.checked_div(sum_den).map_err(|_| {

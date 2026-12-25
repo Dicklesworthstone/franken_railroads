@@ -144,11 +144,13 @@ impl EvidenceRead for CutEvidence {
     }
 
     fn read_set_members(&self, read_set: ReadSetRef) -> Option<BTreeSet<ContentHash>> {
-        // The identity vectors use an explicitly empty actor projection.
+        // These fixtures' read sets are exactly the declared dependencies,
+        // including the explicitly empty actor identity vectors.
         self.default_manifest
-            .as_ref()
-            .filter(|m| m.eligible == read_set && m.dependencies.is_empty())
-            .map(|_| BTreeSet::new())
+            .iter()
+            .chain(self.manifests.values())
+            .find(|m| m.eligible == read_set)
+            .map(|m| m.dependencies.iter().map(|d| d.digest).collect())
     }
 
     fn producer_access_proof(&self, _producer_access: ReadSetRef) -> Option<ProducerAccessProof> {

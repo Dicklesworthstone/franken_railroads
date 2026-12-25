@@ -42,6 +42,11 @@ fn provenance_used_outside_cut_fails() {
             .contains("outside the resolved evidence cut"),
         "unexpected refusal message: {err}"
     );
+    assert_eq!(
+        err.row_name(),
+        Some(frr_claim::ROW_INFORMATION_CUT_INELIGIBLE)
+    );
+    assert_eq!(err.refusal().unwrap().code.raw(), 250);
     eprintln!("[test 4 provenance_used_outside_cut_fails] refused cleanly: {err}");
 }
 
@@ -66,6 +71,13 @@ fn producer_access_taints_unused_input() {
         sa_access,
         ProducerAccessProof::bound(sa_access, sa_taint, h(56)),
     );
+    let missing_members = base_leaf_request(cut, used, sa_access, src_a);
+    let err = Claim::source_leaf(missing_members, &reader)
+        .expect_err("even a bound session must resolve its inputs");
+    assert_eq!(err.code().unwrap().raw(), 250);
+    reader
+        .read_sets
+        .insert(sa_access, [src_a.digest(), h(57)].into());
     let mut sa_req = base_leaf_request(cut, used, sa_access, src_a);
     sa_req.declared_taint = Taint::default(); // Used input `a` itself is Open!
     let sa_claim =

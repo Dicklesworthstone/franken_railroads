@@ -42,6 +42,9 @@ pub struct PartnerAdmission {
 /// supplies this only after verification, including the run root.
 #[derive(Clone, Debug)]
 pub struct CheckManifest {
+    /// Origin of the outcome recorded by the verified run. A synthetic
+    /// score can check a simulator but cannot validate the outside world.
+    pub outcome_class: EvidenceClass,
     pub scope: ScopeKey,
     pub lane: LicenceLane,
     pub run_root: ContentHash,
@@ -52,6 +55,21 @@ pub struct CheckManifest {
 }
 
 impl CheckManifest {
+    /// A display label carries no authority of its own, on either path.
+    pub fn checked_label(&self, check: &ResolvedCheck, label: ClaimType) -> Checked<ClaimType> {
+        if check.kind() == Some(label) && self.binds(check) {
+            Ok(label)
+        } else {
+            Err(mismatch("claim type differs from the admitted receipt"))
+        }
+    }
+
+    pub fn decode_label(&self, check: &ResolvedCheck, bytes: &[u8]) -> Checked<ClaimType> {
+        let label = ClaimType::from_canonical_bytes(bytes)
+            .map_err(|_| mismatch("invalid claim type bytes"))?;
+        self.checked_label(check, label)
+    }
+
     pub(crate) fn binds(&self, check: &ResolvedCheck) -> bool {
         evaluation_scope(&self.scope, self.lane) == check.scope()
             && match check.kind() {
@@ -225,13 +243,13 @@ impl QualificationRecord {
                 })
                 .ok_or_else(|| missing("selected receipt unavailable in this view"))?;
             let check = evidence.resolve_check(&key)?;
+            m.checked_label(&check, required.kind)?;
             if key != required.reference
                 || key.receipt() != check.receipt()
-                || check.kind() != Some(required.kind)
+                || (about == About::World && m.outcome_class == EvidenceClass::Synthetic)
                 || check.specification() != required.specification
                 || check.producer() != required.producer
                 || check.evaluated_subject() != request.expected_subject
-                || !m.binds(&check)
                 || !matches_scope(m.scope, request.expected_scope)
                 || m.lane != self.lane
                 || m.partner_operating != self.partner
@@ -438,6 +456,14 @@ pub fn policy_bound_guard() -> GuardId {
     GuardId::from_digest(ContentHash::hash(b"frr.claim.guard.enforced_policy"))
 }
 
+pub(crate) fn enforced_policy<Q: CanonicalQuantity>(claim: &Claim<Q>) -> bool {
+    claim
+        .guards()
+        .witnesses()
+        .iter()
+        .any(|w| w.guard() == policy_bound_guard())
+}
+
 pub fn derive_guarantee<Q: CanonicalQuantity>(
     claim: &Claim<Q>,
     resolved: &[ResolvedCheck],
@@ -478,12 +504,7 @@ pub fn derive_guarantee<Q: CanonicalQuantity>(
     {
         bases.push(ModelConditional);
     }
-    if claim
-        .guards()
-        .witnesses()
-        .iter()
-        .any(|w| w.guard() == policy_bound_guard())
-    {
+    if enforced_policy(claim) {
         bases.push(PolicyBound);
     }
     if bases.is_empty() {
@@ -493,11 +514,15 @@ pub fn derive_guarantee<Q: CanonicalQuantity>(
 }
 
 pub fn headline_guarantee(bases: &[GuaranteeKind]) -> GuaranteeKind {
-    bases
-        .iter()
-        .copied()
-        .min_by_key(|k| lint::strength(*k))
-        .unwrap_or(GuaranteeKind::ModelConditional)
+    let ranked = bases.iter().copied();
+    #[cfg(not(feature = "mut-epi8-strongest-headline"))]
+    let headline = ranked.min_by_key(|kind| lint::strength(*kind));
+    #[cfg(feature = "mut-epi8-strongest-headline")]
+    let headline = {
+        eprintln!("MUTANT_ACTIVATED: mut-epi8-strongest-headline (prefer strongest basis)");
+        ranked.max_by_key(|kind| lint::strength(*kind))
+    };
+    headline.unwrap_or(GuaranteeKind::ModelConditional)
 }
 
 pub fn guarantee_of_exposure(
@@ -531,7 +556,23 @@ pub struct WordingRule {
 
 impl WordingRule {
     pub fn allows(&self, text: &str) -> bool {
-        let text = format!(" {} ", text.to_lowercase());
+        let words = text.split_whitespace().collect::<Vec<_>>().join(" ");
+        let text = format!(" {} ", words.to_lowercase());
+        #[cfg(feature = "mut-epi8-sensitivity-confidence-wording")]
+        if self.kind == GuaranteeKind::DeterministicEnclosure && text.contains("confidence") {
+            eprintln!(
+                "MUTANT_ACTIVATED: mut-epi8-sensitivity-confidence-wording (enclosure as coverage)"
+            );
+            return true;
+        }
+        #[cfg(feature = "mut-epi8-reservation-loss-bound")]
+        if self.kind == GuaranteeKind::PolicyBound && text.contains(lint::FORBIDDEN_POLICY_WORDING)
+        {
+            eprintln!(
+                "MUTANT_ACTIVATED: mut-epi8-reservation-loss-bound (reserve as loss ceiling)"
+            );
+            return true;
+        }
         !text.contains(lint::FORBIDDEN_POLICY_WORDING)
             && (self.kind == GuaranteeKind::StatisticalCoverage || !text.contains("confidence"))
             && self.phrases.iter().any(|p| text.contains(p))

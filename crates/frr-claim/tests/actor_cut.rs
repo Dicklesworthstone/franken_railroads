@@ -365,6 +365,8 @@ fn grant_fixture() -> (
     ev.insert_claim(
         canonical,
         ClaimGuardMeta {
+            issued_at: cut_id,
+            used_inputs: ReadSetRef::new(h(3), 1),
             scope: sc,
             unit: UnitRef::from_digest(h(20)),
             lane: LicenceLane::Open,

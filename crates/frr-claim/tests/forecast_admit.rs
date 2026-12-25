@@ -137,6 +137,7 @@ impl Case {
         let eligible = BTreeSet::from([src.digest()]);
         ev.insert_anchor(anchor, at(KNOWN));
         ev.insert_read_set(used, eligible.clone());
+        ev.insert_read_set(prod, reader.read_sets[&prod].clone());
         ev.insert_producer_proof(reader.producer_proofs[&prod].clone());
         let manifest = CutInputManifest {
             materialized_anchor: anchor,

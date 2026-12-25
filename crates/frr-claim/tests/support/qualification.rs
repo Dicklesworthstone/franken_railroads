@@ -69,6 +69,7 @@ pub(super) fn check(
 
 pub(super) fn manifest(s: ScopeKey) -> CheckManifest {
     CheckManifest {
+        outcome_class: EvidenceClass::Reported,
         scope: s,
         lane: LicenceLane::Open,
         run_root: h(29),
@@ -100,6 +101,10 @@ pub(super) struct Case {
 
 impl Case {
     pub(super) fn new() -> Self {
+        Self::with_claim().0
+    }
+
+    pub(super) fn with_claim() -> (Self, Claim<i64>) {
         let mut ev = FixtureEvidence::new();
         let time = UtcMillis::new(1_700_000_000_000);
         let anchor = AnchorRef::from_digest(h(50));
@@ -127,6 +132,7 @@ impl Case {
         .unwrap();
         ev.insert_resolved_cut(id, cut, [source.digest()].into(), time);
         ev.insert_read_set(used, [source.digest()].into());
+        ev.insert_read_set(access, [source.digest()].into());
         ev.insert_producer_proof(ProducerAccessProof::bound(access, Taint::default(), h(34)));
         ev.insert_estimand(scope().estimand(), About::World);
         let mut req = base_leaf_request(id, used, access, source);
@@ -138,6 +144,8 @@ impl Case {
         ev.insert_claim(
             leaf.to_canonical(),
             ClaimGuardMeta {
+                issued_at: id,
+                used_inputs: used,
                 scope: scope(),
                 unit: leaf.unit(),
                 lane: LicenceLane::Open,
@@ -205,7 +213,7 @@ impl Case {
             ),
         };
         c.advance(11);
-        c
+        (c, leaf)
     }
 
     pub(super) fn advance(&mut self, n: u8) {

@@ -178,7 +178,7 @@ pub fn build_registered_refusal(
 /// Typed refusal returned when Claim construction, derivation, or projection fails.
 ///
 /// Uses active rows from `frr-core::refusal` for all registered codes (`RC-150`,
-/// `RC-151`, `RC-201`, `RC-202`, `RC-525`, `RC-608`, `RC-616`) and explicit CV-6
+/// `RC-151`, `RC-201`, `RC-202`, `RC-250`, `RC-525`, `RC-608`, `RC-616`) and explicit CV-6
 /// wording (`CV6_PENDING_NOTE`) for plan-named construction failures whose row is
 /// pending BD-0014 registry review. Never invents an unregistered `RC-nnn` number.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -323,13 +323,8 @@ impl CanonicalClaim {
         Ok(())
     }
 
-    pub const fn id(&self) -> ClaimId {
-        self.id
-    }
-
-    pub fn body(&self) -> &[u8] {
-        &self.body
-    }
+    read_field!(id: ClaimId);
+    read_field!(body: &[u8]);
 }
 
 /// Authorized source-leaf construction request for [`Claim::source_leaf`].
@@ -437,12 +432,13 @@ impl<Q: CanonicalQuantity> Claim<Q> {
         req: SourceLeafRequest<Q>,
         reader: &dyn EvidenceRead,
     ) -> Result<Self, ClaimRefusal> {
-        verify_provenance_cut_and_digests(
-            &req.provenance,
+        let provenance = req.provenance.bind_parents(Vec::new())?;
+        let licence = verified_licence_scope(
+            &provenance,
             req.clocks.record().committed_at(),
+            &req.declared_taint,
             reader,
         )?;
-        let licence = compute_licence_scope(&req.declared_taint, &req.provenance, reader)?;
         verify_colour_cap(req.scope.estimand(), req.colour, reader)?;
         let uncertainty = verify_uu_terms(
             req.decision_facing,
@@ -452,7 +448,8 @@ impl<Q: CanonicalQuantity> Claim<Q> {
         )?;
         let refusal_codes = normalize_refusal_codes(&req.value, req.refusal_codes);
 
-        Ok(build_canonical_claim(ClaimParts {
+        Ok(build_canonical_claim(Claim {
+            id: ClaimId::from_digest(ContentHash::from_bytes([0; 32])),
             scope: req.scope,
             plane: req.plane,
             clocks: req.clocks,
@@ -463,7 +460,7 @@ impl<Q: CanonicalQuantity> Claim<Q> {
             knowledge: req.knowledge,
             availability: req.availability,
             value: req.value,
-            provenance: req.provenance,
+            provenance,
             licence,
             access: req.access,
             authority: req.authority,
@@ -499,43 +496,124 @@ impl<Q: CanonicalQuantity> Claim<Q> {
         // Verify every parent's ClaimId is referenced by provenance and check
         // parent-closure quantity basis (RC-150) and support operation (RC-151).
         verify_quantity_basis(parents, req.unit, &req.additivity)?;
-        verify_support_operation(parents, req.scope.support().space(), reader)?;
-        verify_provenance_cut_and_digests(
-            &req.provenance,
-            req.clocks.record().committed_at(),
-            reader,
-        )?;
+        Self::from_parents(req, parents, reader, EvidenceClass::Derived)
+    }
 
+    /// Apply a witnessed scale to a single input at its own support, as
+    /// for county fuel → freight work. Converting bases this way produces
+    /// only a sensitivity interval, never a poolable exact conversion or a
+    /// qualification. Ordinary arithmetic must still go through `derive`.
+    pub fn estimate_from(
+        req: DeriveRequest<Q>,
+        input: &Self,
+        reader: &dyn EvidenceRead,
+    ) -> Result<Self, ClaimRefusal> {
+        use crate::value::{IntervalKind, RegionSemantics};
+        let sensitivity = matches!(
+            req.value,
+            ClaimValue::Interval {
+                kind: IntervalKind::FeasibleSet {
+                    region: RegionSemantics::Sensitivity(_)
+                },
+                ..
+            }
+        );
+        if !sensitivity
+            || !matches!(req.knowledge, KnowledgeState::Bounded(_))
+            || req.scope_qualification.is_some()
+            || req.calibration != CalibrationStatus::Unearned
+            || req.provenance.transformation().is_none()
+            || req.provenance.witnesses().is_empty()
+            || req.provenance.cut() != input.provenance.cut()
+            || req.plane != input.plane
+            || req.scope.support() != input.scope.support()
+            || req.scope.vintage() != input.scope.vintage()
+            || req.scope.role() != input.scope.role()
+            || reader.estimand_about(req.scope.estimand()) != Some(About::World)
+        {
+            return Err(ClaimRefusal::registered_by_name(
+                ROW_INVALID_SUPPORT_OPERATION,
+                "estimate needs a witnessed, bounded scale transfer at the input's scope",
+                "frr-claim::estimate_from",
+            ));
+        }
+        Self::from_parents(req, &[input], reader, EvidenceClass::Estimated)
+    }
+
+    fn from_parents(
+        req: DeriveRequest<Q>,
+        parents: &[&Self],
+        reader: &dyn EvidenceRead,
+        class: EvidenceClass,
+    ) -> Result<Self, ClaimRefusal> {
+        verify_support_operation(parents, req.scope.support().space(), reader)?;
+        let provenance = req
+            .provenance
+            .bind_parents(parents.iter().map(|p| p.id()).collect())?;
         // Join taint monotonically over every parent + producer_access (LIC-3).
         let mut inherited_taint = Taint::default();
         for parent in parents {
+            parent.verify_id()?;
             inherited_taint = inherited_taint.join(parent.licence.taint());
         }
-        let licence = compute_licence_scope(&inherited_taint, &req.provenance, reader)?;
+        let licence = verified_licence_scope(
+            &provenance,
+            req.clocks.record().committed_at(),
+            &inherited_taint,
+            reader,
+        )?;
 
-        // Compute evidence colour floor from parents, optionally elevated to
-        // Validated only when an explicit scope qualification receipt is attached,
-        // and always capped at Validated for About::World.
-        let mut colour = compute_parent_colour_floor(parents);
-        if let Some(qual_receipt) = req.scope_qualification {
-            let validated = EvidenceColour::Validated {
-                receipt: qual_receipt,
-            };
-            if colour.rank() < validated.rank() {
-                colour = validated;
+        // An ordinary derivation cannot fill a refusal or erase its code.
+        // Fallbacks are separately sourced claims with their own guards.
+        let mut codes = req.refusal_codes;
+        let mut primary = None;
+        let mut matches = false;
+        for parent in parents {
+            if let ClaimValue::Refused(reason) = &parent.value {
+                let ClaimValue::Refused(output) = &req.value else {
+                    return Err(ClaimRefusal::registered_by_name(
+                        "Fill for a refused input",
+                        "a refused parent cannot supply a value",
+                        "NL-6",
+                    ));
+                };
+                matches |= reason.code == output.code;
+                primary = primary.max(Some(reason.code));
+                codes.extend(&parent.refusal_codes);
             }
         }
-        if !matches!(
-            reader.estimand_about(req.scope.estimand()),
-            Some(About::Record | About::Rule)
-        ) && matches!(colour, EvidenceColour::Verified { .. })
+        if let Some(code) = primary
+            && !matches
         {
-            colour = match req.scope_qualification {
-                Some(receipt) => EvidenceColour::Validated { receipt },
-                None => EvidenceColour::Estimated,
-            };
+            return Err(ClaimRefusal::registered_by_code(
+                code.raw(),
+                "Refused antecedent",
+                "the original refusal must survive",
+                "NL-6",
+            ));
         }
-        verify_colour_cap(req.scope.estimand(), colour, reader)?;
+        let floor = parents
+            .iter()
+            .map(|p| p.colour)
+            .reduce(crate::nl::colour_meet)
+            .unwrap_or(EvidenceColour::Unrated);
+        let about = reader.estimand_about(req.scope.estimand());
+        let synthetic = parents.iter().any(|p| p.class == EvidenceClass::Synthetic);
+        let qualification = req.scope_qualification.filter(|_| !synthetic);
+        let colour = match (class, floor, qualification) {
+            (EvidenceClass::Estimated, _, _) => {
+                crate::nl::colour_meet(floor, EvidenceColour::Estimated)
+            }
+            (_, EvidenceColour::Unrated | EvidenceColour::Estimated, Some(receipt)) => {
+                EvidenceColour::Validated { receipt }
+            }
+            _ => crate::nl::cap_colour(floor, about, qualification),
+        };
+        let class = if synthetic {
+            EvidenceClass::Synthetic
+        } else {
+            class
+        };
 
         let uncertainty = verify_uu_terms(
             req.decision_facing,
@@ -543,33 +621,15 @@ impl<Q: CanonicalQuantity> Claim<Q> {
             req.scope.support(),
             reader,
         )?;
-        let refusal_codes = normalize_refusal_codes(&req.value, req.refusal_codes);
+        let refusal_codes = normalize_refusal_codes(&req.value, codes);
 
-        // NL-5: a required Redacted, Conflicted, Stale or Unknown parent survives into the output;
-        // a non-observed parent becomes Unknown (negative evidence needs a checked coverage model,
-        // which this constructor does not take).
-        let availability = {
-            let worst = [
-                Availability::Redacted,
-                Availability::Conflicted,
-                Availability::Stale,
-                Availability::Unknown,
-            ]
-            .into_iter()
-            .find(|a| parents.iter().any(|p| p.availability == *a));
-            match worst {
-                Some(a) => a,
-                None if parents
-                    .iter()
-                    .any(|p| p.availability == Availability::NotObservable) =>
-                {
-                    Availability::Unknown
-                }
-                None => req.availability,
-            }
-        };
-        // NL-4: a parent's qualification never propagates; a status that only repeats a parent's
-        // receipt starts over as Unearned.
+        // Ordinary arithmetic supplies neither an independent adjudication
+        // nor a detection model. Respect restrictions on the output too.
+        let (required, _) =
+            crate::nl::required_availability(parents.iter().map(|p| p.availability), false, false);
+        let availability = crate::nl::restrict(req.availability, required);
+        // NL-4: a parent's qualification never propagates; any qualified result needs a separate
+        // receipt for this output at its own scope.
         let inherited = |receipt: crate::scope::QualificationRef| {
             parents.iter().any(|p| {
                 matches!(p.calibration,
@@ -580,44 +640,21 @@ impl<Q: CanonicalQuantity> Claim<Q> {
         let calibration = match req.calibration {
             CalibrationStatus::Qualified { receipt }
             | CalibrationStatus::Suspended { receipt, .. }
-                if inherited(receipt) =>
+                if inherited(receipt) || qualification != Some(receipt) =>
             {
                 CalibrationStatus::Unearned
             }
             other => other,
         };
 
-        // Ensure provenance parents list is synchronized with the supplied parents.
-        let expected_parent_ids: Vec<ClaimId> = parents.iter().map(|p| p.id()).collect();
-        let provenance = if req.provenance.parents().is_empty() {
-            Provenance::new(
-                expected_parent_ids,
-                req.provenance.sources().to_vec(),
-                req.provenance.transformation(),
-                req.provenance.cut(),
-                req.provenance.used_inputs(),
-                req.provenance.producer_access(),
-                req.provenance.witnesses().to_vec(),
-            )
-        } else {
-            // Every declared parent in provenance must match the supplied closure.
-            for pid in &expected_parent_ids {
-                if !req.provenance.parents().contains(pid) {
-                    return Err(ClaimRefusal::pending_cv6(
-                        "Claim::derive provenance.parents omits a supplied parent ClaimId",
-                    ));
-                }
-            }
-            req.provenance
-        };
-
-        Ok(build_canonical_claim(ClaimParts {
+        Ok(build_canonical_claim(Claim {
+            id: ClaimId::from_digest(ContentHash::from_bytes([0; 32])),
             scope: req.scope,
             plane: req.plane,
             clocks: req.clocks,
             unit: req.unit,
             additivity: req.additivity,
-            class: EvidenceClass::Derived,
+            class,
             colour,
             knowledge: req.knowledge,
             availability,
@@ -702,145 +739,37 @@ impl<Q: CanonicalQuantity> Claim<Q> {
 
     // --- Immutable read-only accessors for all 22 private fields ---
 
-    pub const fn id(&self) -> ClaimId {
-        self.id
-    }
-
-    pub const fn scope(&self) -> &ScopeKey {
-        &self.scope
-    }
-
-    pub const fn plane(&self) -> Plane {
-        self.plane
-    }
-
-    pub const fn clocks(&self) -> &ClockStamp {
-        &self.clocks
-    }
-
-    pub const fn unit(&self) -> UnitRef {
-        self.unit
-    }
-
-    pub const fn additivity(&self) -> &Additivity {
-        &self.additivity
-    }
-
-    pub const fn class(&self) -> EvidenceClass {
-        self.class
-    }
-
-    pub const fn colour(&self) -> EvidenceColour {
-        self.colour
-    }
-
-    pub const fn knowledge(&self) -> KnowledgeState {
-        self.knowledge
-    }
-
-    pub const fn availability(&self) -> Availability {
-        self.availability
-    }
-
-    pub fn value(&self) -> &ClaimValue<Q> {
-        &self.value
-    }
-
-    pub fn provenance(&self) -> &Provenance {
-        &self.provenance
-    }
-
-    pub fn licence(&self) -> &LicenceScope {
-        &self.licence
-    }
-
-    pub const fn access(&self) -> AccessScopeRef {
-        self.access
-    }
-
-    pub const fn authority(&self) -> AttestationRef {
-        self.authority
-    }
+    read_field!(id: ClaimId);
+    read_field!(scope: &ScopeKey);
+    read_field!(plane: Plane);
+    read_field!(clocks: &ClockStamp);
+    read_field!(unit: UnitRef);
+    read_field!(additivity: &Additivity);
+    read_field!(class: EvidenceClass);
+    read_field!(colour: EvidenceColour);
+    read_field!(knowledge: KnowledgeState);
+    read_field!(availability: Availability);
+    read_field!(value: &ClaimValue<Q>);
+    read_field!(provenance: &Provenance);
+    read_field!(licence: &LicenceScope);
+    read_field!(access: AccessScopeRef);
+    read_field!(authority: AttestationRef);
 
     pub const fn uncertainty(&self) -> Option<&UuTerm> {
         self.uncertainty.as_ref()
     }
 
-    pub const fn calibration(&self) -> CalibrationStatus {
-        self.calibration
-    }
-
-    pub fn checks(&self) -> &[CheckReceiptRef] {
-        &self.checks
-    }
-
-    pub const fn validity_domain(&self) -> ValidityDomainRef {
-        self.validity_domain
-    }
-
-    pub fn guards(&self) -> &GuardReceiptSet {
-        &self.guards
-    }
-
-    pub fn refusal_codes(&self) -> &[RefusalCode] {
-        &self.refusal_codes
-    }
-
-    pub const fn supersedes(&self) -> Option<ClaimId> {
-        self.supersedes
-    }
+    read_field!(calibration: CalibrationStatus);
+    read_field!(checks: &[CheckReceiptRef]);
+    read_field!(validity_domain: ValidityDomainRef);
+    read_field!(guards: &GuardReceiptSet);
+    read_field!(refusal_codes: &[RefusalCode]);
+    read_field!(supersedes: Option<ClaimId>);
 }
 
-struct ClaimParts<Q> {
-    scope: ScopeKey,
-    plane: Plane,
-    clocks: ClockStamp,
-    unit: UnitRef,
-    additivity: Additivity,
-    class: EvidenceClass,
-    colour: EvidenceColour,
-    knowledge: KnowledgeState,
-    availability: Availability,
-    value: ClaimValue<Q>,
-    provenance: Provenance,
-    licence: LicenceScope,
-    access: AccessScopeRef,
-    authority: AttestationRef,
-    uncertainty: Option<UuTerm>,
-    calibration: CalibrationStatus,
-    checks: Vec<CheckReceiptRef>,
-    validity_domain: ValidityDomainRef,
-    guards: GuardReceiptSet,
-    refusal_codes: Vec<RefusalCode>,
-    supersedes: Option<ClaimId>,
-}
-
-fn build_canonical_claim<Q: CanonicalQuantity>(parts: ClaimParts<Q>) -> Claim<Q> {
-    let placeholder_id = ClaimId::from_digest(ContentHash::from_bytes([0u8; 32]));
-    let mut claim = Claim {
-        id: placeholder_id,
-        scope: parts.scope,
-        plane: parts.plane,
-        clocks: parts.clocks,
-        unit: parts.unit,
-        additivity: parts.additivity,
-        class: parts.class,
-        colour: parts.colour,
-        knowledge: parts.knowledge,
-        availability: parts.availability,
-        value: parts.value,
-        provenance: parts.provenance,
-        licence: parts.licence,
-        access: parts.access,
-        authority: parts.authority,
-        uncertainty: parts.uncertainty,
-        calibration: parts.calibration,
-        checks: parts.checks,
-        validity_domain: parts.validity_domain,
-        guards: parts.guards,
-        refusal_codes: parts.refusal_codes,
-        supersedes: parts.supersedes,
-    };
+// The identifier is omitted from the encoded body. Finish both constructors
+// here so no duplicate list of fields can diverge from Claim.
+fn build_canonical_claim<Q: CanonicalQuantity>(mut claim: Claim<Q>) -> Claim<Q> {
     let body = claim.encode_body();
     claim.id = ClaimId::from_digest(Blake3::hash(&body));
     claim
@@ -860,11 +789,12 @@ fn normalize_refusal_codes<Q>(
     codes
 }
 
-fn verify_provenance_cut_and_digests(
+fn verified_licence_scope(
     provenance: &Provenance,
     claim_anchor: AnchorRef,
+    base_taint: &Taint,
     reader: &dyn EvidenceRead,
-) -> Result<(), ClaimRefusal> {
+) -> Result<LicenceScope, ClaimRefusal> {
     // 1. Source digest integrity check (RC-525).
     for src in provenance.sources() {
         if let Some(recomputed) = reader.recomputed_source_digest(*src)
@@ -894,31 +824,39 @@ fn verify_provenance_cut_and_digests(
     }
 
     // 3. Used inputs must be a subset of the resolved cut's eligible set.
-    let Some(eligible) = reader.resolved_cut_eligible(provenance.cut()) else {
-        return Err(ClaimRefusal::pending_cv6(
-            "provenance.cut does not resolve to an eligible input set",
-        ));
+    let ineligible = |why| {
+        ClaimRefusal::registered_by_name(
+            crate::cut::ROW_INFORMATION_CUT_INELIGIBLE,
+            why,
+            "frr-claim::provenance::used_inputs",
+        )
     };
-    let Some(used) = reader.read_set_members(provenance.used_inputs()) else {
-        return Err(ClaimRefusal::pending_cv6(
-            "provenance.used_inputs does not resolve to a concrete read set",
+    let eligible = reader
+        .resolved_cut_eligible(provenance.cut())
+        .ok_or_else(|| ineligible("provenance.cut does not resolve to an eligible input set"))?;
+    let used = reader
+        .read_set_members(provenance.used_inputs())
+        .ok_or_else(|| {
+            ineligible("provenance.used_inputs does not resolve to a concrete read set")
+        })?;
+    if !used.is_subset(&eligible) {
+        return Err(ineligible(
+            "provenance.used_inputs contains an input outside the resolved evidence cut",
         ));
-    };
-    for item in &used {
-        if !eligible.contains(item) {
-            return Err(ClaimRefusal::pending_cv6(
-                "provenance.used_inputs contains an input outside the resolved evidence cut",
-            ));
-        }
     }
-    Ok(())
-}
+    // A producer cannot omit a declared source from the read set checked above.
+    if provenance
+        .sources()
+        .iter()
+        .any(|s| !used.contains(&s.digest()))
+    {
+        return Err(ineligible(
+            "a declared source is missing from provenance.used_inputs",
+        ));
+    }
 
-fn compute_licence_scope(
-    base_taint: &Taint,
-    provenance: &Provenance,
-    reader: &dyn EvidenceRead,
-) -> Result<LicenceScope, ClaimRefusal> {
+    // Eligibility alone cannot justify reading an input outside the
+    // attested session. In particular, such a read must never earn Open.
     match reader.producer_access_proof(provenance.producer_access()) {
         Some(proof) => {
             if proof.read_set() != provenance.producer_access() {
@@ -929,6 +867,26 @@ fn compute_licence_scope(
                     "frr-claim::producer_access_binding",
                 ));
             }
+            if proof.read_set() != provenance.used_inputs()
+                && !reader
+                    .read_set_members(proof.read_set())
+                    .is_some_and(|access| used.is_subset(&access))
+            {
+                return Err(ineligible(
+                    "attested session does not cover the consumed inputs",
+                ));
+            }
+            #[cfg(feature = "mut-epi10-cut-taint")]
+            let proof = {
+                eprintln!(
+                    "MUTANT_ACTIVATED: mut-epi10-cut-taint (replace session access by query cut)"
+                );
+                reader
+                    .resolved_cut(provenance.cut())
+                    .ok()
+                    .and_then(|cut| reader.producer_access_proof(cut.eligible()))
+                    .unwrap_or(proof)
+            };
             let joined = base_taint.join(proof.taint());
             Ok(LicenceScope::from_taint(joined))
         }
@@ -1045,16 +1003,6 @@ fn verify_support_operation<Q>(
         ));
     }
     Ok(())
-}
-
-/// NL-1: the meet of the parents' colours under the partial order of [`crate::nl::colour_meet`]
-/// (`Verified` and `Validated` are incomparable; their meet is `Estimated`).
-fn compute_parent_colour_floor<Q>(parents: &[&Claim<Q>]) -> EvidenceColour {
-    parents
-        .iter()
-        .map(|p| p.colour)
-        .reduce(crate::nl::colour_meet)
-        .unwrap_or(EvidenceColour::Unrated)
 }
 
 /// Convenience helper: compute a deterministic cut id over canonical bytes.

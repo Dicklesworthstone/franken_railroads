@@ -518,8 +518,8 @@ pub fn build_county_gtm(
         prod_rs,
         gtm_witnesses,
     );
-    let county_gtm = Claim::source_leaf(
-        SourceLeafRequest {
+    let county_gtm = Claim::estimate_from(
+        DeriveRequest {
             scope: ScopeKey::new(
                 est_gtm,
                 county_support,
@@ -530,8 +530,6 @@ pub fn build_county_gtm(
             clocks,
             unit: u_mgtm,
             additivity: Additivity::Extensive { measure: m_gtm },
-            class: EvidenceClass::Estimated,
-            colour: EvidenceColour::Estimated,
             knowledge: KnowledgeState::Bounded(BoundWitnessRef::new(
                 tag_hash("bw:fuel_intensity_transfer"),
                 1,
@@ -539,7 +537,7 @@ pub fn build_county_gtm(
             availability: Availability::Current,
             value: sensitivity_interval(gtm_lo, gtm_hi, "sens:county_gtm_transfer"),
             provenance: prov_gtm,
-            declared_taint: Taint::default(),
+            scope_qualification: None,
             access: AccessScopeRef::new(tag_hash("access:public"), 1),
             authority: AttestationRef::new(tag_hash("auth:gauge"), 1),
             decision_facing: false,
@@ -551,6 +549,7 @@ pub fn build_county_gtm(
             refusal_codes: vec![],
             supersedes: None,
         },
+        &derived_fuel,
         ev,
     )?;
 
@@ -787,6 +786,8 @@ pub fn build_segment_density(
     ev.insert_claim(
         density_claim.to_canonical(),
         ClaimGuardMeta {
+            issued_at: cut_id,
+            used_inputs: used_rs,
             scope: *density_claim.scope(),
             unit: density_claim.unit(),
             lane: LicenceLane::Open,

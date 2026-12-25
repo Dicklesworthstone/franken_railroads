@@ -98,48 +98,26 @@ struct CachedSuccess {
 
 /// Check whether `instant` lies inside two-sided interval `bounds`.
 pub fn bounds_contains(bounds: Bounds<UtcMillis>, instant: UtcMillis) -> bool {
-    let lower_ok = match bounds.lower() {
-        Bound::Unbounded => true,
-        Bound::Closed(lo) => instant >= *lo,
-        Bound::Open(lo) => instant > *lo,
-    };
-    let upper_ok = match bounds.upper() {
-        Bound::Unbounded => true,
-        Bound::Closed(hi) => instant <= *hi,
-        Bound::Open(hi) => instant < *hi,
-    };
-    lower_ok && upper_ok
+    bounds.contains(&instant)
 }
 
-/// Compute the stricter (greater) of two lower bounds.
-fn max_lower(a: Bound<UtcMillis>, b: Bound<UtcMillis>) -> Bound<UtcMillis> {
+/// Keep the later lower bound or the earlier upper bound.
+/// At the same instant an open endpoint is always tighter.
+fn tighter(
+    a: Bound<UtcMillis>,
+    b: Bound<UtcMillis>,
+    choose: fn(UtcMillis, UtcMillis) -> UtcMillis,
+) -> Bound<UtcMillis> {
+    use Bound::{Closed, Open, Unbounded};
     match (a, b) {
-        (Bound::Unbounded, other) | (other, Bound::Unbounded) => other,
-        (Bound::Closed(x), Bound::Closed(y)) => Bound::Closed(x.max(y)),
-        (Bound::Open(x), Bound::Open(y)) => Bound::Open(x.max(y)),
-        (Bound::Closed(c), Bound::Open(o)) | (Bound::Open(o), Bound::Closed(c)) => {
-            if c > o {
-                Bound::Closed(c)
+        (Unbounded, other) | (other, Unbounded) => other,
+        (Closed(x), Closed(y)) => Closed(choose(x, y)),
+        (Open(x), Open(y)) => Open(choose(x, y)),
+        (Closed(c), Open(o)) | (Open(o), Closed(c)) => {
+            if choose(c, o) == o {
+                Open(o)
             } else {
-                // At c == o, Open(o) is strictly tighter than Closed(c).
-                Bound::Open(o)
-            }
-        }
-    }
-}
-
-/// Compute the stricter (lesser) of two upper bounds.
-fn min_upper(a: Bound<UtcMillis>, b: Bound<UtcMillis>) -> Bound<UtcMillis> {
-    match (a, b) {
-        (Bound::Unbounded, other) | (other, Bound::Unbounded) => other,
-        (Bound::Closed(x), Bound::Closed(y)) => Bound::Closed(x.min(y)),
-        (Bound::Open(x), Bound::Open(y)) => Bound::Open(x.min(y)),
-        (Bound::Closed(c), Bound::Open(o)) | (Bound::Open(o), Bound::Closed(c)) => {
-            if c < o {
-                Bound::Closed(c)
-            } else {
-                // At c == o, Open(o) is strictly tighter than Closed(c).
-                Bound::Open(o)
+                Closed(c)
             }
         }
     }
@@ -151,8 +129,8 @@ pub fn intersect_stability(
     a: Bounds<UtcMillis>,
     b: Bounds<UtcMillis>,
 ) -> Option<Bounds<UtcMillis>> {
-    let lower = max_lower(*a.lower(), *b.lower());
-    let upper = min_upper(*a.upper(), *b.upper());
+    let lower = tighter(*a.lower(), *b.lower(), Ord::max);
+    let upper = tighter(*a.upper(), *b.upper(), Ord::min);
     let empty = match (lower, upper) {
         (Bound::Closed(lo), Bound::Closed(hi)) => lo > hi,
         (Bound::Closed(lo), Bound::Open(hi))
@@ -212,7 +190,20 @@ impl GuardCache {
     ) -> Option<UseAssessment> {
         if let Some(bucket) = self.entries.get(key) {
             for cached in bucket {
-                if bounds_contains(cached.stable_during, evaluated_at) {
+                let valid = if cfg!(feature = "mut-epi10-revision-only-key") {
+                    eprintln!(
+                        "MUTANT_ACTIVATED: mut-epi10-revision-only-key (reuse despite elapsed time)"
+                    );
+                    true
+                } else if cfg!(feature = "mut-epi10-upper-bound-only") {
+                    eprintln!("MUTANT_ACTIVATED: mut-epi10-upper-bound-only (forget activation)");
+                    Bounds::new(Bound::Unbounded, *cached.stable_during.upper())
+                        .expect("no lower bound")
+                        .contains(&evaluated_at)
+                } else {
+                    bounds_contains(cached.stable_during, evaluated_at)
+                };
+                if valid {
                     self.hits += 1;
                     return Some(cached.template.rebuild_for_use(use_at.clone()));
                 }
@@ -358,6 +349,15 @@ impl UseService {
                         "frr-claim::use_service::historical_purpose",
                     ));
                 }
+                // A revoked principal must learn neither whether this receipt
+                // exists nor which claim, scope or evidence cut it recorded.
+                if !evidence.historical_retrieval_authorized(use_at.principal(), *assessment) {
+                    return Err(registered_refusal_by_code(
+                        ROW_ACCESS_BOUNDARY_CODE,
+                        "current principal is not authorized to retrieve this historical UseAssessment",
+                        "frr-claim::use_service::historical_authz",
+                    ));
+                }
                 let recorded = evidence.assessment(*assessment)?;
                 if recorded.claim() != claim {
                     return Err(registered_refusal_by_code(
@@ -387,14 +387,6 @@ impl UseService {
                         ROW_LICENCE_LANE_BLOCKED_CODE
                     };
                     return Err(principal_safe_wall_refusal(code, 1));
-                }
-                // Retrieval authorization check against current principal.
-                if !evidence.historical_retrieval_authorized(use_at.principal(), *assessment) {
-                    return Err(registered_refusal_by_code(
-                        ROW_ACCESS_BOUNDARY_CODE,
-                        "current principal is not authorized to retrieve this historical UseAssessment",
-                        "frr-claim::use_service::historical_authz",
-                    ));
                 }
                 Ok(recorded)
             }

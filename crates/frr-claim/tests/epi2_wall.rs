@@ -473,6 +473,7 @@ impl Desk {
         let cut = d.read(&mut ev, &q, digest).unwrap();
         let used = ev.resolved_cut(cut).unwrap().eligible();
         let producer = ReadSetRef::from_digest(h(32));
+        ev.insert_read_set(producer, [digest].into());
         ev.insert_producer_proof(ProducerAccessProof::bound(producer, access, h(34)));
         let mut req =
             base_leaf_request(cut, used, producer, SourceArtifactRef::from_digest(digest));
@@ -483,6 +484,8 @@ impl Desk {
         ev.insert_claim(
             claim.to_canonical(),
             ClaimGuardMeta {
+                issued_at: cut,
+                used_inputs: used,
                 scope: *claim.scope(),
                 unit: claim.unit(),
                 lane: claim.licence().lane(),
@@ -625,6 +628,9 @@ struct Observation {
 fn indistinguishable(a: &Observation, b: &Observation, d: &Wall) {
     let (x, y) = (&a.record, &b.record);
     assert_eq!(x.observed_at, stamp(d.cutoff));
+    // At delivery, both desks see a fresh record. Evaluation is 100 ms
+    // later and their internal dependency heads differ.
+    assert_eq!(x.features.age_millis(), Some(0));
     assert_eq!(x.observed_at, y.observed_at);
     assert_eq!(x.body.body(), y.body.body());
     assert_eq!(x.features.point(), Some(i128::from(d.delivered_orders)));
