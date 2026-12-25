@@ -630,3 +630,151 @@ fn decision_exposure_single_home() {
         "decision_exposure_single_home: committed 27/27 at home; control clean; local-redeclare plant fails by {RULE}"
     );
 }
+
+// BD-0122. The plants exercise the real declaring modules. The release
+// service has no M1 implementation, so its four owned names appear only
+// in this isolated fixture.
+fn authority_workspace(tag: &str, core: &str, authz: &str, service: &str) -> PathBuf {
+    workspace(
+        tag,
+        &[
+            (
+                "frr-core",
+                core,
+                &[
+                    (
+                        "src/key.rs",
+                        include_str!("../../crates/frr-core/src/key.rs"),
+                    ),
+                    (
+                        "src/ids.rs",
+                        include_str!("../../crates/frr-core/src/ids.rs"),
+                    ),
+                    (
+                        "src/refusal.rs",
+                        include_str!("../../crates/frr-core/src/refusal.rs"),
+                    ),
+                    (
+                        "src/decision.rs",
+                        include_str!("../../crates/frr-core/src/decision.rs"),
+                    ),
+                    (
+                        "src/exposure.rs",
+                        include_str!("../../crates/frr-core/src/exposure.rs"),
+                    ),
+                ],
+            ),
+            (
+                "frr-authz",
+                authz,
+                &[
+                    (
+                        "src/release.rs",
+                        include_str!("../../crates/frr-authz/src/release.rs"),
+                    ),
+                    (
+                        "src/ledger.rs",
+                        include_str!("../../crates/frr-authz/src/ledger.rs"),
+                    ),
+                    (
+                        "src/status.rs",
+                        include_str!("../../crates/frr-authz/src/status.rs"),
+                    ),
+                ],
+            ),
+            (
+                "frr-release",
+                service,
+                &[(
+                    "src/connector.rs",
+                    "pub trait Connector {}\npub struct Reservation;\npub enum SettleOutcome {}\npub trait ExposureLedgerOps {}",
+                )],
+            ),
+        ],
+    )
+}
+
+fn check_authority_plant(name: &str, ws: PathBuf, at: &str) {
+    let (code, _, found) = single_home(&ws);
+    eprintln!("planted {name}: {found:?}");
+    assert_eq!(code, Some(3));
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].0, name);
+    assert!(
+        found[0].1.contains("declared 2 time(s), 1 in") && found[0].1.contains(at),
+        "{found:?}"
+    );
+}
+
+#[test]
+fn frr_core_imports_single_definition() {
+    let (code, summary, found) = single_home(&authority_workspace(
+        "imports",
+        "",
+        "pub use frr_core::{Mode, InterventionMode};",
+        "",
+    ));
+    assert_eq!(code, Some(0), "{found:?}");
+    assert!(found.is_empty());
+    let key = &summary["facts"]["single_home"]["authority"][HOME];
+    eprintln!("authority keys {key}");
+    assert_eq!(key["declared_once_at_home"], 18);
+    for (name, item) in [
+        ("InterventionMode", "pub enum InterventionMode { Local }"),
+        ("Mode", "pub enum Mode { Sim }"),
+        ("EffectId", "pub struct EffectId(u64);"),
+        ("RcCode", "pub type RcCode = u16;"),
+    ] {
+        check_authority_plant(
+            name,
+            authority_workspace(name, "", item, ""),
+            "crates/frr-authz/src/lib.rs",
+        );
+    }
+}
+
+#[test]
+fn release_types_single_declaration() {
+    let (_, lines) = plan_check(&[]);
+    let home = &summary(&lines)["facts"]["single_home"]["authority"];
+    eprintln!("release owners {home}");
+    for (path, n) in [
+        ("crates/frr-authz/src/release.rs", 22),
+        ("crates/frr-authz/src/ledger.rs", 7),
+        ("crates/frr-authz/src/status.rs", 3),
+    ] {
+        assert_eq!(home[path]["names"], n, "{lines:?}");
+        assert_eq!(home[path]["declared_once_at_home"], n, "{lines:?}");
+    }
+    let (code, summary, found) = single_home(&authority_workspace(
+        "service",
+        "",
+        "",
+        "pub use frr_authz::StandingDelegation;",
+    ));
+    assert_eq!(code, Some(0), "{found:?}");
+    assert_eq!(
+        summary["facts"]["single_home"]["authority"]["crates/frr-release/src"]["declared_once_at_home"],
+        4
+    );
+    for (name, item) in [
+        ("StandingDelegation", "pub struct StandingDelegation;"),
+        ("ExposureEntry", "pub struct ExposureEntry;"),
+    ] {
+        check_authority_plant(
+            name,
+            authority_workspace(name, "", "", item),
+            "crates/frr-release/src/lib.rs",
+        );
+    }
+    check_authority_plant(
+        "ExposureState",
+        authority_workspace("state", "pub enum ExposureState { Pending }", "", ""),
+        "crates/frr-core/src/lib.rs",
+    );
+    check_authority_plant(
+        "Reservation",
+        authority_workspace("reservation", "", "pub struct Reservation;", ""),
+        "crates/frr-authz/src/lib.rs",
+    );
+}

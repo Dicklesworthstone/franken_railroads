@@ -1115,3 +1115,56 @@ train = { package = "frr-kernel", path = "../frr-kernel", optional = true }
         );
     }
 }
+
+/// BD-0122. Check the units actually linked in the production target.
+#[test]
+fn crate_closure() {
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    let mut live = opts(repo, &["frr-authz"]);
+    live.fixture = None;
+    live.topology = repo.join("registries/topology.toml");
+    live.rules = repo.join("registries/closure_rules.toml");
+    live.cargo.locked = true;
+    live.out =
+        Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("bd0122-{}", std::process::id()));
+    let verified = run_with(&live);
+    let linked = closure(&verified, "frr-authz");
+    assert!(linked.eligible, "{:?}", verified.findings);
+    assert!(hits(&verified).is_empty(), "{:?}", verified.findings);
+    let mut internal = names(linked, &linked.resolved_packages);
+    assert!(!internal.contains("asupersync"));
+    internal.retain(|pkg| pkg.starts_with("frr-"));
+    eprintln!("BD-0122 linked rail packages {internal:?}");
+    assert_eq!(internal, set(&["frr-authz", "frr-core", "frr-claim"]));
+
+    // Plant in the isolated fixture only. Admit the edge in its topology
+    // so an unrelated undeclared-edge failure cannot mask a broken layer rule.
+    let ws = fixture("authz-gym");
+    for name in ["frr-authz", "frr-gym"] {
+        let dir = ws.join("crates").join(name);
+        fs::create_dir_all(dir.join("src")).unwrap();
+        fs::write(dir.join("Cargo.toml"),format!("[package]\nname = \"{name}\"\nversion = \"0.1.0\"\nedition = \"2024\"\n[dependencies]\n")).unwrap();
+        fs::write(
+            dir.join("src/lib.rs"),
+            format!("pub const ID: &str = \"{name}\";\n"),
+        )
+        .unwrap();
+    }
+    add_root(
+        &ws,
+        "[[root]]\nid = \"authz\"\npackage = \"frr-authz\"\ntarget = \"lib\"\nlane = \"open\"\nasupersync = \"none\"\n",
+    );
+    plant_edge(&ws, "frr-authz", "frr-core");
+    let mut sandbox = opts(&ws, &["authz"]);
+    sandbox.rules = live.rules;
+    assert!(hits(&run_with(&sandbox)).is_empty());
+    plant_edge(&ws, "frr-authz", "frr-gym");
+    let report = run_with(&sandbox);
+    assert_eq!(report.exit(), deps::EXIT_VIOLATIONS);
+    assert_eq!(hits(&report), set(&["layer/foundation/agent"]));
+    let violation = &report.findings[0];
+    assert!(
+        violation.detail.contains("frr-authz") && violation.detail.contains("frr-gym"),
+        "{violation:?}"
+    );
+}

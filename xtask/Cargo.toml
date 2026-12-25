@@ -13,6 +13,7 @@ workspace = true
 
 [dependencies]
 asupersync.workspace = true
+frr-authz.workspace = true
 frr-core.workspace = true
 frr-crew.workspace = true
 frr-econ.workspace = true
@@ -31,6 +32,8 @@ sha2.workspace = true
 toml.workspace = true
 
 [features]
+# BD-0122. Inject a hand-edited Cab rule into the drift check.
+mut-authz-hand-edit-envelope-rule = []
 # BD-0005.1's e2e planted run: the ledger checker with its filer comparison
 # skipped. Never enabled in a real check; its report carries "plant".
 plant-filer-check-off = []

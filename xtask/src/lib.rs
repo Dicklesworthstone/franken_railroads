@@ -9,6 +9,7 @@
 mod assign_car_orders;
 mod assign_yard_tracks;
 mod audit_crew_duty;
+pub mod authz;
 pub mod caps;
 pub mod ci_lane;
 pub mod contracts;
@@ -292,6 +293,12 @@ pub const CHECKS: &[Check] = &[
         run: Some(mutants::check),
     },
     Check {
+        name: "gen-authz",
+        owner: "BD-0122",
+        about: "generate or verify Interlocking consumers, schemas, docs and truth-table vectors",
+        run: Some(authz::check),
+    },
+    Check {
         name: "gen-refusals",
         owner: "BD-0014",
         about: "regenerate or verify the BD-0014 refusal catalogue, exit/family tables, docs and surface lists",
@@ -493,6 +500,7 @@ mod tests {
                     | "yard-capacity"
                     | "assign-yard-tracks"
                     | "check-equipment-route"
+                    | "gen-authz"
                     | "gen-refusals"
                     | "check-contracts"
                     | "frankensim-spike"
