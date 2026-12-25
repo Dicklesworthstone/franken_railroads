@@ -83,7 +83,7 @@ jobs:
           exit "$rc"
       - name: Verify native sweep retirement and Train Sheet clock isolation
         if: ${{ !cancelled() }}
-        run: rch exec -- cargo test --locked -p frr-runtime --features native-store --lib -- job::rt1_drain:: lab::rt4:: native_store::tests::sweep_store_ --test-threads=1
+        run: 'rch exec -- cargo test --locked -p frr-runtime --features native-store --lib -- job::rt1_drain:: lab::rt4:: native_store::tests::sweep_store_ --test-threads=1'
       - name: Replay README simulations on Linux
         if: ${{ !cancelled() }}
         shell: bash
@@ -211,7 +211,7 @@ jobs:
           exit "$rc"
       - name: Verify native sweep retirement and Train Sheet clock isolation
         if: ${{ !cancelled() }}
-        run: rch exec -- cargo test --locked -p frr-runtime --features native-store --lib -- job::rt1_drain:: lab::rt4:: native_store::tests::sweep_store_ --test-threads=1
+        run: 'rch exec -- cargo test --locked -p frr-runtime --features native-store --lib -- job::rt1_drain:: lab::rt4:: native_store::tests::sweep_store_ --test-threads=1'
       - name: Replay README simulations on macOS
         if: ${{ !cancelled() }}
         shell: bash

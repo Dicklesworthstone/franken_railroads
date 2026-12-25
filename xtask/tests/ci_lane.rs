@@ -320,7 +320,7 @@ fn ci_lane_definitions_match() {
         let mut steps = body
             .lines()
             .take_while(|line| line.is_empty() || line.starts_with("    "));
-        assert!(steps.any(|line| line.trim()=="run: rch exec -- cargo test --locked -p frr-runtime --features native-store --lib -- job::rt1_drain:: lab::rt4:: native_store::tests::sweep_store_ --test-threads=1"),
+        assert!(steps.any(|line| line.trim()=="run: 'rch exec -- cargo test --locked -p frr-runtime --features native-store --lib -- job::rt1_drain:: lab::rt4:: native_store::tests::sweep_store_ --test-threads=1'"),
             "{name} must exercise the native sweep cases on its own ISA");
     }
     for needle in [
