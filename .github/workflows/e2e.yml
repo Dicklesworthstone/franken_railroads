@@ -148,7 +148,7 @@ jobs:
             secs=$(( $(date +%s) - start ))
             printf '%s\t%s\t%s\n' "$name" "$rc" "$secs" >> "$summary"
             echo "| $name | $rc | $secs |" >> "$GITHUB_STEP_SUMMARY"
-            echo "[e2e-ci] $name exit=$rc seconds=$secs"
+            echo "[e2e-ci] $name exit=$rc seconds=$secs free=$(df --output=avail -BM . | tail -n 1 | tr -d ' ')"
             [ "$rc" -eq 0 ] && echo "$name" >> "$RUNNER_TEMP/e2e-logs/passed.txt"
             if [ "$rc" -ne 0 ]; then
               failed=$(( failed + 1 ))
@@ -164,6 +164,8 @@ jobs:
             fi
           done
           echo "[e2e-ci] scripts with a nonzero exit: $failed"
+          df -h . "$CARGO_TARGET_DIR"
+          du -sh target/e2e "$CARGO_TARGET_DIR"/* 2>&1 | sort -h | tail -n 12
           exit $(( failed > 0 ? 1 : 0 ))
       # A script that cannot see its own planted defect proves nothing. Every
       # script declares its plants as `case "${E2E_PLANT:-}" in ""|a|b) ;;`;
@@ -188,14 +190,25 @@ jobs:
             echo "|---|---|---|"
           } >> "$GITHUB_STEP_SUMMARY"
           unnoticed=0
+          low_disk=0
           touch "$RUNNER_TEMP/e2e-logs/passed.txt"
           while read -r name; do
             plants="$(awk '/case "\$\{E2E_PLANT:-\}" in/{f=1} f && /""\|/{ if (match($0, /""\|[^)]*\)/)) { s=substr($0, RSTART+3, RLENGTH-4); gsub(/\|/, " ", s); print s }; exit }' "e2e/$name.sh")"
             for plant in $plants; do
+              # Run 51724944403 filled the disk during this pass, and the runner
+              # died without uploading any log. Stop with room left instead.
+              free_mib="$(df --output=avail -BM . | tail -n 1 | tr -dc 0-9)"
+              if [ "$free_mib" -lt 3072 ]; then
+                echo "[e2e-plant] stopped before $name $plant: ${free_mib} MiB free"
+                df -h . "$CARGO_TARGET_DIR"
+                du -sh target/e2e/* "$CARGO_TARGET_DIR"/* 2>&1 | sort -h | tail -n 15
+                low_disk=1
+                break 2
+              fi
               E2E_PLANT="$plant" timeout 900 bash "e2e/$name.sh" > "$RUNNER_TEMP/e2e-logs/$name.plant-$plant.log" 2>&1
               rc=$?
               echo "| $name | $plant | $rc |" >> "$GITHUB_STEP_SUMMARY"
-              echo "[e2e-plant] $name $plant exit=$rc"
+              echo "[e2e-plant] $name $plant exit=$rc free=${free_mib}M"
               if [ "$rc" -eq 0 ]; then
                 unnoticed=$(( unnoticed + 1 ))
                 tail -n 20 "$RUNNER_TEMP/e2e-logs/$name.plant-$plant.log"
@@ -203,7 +216,7 @@ jobs:
             done
           done < "$RUNNER_TEMP/e2e-logs/passed.txt"
           echo "[e2e-plant] plants that exited 0: $unnoticed"
-          exit $(( unnoticed > 0 ? 1 : 0 ))
+          exit $(( unnoticed > 0 || low_disk > 0 ? 1 : 0 ))
       - name: Upload e2e logs and harness runs
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
