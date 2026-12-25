@@ -4,6 +4,9 @@
 //! durable slice ledger on `frr-store`, and atomic byte-account transfer
 //! (`BD-0043.3`; plan §33.3 item 7).
 
+#[cfg(test)]
+pub(crate) mod rt1_drain;
+
 use core::fmt;
 use core::num::NonZeroUsize;
 use std::collections::BTreeMap;

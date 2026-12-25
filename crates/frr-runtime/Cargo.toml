@@ -41,5 +41,10 @@ mut-sweep-publish-partial = []
 mut-sweep-inline-on-deny = []
 mut-sweep-finalizer-shares-workers = []
 
+# §39.6 drain accounting and clock isolation (BD-0046.3).
+mut-rt1-premature-permit-release = []
+mut-rt1-inline-fallback = []
+mut-rt4-deadline-advances-tick = []
+
 [lints]
 workspace = true

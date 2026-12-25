@@ -866,6 +866,12 @@ impl Admitter {
         self.ledger
     }
 
+    #[cfg(feature = "mut-rt1-premature-permit-release")]
+    pub(crate) fn release_before_drain(&mut self) {
+        eprintln!("MUTANT_ACTIVATED: mut-rt1-premature-permit-release");
+        self.sweep_workers_used -= 1;
+    }
+
     pub fn metrics(&self) -> AdmissionMetrics {
         let mut m = self.metrics.clone();
         m.occupancy = PoolOccupancy {
@@ -1004,21 +1010,20 @@ impl Admitter {
         {
             return Err(DenialReason::Budget(BudgetKind::SweepWorkers));
         }
-        if usage.input_bytes.saturating_add(req.input_bytes) > limits.max_input_bytes {
+        // Compare with the unspent budget. Saturating the proposed sum
+        // would let MAX + 1 appear to fit when the cap itself is MAX.
+        if req.input_bytes > limits.max_input_bytes - usage.input_bytes {
             return Err(DenialReason::Budget(BudgetKind::InputBytes));
         }
-        if usage
-            .projected_output_bytes
-            .saturating_add(req.projected_output_bytes)
-            > limits.max_projected_output_bytes
+        if req.projected_output_bytes
+            > limits.max_projected_output_bytes - usage.projected_output_bytes
         {
             return Err(DenialReason::Budget(BudgetKind::ProjectedOutputBytes));
         }
-        if usage.active_worlds.saturating_add(req.active_worlds) > limits.max_active_worlds {
+        if req.active_worlds > limits.max_active_worlds - usage.active_worlds {
             return Err(DenialReason::Budget(BudgetKind::ActiveWorlds));
         }
-        if usage.retained_results.saturating_add(req.retained_results) > limits.max_retained_results
-        {
+        if req.retained_results > limits.max_retained_results - usage.retained_results {
             return Err(DenialReason::Budget(BudgetKind::RetainedResults));
         }
         Ok(pool)
@@ -1074,12 +1079,10 @@ impl Admitter {
         {
             let usage = self.pool_usage_mut(pool);
             usage.inflight += 1;
-            usage.input_bytes = usage.input_bytes.saturating_add(req.input_bytes);
-            usage.projected_output_bytes = usage
-                .projected_output_bytes
-                .saturating_add(req.projected_output_bytes);
-            usage.active_worlds = usage.active_worlds.saturating_add(req.active_worlds);
-            usage.retained_results = usage.retained_results.saturating_add(req.retained_results);
+            usage.input_bytes += req.input_bytes;
+            usage.projected_output_bytes += req.projected_output_bytes;
+            usage.active_worlds += req.active_worlds;
+            usage.retained_results += req.retained_results;
         }
         if pool == BudgetPool::Batch {
             self.sweep_workers_used += 1;

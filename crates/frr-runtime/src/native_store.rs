@@ -1,7 +1,11 @@
 //! BD-0044. Native compartment storage. One metadata row is the publication
 //! boundary. Competing connections may transact concurrently. Conflicts on
 //! that row require a fresh session. This profile makes no power-loss claim.
+mod sweep;
+pub use sweep::NativeSweepStore;
+
 use crate::region::{CellWriterRegion, DaemonRegion, ObjectStoreRegion};
+use asupersync::runtime::spawn_blocking::DrainedBlockingHandle;
 use frr_core::Digest;
 use frr_store::{
     BlobRef, CellFault,
@@ -89,7 +93,17 @@ async fn dispatch<T: Send + 'static>(
     daemon: &DaemonRegion,
     work: impl FnOnce() -> Result<T> + Send + 'static,
 ) -> Result<T> {
-    let mut job = daemon
+    dispatch_task(daemon, work)?
+        .join()
+        .await
+        .map_err(|_| CellFault::Durability)?
+}
+
+fn dispatch_task<T: Send + 'static>(
+    daemon: &DaemonRegion,
+    work: impl FnOnce() -> Result<T> + Send + 'static,
+) -> Result<DrainedBlockingHandle<Result<T>>> {
+    daemon
         .cx()
         .spawn_blocking_drained(move |cx| {
             let writer = CellWriterRegion::new(&cx).map_err(|_| CellFault::RegionLimit)?;
@@ -111,8 +125,7 @@ async fn dispatch<T: Send + 'static>(
             let _retire = Retire;
             work()
         })
-        .map_err(|_| CellFault::RegionLimit)?;
-    job.join().await.map_err(|_| CellFault::Durability)?
+        .map_err(|_| CellFault::RegionLimit)
 }
 
 /// One owner per provisioned compartment. A second process cannot abandon
@@ -196,8 +209,19 @@ impl NativeCompartment {
         daemon: &DaemonRegion,
         work: impl FnOnce(&mut NativeStore) -> Result<T> + Send + 'static,
     ) -> Result<(T, Value)> {
+        self.run_task(daemon, work)?
+            .join()
+            .await
+            .map_err(|_| CellFault::Durability)?
+    }
+
+    fn run_task<T: Send + 'static>(
+        &self,
+        daemon: &DaemonRegion,
+        work: impl FnOnce(&mut NativeStore) -> Result<T> + Send + 'static,
+    ) -> Result<DrainedBlockingHandle<Result<(T, Value)>>> {
         let owner = self.clone();
-        dispatch(daemon, move || {
+        dispatch_task(daemon, move || {
             let stamp = Stamp::default();
             let mut store =
                 Session::open(owner.connect(stamp.clone())?, false, CrashPlan::none(0))?;
@@ -210,7 +234,6 @@ impl NativeCompartment {
                 "generation":generation,"image_digest":digest}),
             ))
         })
-        .await
     }
 }
 type Stamp = Rc<Cell<Option<(i64, Digest)>>>;
@@ -348,4 +371,4 @@ impl Backend for NativeBackend {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

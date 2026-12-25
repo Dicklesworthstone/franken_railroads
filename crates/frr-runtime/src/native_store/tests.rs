@@ -21,7 +21,7 @@ fn runtime() -> (asupersync::runtime::Runtime, DaemonRegion) {
     .unwrap();
     (rt, daemon)
 }
-fn directory() -> PathBuf {
+pub(crate) fn directory() -> PathBuf {
     static NEXT: AtomicU64 = AtomicU64::new(0);
     let dir = std::env::temp_dir().join(format!(
         "native-store-{}-{}-{}",
@@ -414,4 +414,61 @@ fn native_call_off_poll_thread() {
         ));
     });
     eprintln!("unadmitted poll-thread open rejected before touching the path");
+}
+
+#[test]
+fn sweep_store_preserves_fencing_and_atomic_reopen() {
+    let (rt, daemon) = runtime();
+    let path = directory();
+    let mut cells = crate::sweep::fixtures::cells();
+    let outside = cells.results;
+    cells.results = cell();
+    rt.block_on(async {
+        let owner = NativeCompartment::open(&daemon, path.clone()).await.unwrap();
+        let (mut port, mut drain) = owner.sweep_store(&daemon, cells).await.unwrap();
+        assert!(matches!(port.acquire(outside), Err(CellFault::RegionLimit)));
+        assert_eq!(port.current_epoch(outside), 0);
+        let (mut old, epoch) = port.acquire(cell()).unwrap();
+        let (mut held, current_epoch) = port.acquire(cell()).unwrap();
+        assert!(current_epoch > epoch);
+        assert_eq!(old.commit(write()), Err(CellFault::Fenced { current_epoch }));
+        let (rival, _) = owner.run(&daemon, |s| Ok(s.acquire(cell())?.1)).await.unwrap();
+        assert!(rival > current_epoch);
+        assert_eq!(held.commit(write()), Err(CellFault::Fenced {current_epoch:rival}));
+        assert_eq!(port.head(cell()), GENESIS_COMMIT_REF);
+        assert!(port.lookup(&write().key).is_none());
+        assert!(port.read(&BlobRef::for_bytes(b"record")).is_none());
+        let (mut live, renewed) = port.acquire(cell()).unwrap();
+        assert!(renewed > rival);
+        assert_eq!(port.current_epoch(cell()), renewed);
+        let head = live.commit(write()).unwrap();
+        assert_eq!(live.commit(write()).unwrap(), head, "same key and body are idempotent");
+        let anchor = AnchorRef::from_digest(head.digest());
+        let pin = port.pin(cell(), anchor).unwrap();
+        assert_eq!(pin.head(), head);
+        assert_eq!(port.resolve(cell(), anchor).unwrap().commits.len(), 1);
+        let blob = BlobRef::for_bytes(b"record");
+        assert_eq!(pin.read_blob(&blob).unwrap(), b"record");
+        let row = port.lookup(&write().key).unwrap();
+        let mut wrong = write();
+        wrong.key = IdemKey::from_digest(Digest::hash(b"wrong predecessor"));
+        assert_eq!(live.commit(wrong.clone()), Err(CellFault::StaleExpected { current:head }));
+        assert!(port.lookup(&wrong.key).is_none());
+        drop((pin,old,held,port));
+        assert!(!drain.is_finished(), "the last leased writer still owns the dispatch");
+        drop(live);
+        let ((), receipt) = drain.join().await.unwrap().unwrap();
+        assert!(owner.profile().verify_receipt(&receipt));
+        drop(owner);
+        let next = NativeCompartment::open(&daemon,path).await.unwrap();
+        next.run(&daemon, move |s| {
+            assert_eq!(s.head(cell()), head);
+            assert_eq!(s.lookup(&write().key), Some(row));
+            assert!(s.lookup(&wrong.key).is_none());
+            assert_eq!(s.read(&blob).unwrap(), b"record");
+            assert_eq!(s.current_epoch(cell()),renewed);
+            Ok(())
+        }).await.unwrap();
+        eprintln!("native sweep result {head:?} reopened at epoch {renewed}, stale leases {epoch}/{current_epoch}, competing {rival}");
+    });
 }
