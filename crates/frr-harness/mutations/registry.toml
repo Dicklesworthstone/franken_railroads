@@ -829,6 +829,27 @@ kills = ["suite::memory::tests::equal_epoch_conflicting_successor"]
 bead = "BD-0046.1"
 
 [[mutant]]
+id = "mut-rt3-early-ack"
+package = "frr-runtime"
+test = "lib:lab::rt3::tests"
+kills = ["lab::rt3::tests::acknowledgement_follows_publication"]
+bead = "BD-0046.2"
+
+[[mutant]]
+id = "mut-rt3-stale-head-first"
+package = "frr-runtime"
+test = "lib:lab::rt3::tests"
+kills = ["lab::rt3::tests::retry_after_intervening_commit"]
+bead = "BD-0046.2"
+
+[[mutant]]
+id = "mut-rt3-key-across-principals"
+package = "frr-runtime"
+test = "lib:lab::rt3::tests"
+kills = ["lab::rt3::tests::key_scope_and_payload_conflict"]
+bead = "BD-0046.2"
+
+[[mutant]]
 id = "mut-rt1-premature-permit-release"
 package = "frr-runtime"
 test = "lib:job::rt1_drain::tests"

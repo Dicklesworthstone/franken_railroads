@@ -1069,10 +1069,17 @@ impl Admitter {
     where
         S: CellRead + BlobStore + IdemRowStore + Lease,
     {
-        let pool = match self.check_all_permits(req, now_ms) {
-            Ok(p) => p,
-            Err(reason) => return Err(self.deny(req, reason)),
-        };
+        // A durable replay of sequence zero is not a second permit. The
+        // serial owner resolves retries against the existing disposition.
+        if self.ledger.has_recorded_request(store, &req.idem_key) {
+            return Err(self.deny(
+                req,
+                DenialReason::StoreReservationFault("request already reserved".into()),
+            ));
+        }
+        let pool = self
+            .check_all_permits(req, now_ms)
+            .map_err(|e| self.deny(req, e))?;
 
         // Durably reserve the admitted request BEFORE returning any ticket / starting work.
         let binding_digest = req.binding_digest();
@@ -1084,15 +1091,10 @@ impl Admitter {
             seq: 0,
             disposition: ReservationDisposition::Reserved,
         };
-        let reservation_commit = match self.ledger.record(store, &rec) {
-            Ok(c) => c,
-            Err(fault) => {
-                return Err(self.deny(
-                    req,
-                    DenialReason::StoreReservationFault(format!("{fault:?}")),
-                ));
-            }
-        };
+        let reservation_commit = self
+            .ledger
+            .record(store, &rec)
+            .map_err(|e| self.deny(req, DenialReason::StoreReservationFault(format!("{e:?}"))))?;
 
         // Charge all hard counters atomically now that durability succeeded.
         let qkey = QuotaKey::from_request(req);

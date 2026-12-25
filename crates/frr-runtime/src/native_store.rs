@@ -383,6 +383,10 @@ impl Backend for NativeBackend {
     }
 }
 
+#[cfg(all(test, unix))]
+mod process;
+#[cfg(all(test, unix))]
+mod restart;
 #[cfg(test)]
 mod rt2;
 #[cfg(test)]

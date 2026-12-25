@@ -47,6 +47,10 @@ mut-rt1-inline-fallback = []
 mut-rt4-deadline-advances-tick = []
 # The native storage model drops unsynced external bytes on restart (BD-0046.1).
 mut-rt2-readback-as-durable = []
+# §39.6 serialized session-actor faults (BD-0046.2, test module only).
+mut-rt3-early-ack = []
+mut-rt3-stale-head-first = []
+mut-rt3-key-across-principals = []
 
 [lints]
 workspace = true

@@ -2,17 +2,9 @@
 //! Kill only the child launched in this trial, with its native session,
 //! transaction and worker still live. No simulated CrashPlan is armed.
 use super::*;
+use crate::native_store::process::{barrier, child_context, kill_writer};
 use frr_store::CellCommit;
-use std::{
-    env,
-    fs::File,
-    io::Write,
-    os::unix::process::ExitStatusExt,
-    path::Path,
-    process::{self, Command, Stdio},
-    thread,
-    time::{Duration, Instant},
-};
+use std::{env, fs::File, io::Write};
 
 fn site(cut: CrashPoint) -> Event {
     match cut {
@@ -24,19 +16,6 @@ fn site(cut: CrashPoint) -> Event {
     }
 }
 
-fn ready(root: &Path, cut: CrashPoint, seed: u64, pid: u32) -> PathBuf {
-    root.join(format!("barrier-{}-{seed}-{pid}", cut.as_str()))
-}
-
-// An empty barrier is atomic. It is unique to this child and created only
-// after reaching the target operation. EOF bounds the wait if the parent dies.
-fn barrier(root: &Path, cut: CrashPoint, seed: u64) -> ! {
-    File::create_new(ready(root, cut, seed, process::id())).unwrap();
-    let mut line = String::new();
-    let _ = std::io::stdin().read_line(&mut line);
-    panic!("parent disappeared before SIGKILL at {cut:?}");
-}
-
 fn writer(root: PathBuf, cut: CrashPoint, seed: u64) {
     exercise(move || {
         let mut store = open(root.clone());
@@ -45,11 +24,11 @@ fn writer(root: PathBuf, cut: CrashPoint, seed: u64) {
         let mut lease = store.acquire(cell()).unwrap().0;
         let staged = stage(&mut store, &payload(seed));
         if cut == CrashPoint::ObjectStaging {
-            barrier(&root, cut, seed);
+            barrier(&root, cut.as_str(), seed);
         }
         let stop = move |e| {
             if e == site(cut) {
-                barrier(&root, cut, seed);
+                barrier(&root, cut.as_str(), seed);
             }
         };
         // Only arm a persistence probe during install. The following
@@ -66,41 +45,6 @@ fn writer(root: PathBuf, cut: CrashPoint, seed: u64) {
     });
 }
 
-fn interrupt(root: &Path, cut: CrashPoint, seed: u64) -> u32 {
-    let name = format!(
-        "native_store::rt2::process::native_process_kill_{}",
-        cut.as_str()
-    );
-    let mut child = Command::new(env::current_exe().unwrap())
-        .args(["--exact", &name, "--nocapture", "--test-threads=1"])
-        .env("FRR_RT2_WRITER_DIR", root)
-        .env("FRR_RT2_WRITER_SEED", seed.to_string())
-        .env_remove("FRR_RT2_OUTPUT")
-        .stdin(Stdio::piped())
-        .spawn()
-        .expect("launch writer child");
-    let pid = child.id();
-    let marker = ready(root, cut, seed, pid);
-    let started = Instant::now();
-    let reached = loop {
-        if let Some(status) = child.try_wait().unwrap() {
-            panic!("writer pid={pid} exited {status} before cut {cut:?}, seed={seed}");
-        }
-        if marker.is_file() {
-            break true;
-        }
-        if started.elapsed() > Duration::from_secs(30) {
-            break false;
-        }
-        thread::sleep(Duration::from_millis(2));
-    };
-    child.kill().expect("kill owned writer");
-    let status = child.wait().expect("reap owned writer");
-    assert!(reached, "writer pid={pid} timed out before {cut:?}");
-    assert_eq!(status.signal(), Some(9), "expected SIGKILL of pid={pid}");
-    pid
-}
-
 pub(super) fn trial(cut: CrashPoint, seed: u64, missing: bool) -> Value {
     let root = directory();
     let setup = root.clone();
@@ -110,7 +54,11 @@ pub(super) fn trial(cut: CrashPoint, seed: u64, missing: bool) -> Value {
         assert_eq!(store.head(cell()), head);
         head
     });
-    let pid = interrupt(&root, cut, seed);
+    let name = format!(
+        "native_store::rt2::process::native_process_kill_{}",
+        cut.as_str()
+    );
+    let pid = kill_writer(&root, cut.as_str(), seed, &name);
     let bytes = payload(seed);
     let blob = BlobRef::for_bytes(&bytes);
     let published = cut == CrashPoint::Acknowledgement;
@@ -182,9 +130,8 @@ pub(super) fn trial(cut: CrashPoint, seed: u64, missing: bool) -> Value {
 }
 
 fn scenario(cut: CrashPoint) {
-    if let Some(root) = env::var_os("FRR_RT2_WRITER_DIR") {
-        let seed = env::var("FRR_RT2_WRITER_SEED").unwrap().parse().unwrap();
-        return writer(PathBuf::from(root), cut, seed);
+    if let Some((root, seed)) = child_context() {
+        return writer(root, cut, seed);
     }
     if let Some(output) = env::var_os("FRR_RT2_OUTPUT") {
         // This is the artifact_step producer. Each log record names one
