@@ -1697,7 +1697,7 @@ bead = "BD-0123"
 id = "mut-authz-r3-human-flag-true"
 package = "frr-authz"
 test = "truth_table"
-kills = ["truth_table_all_consumers_agree", "full_run_deterministic", "named_vectors_independent", "overlay_extensions_agree", "no_agent_authorization_r0_r3", "fuzz_sessions_r0_r3"]
+kills = ["truth_table_all_consumers_agree", "full_run_deterministic", "named_vectors_independent", "overlay_extensions_agree", "no_agent_authorization_r0_r3", "fuzz_sessions_r0_r3", "real_target_unregistered_destination"]
 bead = "BD-0123"
 
 [[mutant]]
@@ -1713,3 +1713,24 @@ package = "frr-authz"
 test = "truth_table"
 kills = ["truth_table_all_consumers_agree", "full_run_deterministic"]
 bead = "BD-0123"
+
+[[mutant]]
+id = "mut-authz-envelope-real-ignored"
+package = "frr-authz"
+test = "truth_table"
+kills = ["truth_table_all_consumers_agree", "full_run_deterministic", "truth_table_total", "named_vectors_independent", "overlay_extensions_agree", "real_target_above_envelope"]
+bead = "BD-0124"
+
+[[mutant]]
+id = "mut-authz-od03-default-some"
+package = "frr-authz"
+test = "truth_table"
+kills = ["ec3_standing_default_refused", "od03_requires_model", "envelope_real_default_r3"]
+bead = "BD-0124"
+
+[[mutant]]
+id = "mut-authz-ec5-renders-unlawful"
+package = "frr-authz"
+test = "truth_table"
+kills = ["ec5_payload_rc307_every_rung", "named_vectors_independent"]
+bead = "BD-0124"

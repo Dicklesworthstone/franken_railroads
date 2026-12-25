@@ -1,0 +1,7 @@
+error[E0308]: mismatched types
+ --> tests/ui/movement_draft.rs:4:19
+  |
+4 |     draft.class = ClassSlot::MovementSlotAbsent;
+  |     -----------   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `EffectClass`, found `ClassSlot`
+  |     |
+  |     expected due to the type of this binding

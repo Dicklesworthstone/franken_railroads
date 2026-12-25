@@ -1116,6 +1116,56 @@ train = { package = "frr-kernel", path = "../frr-kernel", optional = true }
     }
 }
 
+/// BD-0124. Ask the same check that CI uses and require a clean, eligible
+/// closure before and after planting. A build error cannot count as detection.
+#[test]
+fn check_deps_no_movement_conduit() {
+    const RULE: &str = "authz/no-movement-conduit";
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    let cargo = CargoEnv {
+        locked: true,
+        ..CargoEnv::default()
+    };
+    let workspace = deps::metadata(repo, &cargo).unwrap();
+    assert!(workspace.members.contains_key("frr-authz"));
+    assert_eq!(workspace.members.len(), workspace.source_roots.len());
+    let live = deps::check_movement_conduit(&workspace);
+    assert!(live.is_empty(), "{live:?}");
+    eprintln!(
+        "checked movement boundary across {} live members",
+        workspace.members.len()
+    );
+
+    let ws = fixture("movement");
+    let clean = run(&ws, &["release"]);
+    assert_eq!(clean.exit(), deps::EXIT_OK);
+    assert!(clean.rule_names.iter().any(|name| name == RULE));
+    assert!(closure(&clean, "release").eligible);
+    edit(&ws, "crates/frr-release/src/lib.rs", |source| {
+        format!(
+            "{source}\n{}",
+            include_str!("../fixtures/check-deps/movement_conduit.rs")
+        )
+    });
+    let report = run(&ws, &["release"]);
+    assert_eq!(report.exit(), deps::EXIT_VIOLATIONS);
+    assert!(closure(&report, "release").eligible);
+    assert_eq!(hits(&report), set(&[RULE]));
+    assert_eq!(report.findings.len(), 4);
+    for name in ["release_movement", "renamed", "indexed", "via_method"] {
+        assert!(
+            report.findings.iter().any(|f| f
+                .package
+                .as_deref()
+                .is_some_and(|p| p.starts_with("frr-release@"))
+                && f.detail
+                    .contains(&format!("crates/frr-release/src/lib.rs: {name} connects"))),
+            "{name} not identified in {:?}",
+            report.findings
+        );
+    }
+}
+
 /// BD-0122. Check the units actually linked in the production target.
 #[test]
 fn crate_closure() {

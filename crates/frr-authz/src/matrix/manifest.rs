@@ -214,6 +214,11 @@ impl RefusalReason {
     }
 
     pub fn render(&self) -> String {
+        #[cfg(feature = "mut-authz-ec5-renders-unlawful")]
+        if let Some(act) = self.act {
+            eprintln!("MUTANT_ACTIVATED: mut-authz-ec5-renders-unlawful (misstate exclusion)");
+            return format!("RC-307. {} is prohibited by law for software.", act.name());
+        }
         match self.act {
             Some(act) => format!(
                 "RC-307. The project excludes {} from effects at every rung. D1 §4.2 lists {}. Returned as advice only.",
@@ -393,12 +398,17 @@ pub(super) fn bind(seed: &source::MatrixSeed) -> Result<(Manifest, Index), Strin
         .od03
         .as_ref()
         .map(|od| {
-            od.bounded_exposure_model
+            let model = od
+                .bounded_exposure_model
                 .parse::<Digest>()
-                .map(|model| Od03Policy {
-                    bounded_exposure_model: ArtifactDigest::from_digest(model),
-                })
-                .map_err(|_| "OD-03 requires a model artifact digest".to_owned())
+                .map_err(|_| "OD-03 requires a model artifact digest".to_owned())?;
+            // The all-zero placeholder carries no artifact identity.
+            if model.as_bytes() == &[0; 32] {
+                return Err("OD-03 requires a nonzero model artifact digest".to_owned());
+            }
+            Ok(Od03Policy {
+                bounded_exposure_model: ArtifactDigest::from_digest(model),
+            })
         })
         .transpose()?;
     let (desk_ceiling, mut index) = desk_index(seed)?;
@@ -522,6 +532,13 @@ pub(super) fn bind(seed: &source::MatrixSeed) -> Result<(Manifest, Index), Strin
             "OD-03 requires the EC-3 operation, R5 cell and matching commercial ceiling".into(),
         );
     }
+    #[cfg(feature = "mut-authz-od03-default-some")]
+    let od03 = od03.or_else(|| {
+        eprintln!("MUTANT_ACTIVATED: mut-authz-od03-default-some (no model supplied)");
+        Some(Od03Policy {
+            bounded_exposure_model: ArtifactDigest::from_digest(Digest::from_bytes([0; 32])),
+        })
+    });
     let policy = Manifest {
         ec4_subset: Ec4Subset(approved),
         desk_ceiling,

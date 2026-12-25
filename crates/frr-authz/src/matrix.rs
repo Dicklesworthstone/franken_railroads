@@ -399,6 +399,14 @@ impl PolicyMatrix {
         use Decision::*;
         use ReleaseType::*;
         if q.target == Target::Real && q.rung > self.policy.envelope_real {
+            #[cfg(feature = "mut-authz-envelope-real-ignored")]
+            {
+                static FIRST: std::sync::Once = std::sync::Once::new();
+                FIRST.call_once(|| {
+                    eprintln!("MUTANT_ACTIVATED: mut-authz-envelope-real-ignored (skip OD-02)")
+                });
+            }
+            #[cfg(not(feature = "mut-authz-envelope-real-ignored"))]
             return Refuse(rc(311));
         }
         let req = match self.cell(q.mode, q.rung, q.slot, q.release) {

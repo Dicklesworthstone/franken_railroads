@@ -42,7 +42,9 @@ use serde_json::{Value as Json, json};
 use sha2::{Digest, Sha256};
 
 mod draw_key;
+mod movement;
 pub use draw_key::check_draw_key;
+pub use movement::check_movement_conduit;
 
 pub const EXIT_OK: u8 = 0;
 pub const EXIT_USAGE: u8 = 2;
@@ -1360,6 +1362,8 @@ pub struct Workspace {
     /// Member name -> package ID.
     pub members: BTreeMap<String, PackageId>,
     pub declared: Vec<DeclaredEdge>,
+    /// Non-test targets, including explicit paths outside a member's src/.
+    pub source_roots: BTreeMap<PackageId, BTreeSet<PathBuf>>,
     /// Every resolved edge (`cargo metadata` resolve nodes), all kinds and platforms.
     pub resolve: Vec<DependencyEdge>,
 }
@@ -1454,6 +1458,20 @@ pub fn metadata(ws: &Path, env: &CargoEnv) -> Result<Workspace, String> {
         if member_ids.contains(id.0.as_str()) {
             w.members
                 .insert(p["name"].as_str().unwrap_or_default().into(), id.clone());
+            let roots = p["targets"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter(|target| {
+                    !target["kind"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .any(|kind| kind == "test" || kind == "bench")
+                })
+                .filter_map(|target| target["src_path"].as_str().map(PathBuf::from))
+                .collect();
+            w.source_roots.insert(id.clone(), roots);
             if let Some(dir) = Path::new(manifest).parent() {
                 member_dirs.insert(dir.to_path_buf(), id);
             }
@@ -2475,6 +2493,7 @@ pub fn run(opt: &Options) -> Result<Report, (u8, String)> {
         [
             "topology/undeclared-edge",
             draw_key::RULE,
+            movement::RULE,
             "units/incomplete-evidence",
             "units/test-root-for-production",
         ]
@@ -2484,7 +2503,10 @@ pub fn run(opt: &Options) -> Result<Report, (u8, String)> {
     for v in undeclared_edges(&w, &topology) {
         report.findings.push(finding(&v, None, &w.packages));
     }
-    for v in check_draw_key(&w) {
+    for v in check_draw_key(&w)
+        .into_iter()
+        .chain(check_movement_conduit(&w))
+    {
         report.findings.push(finding(&v, None, &w.packages));
     }
     for r in rules.iter().filter(|r| r.scope == Scope::Target) {

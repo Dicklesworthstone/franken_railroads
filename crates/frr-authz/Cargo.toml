@@ -33,5 +33,10 @@ mut-authz-r3-human-flag-true = []
 mut-authz-suspended-as-live = []
 mut-authz-consumer-divergence = []
 
+# BD-0124. Test the movement boundary and both owner defaults.
+mut-authz-envelope-real-ignored = []
+mut-authz-od03-default-some = []
+mut-authz-ec5-renders-unlawful = []
+
 [lints]
 workspace = true

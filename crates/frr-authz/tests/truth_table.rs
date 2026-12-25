@@ -2,6 +2,8 @@
 //! actual operation, route and evidence binding on independent examples.
 #[path = "truth_table/base.rs"]
 mod base;
+#[path = "truth_table/boundary.rs"]
+mod boundary;
 #[path = "truth_table/intake.rs"]
 mod intake;
 #[path = "truth_table/named.rs"]
@@ -219,4 +221,45 @@ fn full_run_deterministic() {
 #[test]
 fn claim_kind_pairs() {
     overlays::claim_pairs(&base::vectors().overlays["coverage"]);
+}
+
+// BD-0124 uses the same decoder and full release fixtures as BD-0123.
+#[test]
+fn ec5_payload_rc307_every_rung() {
+    boundary::movement();
+}
+
+#[test]
+fn real_target_above_envelope() {
+    boundary::real_targets();
+}
+
+#[test]
+fn real_target_unregistered_destination() {
+    boundary::connector();
+}
+
+#[test]
+fn sandbox_r4_r5_live() {
+    boundary::sandbox();
+}
+
+#[test]
+fn ec3_standing_default_refused() {
+    boundary::default_contract();
+}
+
+#[test]
+fn od03_requires_model() {
+    boundary::bounded_contract();
+}
+
+#[test]
+fn ec3_standing_never_at_r4() {
+    boundary::r4_contract();
+}
+
+#[test]
+fn envelope_real_default_r3() {
+    boundary::default_ceiling();
 }

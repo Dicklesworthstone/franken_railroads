@@ -230,13 +230,30 @@ fn release(label: &str, m: &PolicyMatrix, request: ReleaseRequest<'_>, want: Dec
 }
 
 pub fn contract(m: &PolicyMatrix, f: &Fixture, model: Digest, code: u16) {
+    contract_at(
+        m,
+        f,
+        RUNGS[5],
+        model,
+        registered(104, "sandbox-contracts", "sign_contract"),
+        code,
+    );
+}
+
+pub fn contract_at(
+    m: &PolicyMatrix,
+    f: &Fixture,
+    rung: Rung,
+    model: Digest,
+    reg: RegisteredRoute,
+    code: u16,
+) {
     let q = AuthQuery {
         slot: SLOTS[3],
-        rung: RUNGS[5],
+        rung,
         ..spot()
     };
     let bytes = payload("binding.contract/1", "contract");
-    let reg = registered(104, "sandbox-contracts", "sign_contract");
     let route = bound(&reg);
     let input = OperationInput {
         operation: id(104),
