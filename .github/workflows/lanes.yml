@@ -1,7 +1,10 @@
 name: CI lanes
 
 on:
+  # main only: master is a mirror of the same commits, and a second run of
+  # the same SHA doubled the macOS runner time per push.
   push:
+    branches: [main]
   workflow_dispatch:
   schedule:
     - cron: "0 4 * * *"
