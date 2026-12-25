@@ -770,7 +770,10 @@ fn doctor_reports_missing_capabilities() {
         assert!(["pass", "fail", "missing-capability"].contains(&c["status"].as_str().unwrap()));
     }
     let mut away = ctx(false, None);
-    away.cwd = fresh_dir("no-repo");
+    // Workers can put TMPDIR under the checkout. Pick the filesystem
+    // root as the simulated cwd without changing the process directory.
+    away.cwd = repo().ancestors().last().unwrap().to_path_buf();
+    assert!(away.repo_root().is_none(), "outside the repository");
     let env = envelope(&run_in(&["doctor"], &away));
     assert_eq!(
         status_of(&env, "frr.asupersync_single_package"),
@@ -1050,4 +1053,65 @@ fn doctor_registry_states() {
     for id in ids {
         assert_eq!(by_id(&none, id).status, Status::MissingCapability, "{id}");
     }
+}
+
+/// BD-0122. The installed help and the independent checkout are both
+/// identified, even if an operator invokes Cab against a different registry.
+#[test]
+fn matrix_docs_and_verb_help() {
+    let args = ["robot-docs", "--section", "matrix"];
+    let docs = envelope(&run(&args));
+    let matrix = &docs["data"]["matrix"];
+    assert_read_only(&docs);
+    assert_eq!(matrix["status"], "present");
+    assert_eq!(matrix["local_registry"], "matches");
+    let digest = frr_core::Digest::hash(include_bytes!("../../../registries/policy_matrix.toml"))
+        .to_string();
+    assert_eq!(matrix["installed"]["matrix"], digest);
+    assert!(matrix["markdown"].as_str().unwrap().contains(&digest));
+    let ops = matrix["installed"]["tools"].as_array().unwrap();
+    assert_eq!(ops.len(), 26);
+    assert!(ops.iter().all(|item|item["connector"]==false && item["annotations"]["openWorldHint"]==false));
+    let mut verb = registry()
+        .verbs
+        .iter()
+        .find(|e| e.verb.name.0 == "decide.propose")
+        .unwrap()
+        .verb
+        .clone();
+    assert_eq!(
+        verb.matrix_rows,
+        [frr_verbs::MatrixRowRef("crew.call.action/1".into())]
+    );
+    let line = frr_verbs::seeds::authority_help(&verb);
+    assert_eq!(line, ops[5]["help"].as_str().unwrap());
+    assert!(line.contains("sim R0") && line.contains("EC-4 other"));
+    verb.matrix_rows[0].0 = "crew.call.action/2".into();
+    assert!(frr_verbs::seeds::authority_help(&verb).contains("No authority granted"));
+    let help = envelope(&run(&["decide", "propose", "--help"]));
+    assert_eq!(help["data"]["authority"], line);
+    assert!(!line.contains("maint."));
+    let unbound = envelope(&run(&["world", "list", "--help"]));
+    assert!(
+        unbound["data"]["authority"]
+            .as_str()
+            .unwrap()
+            .contains("frr robot-docs --section matrix")
+    );
+
+    let mut other = ctx(false, None);
+    other.cwd = fresh_dir("matrix-docs");
+    let registries = other.cwd.join("registries");
+    std::fs::create_dir_all(&registries).unwrap();
+    std::fs::write(registries.join("verbs.toml"), "").unwrap();
+    let local = || envelope(&run_in(&args, &other))["data"]["matrix"].clone();
+    assert_eq!(local()["local_registry"], "missing");
+    std::fs::write(registries.join("policy_matrix.toml"), "schema_version = 1").unwrap();
+    let drift = local();
+    assert_eq!(drift["local_registry"], "different");
+    assert_eq!(drift["installed"], matrix["installed"]);
+    eprintln!(
+        "installed {digest}, {} schema-specific authority hints, stale checkout distinguished",
+        ops.len()
+    );
 }

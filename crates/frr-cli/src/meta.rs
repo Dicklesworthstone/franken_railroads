@@ -191,18 +191,7 @@ pub(crate) fn verb_help(e: &VerbEntry) -> Emit {
         v.input,
         v.output
     );
-    let authority = if v.matrix_rows.is_empty() {
-        "no policy-matrix row is registered for this verb; registries/policy_matrix.toml arrives with BD-0064".to_owned()
-    } else {
-        format!(
-            "policy-matrix rows {}; registries/policy_matrix.toml arrives with BD-0064",
-            v.matrix_rows
-                .iter()
-                .map(|r| r.0.as_str())
-                .collect::<Vec<_>>()
-                .join(", ")
-        )
-    };
+    let authority = frr_verbs::seeds::authority_help(v);
     let mut em = Emit::ok(
         "frr.help",
         json!({
@@ -282,16 +271,26 @@ fn robot_docs_sections(ctx: &Context) -> Vec<(&'static str, Value)> {
         .iter()
         .map(|c| refusal_json(refusal_row(c.raw())))
         .collect();
-    let matrix = match ctx
-        .repo_root()
-        .map(|r| r.join("registries").join("policy_matrix.toml"))
-    {
-        Some(p) if p.is_file() => {
-            json!({"status": "present", "file": "registries/policy_matrix.toml"})
+    // The binary may be run outside the checkout, or against a newer
+    // registry. Label its installed documentation and local file separately.
+    let file = crate::doctor::POLICY_MATRIX_REL;
+    let matrix = match frr_verbs::seeds::authority_catalogue() {
+        Ok(catalog) => {
+            let local = match ctx.repo_root().map(|root| std::fs::read(root.join(file))) {
+                None => "outside-repository",
+                Some(Err(e)) if e.kind() == std::io::ErrorKind::NotFound => "missing",
+                Some(Err(_)) => "unreadable",
+                Some(Ok(bytes))
+                    if frr_core::Digest::hash(&bytes).to_string() == catalog["matrix"] =>
+                {
+                    "matches"
+                }
+                Some(Ok(_)) => "different",
+            };
+            json!({"status":"present","file":file,"local_registry":local,
+                "installed":catalog,"markdown":include_str!("../../../docs/authz/matrix.md")})
         }
-        _ => {
-            json!({"status": "missing", "file": "registries/policy_matrix.toml", "owner": "BD-0064"})
-        }
+        Err(detail) => json!({"status":"unavailable","file":file,"detail":detail}),
     };
     let consolidated: Vec<Value> = reg
         .consolidated
