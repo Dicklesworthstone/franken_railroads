@@ -149,6 +149,7 @@ jobs:
             printf '%s\t%s\t%s\n' "$name" "$rc" "$secs" >> "$summary"
             echo "| $name | $rc | $secs |" >> "$GITHUB_STEP_SUMMARY"
             echo "[e2e-ci] $name exit=$rc seconds=$secs"
+            [ "$rc" -eq 0 ] && echo "$name" >> "$RUNNER_TEMP/e2e-logs/passed.txt"
             if [ "$rc" -ne 0 ]; then
               failed=$(( failed + 1 ))
               tail -n 40 "$RUNNER_TEMP/e2e-logs/$name.log"
@@ -156,6 +157,45 @@ jobs:
           done
           echo "[e2e-ci] scripts with a nonzero exit: $failed"
           exit $(( failed > 0 ? 1 : 0 ))
+      # A script that cannot see its own planted defect proves nothing. Every
+      # script declares its plants as `case "${E2E_PLANT:-}" in ""|a|b) ;;`;
+      # run each plant of each script whose control passed above. A plant that
+      # exits 0 went unnoticed and fails this step. Exit 2 is a valid log with
+      # the targeted step unmet. Other codes are listed as they are, since some
+      # plants remove a binary on purpose and expect a runner fault (3).
+      - name: Run every declared plant against its passing control
+        if: ${{ !cancelled() }}
+        timeout-minutes: 120
+        shell: bash
+        run: |
+          set +e
+          set -uo pipefail
+          export FRR_ARCHIVE_BIN="$CARGO_TARGET_DIR/debug/frr-archive"
+          export XTASK_BIN="$CARGO_TARGET_DIR/debug/xtask"
+          export FRR_BIN="$CARGO_TARGET_DIR/debug/frr"
+          export FRR_HARNESS_BIN="$CARGO_TARGET_DIR/debug/frr-harness"
+          {
+            echo ""
+            echo "| script | plant | exit |"
+            echo "|---|---|---|"
+          } >> "$GITHUB_STEP_SUMMARY"
+          unnoticed=0
+          touch "$RUNNER_TEMP/e2e-logs/passed.txt"
+          while read -r name; do
+            plants="$(awk '/case "\$\{E2E_PLANT:-\}" in/{f=1} f && /""\|/{ if (match($0, /""\|[^)]*\)/)) { s=substr($0, RSTART+3, RLENGTH-4); gsub(/\|/, " ", s); print s }; exit }' "e2e/$name.sh")"
+            for plant in $plants; do
+              E2E_PLANT="$plant" timeout 900 bash "e2e/$name.sh" > "$RUNNER_TEMP/e2e-logs/$name.plant-$plant.log" 2>&1
+              rc=$?
+              echo "| $name | $plant | $rc |" >> "$GITHUB_STEP_SUMMARY"
+              echo "[e2e-plant] $name $plant exit=$rc"
+              if [ "$rc" -eq 0 ]; then
+                unnoticed=$(( unnoticed + 1 ))
+                tail -n 20 "$RUNNER_TEMP/e2e-logs/$name.plant-$plant.log"
+              fi
+            done
+          done < "$RUNNER_TEMP/e2e-logs/passed.txt"
+          echo "[e2e-plant] plants that exited 0: $unnoticed"
+          exit $(( unnoticed > 0 ? 1 : 0 ))
       - name: Upload e2e logs and harness runs
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
