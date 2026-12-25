@@ -379,7 +379,31 @@ fn quota_per_principal_across_surfaces() {
         )
         .expect("principal 8 #2 admitted independently");
 
+    // Release exactly one request, then consume that same principal's slot
+    // on another surface. A repeated release may not create a second slot.
     admitter.release_ticket(&mut p7_mcp);
+    admitter.release_ticket(&mut p7_mcp);
+    let request = |key: &'static [u8], principal| {
+        make_req(
+            key,
+            principal,
+            3,
+            SessionSurface::Tui,
+            "lane-a",
+            "gym.step",
+            RequestClass::Interactive,
+        )
+    };
+    let mut replacement = admitter
+        .admit(&request(b"p7-new", 7), 15, &mut store)
+        .expect("the MCP slot is immediately available on TUI");
+    for (key, id) in [(b"p7-full" as &[u8], 7), (b"p8-full", 8)] {
+        let denied = admitter
+            .admit(&request(key, id), 16, &mut store)
+            .unwrap_err();
+        assert_eq!(*denied.reason(), DenialReason::Inflight);
+    }
+    admitter.release_ticket(&mut replacement);
     admitter.release_ticket(&mut p7_cli);
     admitter.release_ticket(&mut p8_1);
     admitter.release_ticket(&mut p8_2);

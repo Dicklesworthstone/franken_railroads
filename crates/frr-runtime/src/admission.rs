@@ -769,23 +769,18 @@ struct QuotaKey {
 
 impl QuotaKey {
     fn from_request(req: &AdmissionRequest) -> Self {
-        #[cfg(feature = "mut-rt-quota-by-session")]
-        {
-            eprintln!(
-                "MUTANT_ACTIVATED: mut-rt-quota-by-session (keying quota by session {:?}/{:?} instead of principal {:?})",
-                req.session, req.surface, req.principal
-            );
-            Self {
-                principal: req.principal,
-                session_override: Some((req.session, req.surface)),
-            }
-        }
-        #[cfg(not(feature = "mut-rt-quota-by-session"))]
-        {
-            Self {
-                principal: req.principal,
-                session_override: None,
-            }
+        Self::for_surface(req.principal, req.session, req.surface)
+    }
+
+    // Charging, queueing and releasing a ticket must address the same counter.
+    fn for_surface(principal: PrincipalId, session: SessionId, surface: SessionSurface) -> Self {
+        let session_override = cfg!(feature = "mut-rt-quota-by-session").then(|| {
+            eprintln!("MUTANT_ACTIVATED: mut-rt-quota-by-session (split quota for {principal:?} by {session:?}/{surface:?})");
+            (session, surface)
+        });
+        Self {
+            principal,
+            session_override,
         }
     }
 }
@@ -1307,22 +1302,7 @@ impl Admitter {
         let Some(active) = self.active.remove(&ticket.ticket_id) else {
             return;
         };
-        let qkey = {
-            #[cfg(feature = "mut-rt-quota-by-session")]
-            {
-                QuotaKey {
-                    principal: active.principal,
-                    session_override: Some((active.session, active.surface)),
-                }
-            }
-            #[cfg(not(feature = "mut-rt-quota-by-session"))]
-            {
-                QuotaKey {
-                    principal: active.principal,
-                    session_override: None,
-                }
-            }
-        };
+        let qkey = QuotaKey::for_surface(active.principal, active.session, active.surface);
         if let Some(u) = self.principal_usage.get_mut(&qkey) {
             u.inflight = u.inflight.saturating_sub(1);
         }
