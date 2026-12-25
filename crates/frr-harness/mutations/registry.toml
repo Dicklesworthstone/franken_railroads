@@ -1187,7 +1187,7 @@ bead = "BD-0053"
 id = "mut-cli-stdout-diagnostic"
 package = "frr-cli"
 test = "cli"
-kills = ["bad_op_is_usage", "cab_dispatch_binary_pair", "consolidated_spelling_hint", "degraded_read_only_warning", "doctor_apply_rejects_other_digest", "doctor_plan_digest_stable", "doctor_renders_gate_predicate", "doctor_reports_missing_capabilities", "flag_values_are_not_verbs", "fresh_agent_discovers_dp_batch_schema", "frr_robot_env_override", "help_equals_verbs", "help_has_two_examples_and_refusals", "mutating_verb_rc612_exit4", "panic_never_exit1", "registry_walk_keeps_refusals", "release_verbs_rc312", "robot_default_when_not_tty", "robot_docs_budget", "robot_docs_complete", "stdout_only_envelopes", "unknown_verb_exit2", "verbs_lists_registry"]
+kills = ["bad_op_is_usage", "cab_dispatch_binary_pair", "consolidated_spelling_hint", "degraded_read_only_warning", "doctor_apply_rejects_other_digest", "doctor_plan_digest_stable", "doctor_renders_gate_predicate", "doctor_reports_missing_capabilities", "flag_values_are_not_verbs", "fresh_agent_discovers_dp_batch_schema", "frr_robot_env_override", "help_equals_verbs", "help_has_two_examples_and_refusals", "matrix_docs_and_verb_help", "mutating_verb_rc612_exit4", "panic_never_exit1", "registry_walk_keeps_refusals", "release_verbs_rc312", "robot_default_when_not_tty", "robot_docs_budget", "robot_docs_complete", "stdout_only_envelopes", "unknown_verb_exit2", "verbs_lists_registry"]
 bead = "BD-0053"
 
 [[mutant]]
