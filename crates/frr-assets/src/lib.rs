@@ -3,12 +3,17 @@
 //! This crate consumes the parser-free Roadbed schema and Gauge clocks only.
 #![forbid(unsafe_code)]
 
+pub mod brake;
 mod coverage;
 pub mod influence;
 pub mod rating;
 mod registry;
 pub mod work;
 
+pub use brake::{
+    BrakeEquipmentCondition, ControlValveClass, CylinderCondition, EcpCapability, HandBrakeState,
+    LeakageEvidence,
+};
 pub use coverage::exact_coverage;
 pub use frr_core::{
     ContentHash,

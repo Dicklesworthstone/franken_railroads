@@ -34,13 +34,14 @@ impl Moment {
 }
 
 pub fn scan(span: i64, length: i64, centres: i64) -> (Moment, Moment) {
-    let mut axles = [0i64; 24];
+    let mut cars = [[0i64; 4]; 6];
     let overhang = (length - centres) / 2;
-    for (car, group) in axles.chunks_exact_mut(4).enumerate() {
+    for (car, group) in cars.iter_mut().enumerate() {
         let a = i64::try_from(car).unwrap() * length + overhang;
         let b = a + centres;
-        group.copy_from_slice(&[a - 890, a + 890, b - 890, b + 890]);
+        *group = [a - 890, a + 890, b - 890, b + 890];
     }
+    let axles = cars.as_flattened();
     assert!(axles.is_sorted());
     let (mut peak, mut mid) = (0, 0);
     let (mut first, mut end) = (0usize, 0usize);
