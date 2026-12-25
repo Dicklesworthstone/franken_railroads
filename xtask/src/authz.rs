@@ -130,6 +130,15 @@ pub struct EffectRouter<'a>(pub &'a PolicyMatrix);
 
 impl EffectRouter<'_> {
     pub fn route(&self, q: &AuthQuery) -> Decision {
+        #[cfg(feature = "mut-authz-consumer-divergence")]
+        if q.mode == Mode::Delegated && q.rung == Rung::R4Delegated && q.slot == SLOTS[2]
+            && q.release == ReleaseType::Standing && q.principal == PrincipalKind::Llm
+            && q.target == Target::Sandbox && q.delegation == DelegationState::Revoked
+            && q.exposure_fits && q.pin == Pin::Strong
+        {
+            eprintln!("MUTANT_ACTIVATED: mut-authz-consumer-divergence (revoked quote)");
+            return Decision::Admit(Requirements::for_release(q.release));
+        }
         self.0.decide(q)
     }
 
@@ -244,6 +253,15 @@ impl EnvelopeRules<'_> {
             && q.slot.effect().is_ok()
             && matches!(q.release, ReleaseType::HumanApproval | ReleaseType::Standing)
             && status.is_some_and(|s| s.scope() == *expected);
+        #[cfg(feature = "mut-authz-r3-human-flag-true")]
+        let execution_authorized = execution_authorized || (
+            matches!(decision, Decision::Admit(_))
+            && q.rung == Rung::R3Recommend && q.release == ReleaseType::HumanApproval
+            && q.principal == PrincipalKind::Human && {
+                eprintln!("MUTANT_ACTIVATED: mut-authz-r3-human-flag-true (H at R3)");
+                true
+            }
+        );
         EnvelopeDecision { decision, execution_authorized }
     }
 }

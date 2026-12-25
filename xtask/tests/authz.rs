@@ -185,3 +185,43 @@ fn authority_consumers_match_installed_table() {
         );
     }
 }
+
+/// BD-0123. Require the exact vector file and a meaningful response to a
+/// narrowed policy. An emitter copying the installed files fails the latter.
+#[test]
+fn regeneration_empty_diff() {
+    use frr_authz::source::parse_matrix;
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    let text = fs::read_to_string(root.join(SOURCE)).unwrap();
+    let generated = generate(&text).unwrap();
+    for (path, expected) in OUTPUTS.into_iter().zip(&generated) {
+        let actual = fs::read(root.join(path)).unwrap();
+        assert!(actual == expected.as_bytes(), "gen-authz drift at {path}");
+    }
+    let mut seed = parse_matrix(&text).unwrap();
+    let crew = seed
+        .cell
+        .iter_mut()
+        .find(|row| row.mode == "recommend" && row.rung == "R3" && row.slot == "EC-4 other")
+        .unwrap();
+    assert_eq!(crew.d.as_deref(), Some("admit"));
+    crew.d = Some("refuse:RC-308".into());
+    let narrower = generate(&toml::to_string(&seed).unwrap()).unwrap();
+    let cells = |body: &str| {
+        let json: serde_json::Value = serde_json::from_str(body).unwrap();
+        assert_eq!(json["vectors"], 172_800);
+        json["cells"].as_array().unwrap().clone()
+    };
+    let original = cells(&generated[5]);
+    let after = cells(&narrower[5]);
+    assert_eq!((original.len(), after.len()), (1440, 1440));
+    let changed: Vec<_> = after
+        .iter()
+        .zip(&original)
+        .filter_map(|(new, old)| (old != new).then_some(new))
+        .collect();
+    assert_eq!(changed, [&serde_json::json!([3, 3, 5, 3, [[120, 308]]])]);
+    eprintln!(
+        "all six files byte-identical, denying crew drafts changed only recommend/R3/EC-4 other/D"
+    );
+}

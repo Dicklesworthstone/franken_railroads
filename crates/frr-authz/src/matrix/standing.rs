@@ -187,9 +187,7 @@ impl PolicyMatrix {
         {
             return Err(rc(308));
         }
-        if q.delegation != (DelegationState::Live { epoch: grant.epoch })
-            || evidence.now >= grant.expires_at
-        {
+        if q.delegation.live_epoch() != Some(grant.epoch) || evidence.now >= grant.expires_at {
             return Err(rc(310));
         }
         if !grant.has_monitors() {

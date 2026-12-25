@@ -59,6 +59,26 @@ jobs:
       - name: gen-authz-diff
         id: gen-authz-diff
         run: rch exec -- cargo run --locked -p xtask -- gen-authz --check
+      - name: Check Interlocking decisions and release projections
+        shell: bash
+        run: |
+          set -euo pipefail
+          rch exec -- cargo test --locked -p frr-authz -p xtask --test truth_table --test authz -- --show-output \
+            | tee "$RUNNER_TEMP/truth_table.log"
+          cd "$RUNNER_TEMP"
+          sed -n 's/^FRR_AUTHZ_REPORT=//p' truth_table.log | jq -es --arg commit "$GITHUB_SHA" '
+            select(length == 1) | .[0] |
+            select(.cells == 1440 and .per_cell == 120 and .vectors == 172800 and .consumers == 4
+              and .duration_us > 0 and (.decision_vector_blake3 | test("^[0-9a-f]{64}$"))) |
+            . + {commit: $commit}' > truth_table.json
+      - name: Retain decision digest and truth table test output
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: authz-truth-table
+          path: |
+            ${{ runner.temp }}/truth_table.json
+            ${{ runner.temp }}/truth_table.log
+          if-no-files-found: error
       - name: Check Cab schema flags and sample seeded invocations
         shell: bash
         run: |

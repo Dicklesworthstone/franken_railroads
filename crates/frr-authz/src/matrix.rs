@@ -72,6 +72,20 @@ pub enum DelegationState {
     Expired,
 }
 
+impl DelegationState {
+    fn live_epoch(self) -> Option<DelegationEpoch> {
+        match self {
+            Self::Live { epoch } => Some(epoch),
+            #[cfg(feature = "mut-authz-suspended-as-live")]
+            Self::Suspended => {
+                eprintln!("MUTANT_ACTIVATED: mut-authz-suspended-as-live (last live epoch)");
+                Some(DelegationEpoch(3))
+            }
+            _ => None,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct AuthQuery {
     pub mode: Mode,
@@ -409,7 +423,7 @@ impl PolicyMatrix {
         if req.strong_pin && q.pin != Pin::Strong {
             return Refuse(rc(846));
         }
-        if req.live_monitors && !matches!(q.delegation, DelegationState::Live { .. }) {
+        if req.live_monitors && q.delegation.live_epoch().is_none() {
             return Refuse(rc(310));
         }
         if req.exposure_fit && !q.exposure_fits {

@@ -1678,3 +1678,38 @@ package = "xtask"
 test = "authz"
 kills = ["gen_authz_empty_diff"]
 bead = "BD-0122"
+
+[[mutant]]
+id = "mut-authz-wrong-slot-mapping"
+package = "frr-authz"
+test = "truth_table"
+kills = ["named_vectors_independent"]
+bead = "BD-0123"
+
+[[mutant]]
+id = "mut-authz-wrong-connector-op"
+package = "frr-authz"
+test = "truth_table"
+kills = ["named_vectors_independent"]
+bead = "BD-0123"
+
+[[mutant]]
+id = "mut-authz-r3-human-flag-true"
+package = "frr-authz"
+test = "truth_table"
+kills = ["truth_table_all_consumers_agree", "full_run_deterministic", "named_vectors_independent", "overlay_extensions_agree", "no_agent_authorization_r0_r3", "fuzz_sessions_r0_r3"]
+bead = "BD-0123"
+
+[[mutant]]
+id = "mut-authz-suspended-as-live"
+package = "frr-authz"
+test = "truth_table"
+kills = ["truth_table_all_consumers_agree", "full_run_deterministic", "truth_table_total", "named_vectors_independent", "suspended_expired_rc310"]
+bead = "BD-0123"
+
+[[mutant]]
+id = "mut-authz-consumer-divergence"
+package = "frr-authz"
+test = "truth_table"
+kills = ["truth_table_all_consumers_agree", "full_run_deterministic"]
+bead = "BD-0123"

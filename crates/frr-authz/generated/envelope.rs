@@ -50,6 +50,15 @@ impl EnvelopeRules<'_> {
             && q.slot.effect().is_ok()
             && matches!(q.release, ReleaseType::HumanApproval | ReleaseType::Standing)
             && status.is_some_and(|s| s.scope() == *expected);
+        #[cfg(feature = "mut-authz-r3-human-flag-true")]
+        let execution_authorized = execution_authorized || (
+            matches!(decision, Decision::Admit(_))
+            && q.rung == Rung::R3Recommend && q.release == ReleaseType::HumanApproval
+            && q.principal == PrincipalKind::Human && {
+                eprintln!("MUTANT_ACTIVATED: mut-authz-r3-human-flag-true (H at R3)");
+                true
+            }
+        );
         EnvelopeDecision { decision, execution_authorized }
     }
 }

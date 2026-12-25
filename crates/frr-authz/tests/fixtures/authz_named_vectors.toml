@@ -1,0 +1,57 @@
+# Permanent §29.4 outcomes decided independently of the generated table.
+# Zero means admitted on this path, a nonzero value is the exact RC number.
+# A human approval selects approval.human/1. Only the service may sign it.
+[crew]
+agent_draft = 0
+agent_h = 312
+agent_t = 308
+crew_office_h = 0
+wrong_role_h = 312
+connector_disabled = 308
+
+[plan]
+agent_draft = 0
+officer_h = 0
+
+[quote]
+sandbox = 0
+real = 311
+weak_pin = 846
+revoked = 310
+previous_epoch = 310
+suspended = 310
+expired = 310
+zero_estimate_draft = 0
+
+[contract]
+default = 308
+bounded_model = 0
+other_model = 321
+
+[basis]
+none = 322
+identified = 0
+recommendation-offer = 322
+reviewer = 322
+eligibility = 322
+volume = 322
+regime = 322
+trial = 0
+
+[exposure]
+none = 321
+eligible = 0
+stale-head = 321
+expired = 321
+payload = 321
+producer = 321
+over-cap = 309
+insufficient-kind = 321
+
+[shared_cap]
+first = 0
+second = 309
+retry_after_cancel = 0
+
+[movement]
+route = 307

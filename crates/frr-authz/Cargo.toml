@@ -26,5 +26,12 @@ trybuild.workspace = true
 mut-authz-derived-ord-compare = ["frr-core/mut-derived-ord-claim-kind"]
 mut-authz-decoder-ignores-route = []
 
+# BD-0123. Perturb a registry copy or exactly one authority rule per run.
+mut-authz-wrong-slot-mapping = []
+mut-authz-wrong-connector-op = []
+mut-authz-r3-human-flag-true = []
+mut-authz-suspended-as-live = []
+mut-authz-consumer-divergence = []
+
 [lints]
 workspace = true

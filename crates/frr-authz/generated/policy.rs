@@ -337,6 +337,15 @@ pub struct EffectRouter<'a>(pub &'a PolicyMatrix);
 
 impl EffectRouter<'_> {
     pub fn route(&self, q: &AuthQuery) -> Decision {
+        #[cfg(feature = "mut-authz-consumer-divergence")]
+        if q.mode == Mode::Delegated && q.rung == Rung::R4Delegated && q.slot == SLOTS[2]
+            && q.release == ReleaseType::Standing && q.principal == PrincipalKind::Llm
+            && q.target == Target::Sandbox && q.delegation == DelegationState::Revoked
+            && q.exposure_fits && q.pin == Pin::Strong
+        {
+            eprintln!("MUTANT_ACTIVATED: mut-authz-consumer-divergence (revoked quote)");
+            return Decision::Admit(Requirements::for_release(q.release));
+        }
         self.0.decide(q)
     }
 
