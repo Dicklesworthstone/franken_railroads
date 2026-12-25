@@ -51,7 +51,7 @@ fn changed(rule: NlRule, mut graph: Sample) -> TestCaseResult {
     use NlRule::*;
     baseline(&graph)?;
     let old = graph.claim.canonical();
-    graph.change(rule);
+    graph.change(rule)?;
     let result = check_derivation(&graph.draft, &graph.inputs);
     let (computed, findings) = match result {
         Ok((labels, f)) => (Some(labels), f),
@@ -118,7 +118,7 @@ fn changed(rule: NlRule, mut graph: Sample) -> TestCaseResult {
     Ok(())
 }
 
-pub fn campaign(rule: NlRule) {
+pub fn campaign(rule: NlRule) -> Result<(), String> {
     generator::run(rule, |graph| changed(rule, graph))
 }
 

@@ -122,8 +122,8 @@ fn check(sample: Sample) -> TestCaseResult {
     Ok(())
 }
 
-pub fn sweep() {
-    generator::run(NlRule::Render, check);
+pub fn sweep() -> Result<(), String> {
+    generator::run(NlRule::Render, check)
 }
 
 #[test]

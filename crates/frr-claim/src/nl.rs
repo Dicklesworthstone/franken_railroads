@@ -338,6 +338,29 @@ fn colour_le(a: EvidenceColour, b: EvidenceColour) -> bool {
     colour_meet(a, b) == a
 }
 
+/// A parent receipt cannot double as a qualification for a new functional.
+/// A suspension retains the identity of the original qualification.
+pub(crate) fn uses_receipt(
+    colour: EvidenceColour,
+    status: CalibrationStatus,
+    r: QualificationRef,
+) -> bool {
+    colour == EvidenceColour::Validated { receipt: r }
+        || matches!(status,CalibrationStatus::Qualified { receipt } | CalibrationStatus::Suspended { receipt, .. } if receipt == r)
+}
+
+impl ClosureInput {
+    fn synthetic_origin(&self) -> bool {
+        self.synthetic
+            || self.class == EvidenceClass::Synthetic
+            || self.floor.contains(&EvidenceClass::Synthetic)
+    }
+
+    fn excludes(&self, receipt: QualificationRef) -> bool {
+        self.synthetic_origin() || uses_receipt(self.colour, self.calibration, receipt)
+    }
+}
+
 /// NL-1: the weakest colour over the closure, capped by `About` (the public world at `Validated`).
 pub fn computed_colour(
     inputs: &[ClosureInput],
@@ -353,7 +376,7 @@ pub fn computed_colour(
     cap_colour(
         meet.unwrap_or(EvidenceColour::Unrated),
         Some(about),
-        scope_qualification,
+        scope_qualification.filter(|&r| !inputs.iter().any(|i| i.excludes(r))),
     )
 }
 
@@ -362,14 +385,13 @@ pub(crate) fn cap_colour(
     about: Option<About>,
     scope_qualification: Option<QualificationRef>,
 ) -> EvidenceColour {
-    if matches!(about, Some(About::Record | About::Rule))
-        || !matches!(meet, EvidenceColour::Verified { .. })
-    {
-        return meet;
+    use EvidenceColour::*;
+    match (meet, about, scope_qualification) {
+        (Verified { .. }, Some(About::Record | About::Rule), _) | (Validated { .. }, _, _) => meet,
+        (_, _, Some(receipt)) => Validated { receipt },
+        (Verified { .. }, _, None) => Estimated,
+        _ => meet,
     }
-    scope_qualification.map_or(EvidenceColour::Estimated, |receipt| {
-        EvidenceColour::Validated { receipt }
-    })
 }
 
 // ---------- NL-5: availability ----------
@@ -556,11 +578,7 @@ pub fn check_derivation(
         .iter()
         .flat_map(|i| i.floor.iter().copied().chain([i.class]))
         .collect();
-    let origin = closure.iter().find(|i| {
-        i.synthetic
-            || i.class == EvidenceClass::Synthetic
-            || i.floor.contains(&EvidenceClass::Synthetic)
-    });
+    let origin = closure.iter().find(|i| i.synthetic_origin());
     let synthetic = origin.is_some();
     let class = if synthetic {
         EvidenceClass::Synthetic
@@ -576,7 +594,11 @@ pub fn check_derivation(
     }
     let ledger = draft.calibration_source == CalibrationSource::Ledger;
     let calibration = match &draft.calibration_receipt {
-        Some((receipt, scope)) if ledger && *scope == draft.own_scope => {
+        Some((receipt, scope))
+            if ledger
+                && *scope == draft.own_scope
+                && !closure.iter().any(|i| i.excludes(*receipt)) =>
+        {
             CalibrationStatus::Qualified { receipt: *receipt }
         }
         _ if ledger

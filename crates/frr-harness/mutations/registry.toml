@@ -1742,6 +1742,119 @@ test = "recipe_known_answers"
 kills = ["code_boundaries", "statcan_measure_binding"]
 bead = "BDX-0020"
 
+# BD-0023.1. NL-1 through NL-15 and the renderer.
+[[mutant]]
+id = "mut-epi05-colour-max"
+package = "frr-claim"
+test = "po_epi_05"
+kills = ["weakest_colour"]
+bead = "BD-0023.1"
+
+[[mutant]]
+id = "mut-epi05-derived-as-measured"
+package = "frr-claim"
+test = "po_epi_05"
+kills = ["derived_floor"]
+bead = "BD-0023.1"
+
+[[mutant]]
+id = "mut-epi05-attest-raises"
+package = "frr-claim"
+test = "po_epi_05"
+kills = ["authority_only"]
+bead = "BD-0023.1"
+
+[[mutant]]
+id = "mut-epi05-propagate-qualified"
+package = "frr-claim"
+test = "po_epi_05"
+kills = ["own_qualification"]
+bead = "BD-0023.1"
+
+[[mutant]]
+id = "mut-epi05-drop-stale"
+package = "frr-claim"
+test = "po_epi_05"
+kills = ["stale_dependency"]
+bead = "BD-0023.1"
+
+[[mutant]]
+id = "mut-epi05-midpoint-fill"
+package = "frr-claim"
+test = "po_epi_05"
+kills = ["refused_fill"]
+bead = "BD-0023.1"
+
+[[mutant]]
+id = "mut-epi05-digest-unrestricted"
+package = "frr-claim"
+test = "po_epi_05"
+kills = ["session_restriction"]
+bead = "BD-0023.1"
+
+[[mutant]]
+id = "mut-epi05-accept-caller-score"
+package = "frr-claim"
+test = "po_epi_05"
+kills = ["ledger_score"]
+bead = "BD-0023.1"
+
+[[mutant]]
+id = "mut-epi05-mirror-as-reported"
+package = "frr-claim"
+test = "po_epi_05"
+kills = ["synthetic_origin"]
+bead = "BD-0023.1"
+
+[[mutant]]
+id = "mut-epi05-bracket-as-valid"
+package = "frr-claim"
+test = "po_epi_05"
+kills = ["publication_bracket"]
+bead = "BD-0023.1"
+
+[[mutant]]
+id = "mut-epi05-sharealike-open"
+package = "frr-claim"
+test = "po_epi_05"
+kills = ["sharealike_read"]
+bead = "BD-0023.1"
+
+[[mutant]]
+id = "mut-epi05-shares-unsupported"
+package = "frr-claim"
+test = "po_epi_05"
+kills = ["shared_track"]
+bead = "BD-0023.1"
+
+[[mutant]]
+id = "mut-epi05-hq-county"
+package = "frr-claim"
+test = "po_epi_05"
+kills = ["system_month"]
+bead = "BD-0023.1"
+
+[[mutant]]
+id = "mut-epi05-ett-tag"
+package = "frr-claim"
+test = "po_epi_05"
+kills = ["excluded_tag"]
+bead = "BD-0023.1"
+
+[[mutant]]
+id = "mut-epi05-mirror-as-validate"
+package = "frr-claim"
+test = "po_epi_05"
+kills = ["mirror_role"]
+bead = "BD-0023.1"
+
+[[mutant]]
+id = "mut-epi05-render-value-for-refusal"
+package = "frr-claim"
+test = "po_epi_05"
+kills = ["renderer_sweep"]
+bead = "BD-0023.1"
+
 # BD-0023.2. PO-EPI-10 uses the two BD-0019.4 ratio mutants above too.
 [[mutant]]
 id = "mut-epi10-revision-only-key"

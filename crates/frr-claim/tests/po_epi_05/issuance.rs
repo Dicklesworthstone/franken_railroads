@@ -173,3 +173,54 @@ fn recipient_does_not_freshen_a_later_assessment() {
         assert_eq!(claim.canonical(), original);
     }
 }
+
+/// Using the input's receipt for the output cannot raise colour through
+/// the separate qualification field, even when it is also suspended.
+#[test]
+fn output_standing_requires_an_independent_receipt() {
+    let mut g = Graph::new();
+    let input = QualificationRef::new(h(180), 1);
+    let own = QualificationRef::new(h(181), 1);
+    let validated = |receipt| EvidenceColour::Validated { receipt };
+    let status = |receipt| CalibrationStatus::Qualified { receipt };
+    let one = g.leaf(h(1), ClaimValue::Exact(17), |r| {
+        r.colour = EvidenceColour::Estimated
+    });
+    for (index, inherited) in [
+        status(input),
+        CalibrationStatus::Suspended {
+            receipt: input,
+            alarm: one.id(),
+        },
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let two = g.leaf(
+            h(2 + u8::try_from(index).unwrap()),
+            ClaimValue::Exact(18),
+            |r| {
+                r.colour = EvidenceColour::Estimated;
+                r.calibration = inherited;
+            },
+        );
+        for refs in [[&one, &two], [&two, &one]] {
+            let mut req = g.request(&refs, ClaimValue::Exact(35));
+            req.calibration = status(input);
+            req.scope_qualification = Some(input);
+            let denied = Claim::derive(req.clone(), &refs, &g.evidence).unwrap();
+            eprintln!(
+                "{inherited:?} reused for sum: {:?}, {:?}",
+                denied.colour(),
+                denied.calibration()
+            );
+            assert_eq!(denied.calibration(), CalibrationStatus::Unearned);
+            assert_eq!(denied.colour(), EvidenceColour::Estimated);
+            req.calibration = status(own);
+            req.scope_qualification = Some(own);
+            let control = Claim::derive(req, &refs, &g.evidence).unwrap();
+            assert_eq!(control.calibration(), status(own));
+            assert_eq!(control.colour(), validated(own));
+        }
+    }
+}

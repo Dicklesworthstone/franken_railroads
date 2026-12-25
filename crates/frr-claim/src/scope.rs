@@ -767,7 +767,9 @@ impl GaugeEnvelope {
     read_field!(anchor: AnchorRef);
     read_field!(simulation: Option<SimCursor>);
     read_field!(claims: &[ClaimId]);
-    read_field!(reality: &Reality);
+    pub const fn reality(&self) -> &Reality {
+        &self.reality
+    }
     read_field!(certificate: Option<CertificateRef>);
 
     pub fn to_canonical_bytes(&self) -> Vec<u8> {

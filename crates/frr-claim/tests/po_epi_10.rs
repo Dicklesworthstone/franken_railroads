@@ -9,6 +9,8 @@ pub mod common;
 mod counting;
 #[path = "po_epi_10/desk.rs"]
 mod desk;
+#[path = "support/graph.rs"]
+pub mod graph;
 #[path = "po_epi_10/scope.rs"]
 mod mutations;
 #[path = "po_epi_10/timeline.rs"]

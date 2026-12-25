@@ -1,13 +1,8 @@
 //! Case 5 uses the producers' four worked examples without copying their recipes.
-use super::{desk::*, worked::*};
+use super::desk::*;
 use crate::common::h;
 use frr_claim::*;
-use frr_core::{
-    ContentHash,
-    ids::{AnchorRef, WorldId},
-    lane::LicenceLane,
-    time::{SimCursor, UtcMillis, witness::RecordStamp},
-};
+use frr_core::{ids::WorldId, lane::LicenceLane, time::SimCursor};
 
 fn retry(
     ev: &mut FixtureEvidence,
@@ -128,25 +123,7 @@ fn worked_use(name: &str, ev: &mut FixtureEvidence, value: Claim<i64>) {
 }
 
 pub fn all_four() {
-    macro_rules! apply {
-        ($label:literal,$builder:ident,$field:ident) => {{
-            let mut ev = FixtureEvidence::new();
-            let spec = serde_json::from_str(include_str!(concat!(
-                "../../../../fixtures/gauge/worked_claims/",
-                $label,
-                ".json"
-            )))
-            .unwrap();
-            let stamp = RecordStamp::new_checked(
-                UtcMillis::new(1_750_000_000_000),
-                AnchorRef::from_digest(ContentHash::hash(concat!("worked:", $label).as_bytes())),
-            );
-            let bundle = $builder(&spec, stamp, &mut ev).unwrap();
-            worked_use($label, &mut ev, bundle.$field);
-        }};
+    for (name, mut ev, value) in crate::graph::worked_roots() {
+        worked_use(name, &mut ev, value);
     }
-    apply!("county_gtm", build_county_gtm, county_gtm);
-    apply!("segment_density", build_segment_density, density_claim);
-    apply!("siding_length", build_siding_length, class_ii_claim);
-    apply!("kernel_kpi", build_kernel_kpi, truth_kpi);
 }

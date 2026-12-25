@@ -26,21 +26,11 @@ pub struct SlotRecord {
 }
 
 impl SlotRecord {
-    pub fn request(&self) -> &ForecastRequest {
-        &self.request
-    }
-    pub fn digest(&self) -> ContentHash {
-        self.digest
-    }
-    pub fn prediction(&self) -> &[u8] {
-        &self.prediction
-    }
-    pub fn profile(&self) -> ContentHash {
-        self.profile
-    }
-    pub fn root(&self) -> ContentHash {
-        self.root
-    }
+    read_field!(request: &ForecastRequest);
+    read_field!(digest: ContentHash);
+    read_field!(prediction: &[u8]);
+    read_field!(profile: ContentHash);
+    read_field!(root: ContentHash);
 
     pub(super) fn new(request: ForecastRequest, prediction: Vec<u8>, profile: ContentHash) -> Self {
         let digest = ContentHash::hash(&request.canonical_bytes());
@@ -136,6 +126,17 @@ impl MemorySlots {
 }
 
 impl<R> MemorySlots<R> {
+    /// Advance the deterministic store clock for future appends. Previously
+    /// acknowledged records retain their own stamps, including on retry.
+    #[must_use]
+    pub fn advance_time(&mut self, at: UtcMillis) -> bool {
+        if at < self.first_known {
+            return false;
+        }
+        self.first_known = at;
+        true
+    }
+
     pub(super) fn advance_sequence(&mut self) -> Result<(), SlotFault> {
         self.sequence = self.sequence.checked_add(1).ok_or(SlotFault::RegionLimit)?;
         Ok(())

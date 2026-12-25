@@ -57,8 +57,17 @@ impl Graph {
         parents: &[&Claim<i64>],
         value: ClaimValue<i64>,
     ) -> DeriveRequest<i64> {
-        let first = parents[0];
         let reads = self.reads(parents.iter().map(|p| p.id().digest()));
+        Self::request_at(parents, value, self.cut, reads)
+    }
+
+    pub fn request_at(
+        parents: &[&Claim<i64>],
+        value: ClaimValue<i64>,
+        cut: EvidenceCutId,
+        reads: ReadSetRef,
+    ) -> DeriveRequest<i64> {
+        let first = parents[0];
         DeriveRequest {
             scope: *first.scope(),
             plane: first.plane(),
@@ -72,7 +81,7 @@ impl Graph {
                 parents.iter().map(|p| p.id()).collect(),
                 vec![],
                 Some(RecipeRef::from_digest(h(69))),
-                self.cut,
+                cut,
                 reads,
                 reads,
                 vec![],
@@ -105,4 +114,37 @@ impl Default for Graph {
     fn default() -> Self {
         Self::new()
     }
+}
+
+/// The four original producers and evidence cuts are shared by the
+/// no-laundering generator and the warm/cold use-time scope tests.
+pub fn worked_roots() -> [(&'static str, FixtureEvidence, Claim<i64>); 4] {
+    use crate::worked::*;
+    use frr_core::{
+        ids::AnchorRef,
+        time::{UtcMillis, witness::RecordStamp},
+    };
+    macro_rules! apply {
+        ($label:literal,$builder:ident,$field:ident) => {{
+            let mut ev = FixtureEvidence::new();
+            let spec = serde_json::from_str(include_str!(concat!(
+                "../../../../fixtures/gauge/worked_claims/",
+                $label,
+                ".json"
+            )))
+            .unwrap();
+            let stamp = RecordStamp::new_checked(
+                UtcMillis::new(1_750_000_000_000),
+                AnchorRef::from_digest(ContentHash::hash(concat!("worked:", $label).as_bytes())),
+            );
+            let bundle = $builder(&spec, stamp, &mut ev).unwrap();
+            ($label, ev, bundle.$field)
+        }};
+    }
+    [
+        apply!("county_gtm", build_county_gtm, county_gtm),
+        apply!("segment_density", build_segment_density, density_claim),
+        apply!("siding_length", build_siding_length, class_ii_claim),
+        apply!("kernel_kpi", build_kernel_kpi, truth_kpi),
+    ]
 }

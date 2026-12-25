@@ -599,15 +599,16 @@ impl<Q: CanonicalQuantity> Claim<Q> {
             .unwrap_or(EvidenceColour::Unrated);
         let about = reader.estimand_about(req.scope.estimand());
         let synthetic = parents.iter().any(|p| p.class == EvidenceClass::Synthetic);
-        let qualification = req.scope_qualification.filter(|_| !synthetic);
-        let colour = match (class, floor, qualification) {
-            (EvidenceClass::Estimated, _, _) => {
-                crate::nl::colour_meet(floor, EvidenceColour::Estimated)
-            }
-            (_, EvidenceColour::Unrated | EvidenceColour::Estimated, Some(receipt)) => {
-                EvidenceColour::Validated { receipt }
-            }
-            _ => crate::nl::cap_colour(floor, about, qualification),
+        let qualification = req.scope_qualification.filter(|&r| {
+            !synthetic
+                && !parents
+                    .iter()
+                    .any(|p| crate::nl::uses_receipt(p.colour, p.calibration, r))
+        });
+        let colour = if class == EvidenceClass::Estimated {
+            crate::nl::colour_meet(floor, EvidenceColour::Estimated)
+        } else {
+            crate::nl::cap_colour(floor, about, qualification)
         };
         let class = if synthetic {
             EvidenceClass::Synthetic
@@ -630,17 +631,10 @@ impl<Q: CanonicalQuantity> Claim<Q> {
         let availability = crate::nl::restrict(req.availability, required);
         // NL-4: a parent's qualification never propagates; any qualified result needs a separate
         // receipt for this output at its own scope.
-        let inherited = |receipt: crate::scope::QualificationRef| {
-            parents.iter().any(|p| {
-                matches!(p.calibration,
-                    CalibrationStatus::Qualified { receipt: r }
-                    | CalibrationStatus::Suspended { receipt: r, .. } if r == receipt)
-            })
-        };
         let calibration = match req.calibration {
             CalibrationStatus::Qualified { receipt }
             | CalibrationStatus::Suspended { receipt, .. }
-                if inherited(receipt) || qualification != Some(receipt) =>
+                if qualification != Some(receipt) =>
             {
                 CalibrationStatus::Unearned
             }
