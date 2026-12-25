@@ -534,7 +534,7 @@ digest_references! {
     QualificationProgramRef, FxReceiptRef, DelayVolumeFitRef, ScenarioSetDigest,
     ExecutionReceiptRef, EvidenceArtifactRef, BuildDigest, SnapshotDigest,
     DelegationRef, DoaRowRef, OfficerRef, DestinationRef, KillSwitchRef,
-    CalibRef, SetRef, LaneRef, RateScopeRef, ConnectorKey, RouteRef, PremiseRef,
+    CalibRef, SetRef, LaneRef, RateScopeRef, ConnectorKey, RouteRef,
 }
 
 /// BDX-0012 plan-verbatim digest references (§24.3, §28.7, §29.7): public BLAKE3
@@ -592,7 +592,7 @@ pub struct DecisionCardRef {
 }
 
 /// The role required by a frozen decision and the premise that requires it (§24.3).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SignoffRequirement {
     pub role: RoleRef,
@@ -723,6 +723,11 @@ fn valid_truth_family_id(text: &str) -> bool {
     !text.is_empty() && text.bytes().all(|b| b.is_ascii_graphic())
 }
 
+/// The Rule Book names a premise by the text its issuer printed (§26.3).
+fn valid_premise(text: &str) -> bool {
+    !text.is_empty() && text.trim() == text
+}
+
 macro_rules! text_keys {
     ($($name:ident => $validator:ident),+ $(,)?) => {$(
         #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -760,6 +765,43 @@ text_keys! {
     GateId => valid_gate_id,
     FallbackId => valid_fallback_id,
     TruthFamilyId => valid_truth_family_id,
+    PremiseRef => valid_premise,
+}
+
+/// Shared error for printed Rule Book references. The original public
+/// `frr_regime::RefError` spelling remains available by re-export.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PrintedRefError(pub &'static str);
+
+impl fmt::Display for PrintedRefError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "a {} is the reference as printed: not empty, no surrounding spaces",
+            self.0
+        )
+    }
+}
+
+impl std::error::Error for PrintedRefError {}
+
+impl PremiseRef {
+    pub fn new(text: impl Into<String>) -> Result<Self, PrintedRefError> {
+        Self::new_checked(text).map_err(|_| PrintedRefError("PremiseRef"))
+    }
+}
+
+impl TryFrom<String> for PremiseRef {
+    type Error = PrintedRefError;
+    fn try_from(text: String) -> Result<Self, Self::Error> {
+        Self::new(text)
+    }
+}
+
+impl From<PremiseRef> for String {
+    fn from(r: PremiseRef) -> String {
+        r.0
+    }
 }
 
 /// Event phases within one superdense round (BD-0013.1). Release here returns
