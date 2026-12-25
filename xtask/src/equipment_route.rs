@@ -75,6 +75,17 @@ fn issue_report(issue: &EquipmentIssue) -> (&'static str, Value) {
             json!({"reason": "missing_special_movement", "special_movement": id}),
         ),
         Closed => ("refused", json!({"reason": "closed"})),
+        StructureRefused => ("refused", json!({"reason": "structure_refused"})),
+        Insufficient(missing) => {
+            use frr_plan::check::equipment::EvidenceGap;
+            let reason = match missing {
+                EvidenceGap::RatingMissing => "rating_missing",
+                EvidenceGap::OutsideSupport => "outside_support",
+                EvidenceGap::ConversionMissing => "conversion_missing",
+                EvidenceGap::OpenFinding => "open_finding",
+            };
+            ("insufficient", json!({"reason": reason}))
+        }
         EvidenceMissing => ("insufficient", json!({"reason": "evidence_missing"})),
         OutsideSupport => ("insufficient", json!({"reason": "outside_support"})),
         RatingExpired => ("insufficient", json!({"reason": "rating_expired"})),
@@ -286,4 +297,36 @@ pub fn run(args: &[String]) -> ExitCode {
         return ExitCode::FAILURE;
     }
     status
+}
+
+#[test]
+fn structure_reports_separate_governing_refusals_from_evidence_gaps() {
+    use frr_plan::check::equipment::EvidenceGap;
+    let report = |issue| {
+        fault_report(
+            "bridge",
+            EquipmentFault {
+                span: None,
+                position: None,
+                issue,
+            },
+            &[],
+            &BTreeMap::new(),
+        )
+    };
+    let refusal = report(EquipmentIssue::StructureRefused);
+    assert_eq!(refusal["status"], "refused");
+    assert_eq!(refusal["issue"]["reason"], "structure_refused");
+    for (gap, reason) in [
+        (EvidenceGap::RatingMissing, "rating_missing"),
+        (EvidenceGap::OutsideSupport, "outside_support"),
+        (EvidenceGap::ConversionMissing, "conversion_missing"),
+        (EvidenceGap::OpenFinding, "open_finding"),
+    ] {
+        let detail = report(EquipmentIssue::Insufficient(gap));
+        assert_eq!(detail["status"], "insufficient", "{reason}");
+        assert_eq!(detail["issue"]["reason"], reason);
+        assert_eq!(detail["refusal_code"], "RC-410");
+    }
+    eprintln!("RC-410 preserves the governing refusal and four structure evidence gaps");
 }
