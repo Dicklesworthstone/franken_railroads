@@ -145,6 +145,51 @@ fn dot_gis_seeded_counties_only() {
 }
 
 #[test]
+fn county_local_segment_ids_do_not_share_draws() {
+    let s = Series::StateGis;
+    let county = |id| {
+        let mut data = vec![json!({"kind":"county","county":id,"vintage":20221231,
+            "omission_ppm":500000,"label_error_ppm":500000,"osm_complete":false})];
+        for segment in 0..256 {
+            data.push(
+                json!({"kind":"segment","county":id,"segment":segment,"as_of":20221010,
+                "track_class":3,"control":1}),
+            );
+        }
+        data
+    };
+    let one = county(19013);
+    let two = county(19015);
+    let a = render(s, &one);
+    let b = render(s, &two);
+    let ids = |rows: &[Value]| {
+        rows.iter()
+            .filter_map(|r| r["segment"].as_u64())
+            .collect::<BTreeSet<_>>()
+    };
+    assert_ne!(
+        ids(&a),
+        ids(&b),
+        "256 repeated local IDs shared a thinning mask"
+    );
+    let all = render(s, &[two, one].concat());
+    for (id, isolated) in [(19013, a), (19015, b)] {
+        let rows: Vec<_> = all
+            .iter()
+            .filter(|row| row["county"] == id)
+            .cloned()
+            .collect();
+        assert_eq!(
+            rows, isolated,
+            "county {id} changed on joining or reordering layers"
+        );
+    }
+    eprintln!(
+        "256 local segment keys per county retained their individual omission and label draws"
+    );
+}
+
+#[test]
 fn anchors_own_support() {
     let s = Series::Anchors;
     let values = known(s);

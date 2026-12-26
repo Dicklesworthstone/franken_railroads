@@ -296,13 +296,17 @@ pub(super) fn state(input: Vec<Layer>, noise: &mut Noise) -> ResultOf<Rows> {
     }
     for ((county, id), (mut class, mut method)) in selected {
         let (vintage, omission, error, _) = counties[&county];
-        if noise.chance(id, 0, omission)? {
+        // Segment numbers are local to a county. Reserve three ordinals
+        // per county so the same local ID gets independent draws in each
+        // layer, while a correction at one site keeps its original draws.
+        let channel = 3 * u64::from(county);
+        if noise.chance(id, channel, omission)? {
             continue;
         }
-        if noise.chance(id, 1, error)? {
+        if noise.chance(id, channel + 1, error)? {
             class = (class + 1) % 10;
         }
-        if noise.chance(id, 2, error)? {
+        if noise.chance(id, channel + 2, error)? {
             method = (method + 1) % 5;
         }
         out.push(json!({"county":county,"segment":id,"vintage":vintage,"track_class":class,"control":method}));

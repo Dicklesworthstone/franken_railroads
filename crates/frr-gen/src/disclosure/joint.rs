@@ -2,7 +2,7 @@
 //! association. A joint plant reassigns values, never clocks or eligibility.
 use super::*;
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub enum Product {
     Descriptive,
     Decision(JointCheck),
@@ -21,20 +21,20 @@ impl Product {
     }
 }
 
-#[derive(Clone, Copy, Debug, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 pub enum Missingness {
     CompletePairs,
     RequireAll,
 }
 
-#[derive(Clone, Copy, Debug, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 pub enum Statistic {
     MissRateDifference,
 }
 
 /// The cluster and case fields are keys in the registered support, not
 /// positions in two parallel files. The unit of dwell is pinned in ms.
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct JointCheck {
     pub report_key: SchemaId,
     pub outcome_key: SchemaId,

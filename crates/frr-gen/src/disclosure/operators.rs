@@ -191,6 +191,10 @@ impl ObservationOperator for Forward {
         &self.rule
     }
 
+    fn bound_card(&self) -> Option<&OperatorCard> {
+        Some(&self.card)
+    }
+
     fn render(
         &self,
         input: AuthorizedTruthProjection<'_>,

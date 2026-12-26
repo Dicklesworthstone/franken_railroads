@@ -187,9 +187,52 @@ fn expected_digest(rule: &DisclosureRule, manifest: &ReportManifest, expected: &
 }
 
 #[test]
+fn bound_operator_refuses_substituted_card() {
+    let bound = || bind(Series::Puws, &[CUT]);
+    let register = |card| DisclosureMirror::register(vec![(Box::new(bound()), card)]);
+    let original = bound().card().clone();
+    let exact = register(original.clone()).expect("original bound card");
+    assert_eq!(exact.id(), Forward::register(vec![bound()]).unwrap().id());
+    for field in [
+        "schema",
+        "process",
+        "release",
+        "qualification",
+        "precomputed",
+    ] {
+        let mut forged = original.clone();
+        match field {
+            "schema" => {
+                forged.input_schema = bind(Series::Road, &[CUT]).card().input_schema.clone()
+            }
+            "process" => forged.process += 1,
+            "release" => forged.releases[0].delivered_ms += 1,
+            "qualification" => forged.unverified.clear(),
+            "precomputed" => {
+                forged.coverage = PrefixCoverage::Exogenous(EvidenceCutId::from_digest(d(1)));
+                forged
+                    .precomputed
+                    .insert(CUT, vec![b"private shipment\n".to_vec()]);
+            }
+            _ => unreachable!("enumerated substitution"),
+        }
+        assert!(
+            matches!(register(forged), Err(RenderError::UnpinnedRule)),
+            "generic registration accepted substituted {field}"
+        );
+        eprintln!("registration refused a different {field} under the PUWS identity");
+    }
+}
+
+#[test]
 fn operator_cards_complete() {
     let specs = catalogue().unwrap();
     assert_eq!(specs.len(), 13);
+    // Pins cover the common sealed Shortline prefix and the thirteen
+    // hand-authored answers. The parent e2e consumes the same references.
+    let pins: std::collections::BTreeMap<Series, Digest> =
+        serde_json::from_str(include_str!("../cards/operators/shortline_batches.json")).unwrap();
+    assert_eq!(pins.len(), specs.len());
     let mut all = vec![];
     let mut inputs = vec![];
     let mut rules = vec![];
@@ -243,6 +286,11 @@ fn operator_cards_complete() {
             &rows(&batch),
             values,
             "{:?} in multi-operator world",
+            c.series
+        );
+        assert_eq!(
+            reference, pins[&c.series],
+            "{:?} fixture commitment",
             c.series
         );
         assert_eq!(batch.digest(), reference);

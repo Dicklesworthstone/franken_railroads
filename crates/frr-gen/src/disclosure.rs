@@ -205,7 +205,7 @@ pub enum Purpose {
 /// Independently prepared canonical rows. The actual operator is run on the
 /// example inputs before qualification. Neither expected rows nor approvals
 /// are exposed to it via the projection.
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct ParityExample {
     pub filing: SnapshotId,
     pub window: ReportWindow,
@@ -213,7 +213,7 @@ pub struct ParityExample {
     pub expected: Vec<Vec<u8>>,
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct OperatorCard {
     pub input_schema: SchemaId,
     pub scope: Digest,
@@ -236,6 +236,14 @@ pub struct OperatorCard {
 
 pub trait ObservationOperator {
     fn contract(&self) -> &DisclosureRule;
+
+    /// Operators that bind their own input and release policy retain it
+    /// even when registered through the generic interface. Other operators
+    /// take their configuration from the registering evaluator.
+    fn bound_card(&self) -> Option<&OperatorCard> {
+        None
+    }
+
     fn render(
         &self,
         input: AuthorizedTruthProjection<'_>,
@@ -268,7 +276,10 @@ impl DisclosureMirror {
             let rule = operator.contract().clone();
             rule.validate()?;
             let id = rule.operator;
-            if card.scope == UNSET
+            // Check before accepting exogenous coverage, which serves
+            // precomputed bytes without calling the operator's render.
+            if operator.bound_card().is_some_and(|bound| bound != &card)
+                || card.scope == UNSET
                 || !processes.insert(card.process)
                 || operators.contains_key(&id)
                 || card.releases.is_empty()
