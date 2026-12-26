@@ -779,6 +779,12 @@ fn runner_cab_digest_audit() {
         "test_swapped_captures",
         "test_refusal_capture",
         "test_existing_digest_binding",
+        "test_capture_pair_attribution",
+        "test_duplicate_payload_pair",
+        "test_line_ending_bound",
+        "test_exact_read_cap",
+        "test_broken_lineage",
+        "test_timing_comparator",
     ] {
         assert!(
             output

@@ -100,24 +100,42 @@ def control(parent, name):
     return ref
 
 
-def inspect_view(run, ref):
+def read_scope(seen):
+    """Count actual completed reads, including zero-byte diagnostics."""
+    metadata = [key for key in META if key in seen]
+    return dict(metadata=len(metadata), stdout=len(seen["stdout"]), stderr=len(seen["stderr"]),
+                bytes=seen["stdout_bytes"] + seen["stderr_bytes"] + sum(len(seen[key]) for key in metadata))
+
+
+def inspect_view(run, ref, profile=None):
     """Run the complete P15 on the view, retaining the exact digests it computed."""
     observed = {}
+    if profile is not None:
+        start = time.perf_counter_ns()
     p15 = cab.audit(run, run / "work/state/frr", observed, ref["budget"])
+    if profile is not None:
+        after_audit = time.perf_counter_ns()
     if not (run.is_symlink() or (run / "steps").is_symlink() or (run / "steps/envelopes").is_symlink()):
         for key in EXTRA:
             try:
                 observed[key] = cab.regular_bytes(run / key, CAP)
             except (OSError, ValueError):
                 pass  # Missing or unreadable evidence will differ from the required reference.
+    if profile is not None:
+        profile.update(audit_ns=after_audit - start, metadata_ns=time.perf_counter_ns() - after_audit)
     return p15, observed
 
 
-def verify(run, ref):
-    p15, seen = inspect_view(run, ref)
+def verify(run, ref, profile=None):
+    p15, seen = inspect_view(run, ref, profile)
+    if profile is not None:
+        start = time.perf_counter_ns()
     # Test against the *original* logged output, not the file beside each envelope.
     changed = [key for key in META if seen.get(key) != ref["files"][key]]
-    return compare(p15, seen, ref, changed)
+    result = compare(p15, seen, ref, changed)
+    if profile is not None:
+        profile["bindings_ns"] = time.perf_counter_ns() - start
+    return result
 
 
 def compare(p15, seen, ref, changed):
@@ -137,7 +155,7 @@ def compare(p15, seen, ref, changed):
                 missing=missing, bad_stdout=stdout, bad_stderr=stderr, wrong_row=identity,
                 stdout=seen["stdout"], stderr=seen["stderr"], refusals=seen["refusals"],
                 stdout_bytes=seen["stdout_bytes"], stderr_bytes=seen["stderr_bytes"],
-                errors=p15["capture_errors"])
+                scope=read_scope(seen), errors=p15["capture_errors"])
 
 
 def view(directory, ref, changes):

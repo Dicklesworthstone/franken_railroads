@@ -73,19 +73,25 @@ def decode_json(text):
     return json.loads(text, object_pairs_hook=unique_fields, parse_constant=reject_nonfinite)
 
 
+class CaptureError(ValueError):
+    """A fixed, safe explanation of a framing or file-integrity failure."""
+
+
 def read_exact(stream, size):
     """A short read or a file that grew during capture cannot prove completeness."""
     raw = read_diagnostic(stream, size)
     if len(raw) != size:
-        raise ValueError("capture length changed")
+        raise CaptureError("capture length changed")
     return bytes(raw)
 
 
 def regular_bytes(path, limit):
     """Bound regular files before opening, and recheck the actual descriptor."""
     before = path.lstat()
-    if not stat.S_ISREG(before.st_mode) or before.st_size > limit:
-        raise ValueError("irregular or oversized capture")
+    if not stat.S_ISREG(before.st_mode):
+        raise CaptureError("irregular capture")
+    if before.st_size > limit:
+        raise CaptureError("oversized capture")
 
     def open_file(name, flags):
         return os.open(name, flags | os.O_NOFOLLOW | os.O_NONBLOCK)
@@ -93,10 +99,10 @@ def regular_bytes(path, limit):
     with open(path, "rb", opener=open_file) as stream:
         current = os.fstat(stream.fileno())
         if not os.path.samestat(before, current) or before.st_size != current.st_size:
-            raise ValueError("capture replaced")
+            raise CaptureError("capture replaced")
         raw = read_exact(stream, current.st_size)
         if os.fstat(stream.fileno()).st_size != len(raw):
-            raise ValueError("capture length changed")
+            raise CaptureError("capture length changed")
         return raw
 
 
@@ -110,8 +116,12 @@ def metadata(run, name, evidence):
 def read_envelope(stream):
     """Validate the M0 wire shape before relying on flags or comparing digests."""
     raw = stream.read(MAX_ENVELOPE_BYTES + 1)
-    if len(raw) > MAX_ENVELOPE_BYTES or not raw.endswith(b"\n") or len(raw.splitlines()) != 1:
-        raise ValueError("expected one bounded envelope")
+    if not raw:
+        raise CaptureError("empty capture")
+    if len(raw) > MAX_ENVELOPE_BYTES:
+        raise CaptureError("oversized capture")
+    if not raw.endswith(b"\n") or len(raw.splitlines()) != 1:
+        raise CaptureError("invalid terminator")
     env = decode_json(raw.decode("utf-8"))
     # The M0 CLI adds data_digest to the fields from frr-verbs::Envelope.
     if not isinstance(env, dict) or type(env.get("v")) is not int or env["v"] != 1:
@@ -316,6 +326,9 @@ def capture_errors(plan, records, captures):
     actual = [r["step"] for r in logged]
     if actual != list(CAB_STEPS):
         errors.append(f"unexpected Cab log: {actual}")
+        errors.extend(f"duplicate Cab row: {s}" for s in CAB_STEPS if actual.count(s) > 1)
+        if any(s not in CAB_STEPS for s in actual):
+            errors.append("undeclared Cab row")
     elif planned == actual:
         # Recheck the observed outcome independently of the saved pass verdict.
         for command, row in zip(commands, logged):
@@ -349,6 +362,11 @@ def audit(run, state_dir, evidence=None, byte_limit=None):
         plan = decode_json(metadata(run, "plan.json", evidence))
         records = [decode_json(x) for x in metadata(run, "log.jsonl", evidence).split("\n") if x.strip()]
         errors = capture_errors(plan, records, captures)
+        for step in CAB_STEPS:
+            for name in CAPTURE_FILES:
+                if (step, name) not in captures and (
+                        (folders / step).is_symlink() or (folders / step / name).is_symlink()):
+                    errors.append(f"symlink: {step}/{name}")
         byte_budget = plan["budget"]["byte_budget"]
         if (type(byte_budget) is not int or not 0 <= byte_budget < 2**64
                 or (byte_limit is not None and byte_budget > byte_limit)):
@@ -371,9 +389,11 @@ def audit(run, state_dir, evidence=None, byte_limit=None):
         try:
             raw = regular_bytes(s / "envelope.json", MAX_ENVELOPE_BYTES)
             env, raw = read_envelope(io.BytesIO(raw))
-        except (ValueError, RecursionError, OSError):
+        except (ValueError, RecursionError, OSError) as error:
             bad += 1
-            errors.append(f"invalid {s.name}/envelope.json")
+            # Keep payloads and operating-system messages out of the report.
+            cause = str(error) if isinstance(error, CaptureError) else "invalid capture"
+            errors.append(f"{cause}: {s.name}/envelope.json")
         else:
             payload.extend(raw)
             names.append(s.name)
