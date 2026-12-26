@@ -2,7 +2,8 @@
 //!
 //! [`DoctorEnv::gather`] reads everything doctor looks at; [`checks`] is a pure function of it.
 //! Each check reports `pass`, `fail` or `missing-capability` (an absent component is never
-//! `pass`). A failing environment-class check exits 4. `plan` emits the repairs for the failing
+//! `pass`). A failing environment-class check is refused with RC-618 (exit 4; owner ruling on
+//! the BD-0053/BD-0055 conflict, frr-98u.4), so the exit always names a registered code. `plan` emits the repairs for the failing
 //! checks under one digest; `apply` executes that plan only when given that digest, and refuses any
 //! other with RC-632 before touching anything (PO-CAB-3, proved in BD-0167).
 
@@ -560,7 +561,10 @@ pub(crate) fn doctor(ctx: &Context) -> Emit {
         "frr.doctor",
         json!({"checks": cs.iter().map(Check::wire).collect::<Vec<_>>(), "summary": summary(&cs)}),
     );
-    e.exit = if env_fail { 4 } else { 0 };
+    if env_fail {
+        // RC-618 maps to exit 4 in the catalogue; the checks stay in the envelope's data.
+        e.refusal = Some(618);
+    }
     if cs.iter().any(|c| c.repair.is_some()) {
         e.next.push(intent(
             "doctor-plan",

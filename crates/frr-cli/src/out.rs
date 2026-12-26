@@ -103,7 +103,8 @@ pub(crate) struct Emit {
     pub next: Vec<NextAction>,
     /// A refusal: the envelope carries it and the exit comes from its catalogue row.
     pub refusal: Option<u16>,
-    /// The exit when there is no refusal: 0, 2 (usage) or 4 (doctor's failing environment check).
+    /// The exit when there is no refusal: 0 or 2 (usage). Every other exit comes from a refusal
+    /// (doctor's failing environment check is RC-618, exit 4).
     pub exit: u8,
     pub budget: Option<(bool, Vec<Omitted>)>,
 }

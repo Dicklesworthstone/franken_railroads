@@ -873,10 +873,20 @@ fn doctor_plan_digest_stable() {
 fn doctor_apply_rejects_other_digest() {
     let c = ctx(false, None);
     let state = c.state_home.clone().unwrap().join("frr");
+    let failing = run_in(&["doctor"], &c);
     assert_eq!(
-        run_in(&["doctor"], &c).exit,
-        4,
+        failing.exit, 4,
         "missing state dir is a failing environment check"
+    );
+    // Owner ruling on BD-0053/BD-0055 (frr-98u.4): the exit-4 diagnostic names RC-618.
+    let failing_env = envelope(&failing);
+    eprintln!("failing doctor refusal: {}", failing_env["refusal"]);
+    assert_eq!(refusal_code(&failing_env).as_deref(), Some("RC-618"));
+    assert_eq!(failing_env["refusal"]["exit"], json!(4));
+    assert_eq!(
+        status_of(&failing_env, "state_dir.present"),
+        "fail",
+        "the checks stay in the envelope beside the refusal"
     );
     let digest = envelope(&run_in(&["doctor", "plan"], &c))["data"]["digest"]
         .as_str()
@@ -893,7 +903,9 @@ fn doctor_apply_rejects_other_digest() {
     assert_eq!(o.exit, 0);
     assert_eq!(envelope(&o)["data"]["executed"][0]["ok"], json!(true));
     assert!(state.is_dir());
-    assert_eq!(run_in(&["doctor"], &c).exit, 0);
+    let passing = run_in(&["doctor"], &c);
+    assert_eq!(passing.exit, 0);
+    assert_eq!(refusal_code(&envelope(&passing)), None);
 }
 
 /// Test 18: An injected panic exits 8 with RC-543; an escaped exit 1 is converted too; and no argv in a

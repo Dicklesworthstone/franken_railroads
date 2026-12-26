@@ -39,7 +39,9 @@ fn case(seed: u64, index: u64) -> Case {
     let args = match index % 64 {
         0 => vec![token],
         1 => vec!["--version"],
-        2 | 3 => vec!["doctor", "plan"],
+        2 => vec!["doctor", "plan"],
+        // Bare doctor fails its state-dir check here: RC-618, exit 4 (frr-98u.4 owner ruling).
+        3 => vec!["doctor"],
         4 => vec!["doctor", "apply", token],
         5 => vec!["release", "approve", "d:x"],
         6 => vec!["decide", "commit", "dp:x", "--expect-rev", "1"],
@@ -236,12 +238,19 @@ fn fuzz_no_exit_one() {
 
 #[test]
 fn nonzero_exit_has_code() {
-    for i in [1, 4, 5, 6] {
+    for i in [1, 3, 4, 5, 6] {
         let c = case(SEED, i);
         let out = process(&c);
         eprintln!("{c:?} exit {}", out.exit);
         assert!(matches!(out.exit, 3..=9) && registered(&out, c.broken_pipe));
     }
+    let doctor = process(&case(SEED, 3));
+    assert_eq!(doctor.exit, 4, "bare doctor with an absent state dir");
+    assert!(
+        doctor.stdout.contains("RC-618"),
+        "failing doctor names RC-618: {}",
+        doctor.stdout
+    );
     let out = frr_cli::run_guarded(
         &["no-such-verb".into()],
         &Context {
