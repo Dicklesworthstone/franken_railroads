@@ -1,4 +1,4 @@
-"""BD-0100.1 case 10. Apply the BDX-0011 scanner to the yard leaf alone."""
+"""BD-0100.1/10 and BD-0100.3/13. Shared keys and service types in the yard."""
 from pathlib import Path
 import runpy
 
@@ -6,7 +6,12 @@ import runpy
 ROOT = Path(__file__).resolve().parents[3]
 SRC = ROOT / "crates/frr-yard/src"
 SCAN = runpy.run_path(str(ROOT / "tools/plan-check/plan_check.py"))
-NAMES = {"TrackEnd", "TrackId", "BlockId", "LeadId", "YardId"}
+KEYS = {"TrackEnd", "TrackId", "BlockId", "LeadId", "YardId"}
+SERVICE = {
+    "PlacementNotice", "ConstructiveCause", "HandoffState", "HandoffRefusal",
+    "CustodyOn", "LocalService", "IndustryStop", "AssignmentRef",
+}
+NAMES = KEYS | SERVICE
 
 
 def declarations(path):
@@ -39,7 +44,11 @@ def main():
     macros = SCAN["_declaring_macros"]("macro_rules! key { ($n:ident) => { pub struct $n(u32); } }")
     if SCAN["rust_declarations"]("key!(TrackId);", macros) != [("TrackId", 1, "macro")]:
         raise ValueError("inherited TrackId declaration escaped the scanner")
-    print(f"BDX-0011: {len(files)} yard files, no local shared keys, 5 direct controls and 1 inherited macro")
+    # no_local_service_types also checks a declaration expanded by a parent macro.
+    if SCAN["rust_declarations"]("key!(HandoffState);", macros) != [("HandoffState", 1, "macro")]:
+        raise ValueError("inherited HandoffState declaration escaped the scanner")
+    print(f"BDX-0011: {len(files)} yard files, no local shared keys, {len(KEYS)} direct controls and 1 inherited macro")
+    print(f"no_local_service_types: {len(SERVICE)} direct controls and 1 inherited macro")
 
 
 if __name__ == "__main__":
