@@ -35,7 +35,8 @@ const cases = {
 function inventory() {
   const paths = [
     ...Object.keys(proof.producer.inputs), "web/scripts/parity.ts", "web/src/build.ts", "web/src/client/engine.ts",
-    "web/src/client/home.ts", "web/src/client/worker.ts", "web/src/client/parity.ts", "web/src/client/play.ts",
+    "web/src/client/home.ts", "web/src/client/console.ts", "web/src/client/plan.ts", "web/src/client/lab.ts",
+    "web/src/client/worker.ts", "web/src/client/parity.ts", "web/src/client/play.ts",
     "web/src/play.ts", "web/src/clock.ts", "web/src/home.ts", "web/src/chapter/proof.ts", "web/src/facts.ts",
     "web/static/live.css", "e2e/web_proof_coverage.sh", "e2e/lib/web_proof_coverage.ts", "e2e/lib/web_proof_browser.ts",
   ];

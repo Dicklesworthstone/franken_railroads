@@ -1,5 +1,5 @@
 /** The panel under the headline: three levers on a real run, and what they did to it. */
-import { count, newest, strip } from "./engine";
+import { count, EngineLoadError, newest, strip } from "./engine";
 import { asPlanned, gauges, levers } from "./lab";
 import { PLAN, trial, type Levers } from "./plan";
 import { Track, clock, describe, ms, shortClock, viewAt } from "./run";
@@ -73,7 +73,12 @@ export default function mount(root: HTMLElement) {
     draw();
   });
 
+  let cancelRecovery: (() => void) | undefined;
+  let started = false;
   const ask = newest(async (l: Levers) => {
+    started = true;
+    cancelRecovery?.();
+    cancelRecovery = undefined;
     bar.busy();
     try {
       const { answer, outcome, refusal } = await trial(l);
@@ -87,15 +92,23 @@ export default function mount(root: HTMLElement) {
       }
       bar.done(refusal ? ["Refused before departure"] : [count(run.events.length, "event"), `trace ${answer.json().trace.slice(0, 8)}`], answer.ms);
     } catch (error) {
-      bar.failed(error);
+      if (!(error instanceof EngineLoadError)) return bar.failed(error);
+      gauges(hero, null);
+      root.classList.add("refused");
+      out.no.hidden = false;
+      out.no.textContent = "The track still shows the previous run. Move a lever to retry.";
+      bar.failed(error, error.message);
+      cancelRecovery = error.onRecovery(wake);
     }
   });
-  levers(root, state, () => void ask({ ...state }));
+  const wake = () => void ask({ ...state });
+  levers(root, state, wake);
   setRun();
   gauges(hero, asPlanned);
-  // The page paints first; the engine follows when the browser has a moment.
-  const wake = () => void ask({ ...state });
-  if ("requestIdleCallback" in window) requestIdleCallback(wake, { timeout: 2500 });
-  else setTimeout(wake, 900);
+  // A lever can dispatch before the idle callback. Never use that callback
+  // as a second attempt after the user's own run has failed.
+  const initial = () => { if (!started) wake(); };
+  if ("requestIdleCallback" in window) requestIdleCallback(initial, { timeout: 2500 });
+  else setTimeout(initial, 900);
   if (!matchMedia("(prefers-reduced-motion: reduce)").matches) player.toggle(true);
 }

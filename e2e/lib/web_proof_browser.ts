@@ -50,9 +50,14 @@ function instrument({ target, cache, compile, size }: { target: Target | null; c
     WebAssembly.compile = new Proxy(WebAssembly.compile, {
       apply(original, receiver, args) {
         if (armed && args[0].byteLength === size) {
-          state.events.push("compile");
           armed = false;
-          return Promise.reject(new WebAssembly.CompileError("Interrupted Wasm compilation."));
+          // Let both real figures join the same load before interrupting it.
+          return new Promise((_, reject) => {
+            state.release = () => {
+              state.events.push("compile");
+              reject(new WebAssembly.CompileError("Interrupted Wasm compilation."));
+            };
+          });
         }
         return Reflect.apply(original, receiver, args);
       },
@@ -180,7 +185,7 @@ export async function browserChecks(step: string, proof: Recording, plant: strin
     const errors: string[] = [], events: string[] = [], captures: Record<string, string> = {};
     const outage = keyboard || mode === "load";
     const gated = mode === "load";
-    let fetches = 0, release!: () => void;
+    let fetches = 0, downloads = 0, release!: () => void;
     const barrier = new Promise<void>(resolve => { release = resolve; });
     page.on("pageerror", (error: Error) => errors.push(String(error)));
     page.on("console", (m: any) => {
@@ -191,6 +196,7 @@ export async function browserChecks(step: string, proof: Recording, plant: strin
     await page.route("**/*", async (route: any) => {
       const url = route.request().url();
       if (!url.startsWith(origin + "/")) return route.abort();
+      if (/\/assets\/frr\.[^.]+\.wasm$/.test(url)) downloads++;
       if (/\/assets\/runs\./.test(url)) {
         events.push(`manifest ${++fetches}`);
         if (fetches === 1 && outage) {
@@ -215,11 +221,28 @@ export async function browserChecks(step: string, proof: Recording, plant: strin
     }, target(name, id));
     const snap = async (key: string, figure = wall) => {
       const path = step + "-" + mode + "-" + key + ".png";
-      const bytes = await page.locator(figure).screenshot({ path, animations: "disabled" });
+      // These figures can be taller than the viewport. Capture in document
+      // coordinates without scrolling away from the keyboard user's selection.
+      const target = page.locator(figure);
+      await target.waitFor({ state: "visible" });
+      const bounds = () => target.evaluate((element: HTMLElement) => {
+        const rect = element.getBoundingClientRect();
+        const x = Math.floor(rect.left + scrollX), y = Math.floor(rect.top + scrollY);
+        return { x, y, width: Math.ceil(rect.right + scrollX) - x, height: Math.ceil(rect.bottom + scrollY) - y };
+      });
+      const clip = await bounds();
+      const bytes = await page.screenshot({ path, fullPage: true, clip, animations: "disabled" });
+      const after = await bounds();
+      // A clipped PNG or a shift during capture is a runner fault.
+      const width = bytes.readUInt32BE(16), height = bytes.readUInt32BE(20);
+      if (clip.x !== after.x || clip.y !== after.y || clip.width !== after.width || clip.height !== after.height ||
+          width !== clip.width || height !== clip.height) {
+        throw Error(`Unstable figure ${path} · ${JSON.stringify({ clip, after, width, height })}`);
+      }
       captures[path] = fingerprint(bytes).sha256;
     };
     const controls = () => page.evaluate(() => (window as any).controls.events);
-    return { page, again, errors, events, captures, fetches: () => fetches, release, arm, controls, snap };
+    return { page, again, errors, events, captures, fetches: () => fetches, downloads: () => downloads, release, arm, controls, snap };
   }
 
   async function truth() {
@@ -314,19 +337,46 @@ export async function browserChecks(step: string, proof: Recording, plant: strin
     for (const [name, reason] of Object.entries(faults)) {
       const c = await open(name);
       const fresh = name === "mixed" || name === "compile";
+      const sharing = name === "compile";
+      const panel = c.page.locator("#fig-console");
+      const trainStatus = () => panel.evaluate((root: HTMLElement) => {
+        const engine = root.querySelector<HTMLElement>("[data-engine]");
+        const gauge = root.querySelector<HTMLElement>("[data-gauge]");
+        const status = engine?.querySelector("[data-ran]")?.textContent;
+        const note = root.querySelector<HTMLElement>("[data-refused]");
+        if (!engine || !gauge || !status || !note) throw Error("Incomplete train controls");
+        return { engine: engine.dataset.engine, gauge: gauge.dataset.way, status,
+          retry: !note.hidden && Boolean(note.textContent?.includes("Move a lever")) };
+      });
+      if (sharing) {
+        await c.page.waitForFunction(() => (window as any).controls.release &&
+          /^[a-f0-9]{64}$/.test(document.querySelector("#fig-parity [data-native]")?.textContent ?? ""));
+        await panel.scrollIntoViewIfNeeded();
+        await panel.locator("[data-engine=busy]").waitFor();
+        await c.page.evaluate(() => (window as any).controls.release());
+      }
       let before = await settled(c.page);
+      const down = sharing ? await trainStatus() : null;
+      const initialDownloads = c.downloads();
       if (!fresh) {
         await c.arm(name, "orders");
         before = await retry(c.page);
       }
       const after = await retry(c.page);
+      const restored = sharing ? await trainStatus() : null;
       const activated = await c.controls();
       check(name, { state: "failed", field: true, activated: true, clear: true, fetches: name === "mixed" ? 2 : 1,
-          retry: 1, restored: paired, errors: [] },
+          retry: 1, restored: paired, errors: [],
+          ...(sharing && { downloads: [1, 2], panelFailed: true, panelRecovered: true }) },
         { state: before.wall, field: before.message.includes(reason), activated: name === "mixed" || activated.includes(name),
           clear: before.matched < count && before.engine === "failed", fetches: c.fetches(),
-          retry: after.generation - before.generation, restored: totals(after), errors: c.errors },
-        { before: totals(before), message: before.message, generation: after.generation, activated });
+          retry: after.generation - before.generation, restored: totals(after), errors: c.errors,
+          ...(sharing && { downloads: [initialDownloads, c.downloads()],
+            panelFailed: down.engine === "failed" && down.gauge === "off" && down.retry && down.status.includes(reason),
+            panelRecovered: restored.engine === "done" && restored.gauge === "same" && !restored.retry &&
+              /\d+ events? trace [a-f0-9]{8}/.test(restored.status) }) },
+        { before: totals(before), message: before.message, generation: after.generation, activated,
+          ...(sharing && { down, restored }) });
       await c.page.close();
     }
 

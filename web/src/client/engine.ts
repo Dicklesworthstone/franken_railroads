@@ -27,6 +27,16 @@ interface Job {
   fail: (e: Error) => void;
 }
 
+const ready = new EventTarget();
+/** A failed figure can rejoin the next successful load initiated by another
+ * figure. Registering for recovery never starts a download. */
+export class EngineLoadError extends Error {
+  onRecovery(retry: () => void) {
+    ready.addEventListener("ready", retry, { once: true });
+    return () => ready.removeEventListener("ready", retry);
+  }
+}
+
 let compiled: Promise<WebAssembly.Module> | null = null;
 const module = () =>
   (compiled ??= (async () => {
@@ -37,10 +47,12 @@ const module = () =>
     if (Array.from(digest, b => b.toString(16).padStart(2, "0")).join("") !== __WASM_SHA__) {
       throw Error("The download does not match this engine version.");
     }
-    return WebAssembly.compile(bytes);
+    const engine = await WebAssembly.compile(bytes);
+    ready.dispatchEvent(new Event("ready"));
+    return engine;
   })().catch((e) => {
     compiled = null;
-    throw e;
+    throw new EngineLoadError(e instanceof Error ? e.message : String(e), { cause: e });
   }));
 
 export const threads = Math.max(1, Math.min(6, (navigator.hardwareConcurrency || 4) - 1));
