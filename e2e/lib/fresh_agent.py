@@ -182,7 +182,9 @@ def discovery(envs, verbs, subjects):
     observed = sorted((v["verb"], v["capability"], v["capability_status"]) for v in docs["verbs"])
     require(expected == observed and not envs["robot_docs"]["budget"]["truncated"], "incomplete robot-docs verbs")
     rows = tomllib.loads((ROOT / "registries/refusals.toml").read_text())["refusal"]
-    outward = sorted((f"RC-{r['code']}", r["exit"]) for r in rows if "exit" in r)
+    # robot-docs is read by actors, so it lists the actor-disclosed rows. Rows disclosed only
+    # to callers or bug reports (RC-522, 523, 524, 533, 543 at c5ee34d) stay out of it.
+    outward = sorted((f"RC-{r['code']}", r["exit"]) for r in rows if "exit" in r and "actor" in r["disclosure"])
     require(sorted((r["code"], r["exit"]) for r in docs["refusals"]) == outward, "wrong outward refusals")
     # BD-0164 owns the as-yet absent DP-kind registry. Empty discovery must explain why.
     require(docs["dp_kinds"]["status"] == "missing" and docs["dp_kinds"]["owner"] == "BD-0164",
