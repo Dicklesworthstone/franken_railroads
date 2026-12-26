@@ -6,8 +6,8 @@ use frr_core::{
 };
 use serde::Deserialize;
 
-const DAVIS: &str = include_str!("../cards/davis-sl1-v1.toml");
-const TEDB: &str = include_str!("../cards/tedb-sl1-v1.toml");
+pub(crate) const DAVIS: &str = include_str!("../cards/davis-sl1-v1.toml");
+pub(crate) const TEDB: &str = include_str!("../cards/tedb-sl1-v1.toml");
 const DAVIS_DIGEST: &str = "2649df19aa826891fbb32a59627be0a0f5afcd921e9d8511cec3e5774b6d9d43";
 const TEDB_DIGEST: &str = "d0edf3ed79df8625d9a44eb2f4f83e15bfd8d1532e8b4255c583f84b80122780";
 
@@ -146,13 +146,14 @@ pub struct ShortlinePerformance {
     davis: Davis,
     tedb: TeDb,
     davis_digest: ContentHash,
+    tedb_digest: ContentHash,
     special_loaded: Option<Vehicle>,
 }
 
 impl ShortlinePerformance {
     /// Content addresses of the effective Davis case and pinned TE/DB card, in that order.
     pub fn card_digests(&self) -> [ContentHash; 2] {
-        [self.davis_digest, ContentHash::hash(TEDB.as_bytes())]
+        [self.davis_digest, self.tedb_digest]
     }
 
     pub fn load() -> Result<Self, PerformanceError> {
@@ -165,13 +166,17 @@ impl ShortlinePerformance {
             ("davis:sl1-synthetic/v1", davis, DAVIS_DIGEST),
             ("tedb:sl1-synthetic/v1", tedb, TEDB_DIGEST),
         ] {
-            if ContentHash::hash(bytes.as_bytes()).to_string() != digest {
+            if !crate::card::binding_matches(
+                name,
+                ContentHash::hash(bytes.as_bytes()).to_string() == digest,
+            ) {
                 return Err(PerformanceError::CardMismatch(name));
             }
         }
         Ok(Self {
             special_loaded: None,
             davis_digest: ContentHash::hash(davis.as_bytes()),
+            tedb_digest: ContentHash::hash(tedb.as_bytes()),
             davis: toml::from_str(davis).map_err(|_| PerformanceError::InvalidCard)?,
             tedb: toml::from_str(tedb).map_err(|_| PerformanceError::InvalidCard)?,
         })
@@ -292,7 +297,12 @@ impl ShortlinePerformance {
                 i128::from(notch) * i128::from(self.tedb.rail_power_w) * 1_000_000,
                 8 * u128::from(speed_mm_s),
             )?;
-            per_loco = per_loco.min(power_limit);
+            if cfg!(feature = "mut-tedb-max-not-min") {
+                eprintln!("MUTANT_ACTIVATED: mut-tedb-max-not-min (use largest force limit)");
+                per_loco = adhesion.max(continuous).max(power_limit);
+            } else {
+                per_loco = per_loco.min(power_limit);
+            }
         }
         let effort = per_loco.checked_mul(Rational::from_integer(i128::from(
             makeup.powered_locomotives,
@@ -338,26 +348,33 @@ impl ShortlinePerformance {
 
     /// Dynamic braking force per active locomotive, tapering below 10 km/h.
     pub fn dynamic_brake_mn(&self, speed_mm_s: u32) -> Result<Rational, PerformanceError> {
-        if speed_mm_s > self.speed_limit_mm_s() {
+        self.dynamic_brake_at_kmh(Rational::new(i128::from(speed_mm_s) * 36, 10_000)?)
+    }
+
+    /// Exact card-speed evaluation, including taper breakpoints that cannot
+    /// be represented at the live producer's 1 mm/s resolution.
+    pub fn dynamic_brake_at_kmh(&self, speed: Rational) -> Result<Rational, PerformanceError> {
+        let k = &self.tedb;
+        let whole = |n: u32| Rational::from_integer(i128::from(n));
+        if speed < Rational::ZERO {
+            return Err(QuantityFault::NegativeQuantity.into());
+        }
+        if speed > whole(k.max_speed_kmh) {
             return Err(PerformanceError::SpeedAboveCardLimit);
         }
-        let k = &self.tedb;
-        // km/h multiplied by 10,000, retaining the exact taper boundaries.
-        let speed = speed_mm_s * 36;
-        let start = k.brake_cutout_kmh * 10_000;
-        let full = k.brake_full_kmh * 10_000;
+        let start = whole(k.brake_cutout_kmh);
+        let full = whole(k.brake_full_kmh);
         if speed <= start {
             return Ok(Rational::ZERO);
         }
-        let taper = Rational::new(
-            i128::from(speed.min(full) - start),
-            u128::from(full - start),
-        )?;
+        let taper = speed
+            .min(full)
+            .checked_sub(start)?
+            .checked_div(full.checked_sub(start)?)?;
         let limit = Rational::from_integer(i128::from(k.brake_force_n) * 1000);
-        let power = Rational::new(
-            i128::from(k.brake_power_w) * 1_000_000,
-            u128::from(speed_mm_s),
-        )?;
+        // W divided by km/h, converted to mN.
+        let power =
+            Rational::from_integer(i128::from(k.brake_power_w) * 3600).checked_div(speed)?;
         Ok(limit.min(power).checked_mul(taper)?)
     }
 }

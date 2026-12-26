@@ -1628,6 +1628,42 @@ test = "sealed_world"
 kills = ["seal_commitment_covers_hazard"]
 bead = "BD-0065.1"
 
+[[mutant]]
+id = "mut-acc-f64"
+package = "frr-gen"
+test = "movement_accounting"
+kills = ["i128_accumulator_exact", "refuses_mass_distance_and_denominator_overflow"]
+bead = "BD-0328.1"
+
+[[mutant]]
+id = "mut-prorate-whole-span"
+package = "frr-gen"
+test = "movement_accounting"
+kills = ["proration_at_support_boundary", "partial_traversal_crosses_disjoint_parts_of_one_support"]
+bead = "BD-0328.1"
+
+# BD-0082.2. Per-locomotive limits and physical card custody.
+[[mutant]]
+id = "mut-tedb-max-not-min"
+package = "frr-gen"
+test = "physical_cards"
+kills = ["tedb_min_of_three", "balancing_speed_11_08"]
+bead = "BD-0082.2"
+
+[[mutant]]
+id = "mut-card-digest-skip"
+package = "frr-gen"
+test = "physical_cards"
+kills = ["card_digest_mismatch_refused"]
+bead = "BD-0082.2"
+
+[[mutant]]
+id = "mut-answer-key-leak"
+package = "frr-gen"
+test = "isolation_generated"
+kills = ["truth_field_in_report_rejected", "answer_key_leak_planted_fails", "wall_location_matrix"]
+bead = "BD-0329"
+
 # BD-0334. Fixed-shape projections and derived guarantee wording.
 [[mutant]]
 id = "mut-epi8-nan-missing"

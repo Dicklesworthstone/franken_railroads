@@ -15,7 +15,7 @@ use frr_net_schema::{
 use serde::Deserialize;
 use sha2::{Digest, Sha256 as Sha256Hasher};
 
-const CARD: &str = include_str!("../cards/profile-sl1-v1.toml");
+pub(crate) const CARD: &str = include_str!("../cards/profile-sl1-v1.toml");
 const CARD_SHA256: &str = "09d62fdf01bedb4d1b284bf7f90b6ddd402c47477ed3d66ad59a741d83343ead";
 const LENGTH_MM: u64 = 60 * super::MILE_MM;
 const CELL_MM: u64 = 100_000;
@@ -82,7 +82,10 @@ impl ShortlineProfile {
 
     pub fn from_card_bytes(bytes: &str) -> Result<Self, ProfileError> {
         let sha = Sha256Hasher::digest(bytes.as_bytes());
-        if format!("{sha:x}") != CARD_SHA256 {
+        if !crate::card::binding_matches(
+            "profile:sl1-synthetic/v1",
+            format!("{sha:x}") == CARD_SHA256,
+        ) {
             return Err(ProfileError::CardMismatch);
         }
         let card: Card = toml::from_str(bytes).map_err(|_| ProfileError::InvalidCard)?;

@@ -1,6 +1,6 @@
 use frr_core::{
     ContentHash,
-    quantity::{Kg, KgMm, Mm, QuantityFault},
+    quantity::{Kg, KgMm, Mm, QuantityFault, Rational, Rounding},
 };
 use frr_gen::{
     generate_topology,
@@ -41,13 +41,48 @@ fn totals(mass_distance: i128, route: u64, track: u64) -> SupportTotals {
     }
 }
 
+// Independent arbitrary-precision base-ten product. The factors fit u32,
+// so each single-digit product plus carry fits u64 regardless of width.
+fn decimal_product(factors: &[u32]) -> String {
+    let mut digits = vec![1_u64];
+    for &factor in factors {
+        let mut carry = 0;
+        for d in &mut digits {
+            let product = *d * u64::from(factor) + carry;
+            *d = product % 10;
+            carry = product / 10;
+        }
+        while carry > 0 {
+            digits.push(carry % 10);
+            carry /= 10;
+        }
+    }
+    digits
+        .into_iter()
+        .rev()
+        .map(|d| char::from(b'0' + d as u8))
+        .collect()
+}
+
 #[test]
 fn i128_accumulator_exact() {
     let link = link();
     let traversals = std::iter::repeat_n((span(link, 0, 37_001, 1), Kg::new(3_800_003)), 1_000_000);
     let rows = account_movements(&[cut(link, 7, 0, 37_001, 1)], traversals).unwrap();
     // Exact decimal reference: 3,800,003 kg × 37,001 mm × 1,000,000 movements.
+    let exact = decimal_product(&[3_800_003, 37_001, 1_000_000]);
+    let total = rows[&7].mass_distance;
+    eprintln!("million movements: kg·mm={total:?}, decimal product={exact}");
+    assert_eq!(total.get().to_string(), exact, "kg·mm accumulation drift");
     assert_eq!(rows[&7], totals(140_603_911_003_000_000, 37_001, 37_001));
+    // One rounding at the report boundary. Rounding per movement would
+    // lose 603,911 tonne-km even before the final fractional remainder.
+    let report = total
+        .tonne_kilometers()
+        .unwrap()
+        .rounded(Rounding::HalfEven)
+        .unwrap();
+    assert_eq!(report, (140_603_911, Rational::new(3, 1_000).unwrap()));
 }
 
 #[test]
@@ -56,6 +91,7 @@ fn proration_at_support_boundary() {
     // Supplied out of order; both counties use the same absolute chainage.
     let cuts = [cut(link, 2, 370, 1_000, 1), cut(link, 1, 0, 370, 1)];
     let rows = account_movements(&cuts, [(span(link, 0, 1_000, 1), Kg::new(111))]).unwrap();
+    eprintln!("37/63 county split, 111 kg over 1,000 mm: {rows:?}");
     assert_eq!(rows[&1], totals(41_070, 370, 370));
     assert_eq!(rows[&2], totals(69_930, 630, 630));
     let rows = account_movements(&cuts, [(span(link, 369, 371, 1), Kg::new(111))]).unwrap();
@@ -68,6 +104,7 @@ fn route_vs_track_mile_denominators() {
     let link = link();
     let cuts = [cut(link, 5, 0, 100, 2)];
     let empty = account_movements(&cuts, []).unwrap();
+    eprintln!("double track, no traffic: {empty:?}");
     assert_eq!(empty[&5], totals(0, 100, 200));
     let rows = account_movements(
         &cuts,

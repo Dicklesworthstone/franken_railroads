@@ -1,7 +1,7 @@
 //! The layout keeps its original v1 identity. The scenario additionally
 //! commits the shared yard, physical profile, deny set and retry rule.
-use super::{Card, Digest, WorldError, invalid, root};
-use crate::GRAMMAR;
+use super::{Card, Digest, PhysicalDigests, ShortlineCards, WorldError, invalid, root};
+use crate::{GRAMMAR, profile::ShortlineProfile};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
@@ -132,6 +132,8 @@ pub(super) struct Registered {
     pub card: Card,
     pub yard: Digest,
     pub profile: Digest,
+    pub rail: ShortlineProfile,
+    pub physical: Option<PhysicalDigests>,
     pub exclusions: super::fingerprints::Index,
     pub attempts: u8,
     pub policy: Digest,
@@ -145,7 +147,6 @@ pub(super) fn lookup(id: &str) -> Result<Registered, WorldError> {
     if r.schema_version != 1
         || r.grammar != "shortline-topology/v1"
         || r.rules != Digest::hash(GRAMMAR)
-        || r.profile != Digest::hash(PROFILE)
         || r.yard_digest != Digest::hash(YARD.as_bytes())
         || r.card.len() != 2
         || r.resample.rule != "retry-unauthorized-route-by-attempt/v1"
@@ -171,26 +172,52 @@ pub(super) fn lookup(id: &str) -> Result<Registered, WorldError> {
         }
     }
     let policy = root("frr.gen.resample/v1", &r.resample)?;
+    if r.profile != Digest::hash(PROFILE) {
+        return Err(WorldError::CardBindingMismatch {
+            card: super::PROFILE_ID,
+        });
+    }
+    let base = root(
+        "frr.gen.card-set/v1",
+        (
+            r.rules,
+            card.digest(),
+            r.profile,
+            r.yard_digest,
+            r.exclusions.digest,
+            policy,
+        ),
+    )?;
+    // Preserve the original parameter and Mini world identities. Only the
+    // full Shortline world commits the extra physical inputs into the seal.
+    let (rail, profile, physical, scenario) = if card.id == "gen:shortline/v1" {
+        let bound = ShortlineCards::load()?;
+        let digests = bound.digests();
+        let (_, profile) = bound.into_parts();
+        let scenario = root("frr.gen.shortline-physical/v1", (base, digests))?;
+        (
+            profile,
+            digests.profile.to_content_hash(),
+            Some(digests),
+            scenario,
+        )
+    } else {
+        let profile =
+            ShortlineProfile::load().map_err(|_| invalid("invalid Shortline rail profile"))?;
+        (profile, r.profile, None, base)
+    };
     Ok(Registered {
         card,
         yard: r.yard_digest,
-        profile: r.profile,
+        profile,
+        rail,
+        physical,
         attempts: r.resample.attempts,
         policy,
         exclusions: super::fingerprints::Index::from_registry(
             r.exclusions.entries,
             r.exclusions.digest,
         )?,
-        scenario: root(
-            "frr.gen.card-set/v1",
-            (
-                r.rules,
-                card.digest(),
-                r.profile,
-                r.yard_digest,
-                r.exclusions.digest,
-                policy,
-            ),
-        )?,
+        scenario,
     })
 }

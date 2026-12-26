@@ -1,0 +1,10 @@
+# T-YC-5, conditioned synthetic traffic. Rows follow the disclosed west/east order.
+id = "fresh-counts"
+load_kg = [30000, 70000]
+issued_ms = 3600000
+counts_as_of_ms = 3600000
+# Independent fixture scale reading, located at the western crossing.
+[anchor]
+segment = 0
+weighed_ms = 900000
+gross_kg = 240000

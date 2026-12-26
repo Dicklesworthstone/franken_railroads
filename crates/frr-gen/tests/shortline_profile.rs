@@ -3,9 +3,40 @@ use frr_gen::profile::{ProfileError, ShortlineProfile};
 use frr_net_schema::{Measure, ProfileDigest, ProfileSupport, StructureKind};
 
 #[test]
-fn profile_bounds_and_directional_grade() {
+fn profile_bounds() {
     let profile = ShortlineProfile::load().unwrap();
     assert_eq!(profile.length_mm(), 96_560_640);
+    let (mut climb, mut longest, mut pitch, mut steepest_run) = (0, 0, 0, 0);
+    let mut curved_climb = false;
+    for s in (0..profile.length_mm()).step_by(100_000) {
+        let cell = profile.sample(s).unwrap();
+        let length = (profile.length_mm() - s).min(100_000);
+        assert!(cell.grade_ppm.unsigned_abs() <= 15_000, "pitch at {s}");
+        if cell.grade_ppm == 12_000 {
+            climb += length;
+            longest = longest.max(climb);
+            curved_climb |= cell.curve_radius_m.is_some();
+        } else {
+            climb = 0;
+        }
+        if cell.grade_ppm.unsigned_abs() > 12_000 {
+            pitch += length;
+            steepest_run = steepest_run.max(pitch);
+        } else {
+            pitch = 0;
+        }
+        if s == 0 || s + length == profile.length_mm() {
+            assert_eq!(cell.grade_ppm, 0, "terminal at {s}");
+        }
+    }
+    assert!(
+        longest >= 3_000_000 && curved_climb,
+        "loaded climb {longest} mm"
+    );
+    assert!((1..=500_000).contains(&steepest_run));
+    eprintln!(
+        "Continuous ruling climb {longest} mm, steepest pitch {steepest_run} mm, curve on climb {curved_climb}."
+    );
     assert_eq!(
         profile.max_uphill_grade_ppm(0, profile.length_mm()),
         Ok(12000)
@@ -42,7 +73,7 @@ fn profile_bounds_and_directional_grade() {
 }
 
 #[test]
-fn profile_elevation_integrates_every_cell_and_the_clipped_terminal_cell() {
+fn profile_elevation_integrates() {
     let profile = ShortlineProfile::load().unwrap();
     let mut elevation = Rational::ZERO;
     for s in (0..profile.length_mm()).step_by(100_000) {
@@ -63,10 +94,14 @@ fn profile_elevation_integrates_every_cell_and_the_clipped_terminal_cell() {
         profile.sample(4_000_001).unwrap().rail_mm,
         Rational::new(3, 250).unwrap()
     );
+    eprintln!(
+        "Integrated all {} cells including the clipped terminal cell.",
+        profile.length_mm().div_ceil(100_000)
+    );
 }
 
 #[test]
-fn level_bridge_declared_over_a_twenty_metre_valley() {
+fn level_bridge_declared() {
     let profile = ShortlineProfile::load().unwrap();
     let support = &profile.rail_profile().support;
     let ProfileSupport::Structure(bridge) = &support[1].value else {
@@ -91,10 +126,11 @@ fn level_bridge_declared_over_a_twenty_metre_valley() {
         assert_eq!(sample.terrain_mm, Rational::from_integer(terrain));
         assert_eq!(sample.grade_ppm, 0);
     }
+    eprintln!("Level rail across 400 m, terrain falls and rises 20 m in 200 m each way.");
 }
 
 #[test]
-fn canonical_profile_digest_and_card_substitution() {
+fn profile_digest_is_bd0327s() {
     let profile = ShortlineProfile::load().unwrap();
     let record = profile.rail_profile();
     let mut bytes = ProfileDigest::DOMAIN_TAG.to_vec();
@@ -102,6 +138,18 @@ fn canonical_profile_digest_and_card_substitution() {
     assert_eq!(
         record.profile_digest().to_content_hash(),
         ContentHash::hash(&bytes)
+    );
+    let digests = frr_gen::generated::ShortlineCards::load()
+        .unwrap()
+        .digests();
+    assert_eq!(digests.profile, record.profile_digest());
+    assert_ne!(
+        digests.profile.to_content_hash(),
+        ContentHash::hash(include_bytes!("../cards/profile-sl1-v1.toml"))
+    );
+    eprintln!(
+        "World card cites the domain-separated RailProfile {}",
+        digests.profile.to_content_hash()
     );
     assert_eq!(
         frr_net_schema::RailProfile::from_bytes(&record.canonical_bytes()).unwrap(),

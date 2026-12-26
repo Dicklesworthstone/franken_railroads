@@ -9,6 +9,9 @@ pub enum Reduction {
     LatestRows,
     /// Integer sufficient statistics, with exact count and signed sum per group.
     GroupTotals,
+    /// Already projected rows, in canonical key order. The operator may
+    /// neither re-encode them nor add fields or change record boundaries.
+    VerbatimRows,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -120,7 +123,7 @@ impl Accumulator {
             _ => return Err(RenderError::OutOfScope),
         };
         match (reduction, contribution) {
-            (Reduction::LatestRows, Contribution::Row(_))
+            (Reduction::LatestRows | Reduction::VerbatimRows, Contribution::Row(_))
             | (Reduction::GroupTotals, Contribution::Value { .. }) => Ok(()),
             _ => Err(RenderError::OutOfScope),
         }
@@ -156,7 +159,7 @@ impl Accumulator {
 
     pub fn project(&self, reduction: Reduction) -> Result<Vec<Vec<u8>>, RenderError> {
         match reduction {
-            Reduction::LatestRows => self
+            Reduction::LatestRows | Reduction::VerbatimRows => self
                 .live
                 .values()
                 .map(|(_, v)| match v {

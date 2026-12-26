@@ -5,10 +5,12 @@ mod card;
 pub mod disclosure;
 mod draw;
 pub mod generated;
+pub mod isolation_fixtures;
 pub mod movement;
 pub mod performance;
 pub mod profile;
 pub mod routes;
+pub mod tyc5;
 pub mod world;
 
 use card::Card;

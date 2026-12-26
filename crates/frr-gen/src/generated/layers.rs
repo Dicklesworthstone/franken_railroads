@@ -48,9 +48,8 @@ fn plant(
     keys: &mut Keys,
     train: EntityKey,
     distances: &PhysicalRoutes,
+    profile: &ShortlineProfile,
 ) -> Result<Plant, WorldError> {
-    let profile =
-        ShortlineProfile::load().map_err(|_| invalid("invalid Shortline rail profile"))?;
     let damage = streams.draws(Process::Degradation)?;
     let placement = streams.draws(Process::Placement)?;
     let mut infrastructure = Vec::new();
@@ -214,7 +213,21 @@ pub(super) fn draw(
     let train = keys.mint(2, "local", 0)?;
     let distances = PhysicalRoutes::from_topology(&net, net.yard)
         .ok_or_else(|| invalid(permissions::UNROUTABLE))?;
-    let plant = plant(&net, streams, &mut keys, train, &distances)?;
+    let mut plant = plant(
+        &net,
+        streams,
+        &mut keys,
+        train,
+        &distances,
+        &registration.rail,
+    )?;
+    if let Some(ppm) = family.first_condition_ppm {
+        plant
+            .condition
+            .first_mut()
+            .ok_or_else(|| invalid("missing paired installation"))?
+            .value = ppm;
+    }
     let prefix = format!("GEN-{:016X}", net.seed);
     let stops = stops(&net, &mut keys, &distances, &prefix)?;
     let mut firms = Vec::new();

@@ -53,6 +53,13 @@ pub enum Role {
         targets: Vec<Digest>,
     },
     Scorer,
+    /// The evaluator fixes the entire query. No per-train identity, raw
+    /// answer key, arbitrary ranges or access to a second world.
+    MovementRenderer {
+        world: WorldCommitment,
+        span: frr_net_schema::SpanRef,
+        windows: Vec<TickInterval>,
+    },
     PrivilegedOracle,
     PrivilegedFoil,
     Kernel,
@@ -157,6 +164,41 @@ pub struct BeliefFork {
     transcript: Vec<(Tick, Vec<u8>)>,
 }
 
+/// Trusted receipt path during scoring. The actor gets a belief fork, never
+/// a batch manifest (whose prefix, issuer and world roots may vary on twins).
+/// A previously issued oracle or critic grant cannot enter this path.
+pub struct ScoringActor<'a> {
+    recipient: &'a Recipient,
+    world: WorldCommitment,
+    delivered: BeliefFork,
+}
+
+impl ScoringActor<'_> {
+    /// Check the exact world as well as the mirror's clock, audience and
+    /// distribution review. Append only after all checks succeed.
+    pub fn receive(
+        &mut self,
+        episode: &mut crate::disclosure::Episode<'_>,
+        batch: &crate::disclosure::RenderedBatch,
+        at: Tick,
+        review: Option<&crate::disclosure::DistributionReview>,
+    ) -> Result<(), crate::disclosure::RenderError> {
+        if batch.manifest().world != self.world.digest() {
+            return Err(crate::disclosure::RenderError::OutOfScope);
+        }
+        let bytes = episode.deliver(batch, self.recipient, at, review)?;
+        let tick = Tick::new(batch.manifest().release.delivered_ms);
+        let entries = &mut self.delivered.transcript;
+        let position = entries.partition_point(|e| e.0 <= tick);
+        entries.insert(position, (tick, bytes));
+        Ok(())
+    }
+
+    pub fn delivered(&self) -> &BeliefFork {
+        &self.delivered
+    }
+}
+
 impl BeliefFork {
     pub fn sample<T>(&self, model: impl FnOnce(&[(Tick, Vec<u8>)]) -> T) -> T {
         model(&self.transcript)
@@ -178,6 +220,53 @@ impl KernelGrant {
 }
 
 impl Evaluator {
+    pub fn scoring_actor<'a>(
+        &self,
+        recipient: &'a Recipient,
+        world: &SealedWorld,
+    ) -> Result<ScoringActor<'a>, Denied> {
+        if !recipient.issued_by(self) || !matches!(recipient.role, Role::Actor { .. }) {
+            return Err(Denied::Access);
+        }
+        self.record(world)?;
+        Ok(ScoringActor {
+            recipient,
+            world: world.commitment(),
+            delivered: BeliefFork {
+                transcript: Vec::new(),
+            },
+        })
+    }
+
+    /// Aggregate-only input for the authorized disclosure operator.
+    pub fn movement_traffic(
+        &self,
+        to: &Recipient,
+        world: &SealedWorld,
+    ) -> Result<Vec<crate::movement::projection::SpanTraffic>, Denied> {
+        let Role::MovementRenderer {
+            world: scope,
+            span,
+            windows,
+        } = &to.role
+        else {
+            return Err(Denied::Access);
+        };
+        if !to.issued_by(self) || *scope != world.commitment() || windows.is_empty() {
+            return Err(Denied::Access);
+        }
+        let (truth, mirror) = self.mirror_scope(world)?;
+        let table = truth.movements.as_deref().ok_or(Denied::Access)?;
+        if !table.covers(*span)
+            || windows
+                .iter()
+                .any(|w| w.start < Tick::ZERO || w.end.get() > mirror.horizon_ms)
+        {
+            return Err(Denied::Access);
+        }
+        table.project(*span, windows).map_err(|_| Denied::Access)
+    }
+
     pub fn grant(&self, principal: PrincipalRef, role: Role) -> Recipient {
         Recipient {
             issuer: self.issuer.clone(),

@@ -149,6 +149,8 @@ pub fn account_movements_with_coverage(
         }
     }
 
+    #[cfg(feature = "mut-acc-f64")]
+    let mut floating = BTreeMap::<u32, f64>::new();
     for (span, mass) in traversals {
         let link = span.link();
         let Some((version, cuts)) = links.get(&link.link) else {
@@ -173,11 +175,36 @@ pub fn account_movements_with_coverage(
                 break;
             }
             let length = end.min(cut.end).get() - start.max(cut.start).get();
+            #[cfg(feature = "mut-prorate-whole-span")]
+            let overlaps_boundary = length != end.get() - start.get();
+            #[cfg(feature = "mut-prorate-whole-span")]
+            let length = if overlaps_boundary {
+                eprintln!("MUTANT_ACTIVATED: mut-prorate-whole-span (first support gets all)");
+                end.get() - start.get()
+            } else {
+                length
+            };
             let contribution = mass.checked_mul_mm(Mm::new(length))?;
             let row = totals
                 .get_mut(&cut.support)
                 .expect("each support initialized above");
-            row.mass_distance = row.mass_distance.checked_add(contribution)?;
+            #[cfg(not(feature = "mut-acc-f64"))]
+            {
+                row.mass_distance = row.mass_distance.checked_add(contribution)?;
+            }
+            #[cfg(feature = "mut-acc-f64")]
+            {
+                if floating.is_empty() {
+                    eprintln!("MUTANT_ACTIVATED: mut-acc-f64 (floating kg·mm sum)");
+                }
+                let running = floating.entry(cut.support).or_default();
+                *running += contribution.get() as f64;
+                row.mass_distance = KgMm::new(*running as i128);
+            }
+            #[cfg(feature = "mut-prorate-whole-span")]
+            if overlaps_boundary {
+                break;
+            }
         }
     }
     Ok(totals)

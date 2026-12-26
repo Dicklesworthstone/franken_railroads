@@ -486,6 +486,13 @@ impl Episode<'_> {
         if !projection.world.owns(streams) {
             return Err(RenderError::OutOfScope);
         }
+        // A self-consistent digest of a renderer's output alone cannot
+        // detect a newly appended truth column. Bind the exact input here,
+        // before control passes to the operator. Other reductions permit
+        // legitimate transforms (e.g. aggregation into a published format).
+        let expected = (reg.card.reduction == Reduction::VerbatimRows)
+            .then(|| batch_digest(&reg.rule, manifest, facts))
+            .transpose()?;
         let batch = reg
             .operator
             .render(projection, &manifest.release.window, streams)?;
@@ -496,6 +503,14 @@ impl Episode<'_> {
             return Err(RenderError::OutOfScope);
         }
         batch.validate()?;
+        if expected.is_some_and(|digest| digest != batch.digest || batch.rows != facts) {
+            if !cfg!(feature = "mut-answer-key-leak") {
+                return Err(RenderError::ProjectionDigest {
+                    operator: reg.rule.operator,
+                });
+            }
+            eprintln!("MUTANT_ACTIVATED: mut-answer-key-leak (released changed projection)");
+        }
         Ok(batch)
     }
 

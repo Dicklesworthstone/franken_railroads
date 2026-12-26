@@ -72,6 +72,27 @@ fn schemas_versioned_keys_stable() {
         let repeated = b.open(&other, &second.sealed).unwrap().generated.unwrap();
         assert_eq!(inventory(inputs), inventory(repeated));
         assert_eq!(first.report, second.report);
+        if id == "shortline/v1" {
+            let physical = ShortlineCards::load().unwrap().digests();
+            assert_eq!(first.report.physical_cards, Some(physical));
+            assert_eq!(inputs.infra.profile, physical.profile.to_content_hash());
+            assert_eq!(
+                serde_json::from_value::<PhysicalDigests>(serde_json::to_value(physical).unwrap())
+                    .unwrap(),
+                physical
+            );
+            assert!(
+                inputs
+                    .infra
+                    .rows
+                    .iter()
+                    .filter(|row| row.value.kind != "main")
+                    .all(|row| row.value.grade_ppm == 0),
+                "yard, industry and interchange leads must stay level"
+            );
+        } else {
+            assert!(first.report.physical_cards.is_none());
+        }
         assert!(answer.topology.inherited.is_none());
         assert_eq!(answer.topology.infra, inputs.infra.digest().unwrap());
         assert_eq!(answer.topology.graph, inputs.network.graph.digest());

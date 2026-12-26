@@ -69,7 +69,14 @@ pub enum ReportingPeriodRule {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RenderError {
     UnpinnedRule,
-    UnverifiedSemantics { field: String },
+    UnverifiedSemantics {
+        field: String,
+    },
+    /// The independent commitment to the authorized rows did not match.
+    /// No row bytes or answer-key material in the diagnostic.
+    ProjectionDigest {
+        operator: OperatorVersionId,
+    },
     OutOfScope,
     Budget,
 }
@@ -291,7 +298,8 @@ impl DisclosureMirror {
                 || match card.coverage {
                     PrefixCoverage::Committed => !card.precomputed.is_empty(),
                     PrefixCoverage::Exogenous(_) => {
-                        card.precomputed.len() != card.releases.len()
+                        card.reduction == Reduction::VerbatimRows
+                            || card.precomputed.len() != card.releases.len()
                             || card
                                 .releases
                                 .iter()

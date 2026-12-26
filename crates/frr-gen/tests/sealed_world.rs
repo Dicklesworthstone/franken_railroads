@@ -506,6 +506,45 @@ fn intake() -> Intake {
 }
 
 #[test]
+fn substituted_graph_cannot_consume_blind_enrollment() {
+    let mut family = Mini::new(hazard(None));
+    let usage = WorldUse::BlindedPolicyQualification;
+    family.spec.use_case = usage;
+    let mut campaign = campaign(3);
+    campaign.accept(intake()).unwrap();
+    campaign
+        .derive_roster(&family.spec, &family.manifest, &DrawContext::default())
+        .unwrap();
+    let mut owner = Evaluator::default();
+    let substitute = frr_gen::generate_topology("shortline/v1", 42)
+        .unwrap()
+        .graph
+        .digest();
+    family.substituted_graph = Some(substitute);
+    assert!(matches!(
+        owner.confirm(family.request(), &campaign, 0),
+        Err(WorldError::IneligibleUse(kind)) if kind == usage
+    ));
+    family.substituted_graph = None;
+    let good = owner.confirm(family.request(), &campaign, 0).unwrap();
+    let scorer = owner.grant(person(1), Role::Scorer);
+    let actual = owner.open(&scorer, &good).unwrap().topology.graph;
+    assert_ne!(actual, substitute);
+    assert_eq!(
+        actual,
+        family
+            .streams()
+            .shortline(&family.spec, CARD)
+            .unwrap()
+            .graph
+            .digest()
+    );
+    eprintln!(
+        "Blinded admission rejected a foreign graph before pinning the cluster. The enrolled graph was then accepted."
+    );
+}
+
+#[test]
 fn roster_after_commit() {
     let mut f = Mini::new(hazard(None));
     f.spec.use_case = WorldUse::BlindedPolicyQualification;

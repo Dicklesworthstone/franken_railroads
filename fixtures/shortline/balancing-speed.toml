@@ -1,0 +1,17 @@
+# BD-0082.2. TARGET synthetic control for §15.13. No measured coefficients.
+# With v in m/s the steady-state root satisfies
+# 4,000,000 = v * (324,796.248 + 25,600 + 470 v + 44 v²).
+id = "gen:shortline/v1"
+loaded_cars = 20
+locomotives = 2
+notch = 8
+rail = "dry"
+grade_ppm = 12000
+duty_mm_s = 11000
+gross_kg = 2760000
+grade_force_mn = 324796248
+power_w = 4000000
+davis_mn = [25600000, 470000, 44000]
+# Independently bracketed from the polynomial in nanometres per second.
+root_nm_s = [11080154605, 11080154606]
+single_loco_root_nm_s = [6034588789, 6034588790]

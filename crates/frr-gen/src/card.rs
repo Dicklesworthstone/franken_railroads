@@ -1,5 +1,14 @@
 use frr_core::ContentHash;
 
+/// The same digest check protects the raw decoders and the world-level pins.
+pub(crate) fn binding_matches(card: &'static str, matches: bool) -> bool {
+    if cfg!(feature = "mut-card-digest-skip") && !matches {
+        eprintln!("MUTANT_ACTIVATED: mut-card-digest-skip (accepted substituted {card})");
+        return true;
+    }
+    matches
+}
+
 /// Versioned parameter cards for the physical topology producer.
 /// Route miles measure the spine. Sidings, spurs and terminal leads carry
 /// separate positive track lengths in the generated graph.

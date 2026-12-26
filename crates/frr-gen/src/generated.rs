@@ -3,12 +3,16 @@
 mod fingerprints;
 mod layers;
 mod permissions;
+mod physical;
 mod registry;
 mod tables;
 
 #[cfg(test)]
 mod tests;
 
+pub(crate) use fingerprints::check_enrollment;
+pub use fingerprints::{BlindedExclusion, check_blinded_topology};
+pub use physical::{PROFILE_ID, PhysicalDigests, ShortlineCards};
 pub use tables::*;
 
 use crate::{Card, world::*};
@@ -68,6 +72,9 @@ pub struct GenerationReport {
     pub world_commitment: Digest,
     pub lineage: GeneratedLineage,
     pub yard_digest: Digest,
+    /// The full world binds the Shortline-1 models. The mini is a separate layout.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub physical_cards: Option<PhysicalDigests>,
     pub table_digests: BTreeMap<&'static str, Digest>,
     pub resampling_rule: Digest,
     pub failed_generation_count: usize,
@@ -84,6 +91,8 @@ struct Family {
     ids: Identities,
     manifest: FamilyManifest,
     grant_end: Tick,
+    /// Controlled intervention for the paired known-answer fixture only.
+    first_condition_ppm: Option<u32>,
 }
 
 impl TruthFamily for Family {
@@ -125,18 +134,54 @@ fn build(
     seed: u64,
     grant_end: Tick,
 ) -> Result<GeneratedWorld, WorldError> {
+    assemble(store, registered, seed, grant_end, None)
+}
+
+/// Draw both inspectable arms afresh from their registered parameter card.
+/// This never accepts a sealed handle or a blind enrollment. The arms use
+/// common random numbers. Their differing condition enters the table digest
+/// and truth commitment before either world is exposed.
+pub(crate) fn isolation_pair(
+    store: &mut Evaluator,
+    card: &str,
+    seed: u64,
+    mirror: &crate::disclosure::DisclosureMirror,
+) -> Result<[GeneratedWorld; 2], WorldError> {
+    let mut draw = |condition| {
+        assemble(
+            store,
+            registry::lookup(card)?,
+            seed,
+            Tick::new(GRANT_END),
+            Some((mirror, condition)),
+        )
+    };
+    Ok([draw(980_000)?, draw(820_000)?])
+}
+
+fn assemble(
+    store: &mut Evaluator,
+    registered: registry::Registered,
+    seed: u64,
+    grant_end: Tick,
+    pair: Option<(&crate::disclosure::DisclosureMirror, u32)>,
+) -> Result<GeneratedWorld, WorldError> {
     let ids = identities()?;
     let card = registered.card;
     let context = DrawContext {
         records: vec![("grant-window".into(), root("frr.gen.window/v1", grant_end)?)],
-        reports: vec![],
+        reports: pair.map_or_else(Vec::new, |(mirror, _)| mirror.report_processes()),
     };
     let cards = ScenarioCardSetId::from_digest(registered.scenario);
     let cut = EvidenceCutId::from_digest(Digest::hash(registry::REGISTRY.as_bytes()));
     let use_case = WorldUse::InferenceKnownAnswers;
     let manifest = FamilyManifest {
         id: ids.family.clone(),
-        implementation: Digest::hash(b"frr.gen.shortline-writer/v1"),
+        implementation: if pair.is_some() {
+            Digest::hash(b"frr.gen.shortline-condition-pair/v1")
+        } else {
+            Digest::hash(b"frr.gen.shortline-writer/v1")
+        },
         equations: registered.scenario,
         fitted_parameters: None,
         parameter_evidence: cut,
@@ -159,7 +204,10 @@ fn build(
         ))],
         epoch: ScenarioEpoch::new(UtcMillis::new(day * DAY), Digest::hash(b"fixed-day/v1")),
         horizon_ms: DAY,
-        disclosure: DisclosureMirrorId::from_digest(Digest::hash(b"synthetic-no-reports/v1")),
+        disclosure: pair.map_or_else(
+            || DisclosureMirrorId::from_digest(Digest::hash(b"synthetic-no-reports/v1")),
+            |(mirror, _)| mirror.id(),
+        ),
     };
     let inputs = GenerationInputs {
         cut,
@@ -171,6 +219,7 @@ fn build(
         ids,
         manifest,
         grant_end,
+        first_condition_ppm: pair.map(|(_, ppm)| ppm),
     };
     let mut failures = Vec::new();
     let policy = family.registered.policy;
@@ -235,6 +284,7 @@ fn build(
                 parameters: *parameters,
             },
             yard_digest: written.tables.yard,
+            physical_cards: family.registered.physical,
             table_digests: written.digests.clone(),
             resampling_rule: policy,
             failed_generation_count: failures.len(),

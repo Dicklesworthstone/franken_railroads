@@ -39,10 +39,12 @@ fn davis_scaling_matches_individual_terms_and_commits_each_joint_case() {
             }
         }
     }
+    assert_eq!(distinct.len(), 27);
+    eprintln!("All 27 nominal, individual and joint Davis scale triples have distinct identities.");
 }
 
 #[test]
-fn davis_negative_b_case_adds_one_distinct_loaded_car_and_preserves_root_bracket() {
+fn davis_negative_b_case_present() {
     let base = ShortlinePerformance::load().unwrap();
     let sensitivity =
         ShortlinePerformance::load_sensitivity(DavisSensitivity::OneNegativeBLoadedCar).unwrap();
@@ -63,6 +65,22 @@ fn davis_negative_b_case_adds_one_distinct_loaded_car_and_preserves_root_bracket
     };
     let before = at_duty(&base, original);
     let after = at_duty(&sensitivity, with_car);
+    for speed in [1_000, 10_000, 20_000] {
+        let resistance = |m: &ShortlinePerformance, t| {
+            m.balance(t, 8, RailCondition::Dry, 12_000, speed)
+                .unwrap()
+                .davis_resistance_mn
+        };
+        let extra = resistance(&sensitivity, with_car)
+            .checked_sub(resistance(&base, original))
+            .unwrap();
+        let v = i128::from(speed / 1000);
+        assert_eq!(
+            extra,
+            Rational::from_integer(1_100_000 - 5000 * v + 1600 * v * v)
+        );
+    }
+    eprintln!("Extra loaded car with B = -5 N s/m at 1, 10 and 20 m/s.");
     // Added car, 10 m/s: 1100 - 5*10 + 1.6*100 = 1210 N.
     assert_eq!(
         after

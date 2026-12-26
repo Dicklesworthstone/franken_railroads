@@ -21,7 +21,7 @@ pub struct Row<T> {
 }
 
 impl<T> Row<T> {
-    pub(super) const fn new(key: EntityKey, value: T) -> Self {
+    pub(crate) const fn new(key: EntityKey, value: T) -> Self {
         Self {
             schema_version: SCHEMA_VERSION,
             key,
@@ -212,7 +212,7 @@ fn validate<T>(rows: &[Row<T>]) -> Result<(), WorldError> {
     Ok(())
 }
 
-fn table<T: Serialize>(name: &str, rows: &[Row<T>]) -> Result<Digest, WorldError> {
+pub(crate) fn table<T: Serialize>(name: &str, rows: &[Row<T>]) -> Result<Digest, WorldError> {
     validate(rows)?;
     root(name, (SCHEMA_VERSION, rows))
 }
@@ -326,7 +326,42 @@ impl GeneratedTables {
             )),
             initial_cash: InitialCashState { opening_cash },
         };
-        let mut truth = TruthWorld::from_draw(streams, data);
+        // Only the route and window of an actual authorized service can
+        // enter movement truth. A local grant permits no siding diversion.
+        use crate::movement::inference::{MovementInputs, MovementLeg};
+        let routes = self
+            .services
+            .iter()
+            .zip(&self.legs)
+            .map(|(row, leg)| {
+                let service = &row.value;
+                if leg.spec().window != service.window {
+                    return Err(invalid("service and operating timing differ"));
+                }
+                Ok(MovementLeg {
+                    key: row.key,
+                    train: service.train,
+                    origin: service.origin,
+                    destination: service.destination,
+                    window: service.window,
+                    route: &leg.spec().route,
+                    sidings: &[],
+                })
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        let mut truth = TruthWorld::from_draw(streams, data).with_movements(
+            streams,
+            &MovementInputs {
+                graph: &self.network.graph,
+                infra: &self.infra,
+                vehicles: &self.vehicles,
+                schedules: &self.schedules,
+                legs: &routes,
+                sites: &self.sites,
+                orders: &self.orders,
+                demand: &self.demand,
+            },
+        )?;
         truth.generated = Some(Box::new(Written {
             tables: self,
             digests,

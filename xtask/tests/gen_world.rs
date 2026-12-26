@@ -278,3 +278,69 @@ fn no_runtime_types_named() {
         ["frr_kernel", "NetState", "CrewState", "InfraMember"]
     );
 }
+
+// BD-0328.1. Exercise both the real source import checker (including the
+// feature-gated source) and the normal/build closure of the registered root.
+#[test]
+fn family_agnostic_closure() {
+    let dir = fresh("movement");
+    let krate = repo().join("crates/frr-gen");
+    let report = dir.join("check-deps.json");
+    run(
+        Command::new(XTASK)
+            .current_dir(repo())
+            .args(["check-deps", "--source-imports"])
+            .arg(&krate)
+            .arg("--report")
+            .arg(&report),
+        0,
+    );
+    let deps = read(&report);
+    eprintln!("MOVEMENT_CHECK_DEPS {deps}");
+    assert_eq!(deps["scope"], "source-imports");
+    assert!(
+        deps["checked"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|v| v == IMPORT_RULE)
+    );
+    assert_eq!(deps["findings"], serde_json::json!([]));
+
+    // The pure schema deliberately exports the receipt type. A dependency
+    // check alone cannot catch a new use through an alias inside movement.
+    #[derive(Default)]
+    struct ReceiptUses(usize);
+
+    impl<'ast> Visit<'ast> for ReceiptUses {
+        fn visit_ident(&mut self, id: &'ast syn::Ident) {
+            if id.to_string().trim_start_matches("r#") == "ProjectionReceipt" {
+                self.0 += 1;
+            }
+        }
+    }
+    let mut planted = ReceiptUses::default();
+    planted
+        .visit_file(&syn::parse_file("use frr_net_schema::ProjectionReceipt as Alias;").unwrap());
+    assert_eq!(planted.0, 1);
+    let mut stack = vec![krate.join("src/movement.rs"), krate.join("src/movement")];
+    let mut files = Vec::new();
+    while let Some(p) = stack.pop() {
+        if p.is_dir() {
+            stack.extend(fs::read_dir(p).unwrap().map(|e| e.unwrap().path()));
+        } else if p.extension().is_some_and(|ext| ext == "rs") {
+            let mut uses = ReceiptUses::default();
+            uses.visit_file(&syn::parse_file(&fs::read_to_string(&p).unwrap()).unwrap());
+            assert_eq!(uses.0, 0, "receipt dependency in {}", p.display());
+            files.push(p.strip_prefix(&krate).unwrap().to_owned());
+        }
+    }
+    files.sort();
+    assert!(
+        files
+            .iter()
+            .any(|p| p == Path::new("src/movement/inference.rs"))
+    );
+    eprintln!("receipt-free movement source {files:?}");
+    closure_rule_34();
+}

@@ -1,0 +1,15 @@
+# BD-0328.1. Synthetic F-ID-2 pair on one frozen equal-length county.
+schema_version = 1
+skeleton = "tyc5/two-links/v1"
+span_mm = 1000000
+horizon_ms = 3600000
+
+[[case]]
+id = "fresh-counts"
+path = "fixtures/shortline/tyc5/fresh-counts.toml"
+blake3 = "33a2870d3cf06b4fc349d148a4d43c455f4150c94fc3d39fdd738e2cc5355b15"
+
+[[case]]
+id = "stale-batch"
+path = "fixtures/shortline/tyc5/stale-batch.toml"
+blake3 = "13660352e9e7b7ac25c1e08afc0634fed8e67c70bdd6d090b9ab5661dccc7865"

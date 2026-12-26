@@ -27,6 +27,14 @@ trybuild.workspace = true
 # BD-0065.1, §39.6. Only the mutation lane enables these defects.
 mut-seal-truth-accessor = []
 mut-seal-skip-hazard = []
+# BD-0328.1, §39.6. Accounting controls, disabled in the D0 build.
+mut-acc-f64 = []
+mut-prorate-whole-span = []
+# BD-0082.2, §39.6. Only the mutation lane enables these defects.
+mut-tedb-max-not-min = []
+mut-card-digest-skip = []
+# BD-0329. Bypass the verbatim projection check after a real render.
+mut-answer-key-leak = []
 
 [lints]
 workspace = true

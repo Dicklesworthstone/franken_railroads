@@ -6,6 +6,7 @@ pub mod accounting;
 pub mod admission;
 pub mod corridor;
 pub mod freight;
+pub mod inference;
 pub mod projection;
 pub mod sampling;
 pub mod verify;

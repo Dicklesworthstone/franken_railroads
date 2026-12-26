@@ -8,9 +8,9 @@ use frr_core::{
 };
 use frr_gen::{
     GeneratedTopology,
+    generated::{PROFILE_ID, ShortlineCards},
     movement::freight::{FreightTrain, schedule_freight_services},
     performance::{Makeup, RailCondition, ShortlinePerformance, VehicleClass},
-    profile::ShortlineProfile,
 };
 use frr_kernel::{
     entity::{Car, Consist, EntityRoster, SwitchWork},
@@ -168,14 +168,17 @@ impl Service {
     }
 }
 
+struct Physics {
+    model: ShortlinePerformance,
+    ruling_grades_ppm: [i32; 2],
+    profile: Option<ContentHash>,
+}
+
 impl Scenario {
-    fn grades(
-        &self,
-        topology: &GeneratedTopology,
-    ) -> Result<([i32; 2], Option<ContentHash>), String> {
+    fn physics(&self, topology: &GeneratedTopology) -> Result<Physics, String> {
         let Some(card) = &self.profile else {
-            return Ok((
-                [
+            return Ok(Physics {
+                ruling_grades_ppm: [
                     self.east
                         .ruling_grade_ppm
                         .ok_or("east service requires ruling_grade_ppm or a profile")?,
@@ -183,10 +186,11 @@ impl Scenario {
                         .ruling_grade_ppm
                         .ok_or("west service requires ruling_grade_ppm or a profile")?,
                 ],
-                None,
-            ));
+                profile: None,
+                model: ShortlinePerformance::load().map_err(|e| e.to_string())?,
+            });
         };
-        if card != "profile:sl1-synthetic/v1" || topology.card != "gen:shortline/v1" {
+        if card != PROFILE_ID || topology.card != "gen:shortline/v1" {
             return Err(format!(
                 "profile {card:?} does not apply to {}",
                 topology.card
@@ -197,17 +201,20 @@ impl Scenario {
                 "a profile and an explicit ruling_grade_ppm cannot govern the same meet".into(),
             );
         }
-        let profile = ShortlineProfile::load().map_err(|e| e.to_string())?;
+        let cards = ShortlineCards::load().map_err(|e| e.to_string())?;
+        let digest = cards.digests().profile.to_content_hash();
+        let (model, profile) = cards.into_parts();
         let end = profile.length_mm();
         let grade = |from, to| {
             profile
                 .max_uphill_grade_ppm(from, to)
                 .map_err(|e| e.to_string())
         };
-        Ok((
-            [grade(0, end)?, grade(end, 0)?],
-            Some(profile.rail_profile().profile_digest().to_content_hash()),
-        ))
+        Ok(Physics {
+            ruling_grades_ppm: [grade(0, end)?, grade(end, 0)?],
+            profile: Some(digest),
+            model,
+        })
     }
 }
 
@@ -219,8 +226,11 @@ pub(super) fn from_bytes(
 ) -> Result<RunInputs, String> {
     let scenario: Scenario =
         serde_json::from_slice(bytes).map_err(|e| format!("freight scenario: {e}"))?;
-    let (ruling_grades_ppm, profile) = scenario.grades(topology)?;
-    let model = ShortlinePerformance::load().map_err(|e| e.to_string())?;
+    let Physics {
+        model,
+        ruling_grades_ppm,
+        profile,
+    } = scenario.physics(topology)?;
     let owner = RailroadId::new_checked(1);
     let consists = [
         Consist {

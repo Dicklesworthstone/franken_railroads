@@ -214,6 +214,7 @@ pub struct Realization {
 pub struct TruthWorld {
     world: WorldAddress,
     pub(crate) generated: Option<Box<crate::generated::Written>>,
+    movements: Option<Box<crate::movement::inference::MovementTable>>,
     topology: NetworkRealization,
     rights: RightsRealization,
     operating: OperatingSetup,
@@ -226,6 +227,30 @@ pub struct TruthWorld {
 }
 
 impl TruthWorld {
+    /// Attach inference truth only to the draw that supplied the input
+    /// rows. A foreign graph, timetable or demand table cannot be resealed
+    /// under an existing input root.
+    pub fn with_movements(
+        mut self,
+        streams: &WorldStreams,
+        inputs: &crate::movement::inference::MovementInputs<'_>,
+    ) -> Result<Self, WorldError> {
+        let roots = inputs.roots(self.operating.epoch)?;
+        if !self.owns(streams)
+            || self.movements.is_some()
+            || self.topology.graph != roots.graph
+            || self.topology.infra != roots.infra
+            || self.operating.consists_and_schedule != roots.consists_and_schedule
+            || self.shippers.sites != roots.sites
+            || self.traffic.orders != roots.orders
+            || self.traffic.demand_draw != roots.demand_draw
+        {
+            return Err(invalid("movement inputs differ from sealed draw"));
+        }
+        self.movements = Some(Box::new(inputs.generate(streams)?));
+        Ok(self)
+    }
+
     pub(crate) fn owns(&self, streams: &WorldStreams) -> bool {
         self.world == streams.world
     }
@@ -245,6 +270,7 @@ impl TruthWorld {
         Self {
             world: streams.world,
             generated: None,
+            movements: None,
             topology,
             rights,
             operating,
@@ -272,12 +298,27 @@ pub struct WorldStreams {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum WorldError {
+    CardBindingMismatch { card: &'static str },
     Unsatisfiable { constraint: String },
     BudgetExhausted,
     IneligibleUse(WorldUse),
 }
+impl WorldError {
+    /// Only a failed card binding has this reviewed outward meaning.
+    pub fn refusal_code(&self) -> Option<frr_core::refusal::RefusalCode> {
+        match self {
+            Self::CardBindingMismatch { .. } => {
+                frr_core::refusal::RefusalCode::from_registered(540)
+            }
+            _ => None,
+        }
+    }
+}
 impl std::fmt::Display for WorldError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        if let Self::CardBindingMismatch { card } = self {
+            return write!(f, "RC-540: card binding mismatch for {card}");
+        }
         write!(f, "world generation: {self:?}")
     }
 }

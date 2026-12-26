@@ -1,0 +1,9 @@
+# BD-0082.2. TARGET synthetic inputs under ID-29 and OPEN-MICRO-3.
+# The profile address covers the canonical RailProfile, not its TOML source.
+id = "gen:shortline/v1"
+parameters = "8ff66143c80b25ad0143a98d1694e8d1a1405ccf5d9a74f76c8d42f414c80a51"
+
+[physical]
+"davis:sl1-synthetic/v1" = "2649df19aa826891fbb32a59627be0a0f5afcd921e9d8511cec3e5774b6d9d43"
+"tedb:sl1-synthetic/v1" = "d0edf3ed79df8625d9a44eb2f4f83e15bfd8d1532e8b4255c583f84b80122780"
+"profile:sl1-synthetic/v1" = "2cf8e166bbece929cf68b87c75ca3570bce0010a39f32279a200e0732ed429fa"

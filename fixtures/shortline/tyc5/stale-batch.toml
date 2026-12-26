@@ -1,0 +1,7 @@
+# F-ID-2 paired witness. Swap the loads, keep both entry counts identical.
+id = "stale-batch"
+load_kg = [70000, 30000]
+issued_ms = 3600000
+counts_as_of_ms = -82800000
+# A filed copy of the previous day's two counts. No independent scale reading.
+copied_counts = [1, 1]

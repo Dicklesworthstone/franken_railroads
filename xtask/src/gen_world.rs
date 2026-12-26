@@ -41,7 +41,20 @@ fn parse(args: &[String]) -> Result<Options<'_>, String> {
 
 fn build(opt: &Options<'_>) -> Result<ExitCode, String> {
     let mut store = Evaluator::default();
-    let world = generate_world(&mut store, opt.card, opt.seed).map_err(|e| e.to_string())?;
+    let world = match generate_world(&mut store, opt.card, opt.seed) {
+        Ok(world) => world,
+        Err(error) => {
+            if let Some(exit) = error
+                .refusal_code()
+                .and_then(frr_core::refusal::row)
+                .and_then(|row| row.exit)
+            {
+                eprintln!("gen-world: {error}");
+                return Ok(ExitCode::from(exit.0));
+            }
+            return Err(error.to_string());
+        }
+    };
     let mut report = serde_json::to_value(&world.report).map_err(|e| e.to_string())?;
     report["reality"] = json!("synthetic");
     report["built"] = json!(true);

@@ -109,6 +109,7 @@ struct Mini {
     inputs: GenerationInputs,
     hazard: HazardCard,
     private_shippers: Digest,
+    substituted_graph: Option<Digest>,
     seen: RefCell<Option<WorldStreams>>,
 }
 
@@ -150,6 +151,7 @@ impl Mini {
             },
             hazard: card,
             private_shippers: d(13),
+            substituted_graph: None,
             seen: RefCell::new(None),
         }
     }
@@ -237,7 +239,12 @@ impl TruthFamily for Mini {
         Ok(TruthWorld::from_draw(
             streams,
             Realization {
-                topology: NetworkRealization::generated(&network),
+                topology: NetworkRealization {
+                    graph: self
+                        .substituted_graph
+                        .unwrap_or_else(|| network.graph.digest()),
+                    ..NetworkRealization::generated(&network)
+                },
                 rights: RightsRealization::default(),
                 operating: OperatingSetup {
                     resources: network.graph.digest(),

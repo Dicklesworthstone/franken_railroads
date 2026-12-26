@@ -145,6 +145,13 @@ fn full_shortline_profile_governs_both_directions_and_binds_checkpoints() {
     assert_eq!(trains[0]["ruling_grade_ppm"], 12_000);
     assert_eq!(trains[1]["ruling_grade_ppm"], 15_000);
     assert!(!trains[0]["rail_profile_digest"].is_null());
+    let bound = frr_gen::generated::ShortlineCards::load()
+        .unwrap()
+        .digests();
+    assert_eq!(
+        trains[0]["rail_profile_digest"],
+        bound.profile.to_content_hash().to_string()
+    );
     assert_eq!(
         trains[0]["rail_profile_digest"],
         trains[1]["rail_profile_digest"]

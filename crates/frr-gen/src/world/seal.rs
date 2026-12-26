@@ -59,6 +59,7 @@ pub struct SealRoots {
 
 pub struct AnswerKey<'a> {
     pub generated: Option<&'a crate::generated::GeneratedTables>,
+    pub movements: Option<&'a crate::movement::inference::MovementTable>,
     pub topology: &'a NetworkRealization,
     pub rights: &'a RightsRealization,
     pub operating: &'a OperatingSetup,
@@ -91,6 +92,11 @@ pub struct Evaluator {
     confirmed: BTreeMap<(Digest, WorldAddress), WorldCommitment>,
 }
 
+// Evaluation-only projection of an inference start, after the draw and
+// before its single seal. No mutable access to the drawn movement rows.
+pub(crate) type StartRenderer<'a> =
+    &'a mut dyn FnMut(&crate::movement::inference::MovementTable) -> Result<Vec<u8>, WorldError>;
+
 impl Evaluator {
     /// Inspectable seeds are excluded from blinded confirmation.
     pub fn generate(
@@ -99,13 +105,29 @@ impl Evaluator {
         context: &DrawContext,
         seed: Digest,
     ) -> Result<SealedWorld, WorldError> {
+        self.generate_start(request, context, seed, None)
+    }
+
+    pub(crate) fn generate_start(
+        &mut self,
+        request: DrawRequest<'_>,
+        context: &DrawContext,
+        seed: Digest,
+        render: Option<StartRenderer<'_>>,
+    ) -> Result<SealedWorld, WorldError> {
+        if render.is_some()
+            && (request.spec.use_case != WorldUse::InferenceKnownAnswers
+                || !request.observations.is_empty())
+        {
+            return Err(invalid("conflicting initial inference observations"));
+        }
         if request.spec.use_case == WorldUse::BlindedPolicyQualification {
             return Err(WorldError::IneligibleUse(request.spec.use_case));
         }
         let manifest = request.family.manifest().clone();
         let address = WorldAddress::derive(request.spec, &manifest, context, seed)?;
         let streams = WorldStreams::enroll(address, request.inputs.cards, &context.reports)?;
-        self.store(request, manifest, &streams, None)
+        self.store(request, manifest, &streams, None, render)
     }
 
     pub fn confirm(
@@ -116,7 +138,7 @@ impl Evaluator {
     ) -> Result<SealedWorld, WorldError> {
         let manifest = request.family.manifest().clone();
         let (roster, streams) = campaign.enrolled(cluster, request.spec, &manifest)?;
-        self.store(request, manifest, streams, Some(roster))
+        self.store(request, manifest, streams, Some(roster), None)
     }
 
     fn store(
@@ -125,6 +147,7 @@ impl Evaluator {
         manifest: FamilyManifest,
         streams: &WorldStreams,
         roster: Option<Digest>,
+        render: Option<StartRenderer<'_>>,
     ) -> Result<SealedWorld, WorldError> {
         let DrawRequest {
             family,
@@ -165,15 +188,29 @@ impl Evaluator {
             return Err(invalid("family, epoch or namespace changed during draw"));
         }
         match (&spec.topology, &truth.topology.inherited) {
-            (TopologySpec::Generated { .. }, None) => {}
+            (TopologySpec::Generated { .. }, None) => {
+                if spec.use_case == WorldUse::BlindedPolicyQualification {
+                    crate::generated::check_enrollment(spec, streams, truth.topology.graph)?;
+                }
+            }
             (TopologySpec::NarnInference { projection, .. }, Some(receipt))
                 if projection == receipt => {}
             _ => return Err(invalid("inherited topology does not match specification")),
         }
+        let initial = match render {
+            Some(render) => {
+                let table = truth
+                    .movements
+                    .as_deref()
+                    .ok_or_else(|| invalid("missing movement truth"))?;
+                Digest::hash(&render(table)?)
+            }
+            None => Digest::hash(observations),
+        };
         let roots = SealRoots {
             manifest: manifest_commitment(&manifest, card)?,
             namespace: root("frr.namespace/v1", (streams.world.0, &streams.streams))?,
-            observations: Digest::hash(observations),
+            observations: initial,
             truth: truth.commitment(&carriers)?,
             roster,
         };
@@ -234,6 +271,7 @@ impl Evaluator {
         let t = &row.truth;
         Ok(AnswerKey {
             generated: t.generated.as_ref().map(|written| &written.tables),
+            movements: t.movements.as_deref(),
             topology: &t.topology,
             rights: &t.rights,
             operating: &t.operating,
@@ -333,9 +371,13 @@ impl TruthWorld {
         // The v1 store predates materialized scenario inputs. Bind every
         // additional table, including the scenario-only operating grants,
         // without changing the commitments of other truth families.
-        match &self.generated {
-            Some(written) => root("frr.gen.truth/v1", (base, &written.digests)),
-            None => Ok(base),
+        let inputs = match &self.generated {
+            Some(written) => root("frr.gen.truth/v1", (base, &written.digests))?,
+            None => base,
+        };
+        match &self.movements {
+            Some(table) => root("frr.truth.movements/v1", (inputs, table.digest()?)),
+            None => Ok(inputs),
         }
     }
 }
