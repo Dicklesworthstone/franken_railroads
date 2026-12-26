@@ -84,6 +84,8 @@ pub enum UsageUnit {
     YardTrim,
     /// An inspection of an outbound consist on an air-test server.
     YardAirTest,
+    /// One physical spot or pull attempt for a car in a dated service window.
+    YardIndustry,
 }
 
 /// Payload-free Gauge colour tag. A tag does not establish the card's evidence.
