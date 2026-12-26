@@ -39,9 +39,9 @@ OUTER_PLANT="${E2E_PLANT:-}"
 
 P_LEDGER='ledger_digest == "sha256:47874ad3949e910ae5453cb3ae9a42c01652436ab6969b1d0f8c1afe5e81111f" && use_count == 20'
 P_EX_TPL='golden_matched == true && actual_digest == "sha256:b5cd2398dd0daa91fc0e77a32fb36f25b7028573764119d546f9e5471290eace"'
-P_EX_RUN='golden_matched == true && actual_digest == "sha256:8ddb7373bf00931191b458e5f23cd025b82020f043b258d258af40e11d6435bc"'
+P_EX_RUN='golden_matched == true && actual_digest == "sha256:c3fa633b1ef3724833ea90b62d8760e2e535b907b77780afcb01c3cbf0112168"'
 P_EX_VAL='golden_matched == true && actual_digest == "sha256:9d87ec44391c6f5820ea70df6bf9cf1a8789d21af2a496442043757408e83e75"'
-P_EX_EXIT='golden_matched == true && actual_digest == "sha256:686a7a6ec4026df798c466397f540325c3fea4e92f8565760d19672902893bd8"'
+P_EX_EXIT='golden_matched == true && actual_digest == "sha256:da4881b204174b441694c29d70a865de5fbf1b12f4433dae75b2a9fdaa92701b"'
 P_MAL1='verdict == "Invalid" && rule == "V1" && kind == "missing_field" && all_five_tags_invalid == true && validator_exit == 3'
 P_MAL2='verdict == "Invalid" && rule == "V5" && kind == "zero_steps" && validator_exit == 3'
 P_MAL3='verdict == "Invalid" && rule == "V3" && kind == "summary_count" && validator_exit == 3'
@@ -77,7 +77,7 @@ e2e_plan --spec - <<'JSON'
       "kind": "artifact_step",
       "required": true,
       "object": "steps/example_runner/result.json",
-      "predicate": "golden_matched == true && actual_digest == \"sha256:8ddb7373bf00931191b458e5f23cd025b82020f043b258d258af40e11d6435bc\""
+      "predicate": "golden_matched == true && actual_digest == \"sha256:c3fa633b1ef3724833ea90b62d8760e2e535b907b77780afcb01c3cbf0112168\""
     },
     {
       "step": "example_validator",
@@ -91,7 +91,7 @@ e2e_plan --spec - <<'JSON'
       "kind": "artifact_step",
       "required": true,
       "object": "steps/example_exit_eval/result.json",
-      "predicate": "golden_matched == true && actual_digest == \"sha256:686a7a6ec4026df798c466397f540325c3fea4e92f8565760d19672902893bd8\""
+      "predicate": "golden_matched == true && actual_digest == \"sha256:da4881b204174b441694c29d70a865de5fbf1b12f4433dae75b2a9fdaa92701b\""
     },
     {
       "step": "malformed_1_missing_field",
