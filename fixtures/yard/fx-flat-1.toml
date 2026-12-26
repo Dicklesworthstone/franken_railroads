@@ -1,0 +1,48 @@
+# Shared synthetic flat yard for both Shortline parameter cards (BD-0328).
+# HYPOTHESIS: lengths, jobs and timings are illustrative, not measured rates.
+schema_version = 1
+id = "fx-flat-1"
+kind = "Flat"
+complex = 1
+basis = "Synthetic"
+colour = "Synthetic"
+jobs_by_shift = [1, 1, 1]
+receiving = [
+    { id = 1, role = "Receiving", clear_mm = 600000, unit = 1, access = [["A", 1]] },
+    { id = 2, role = "Receiving", clear_mm = 600000, unit = 2, access = [["A", 1]] },
+]
+bowl = [
+    { id = 3, role = "Bowl", clear_mm = 300000, unit = 3, access = [["A", 1]] },
+    { id = 4, role = "Bowl", clear_mm = 300000, unit = 4, access = [["A", 1]] },
+    { id = 5, role = "Bowl", clear_mm = 300000, unit = 5, access = [["A", 1]] },
+    { id = 6, role = "Bowl", clear_mm = 300000, unit = 6, access = [["A", 1]] },
+    { id = 7, role = "Bowl", clear_mm = 300000, unit = 7, access = [["A", 1]] },
+    { id = 8, role = "Bowl", clear_mm = 300000, unit = 8, access = [["A", 1]] },
+]
+departure = [
+    { id = 9, role = "Departure", clear_mm = 600000, unit = 9, access = [["A", 1]] },
+    { id = 10, role = "Departure", clear_mm = 600000, unit = 10, access = [["A", 1]] },
+]
+interchange = [
+    { id = 11, role = "Interchange", clear_mm = 600000, unit = 11, access = [["A", 1]] },
+]
+rip = [
+    { id = 12, role = "Rip", clear_mm = 100000, unit = 12, access = [["A", 1]] },
+]
+staging = []
+leads = [{ id = 1, serves = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], conflicts = [] }]
+servers = [
+    { role = "InboundInspect", count_by_shift = [1, 1, 1], service_ms = 900000 },
+    { role = "AirTest", count_by_shift = [1, 1, 1], service_ms = 900000 },
+    { role = "Trim", count_by_shift = [1, 1, 1], service_ms = 600000 },
+    { role = "Rip", count_by_shift = [1, 1, 1], service_ms = 3600000 },
+]
+
+[sort]
+kind = "Flat"
+leads = 1
+
+[sort.per_cut]
+cars = [1, 4, 12]
+cuts = [1, 2, 3]
+cells_ms = [[120000, 180000, 300000], [210000, 270000, 390000], [300000, 360000, 480000]]
