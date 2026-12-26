@@ -17,12 +17,13 @@ mod restart;
 mod schedule;
 mod tests;
 
-fn queue(metrics: &AdmissionMetrics, admitted: usize) -> Value {
+// Shared with the RT-3 schedule observer in this test build.
+pub(crate) fn queue(metrics: &AdmissionMetrics, admitted: usize) -> Value {
     json!({"depth":metrics.occupancy.queued,"age_ms":metrics.queue_age_ms_max,
         "admitted":admitted,"refused":metrics.total_refusals})
 }
 
-fn worker(held: usize, after: usize) -> Value {
+pub(crate) fn worker(held: usize, after: usize) -> Value {
     json!({"permits_held":held,"permits_released_at_retirement":held.checked_sub(after),
         "permits_remaining":after})
 }
@@ -74,6 +75,12 @@ fn evidence(item: &Value) -> bool {
         && w["permits_held"].as_u64().is_some_and(|n| n > 0)
         && w["permits_held"] == w["permits_released_at_retirement"]
         && w["permits_remaining"] == 0
+        && (item.get("native").is_none()
+            || (w["scope"] == "process_local_dispatch"
+                && w["retirement"] == "writer_reaped"
+                && w["writer_pid"].as_u64().is_some_and(|pid| pid > 0)
+                && w["writer_pid"] == item["native"]["pid"]
+                && item["native"]["signal"] == 9))
         && ["before", "after"].iter().all(|k| {
             let s = &item["store"][*k];
             s["heads"]

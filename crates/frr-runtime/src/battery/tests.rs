@@ -190,6 +190,13 @@ fn evidence_categories_complete() {
         assert!(evidence(item), "{item}");
         assert_eq!(item["restart"]["cut"], item["scenario"]);
         assert_eq!(item["restart"]["obligations_resolved"], true);
+        if item.get("native").is_some() {
+            for field in ["pid", "signal"] {
+                let mut unrelated = item.clone();
+                unrelated["native"][field] = json!(0);
+                assert!(!evidence(&unrelated), "unverified writer {field} credited");
+            }
+        }
         for field in ["queue", "worker", "store", "restart"] {
             let mut broken = item.clone();
             broken.as_object_mut().unwrap().remove(field).unwrap();

@@ -21,6 +21,7 @@ fn writer(root: PathBuf, cut: CrashPoint, seed: u64) {
     exercise(move || {
         // This case uses one direct drained dispatch, outside SweepPool.
         let dispatch = json!({
+            "writer_pid": std::process::id(),
             "age_ms": submitted.elapsed().as_millis(),
             "admitted": usize::from(super::super::admitted().is_ok()),
         });
@@ -82,7 +83,7 @@ pub(crate) fn observed_trial(cut: CrashPoint, seed: u64, missing: bool) -> (Valu
         "native_store::rt2::process::native_process_kill_{}",
         cut.as_str()
     );
-    let pid = kill_writer(&root, cut.as_str(), seed, &name);
+    let (pid, signal) = kill_writer(&root, cut.as_str(), seed, &name);
     let dispatch: Value =
         serde_json::from_reader(File::open(root.join("dispatch.json")).unwrap()).unwrap();
     let bytes = payload(seed);
@@ -146,7 +147,7 @@ pub(crate) fn observed_trial(cut: CrashPoint, seed: u64, missing: bool) -> (Valu
             "native SIGKILL at {cut:?}, pid={pid}, seed={seed}, {before:?} -> {after:?}, verified={verified}"
         );
         let report = json!({
-            "cut":cut.as_str(), "seed":seed, "pid":pid, "signal":9,
+            "cut":cut.as_str(), "seed":seed, "pid":pid, "signal":signal,
             "anchor_before":before.digest().to_string(), "anchor_after":after.digest().to_string(),
             "expected":expected.digest().to_string(), "head":after,
             "prefix_verified":intact, "disposition_verified":disposition,

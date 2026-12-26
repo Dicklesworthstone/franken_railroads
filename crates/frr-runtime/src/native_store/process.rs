@@ -28,7 +28,7 @@ pub(crate) fn barrier(root: &Path, cut: &str, seed: u64) -> ! {
     panic!("parent disappeared before SIGKILL at {cut}");
 }
 
-pub(crate) fn kill_writer(root: &Path, cut: &str, seed: u64, name: &str) -> u32 {
+pub(crate) fn kill_writer(root: &Path, cut: &str, seed: u64, name: &str) -> (u32, i32) {
     // libtest prints a second run header even when the writer stops at
     // the barrier. Keep its transcript next to the seed and leave stderr
     // attached. Only the parent may report completed cases to the verifier.
@@ -60,11 +60,12 @@ pub(crate) fn kill_writer(root: &Path, cut: &str, seed: u64, name: &str) -> u32 
     child.kill().expect("kill owned writer");
     let status = child.wait().expect("reap owned writer");
     assert!(reached, "writer pid={pid} timed out before {cut:?}");
-    assert_eq!(status.signal(), Some(9), "expected SIGKILL of pid={pid}");
+    let signal = status.signal().expect("writer exited without a signal");
+    assert_eq!(signal, 9, "expected SIGKILL of pid={pid}");
     let log = std::fs::read_to_string(&transcript).expect("writer test stream");
     assert!(
         log.lines().any(|line| line == "running 1 test"),
         "pid={pid} {name} did not isolate the child run in {transcript:?}"
     );
-    pid
+    (pid, signal)
 }

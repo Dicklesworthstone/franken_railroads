@@ -17,8 +17,10 @@ use crate::{
     },
     sweep::{
         SweepError, SweepPhase, SweepPlan, SweepPool,
-        fixtures::{Gate, ReleaseGate, cells, config, daemon, plan, runtime, script},
-        tests::{MovementRunner, movement_runner},
+        fixtures::{
+            Gate, MovementRunner, ReleaseGate, cells, config, daemon, movement_runner, plan,
+            runtime, script,
+        },
     },
 };
 use frr_core::{ids::SnapshotRef, refusal::RefusalCode};
@@ -206,7 +208,7 @@ pub(super) fn interrupted(cut: &str, seed: u64, lose_grant: bool) -> Value {
     assert!(manifest::MID.contains(&cut));
     let root = directory();
     let name = format!("battery::restart::kill_{cut}");
-    let pid = kill_writer(&root, cut, seed, &name);
+    let (pid, signal) = kill_writer(&root, cut, seed, &name);
     let seen: Value =
         serde_json::from_reader(File::open(root.join("interrupted.json")).unwrap()).unwrap();
     assert_eq!(seen["cut"], cut);
@@ -270,7 +272,7 @@ pub(super) fn interrupted(cut: &str, seed: u64, lose_grant: bool) -> Value {
         let trace=digest(&json!([seed,cut,seen["phase"],before["run"],before["generation"],
             before["sequence"],seen["checkpoint"],after["charged"],after["reservations"]]));
         let held=usize::try_from(seen["held"].as_u64().unwrap()).unwrap();
-        json!({"scenario":cut,"seed":seed,"root_seed":seed,"steps":1,"pid":pid,"signal":9,
+        json!({"scenario":cut,"seed":seed,"root_seed":seed,"steps":1,"pid":pid,"signal":signal,
             "checkpoint":seen["checkpoint"],"key":before["run"],"schedule_trace_digest":trace,
             "trace_class":"barrier_sigkill_reopen","queue":seen["queue"],
             "worker":worker(held,metrics.occupancy.sweep_workers),
@@ -287,7 +289,16 @@ fn publication(cut: CrashPoint, seed: u64) -> Value {
     let (report, data) = observed_trial(cut, seed, false);
     let before = &data["before"];
     let after = &data["after"];
-    let held = data["dispatch"]["admitted"].as_u64().unwrap() as usize;
+    // This token is thread-local to the writer, outside the sweep pool.
+    // A killed process cannot run a drop hook. Bind retirement to wait(2)
+    // for the same PID that observed the live token.
+    let dispatch = &data["dispatch"];
+    let held = usize::try_from(dispatch["admitted"].as_u64().unwrap()).unwrap();
+    let reaped = dispatch["writer_pid"] == report["pid"] && report["signal"] == 9;
+    let mut permits = worker(held, if reaped { 0 } else { held });
+    permits["writer_pid"] = dispatch["writer_pid"].clone();
+    permits["scope"] = json!("process_local_dispatch");
+    permits["retirement"] = json!(reaped.then_some("writer_reaped"));
     let trace = digest(&json!([
         cut.as_str(),
         seed,
@@ -299,7 +310,7 @@ fn publication(cut: CrashPoint, seed: u64) -> Value {
         "schedule_trace_digest":trace,"checkpoint":report["anchor_before"],"key":data["request_key"],
         "queue":{"scope":"direct_drained_dispatch","depth":0,"age_ms":data["dispatch"]["age_ms"],
             "admitted":held,"refused":usize::from(held==0)},
-        "worker":worker(held,usize::from(report["signal"]!=9)),
+        "worker":permits,
         "store":{"before":before,"after":after},"native":report,
         "restart":{"cut":cut.as_str(),"reopen":if report["verified"]==true{"verified"}else{"mismatch"},
             "obligations_resolved":report["disposition_verified"]==true && after["reservations"]==0},

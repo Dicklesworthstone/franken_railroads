@@ -20,7 +20,7 @@ use asupersync::{
     runtime::yield_now,
     types::Budget,
 };
-use frr_core::ids::IdemKey;
+use frr_core::ids::{IdemKey, PrincipalId};
 use std::{
     cell::RefCell,
     process::Command,
@@ -54,7 +54,7 @@ fn protocols(report: &mut Report, row: &Value) {
     });
 }
 
-fn slice(lab: &mut LabRuntime, id: &str) -> Value {
+fn slice(lab: &mut LabRuntime, id: &str, dir: &Path, reconnect_as: Option<u32>) -> Value {
     let seed = lab.config().seed;
     let rt = runtime();
     let d = daemon(&rt);
@@ -81,7 +81,7 @@ fn slice(lab: &mut LabRuntime, id: &str) -> Value {
     for observer in [seed % 2 == 1, seed % 2 == 0] {
         let client = client.clone();
         let service = pool.clone();
-        let principal = p.request.principal;
+        let principal = reconnect_as.map_or(p.request.principal, PrincipalId::new);
         let compartment = p.compartment;
         let order = order.clone();
         let (task, join) = lab
@@ -90,15 +90,20 @@ fn slice(lab: &mut LabRuntime, id: &str) -> Value {
                 yield_now().await;
                 order.lock().unwrap().push(observer);
                 let mut slot = client.lock().unwrap();
+                if observer && reconnect {
+                    drop(slot.take());
+                    *slot = service.connect(job, principal, compartment).ok();
+                }
+                // Return the outcome through the task. Panicking with this
+                // mutex held would lose both the handle and the failing trace.
+                let Some(handle) = slot.as_ref() else {
+                    return false;
+                };
                 if observer {
-                    if reconnect {
-                        drop(slot.take().unwrap());
-                        *slot = Some(service.connect(job, principal, compartment).unwrap());
-                    }
-                    assert_eq!(slot.as_ref().unwrap().progress().active, 1);
+                    handle.progress().active == 1
                 } else {
                     let key = IdemKey::from_digest(Digest::hash(&seed.to_be_bytes()));
-                    assert_eq!(slot.as_ref().unwrap().query_active(key).unwrap(), 1);
+                    matches!(handle.query_active(key), Ok(1))
                 }
             })
             .unwrap();
@@ -110,15 +115,48 @@ fn slice(lab: &mut LabRuntime, id: &str) -> Value {
     let lab_run = lab.run_until_quiescent_with_report();
     let joined = tasks
         .iter_mut()
-        .all(|j| matches!(j.try_join(), Ok(Some(()))));
+        .all(|j| matches!(j.try_join(), Ok(Some(true))));
     let order = order.lock().unwrap().clone();
     let class = match order.as_slice() {
         [true, false] => "observer_first",
         [false, true] => "query_first",
         _ => "missing",
     };
+    let schedule = lab_run.trace_certificate.schedule_hash;
+    let trace = Digest::hash(
+        format!(
+            "{seed}/{id}/{schedule}/{}/{order:?}",
+            lab_run.trace_fingerprint
+        )
+        .as_bytes(),
+    );
+    let handle = client
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .take();
+    let failure = if handle.is_none() {
+        Some("reconnect_failed")
+    } else if !joined || !lab_run.lab_test_passed() || lab_run.trace_len == 0 {
+        Some("scheduler_violation")
+    } else {
+        None
+    };
+    let mut item = json!({
+        "scenario":id, "seed":seed, "steps":lab_run.steps_delta, "schedule":schedule,
+        "schedule_trace_digest":trace.to_string(), "trace_class":class,
+        "checkpoint":checkpoint.digest().to_string(), "key":before["run"],
+        "failure":failure, "replay":{"reconnect_as":reconnect_as}
+    });
+    if failure.is_some() {
+        // Drain under the original owner only after saving the failed attempt.
+        // A subsequent wait or cleanup error must not erase the replay.
+        retain(dir, &item);
+    }
+    let handle = handle.unwrap_or_else(|| {
+        pool.connect(job, p.request.principal, p.compartment)
+            .unwrap()
+    });
     paused.gate.release();
-    let handle = client.lock().unwrap().take().unwrap();
     let report = rt.block_on(handle.wait()).unwrap();
     let record = pool.inspect(restart::record);
     let after = pool.inspect(restart::snapshot);
@@ -146,28 +184,19 @@ fn slice(lab: &mut LabRuntime, id: &str) -> Value {
                 record.remaining_events,
             ) == (3, 5, 0)
     };
-    let schedule = lab_run.trace_certificate.schedule_hash;
-    let trace = Digest::hash(
-        format!(
-            "{seed}/{id}/{schedule}/{}/{order:?}",
-            lab_run.trace_fingerprint
-        )
-        .as_bytes(),
-    );
     let settled = after["reservations"] == 0
         && before["reservations"] == 3
         && after["idempotency_rows"] == 3
         && after["request_count"] == 3;
-    let item = json!({"seed":seed,"steps":lab_run.steps_delta,"schedule":schedule,
-        "schedule_trace_digest":trace.to_string(),"trace_class":class,"checkpoint":checkpoint.digest().to_string(),
-        "key":record.run.to_string(),"worker":worker(held,metrics.occupancy.sweep_workers),
+    assert_eq!(before["run"], record.run.to_string());
+    item.as_object_mut().unwrap().extend(json!({
+        "worker":worker(held,metrics.occupancy.sweep_workers),
         "queue":queue(&metrics,report.progress.admitted),
         "store":{"before":before,"after":after},
         "restart":{"cut":crash.then_some("second_grant"),"reopen":"same_process","obligations_resolved":settled},
         "publication_verified":report.worlds().is_empty() && after["result_absent"]==true,
-        "fence_verified":verified && metrics.occupancy.finalizer==0,
-        "failure":(!(joined && lab_run.lab_test_passed() && lab_run.trace_len>0)).then_some("scheduler_violation")
-    });
+        "fence_verified":verified && metrics.occupancy.finalizer==0
+    }).as_object().unwrap().clone());
     drop((report, handle, pool));
     let ((), receipt) = rt.block_on(dispatch.join()).unwrap().unwrap();
     assert!(owner.profile().verify_receipt(&receipt));
@@ -183,7 +212,7 @@ fn slices(report: &mut Report, row: &Value) {
         let result = dpor.explore(|lab| {
             items
                 .borrow_mut()
-                .push(slice(lab, row["id"].as_str().unwrap()))
+                .push(slice(lab, row["id"].as_str().unwrap(), &report.dir, None))
         });
         let items = items.into_inner();
         assert_eq!(items.len(), result.total_runs);
@@ -198,6 +227,49 @@ fn slices(report: &mut Report, row: &Value) {
         }
         assert!(!result.has_violations(), "{:?}", result.violation_seeds());
     }
+}
+
+#[test]
+fn failed_reconnect_preserves_the_attempt_before_drain() {
+    let dir = directory();
+    let seed = 2;
+    let mut lab =
+        LabRuntime::new(asupersync::lab::LabConfig::new(seed).max_steps(schedules::MAX_STEPS));
+    let wrong_owner = 8;
+    assert_ne!(
+        restart::scenario(seed).request.principal,
+        PrincipalId::new(wrong_owner)
+    );
+    let item = slice(&mut lab, "reconnect", &dir, Some(wrong_owner));
+    assert_eq!(item["failure"], "reconnect_failed");
+    assert_eq!(item["worker"]["permits_remaining"], 0);
+    let mut retained = std::fs::read_dir(&dir)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| {
+            p.file_name()
+                .unwrap()
+                .to_string_lossy()
+                .starts_with("failure-")
+        });
+    let path = retained.next().expect("failed observer lost its replay");
+    assert!(retained.next().is_none());
+    let bundle: Value = serde_json::from_reader(File::open(&path).unwrap()).unwrap();
+    assert_eq!(bundle["scenario"], "reconnect");
+    assert_eq!(bundle["step"], "reconnect_failed");
+    assert_eq!(bundle["seed"], seed);
+    assert_eq!(bundle["replay"]["reconnect_as"], wrong_owner);
+    assert_eq!(
+        bundle["schedule_trace_digest"],
+        item["schedule_trace_digest"]
+    );
+    assert_eq!(bundle["last_verified_checkpoint"], item["checkpoint"]);
+    assert_eq!(
+        bundle["first_divergent_key"],
+        item["store"]["before"]["run"]
+    );
+    assert_eq!(path, dir.join(format!("failure-{}.json", digest(&bundle))));
+    eprintln!("wrong owner denied, trace retained through drain {bundle}");
 }
 
 fn rerun_cases() -> Vec<Value> {

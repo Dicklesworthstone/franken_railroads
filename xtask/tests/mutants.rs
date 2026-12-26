@@ -16,6 +16,7 @@ use xtask::mutants::{
 };
 
 static SEQ: AtomicU64 = AtomicU64::new(0);
+const REGISTERED_MUTANTS: usize = 278;
 
 fn repo_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -96,7 +97,7 @@ MUTANT_ACTIVATED: mut-adm-prefix-capability (matched `fsci_opt::linprog::Highs` 
 ";
 
 /// Committed `crates/frr-harness/mutations/registry.toml` validates cleanly against the real
-/// workspace with all 271 rows, zero unregistered `mut-*` features, and every kill function present.
+/// workspace with the full pinned count, zero unregistered `mut-*` features, and every kill function present.
 #[test]
 fn mutants_registry_complete() {
     let repo = repo_root();
@@ -104,9 +105,21 @@ fn mutants_registry_complete() {
         .unwrap_or_else(|errs| panic!("committed mutation registry failed validation: {errs:#?}"));
     assert_eq!(
         reg.mutant.len(),
-        271,
-        "committed registry must register all 271 workspace mutants"
+        REGISTERED_MUTANTS,
+        "committed mutation inventory changed"
     );
+    // Ballast exercises the sweep tests through the normal registry resolver.
+    // A test helper made visible to the battery must leave these paths intact.
+    for id in [
+        "mut-rt1-per-slice-cap-reset",
+        "mut-sweep-publish-partial",
+        "mut-sweep-inline-on-deny",
+        "mut-sweep-finalizer-shares-workers",
+    ] {
+        let row = reg.mutant.iter().find(|m| m.id == id).expect(id);
+        assert_eq!(row.package, "frr-runtime", "{id}");
+        assert_eq!(row.test, "lib:sweep::tests", "{id}");
+    }
     eprintln!(
         "mutants_registry_complete: validated {} registered mutants across workspace",
         reg.mutant.len()
@@ -565,7 +578,7 @@ fn mutants_live_one() {
         report.mutants[0].failed,
         vec!["runner_exit_one_rejected".to_owned()]
     );
-    assert_eq!(report.summary.registered, 271);
+    assert_eq!(report.summary.registered, REGISTERED_MUTANTS);
     assert_eq!(report.summary.killed, 1);
     assert_eq!(report.summary.survived, 0);
     assert_eq!(report.summary.invalid_run, 0);

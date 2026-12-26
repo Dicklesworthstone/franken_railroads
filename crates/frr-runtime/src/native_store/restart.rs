@@ -52,7 +52,7 @@ fn restart(label: &'static str, fault: Fault) {
         let first = seed % 2 == 1;
         let root = directory();
         eprintln!("native restart {label} seed={seed} fault_first={first}");
-        let pid = kill_writer(&root, label, seed, &name);
+        let (pid, signal) = kill_writer(&root, label, seed, &name);
         exercise(move || {
             let request = Request::new(seed);
             let mut actor = fresh(root.clone(), seed);
@@ -69,7 +69,7 @@ fn restart(label: &'static str, fault: Fault) {
             let trace =
                 Digest::hash(format!("{label}/{seed}/{first}/{aborted}/{head:?}").as_bytes());
             eprintln!(
-                "verified restart {label} seed={seed} pid={pid} signal=9 aborted={aborted} head={head:?} trace={trace}"
+                "verified restart {label} seed={seed} pid={pid} signal={signal} aborted={aborted} head={head:?} trace={trace}"
             );
         });
     }
