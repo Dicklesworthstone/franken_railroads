@@ -25,18 +25,17 @@ esac
 for hash in "$input" "$malformed" "$root"; do
     [[ "$hash" =~ ^[0-9a-f]{64}$ ]] || { echo "invalid fixture pin" >&2; exit 3; }
 done
-e2e_plan --spec - <<JSON
-{
+# Stream to the reader. A pre-exec here-document can fill a small macOS pipe.
+e2e_plan --spec - < <(printf '%s\n' '{
   "bead":"BD-0032.1",
   "breakdown":{"setup":"Synthetic freight schema 0.1, no real source admission"},
   "steps":[
     {"step":"framework.fixture_parser","kind":"cab_step","required":true,"expected_exit":0,
-     "predicate":"data.synthetic == true && data.admitted == false && data.interpretation.snapshot == \"$input\" && data.interpretation.schema.source == \"SRC-US-066\" && data.interpretation.schema.major == 0 && data.interpretation.schema.minor == 1 && len(data.interpretation.parser) == 64 && data.interpretation.canonical == \"$root\" && len(data.interpretation_id) == 64"},
+     "predicate":"data.synthetic == true && data.admitted == false && data.interpretation.snapshot == \"'"$input"'\" && data.interpretation.schema.source == \"SRC-US-066\" && data.interpretation.schema.major == 0 && data.interpretation.schema.minor == 1 && len(data.interpretation.parser) == 64 && data.interpretation.canonical == \"'"$root"'\" && len(data.interpretation_id) == 64"},
     {"step":"refusal.malformed_snapshot","kind":"cab_step","required":true,"expected_exit":3,"expected_refusal":"RC-275",
      "predicate":"refusal.family == \"Evidence\" && refusal.retry.kind == \"never\" && data.parse_refusal.code == \"RC-275\" && data.parse_refusal.row == 2 && data.parse_refusal.detail == \"usd: unit conversion overflow or forbidden rounding\""}
   ]
-}
-JSON
+}')
 e2e_cab_step framework.fixture_parser -- "$frr" --robot src interpret --snapshot "$input" --parser fixture.freight.v1
 e2e_cab_step refusal.malformed_snapshot -- "$frr" --robot src interpret --snapshot "$malformed" --parser fixture.freight.v1
 e2e_finish
