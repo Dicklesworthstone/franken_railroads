@@ -76,6 +76,10 @@ fn expected_conversion_rows() -> Vec<(u16, RcFamily, ExitCode, RetryClass)> {
     rows
 }
 
+/// Rows added after BDX-0010 by an owner ruling, neither seeded by BD-0014 nor converted here:
+/// RC-618 "environment check failed" (BD-0055, frr-98u.4), actor- and caller-disclosed.
+const OWNER_RULING_ROWS: &[u16] = &[618];
+
 /// The 75 BD-0014 seeded actor-facing codes prior to BDX-0010.
 const BD0014_ACTOR_CODES: &[u16] = &[
     106, 131, 132, 201, 202, 210, 220, 221, 241, 301, 302, 303, 304, 305, 306, 307, 308, 309, 310,
@@ -92,7 +96,7 @@ fn conversion_rows_validate() {
         .expect("extended registries/refusals.toml must validate");
     let expected = expected_conversion_rows();
     assert_eq!(expected.len(), 74);
-    assert_eq!(reg.rows.len(), 92 + 74);
+    assert_eq!(reg.rows.len(), 92 + 74 + OWNER_RULING_ROWS.len());
 
     for (code, fam, exit, retry) in expected {
         let spec = reg
@@ -142,7 +146,7 @@ fn no_collision_with_plan_codes() {
         .rows
         .keys()
         .copied()
-        .filter(|c| !expected.contains(c))
+        .filter(|c| !expected.contains(c) && !OWNER_RULING_ROWS.contains(c))
         .collect();
     assert_eq!(seeded.len(), 92, "expected 92 distinct seeded plan codes");
     for &c in &expected {
@@ -516,18 +520,19 @@ fn actor_list_excludes_private() {
     let actor_set: BTreeSet<u16> = actor_codes.iter().map(|c| c.raw()).collect();
 
     let mut expected_actor: BTreeSet<u16> = BD0014_ACTOR_CODES.iter().copied().collect();
-    for &c in &expected_conv {
+    for &c in expected_conv.iter().chain(OWNER_RULING_ROWS) {
         if reg.rows[&c].disclosure.contains(&DisclosureChannel::Actor) {
             expected_actor.insert(c);
         }
     }
+    assert!(actor_set.contains(&618), "RC-618 is actor-disclosed");
     assert!(
         !actor_set.contains(&543),
         "RC-543 internal fault is bug_report-only like RC-522..524"
     );
     assert_eq!(
         actor_set, expected_actor,
-        "actor list must equal BD-0014 actor codes plus actor-disclosed BDX-0010 rows only"
+        "actor list must equal BD-0014 actor codes plus actor-disclosed BDX-0010 and owner-ruling rows only"
     );
     assert!(
         actor_set.iter().all(|c| c / 100 != 7),
