@@ -1,3 +1,5 @@
+#![cfg(test)]
+
 use super::*;
 use crate::{
     generated::{Draw, Infra, InfraProvenance, Row, generate_world},

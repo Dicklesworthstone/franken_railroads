@@ -429,6 +429,37 @@ fn t_kern_17_compartment_is_a_fixture_only_at_the_sweep_plan() {
     );
 }
 
+/// BDX-0046 and BD-0328.1. Remove one admitted name at a time. A sibling must not
+/// authorize the real key constructor, even within the same compiler.
+#[test]
+fn generator_family_and_hazard_sites_are_exact() {
+    let compiler = "crates/frr-gen/src/world/hazard/compile.rs";
+    assert_key_site(
+        "frr_gen::tyc5::from_registry",
+        "mint",
+        "crates/frr-gen/src/tyc5.rs",
+        "TruthFamilyId",
+    );
+    assert_key_site(
+        "frr_gen::world::hazard::compile::rules",
+        "mint",
+        compiler,
+        "VariantId",
+    );
+    assert_key_site(
+        "frr_gen::world::hazard::compile::compile_cells",
+        "mint",
+        compiler,
+        "VariantId",
+    );
+    assert_key_site(
+        "frr_gen::world::hazard::compile::bin_id",
+        "mint",
+        compiler,
+        "BinId",
+    );
+}
+
 fn assert_key_site(site: &str, role: &str, path: &str, key: &str) {
     let original = root().join(caps::KEY_SITES);
     let registry = caps::load_key_sites(&original).unwrap();

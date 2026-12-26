@@ -54,6 +54,26 @@ role = "mint"
 note = "exogenous corridor traffic keyed by stable train serial (BD-0328.1)"
 
 [[site]]
+site = "frr_gen::tyc5::from_registry"
+role = "mint"
+note = "BD-0328.1 binds the synthetic Yard Check family gen:tyc5/v1 after validating its two registered cases and shared skeleton."
+
+[[site]]
+site = "frr_gen::world::hazard::compile::rules"
+role = "mint"
+note = "BDX-0046 maps the three registered non-base perturbations to the fixed v2 hazard rule names."
+
+[[site]]
+site = "frr_gen::world::hazard::compile::compile_cells"
+role = "mint"
+note = "BDX-0046 assigns each checked rate to base 0 or variant 1, 2 or 3 in its compiled bin."
+
+[[site]]
+site = "frr_gen::world::hazard::compile::bin_id"
+role = "mint"
+note = "BDX-0046 converts the checked mixed-radix bin position into a u32 key. Overflow refuses the card."
+
+[[site]]
 site = "frr_gen::world::address::mint"
 role = "mint"
 note = "BD-0065.1 derives an EntityKey from scenario, entity kind and lifecycle. Slot and arrival order are excluded, and collisions and retired serials refuse."
