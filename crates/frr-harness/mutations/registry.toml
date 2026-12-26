@@ -1050,6 +1050,20 @@ bead = "BDX-0001"
 # ==============================================================================
 
 [[mutant]]
+id = "mut-adr-digest-from-table"
+package = "xtask"
+test = "adr_freeze"
+kills = ["type_digest_matches", "additive_rule_lint"]
+bead = "BD-0028"
+
+[[mutant]]
+id = "mut-additive-allow-rename"
+package = "xtask"
+test = "adr_freeze"
+kills = ["additive_rule_lint"]
+bead = "BD-0028"
+
+[[mutant]]
 id = "mut-claim-dup-claimtype"
 package = "xtask"
 test = "claim_parent"

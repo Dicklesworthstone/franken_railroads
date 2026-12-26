@@ -6,6 +6,7 @@
 //! [`EXIT_NOT_IMPLEMENTED`] and prints `not yet implemented: <check>`, so CI
 //! can never mistake an absent check for a pass (BD-0001).
 
+pub mod adr_freeze;
 mod assign_car_orders;
 mod assign_yard_tracks;
 mod audit_crew_duty;
@@ -72,6 +73,12 @@ pub struct Check {
 /// The registered subcommand table. The seven M0 checks are registered from
 /// day one (BD-0001); `registry-check` already routes its ledger mode.
 pub const CHECKS: &[Check] = &[
+    Check {
+        name: "adr-freeze-check",
+        owner: "BD-0028",
+        about: "check Waybill v1 declarations, wire ownership and licence rules against the ADR",
+        run: Some(adr_freeze::run),
+    },
     Check {
         name: "assign-car-orders",
         owner: "BD-0169.3",
@@ -478,6 +485,7 @@ mod tests {
             let landed = matches!(
                 c.name,
                 "registry-check"
+                    | "adr-freeze-check"
                     | "check-deps"
                     | "check-kernel-closure"
                     | "gate-record"
