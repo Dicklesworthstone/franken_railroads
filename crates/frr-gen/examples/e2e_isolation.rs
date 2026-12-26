@@ -3,7 +3,7 @@
 use frr_core::refusal::CV6_PENDING_NOTE;
 use frr_gen::{
     generated::BlindedExclusion,
-    isolation_fixtures::{Check, GeneratedPair, Plant, Target},
+    isolation_fixtures::{Check, DeliveryTarget, GeneratedPair, Plant},
     world::WorldUse,
 };
 use serde_json::{Value, json};
@@ -31,8 +31,8 @@ fn measure(case: &str, id: &str) -> Check<Value> {
             json!(a.replay(plant)?.compare(&b.replay(plant)?)?)
         }
         "planted_report_leak" => json!(a.plant_report()?),
-        "cross_firm_delivery" => json!(a.try_delivery(Target::OtherFirm)?),
-        "wrong_refusal" => json!(a.try_delivery(Target::WrongDesk)?),
+        "cross_firm_delivery" => json!(a.try_delivery(DeliveryTarget::OtherFirm)?),
+        "wrong_refusal" => json!(a.try_delivery(DeliveryTarget::WrongDesk)?),
         "renamed_real_graph" => {
             let forward = twins.screen_renamed(false)?;
             let reverse = twins.screen_renamed(true)?;

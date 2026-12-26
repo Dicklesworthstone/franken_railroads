@@ -30,17 +30,17 @@ fn detail(error: impl std::fmt::Debug) -> String {
 }
 
 #[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq)]
-pub struct Refusal {
+pub struct ObservedRefusal {
     pub code: u16,
     pub family: RcFamily,
     pub exit: u8,
 }
 
-fn registered(code: u16) -> Check<Refusal> {
+fn registered(code: u16) -> Check<ObservedRefusal> {
     let record = RefusalCode::from_registered(code)
         .and_then(row)
         .ok_or_else(|| format!("unregistered refusal {code}"))?;
-    Ok(Refusal {
+    Ok(ObservedRefusal {
         code: record.code.raw(),
         family: record.family,
         exit: record.exit.ok_or("non-public refusal")?.0,

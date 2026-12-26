@@ -35,7 +35,7 @@ pub struct Frame {
     pub publication_ms: Option<i64>,
     pub decision_ms: Option<i64>,
     pub legal: [bool; 2],
-    pub refusals: Vec<Refusal>,
+    pub refusals: Vec<ObservedRefusal>,
     pub reward: Option<i64>,
     pub ended: bool,
 }

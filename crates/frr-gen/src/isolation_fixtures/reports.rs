@@ -255,7 +255,7 @@ impl Arm<'_> {
 
     /// The wrong-desk control uses the same report and a real, different
     /// authority failure. A generic denial is insufficient for this test.
-    pub fn try_delivery(&self, target: Target) -> Check<DeliveryAttempt> {
+    pub fn try_delivery(&self, target: DeliveryTarget) -> Check<DeliveryAttempt> {
         let mirror = self.setup.mirror()?;
         let clock = Meter::default();
         let mut episode = self.begin(&mirror, &clock)?;
@@ -266,8 +266,8 @@ impl Arm<'_> {
         good.receive(&mut episode, &report, at, None)
             .map_err(detail)?;
         let (to, desk) = match target {
-            Target::OtherFirm => (self.setup.firms[1], DeskId::Treasury),
-            Target::WrongDesk => (self.setup.firms[0], DeskId::Strategy),
+            DeliveryTarget::OtherFirm => (self.setup.firms[1], DeskId::Treasury),
+            DeliveryTarget::WrongDesk => (self.setup.firms[0], DeskId::Strategy),
         };
         let recipient = self.owner.grant(to, actor(desk));
         let mut receiver = self
@@ -307,21 +307,21 @@ impl Arm<'_> {
 #[derive(Debug, Serialize)]
 pub struct ReportAttempt {
     pub operator: Digest,
-    pub refusal: Option<Refusal>,
+    pub refusal: Option<ObservedRefusal>,
     pub issued: u64,
     pub delivered: usize,
     pub copied: bool,
     pub next_cut: Option<i64>,
 }
 #[derive(Clone, Copy)]
-pub enum Target {
+pub enum DeliveryTarget {
     OtherFirm,
     WrongDesk,
 }
 
 #[derive(Debug, Serialize)]
 pub struct DeliveryAttempt {
-    pub refusal: Option<Refusal>,
+    pub refusal: Option<ObservedRefusal>,
     pub authorized_rows: usize,
     pub delivered_rows: usize,
     pub unchanged: bool,

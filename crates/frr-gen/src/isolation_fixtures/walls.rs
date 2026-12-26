@@ -7,7 +7,7 @@ use serde::Deserialize;
 pub struct Wall {
     pub location: &'static str,
     pub control_passed: bool,
-    pub refusal: Option<Refusal>,
+    pub refusal: Option<ObservedRefusal>,
     /// Suppression is observed by comparing the encoded output. There is
     /// no outward refusal on a successful, filtered belief replay.
     pub filtered: bool,
@@ -66,7 +66,7 @@ fn commands() -> Check<Wall> {
 
 #[derive(Debug, Serialize)]
 pub struct ForkAttempt {
-    pub refusal: Option<Refusal>,
+    pub refusal: Option<ObservedRefusal>,
     pub actor_branches: usize,
     pub authorized_branches: usize,
     pub unchanged: bool,
@@ -190,7 +190,7 @@ impl Arm<'_> {
                 == planted.canonical_bytes().map_err(detail)?,
             refusal: None,
         };
-        let delivery = self.try_delivery(Target::OtherFirm)?;
+        let delivery = self.try_delivery(DeliveryTarget::OtherFirm)?;
         let observations = Wall {
             location: "observations",
             filtered: false,

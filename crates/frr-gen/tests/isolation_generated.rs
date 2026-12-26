@@ -48,7 +48,7 @@ fn truth_field_in_report_rejected() {
             assert_eq!(attempt.operator, inspection_operator().digest());
             assert_eq!(
                 attempt.refusal,
-                Some(Refusal {
+                Some(ObservedRefusal {
                     code: 525,
                     family: RcFamily::Integrity,
                     exit: 8
@@ -71,7 +71,7 @@ fn illicit_truth_fork_rejected() {
             let fork = arm.try_fork().unwrap();
             assert_eq!(
                 fork.refusal,
-                Some(Refusal {
+                Some(ObservedRefusal {
                     code: 603,
                     family: RcFamily::GymProtocol,
                     exit: 3
@@ -88,11 +88,14 @@ fn illicit_truth_fork_rejected() {
 fn cross_firm_delivery_rejected() {
     cases(|pair| {
         for arm in pair.arms().unwrap() {
-            for (target, code) in [(Target::OtherFirm, 303), (Target::WrongDesk, 301)] {
+            for (target, code) in [
+                (DeliveryTarget::OtherFirm, 303),
+                (DeliveryTarget::WrongDesk, 301),
+            ] {
                 let attempt = arm.try_delivery(target).unwrap();
                 assert_eq!(
                     attempt.refusal,
-                    Some(Refusal {
+                    Some(ObservedRefusal {
                         code,
                         family: RcFamily::Authority,
                         exit: 7
