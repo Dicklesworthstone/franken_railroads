@@ -72,6 +72,13 @@ to = ["frr-net", "frr-ingest", "frr-infer", "frr-src"]
 note = "BD-0328: reject adapter imports even behind inactive cfg or before a dependency is declared"
 
 [[rule]]
+name = "ban/yard-kernel"
+kind = "forbid-rust-edge"
+from = ["frr-yard"]
+to = ["frr-kernel"]
+note = "BD-0100.1: only the kernel adapter owns resource transactions and clock advancement"
+
+[[rule]]
 name = "ban/section-gang-kernel"
 kind = "forbid-rust-edge"
 from = ["frr-assets", "frr-degrade"]

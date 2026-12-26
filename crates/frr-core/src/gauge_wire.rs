@@ -13,6 +13,9 @@
 //! wire codecs (`OPEN-EPI-3`), and the validator for the single declared
 //! `CheckKind → Option<ClaimType>` mapping table.
 
+mod colour;
+pub use colour::{EvidenceColour, QualificationRef, VerificationRef};
+
 use crate::digest::{ContentHash, DigestError};
 use crate::ids::{EvidenceCutId, IdError};
 use crate::lane::PartnerId;

@@ -8,6 +8,8 @@
 use std::collections::BTreeSet;
 
 use frr_core::digest::ContentHash;
+// The same wire values travel with model inputs below Gauge in the layer table.
+pub use frr_core::gauge_wire::{EvidenceColour, QualificationRef, VerificationRef};
 use frr_core::ids::{ActorObjectRef, AnchorRef, ClaimId, Mode};
 use frr_core::lane::{AttributionId, LicenceLane, Taint};
 use frr_core::time::SimCursor;
@@ -130,10 +132,6 @@ versioned_ref!(
     AttestationRef,
     /// Validity-domain specification reference (§8.2).
     ValidityDomainRef,
-    /// Independent qualification receipt reference (§7.3, §8.6).
-    QualificationRef,
-    /// Certified verification witness reference (§7.3, §8.6).
-    VerificationRef,
     /// Envelope certificate reference (§6.5).
     CertificateRef,
     /// Registered role-plan reference (§8.2).
@@ -518,43 +516,6 @@ impl Additivity {
             }
             Self::Categorical => put_u8(out, 2),
             Self::NonAdditive => put_u8(out, 3),
-        }
-    }
-}
-
-/// The single workspace definition of `EvidenceColour` (§7.3, §8.6).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
-pub enum EvidenceColour {
-    Verified { witness: VerificationRef },
-    Validated { receipt: QualificationRef },
-    Estimated,
-    Unrated,
-}
-
-impl EvidenceColour {
-    /// Rank for monotone provenance floor computation (higher = stronger standing).
-    pub(crate) const fn rank(self) -> u8 {
-        match self {
-            Self::Unrated => 0,
-            Self::Estimated => 1,
-            Self::Validated { .. } => 2,
-            Self::Verified { .. } => 3,
-        }
-    }
-
-    pub(crate) fn encode_canonical(&self, out: &mut Vec<u8>) {
-        match self {
-            Self::Verified { witness } => {
-                put_u8(out, 0);
-                witness.encode_canonical(out);
-            }
-            Self::Validated { receipt } => {
-                put_u8(out, 1);
-                receipt.encode_canonical(out);
-            }
-            Self::Estimated => put_u8(out, 2),
-            Self::Unrated => put_u8(out, 3),
         }
     }
 }

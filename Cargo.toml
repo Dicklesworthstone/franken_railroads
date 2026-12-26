@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["xtask", "crates/frr-archive", "crates/frr-assets", "crates/frr-authz", "crates/frr-core", "crates/frr-claim", "crates/frr-store", "crates/frr-crew", "crates/frr-degrade", "crates/frr-econ", "crates/frr-kernel", "crates/frr-ledger", "crates/frr-net-schema", "crates/frr-net", "crates/frr-gen", "crates/frr-plan", "crates/frr-plan-solve", "crates/frr-runtime", "crates/frr-harness", "crates/frr-verbs", "crates/frr-bench", "crates/frr-cli", "crates/frr-src", "crates/frr-ingest", "crates/frr-regime"]
+members = ["xtask", "crates/frr-archive", "crates/frr-assets", "crates/frr-authz", "crates/frr-core", "crates/frr-claim", "crates/frr-store", "crates/frr-crew", "crates/frr-degrade", "crates/frr-econ", "crates/frr-kernel", "crates/frr-ledger", "crates/frr-net-schema", "crates/frr-net", "crates/frr-gen", "crates/frr-plan", "crates/frr-plan-solve", "crates/frr-runtime", "crates/frr-harness", "crates/frr-verbs", "crates/frr-bench", "crates/frr-cli", "crates/frr-src", "crates/frr-ingest", "crates/frr-regime", "crates/frr-yard"]
 
 [workspace.package]
 edition = "2024"
@@ -38,12 +38,14 @@ frr-net-schema = { path = "crates/frr-net-schema" }
 frr-src = { path = "crates/frr-src" }
 frr-store = { path = "crates/frr-store" }
 frr-verbs = { path = "crates/frr-verbs" }
+frr-yard = { path = "crates/frr-yard" }
 proptest = { version = "1", default-features = false, features = ["std"] }
 quote = { version = "1", default-features = false }
 rustix = { version = "1", features = ["time"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
+smallvec = { version = "1", features = ["const_generics"] }
 syn = { version = "2", default-features = false, features = ["full", "parsing", "printing", "visit"] }
 toml = "1.2"
 # The UI probes must inherit the test binary's features under both Cargo

@@ -76,6 +76,8 @@ pub enum UsageUnit {
     OperatingSetup,
     /// Scaled exposure on the named condition card, per installation and recurrence.
     ConditionDamage,
+    /// One inbound inspection per train visit to a specific yard (§17.3).
+    YardInspection,
 }
 
 /// Payload-free Gauge colour tag. A tag does not establish the card's evidence.

@@ -44,6 +44,7 @@ edge = [
     { from = "xtask", to = "frr-crew", kind = "normal", feature = "" },
     { from = "frr-kernel", to = "frr-crew", kind = "normal", feature = "" },
     { from = "frr-crew", to = "frr-core", kind = "normal", feature = "" },
+    { from = "frr-yard", to = "frr-core", kind = "normal", feature = "" },
     { from = "frr-plan-solve", to = "frr-core", kind = "normal", feature = "" },
     { from = "frr-plan-solve", to = "frr-plan", kind = "normal", feature = "" },
     { from = "xtask", to = "frr-core", kind = "normal", feature = "" },
@@ -164,6 +165,13 @@ asupersync = "none"
 [[root]]
 id = "frr-degrade"
 package = "frr-degrade"
+target = "lib"
+lane = "open"
+asupersync = "none"
+
+[[root]]
+id = "frr-yard"
+package = "frr-yard"
 target = "lib"
 lane = "open"
 asupersync = "none"

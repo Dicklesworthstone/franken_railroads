@@ -1,0 +1,21 @@
+[package]
+name = "frr-yard"
+version = "0.1.0"
+description = "Deterministic freight yard state, arrival reservations and inspection service"
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+repository.workspace = true
+publish = false
+
+[package.metadata.frr]
+determinism = "D0"
+
+[dependencies]
+frr-core.workspace = true
+serde.workspace = true
+smallvec.workspace = true
+toml.workspace = true
+
+[lints]
+workspace = true

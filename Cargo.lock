@@ -957,6 +957,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "frr-yard"
+version = "0.1.0"
+dependencies = [
+ "frr-core",
+ "serde",
+ "smallvec",
+ "toml",
+]
+
+[[package]]
 name = "fsqlite"
 version = "0.5.1"
 source = "git+https://github.com/Dicklesworthstone/frankensqlite?rev=b6586d7a50645dbda4e94afb06d4a3a2c789a2ab#b6586d7a50645dbda4e94afb06d4a3a2c789a2ab"
