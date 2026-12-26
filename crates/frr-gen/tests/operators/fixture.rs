@@ -37,9 +37,6 @@ fn window(cut: i64) -> ReportWindow {
 }
 
 fn bind(s: Series, cuts: &[i64]) -> Forward {
-    let Role::Actor { desk, .. } = actor() else {
-        panic!("Shortline actor")
-    };
     let schedule = Schedule {
         regime: RegimeVersionId::from_digest(d(7)),
         scope: d(s as u8 + 41),
@@ -52,7 +49,7 @@ fn bind(s: Series, cuts: &[i64]) -> Forward {
                 delivered_ms: cut + 2,
                 recipient: Audience::Actor {
                     principal: person(1),
-                    desk,
+                    desk: SHORTLINE_DESK,
                 },
             })
             .collect(),

@@ -94,9 +94,11 @@ fn person(id: u32) -> PrincipalRef {
         registry_head: d(31),
     }
 }
+const SHORTLINE_DESK: DeskId = DeskId::Treasury;
+
 fn actor() -> Role {
     Role::Actor {
-        desk: DeskId::Treasury,
+        desk: SHORTLINE_DESK,
         uses: vec![d(33)],
     }
 }
