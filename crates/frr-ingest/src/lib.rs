@@ -3,8 +3,16 @@
 //! See the crate README for the fixture layout and verification commands.
 #![forbid(unsafe_code)]
 
+#[cfg(feature = "fixture-adapter")]
+pub mod fixture;
 pub mod golden;
+mod registry;
 pub mod schema;
+mod snapshot;
+pub mod units;
+
+pub use registry::{ParserRegistration, ParserRegistry, coverage};
+pub use snapshot::CommittedSnapshots;
 
 pub use frr_src::{
     SchemaContract, SchemaVersion, SnapshotId, SrcId,
@@ -12,3 +20,13 @@ pub use frr_src::{
     parse::{ParseRefusal, Parser},
 };
 pub use frr_store::object::{BlobRef, BlobStore};
+
+/// Construct an actor-safe diagnosis. Pass a trusted field description, never source bytes.
+pub fn refusal(row: Option<u64>, detail: &'static str) -> ParseRefusal {
+    ParseRefusal {
+        code: frr_core::refusal::RefusalCode::from_registered(275)
+            .expect("registered parse refusal"),
+        row,
+        detail: detail.into(),
+    }
+}

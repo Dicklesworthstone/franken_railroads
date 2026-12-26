@@ -6,13 +6,14 @@
 //! with the same `data_digest`. stdout carries only that; diagnostics go to stderr.
 //!
 //! M0 has no `frrd` (BD-0164): every envelope carries the `degraded.read_only` warning, a mutating
-//! verb is refused with RC-612, and the release-only paths (`release.*`, `authority.mint`,
+//! request is refused with RC-612, and the release-only paths (`release.*`, `authority.mint`,
 //! `delegation.*`) are refused with RC-312, never reported as unknown. Exit codes come only from
 //! the compiled refusal catalogue (`registries/refusals.toml`, BD-0014); usage errors exit 2 with no
 //! refusal code. [`run_guarded`] turns a panic into RC-543 (exit 8), so no path exits 1.
 #![forbid(unsafe_code)]
 
 pub mod doctor;
+mod interpret;
 pub mod journal;
 pub mod meta;
 mod out;

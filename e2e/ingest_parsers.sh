@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# BD-0032.1. Steps 1 and 37 exercise registered synthetic bytes.
+# Source adapters add their cases between these two as they land.
+set -euo pipefail
+here="$(cd "$(dirname "$0")" && pwd)"
+# shellcheck source=lib/runner.sh
+source "$here/lib/runner.sh"
+frr="${FRR_BIN:-$(dirname "$FRR_HARNESS_BIN")/frr}"
+case "$frr" in /*) ;; *) frr="$PWD/$frr" ;; esac
+base="$E2E_REPO/fixtures/ingest/SRC-US-066/0.1"
+pins="$base/snapshots.json"
+read_pin() {
+    python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8"))[sys.argv[2]]["snapshot"])' "$pins" "$1"
+}
+input="$(read_pin input)"
+malformed="$(read_pin malformed)"
+root="$(cat "$base/expected.digest")"
+case "${E2E_PLANT:-}" in
+    "") ;;
+    wrong_root) root="$(printf '%064d' 0)" ;;
+    accepted_malformed) malformed="$input" ;;
+    *) echo "unknown ingest plant" >&2; exit 4 ;;
+esac
+# Only fixed-format content digests may enter the JSON plan.
+for hash in "$input" "$malformed" "$root"; do
+    [[ "$hash" =~ ^[0-9a-f]{64}$ ]] || { echo "invalid fixture pin" >&2; exit 3; }
+done
+e2e_plan --spec - <<JSON
+{
+  "bead":"BD-0032.1",
+  "breakdown":{"setup":"Synthetic freight schema 0.1, no real source admission"},
+  "steps":[
+    {"step":"framework.fixture_parser","kind":"cab_step","required":true,"expected_exit":0,
+     "predicate":"data.synthetic == true && data.admitted == false && data.interpretation.snapshot == \"$input\" && data.interpretation.schema.source == \"SRC-US-066\" && data.interpretation.schema.major == 0 && data.interpretation.schema.minor == 1 && len(data.interpretation.parser) == 64 && data.interpretation.canonical == \"$root\" && len(data.interpretation_id) == 64"},
+    {"step":"refusal.malformed_snapshot","kind":"cab_step","required":true,"expected_exit":3,"expected_refusal":"RC-275",
+     "predicate":"refusal.family == \"Evidence\" && refusal.retry.kind == \"never\" && data.parse_refusal.code == \"RC-275\" && data.parse_refusal.row == 2 && data.parse_refusal.detail == \"usd: unit conversion overflow or forbidden rounding\""}
+  ]
+}
+JSON
+e2e_cab_step framework.fixture_parser -- "$frr" --robot src interpret --snapshot "$input" --parser fixture.freight.v1
+e2e_cab_step refusal.malformed_snapshot -- "$frr" --robot src interpret --snapshot "$malformed" --parser fixture.freight.v1
+e2e_finish

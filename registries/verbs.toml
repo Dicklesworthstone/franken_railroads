@@ -1236,7 +1236,7 @@ modes = ["sim", "replay"]
 input = "frr.src.interpret.input/1"
 output = "frr.src.interpret.output/1"
 event = "frr.src.interpret/1"
-refusals = [{ code = 617, exit = 4 }]
+refusals = [{ code = 275, exit = 3 }, { code = 617, exit = 4 }]
 takes_key = true
 job_retry_after_ms = 1000
 projection = "actor"

@@ -2117,6 +2117,19 @@ owner = "\u00a734"
 sources = ["BDX-0010:Table-2", "GATE-SUITE-6"]
 status = "active"
 
+[[refusal]]
+code = 275
+family = "Evidence"
+meaning = "Committed snapshot or its bytes cannot be interpreted under the registered source, schema and parser."
+exit = 3
+retry = { kind = "never" }
+contexts = ["BD-0032.1", "BD-0361.2"]
+disclosure = ["actor", "caller"]
+repair_schema = "none"
+owner = "§11.4"
+sources = ["BD-0032.1", "BD-0361.2"]
+status = "active"
+
 # --- 3xx Authority (BDX-0010 Table 2, exit 7, retry never) ---
 
 [[refusal]]

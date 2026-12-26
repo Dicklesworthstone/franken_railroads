@@ -34,6 +34,21 @@ fn seeded_registry() -> RefusalRegistry {
         .expect("committed registries/refusals.toml must validate cleanly")
 }
 
+#[test]
+fn committed_snapshot_parse_refusal_is_actor_safe() {
+    use frr_core::refusal::DisclosureChannel::{Actor, Caller};
+    let code = RefusalCode::from_registered(275).expect("registered parse refusal");
+    let row = refusal::row(code).unwrap();
+    assert_eq!(row.family, RcFamily::Evidence);
+    assert_eq!(row.exit, Some(ExitCode::REFUSAL));
+    assert_eq!(row.retry, RetryClass::Never);
+    assert_eq!(row.disclosure, &[Actor, Caller]);
+    assert_eq!(row.repair_schema, "none");
+    assert_eq!(row.owner, "§11.4");
+    assert_eq!(row.sources, &["BD-0032.1", "BD-0361.2"]);
+    eprintln!("{code} is an Evidence refusal with exit 3 and no automatic retry");
+}
+
 /// BD-0014 test 1: seeded `registries/refusals.toml` loads and validates cleanly;
 /// every row has one family, one exit (or none for 7xx) and one retry class, and
 /// its hundreds digit equals its declared D8 family.
@@ -46,8 +61,8 @@ fn registry_loads_and_validates() {
     assert_eq!(reg.reserved_blocks.len(), 3);
     assert_eq!(
         reg.rows.len(),
-        167,
-        "expected all 92 seeded BD-0014 + 74 BDX-0010 active codes + RC-618 (BD-0055 owner ruling, frr-98u.4)"
+        168,
+        "expected 92 BD-0014 + 74 BDX-0010 + RC-618 (BD-0055) + RC-275 (BD-0032.1)"
     );
 
     for (&num, row) in &reg.rows {

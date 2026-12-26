@@ -278,6 +278,9 @@ fn reserved(req: &Req, entry: &VerbEntry, out: &mut Out) {
 /// Dispatch consumes only the checked request. In particular a transport
 /// cannot look up a key or operation in a second interpretation of argv.
 fn run_verb(input: &Input<'_>) -> Emit {
+    if let Some(result) = crate::interpret::local(input) {
+        return result;
+    }
     disconnected(input.entry(), input.fields()["op"].as_str())
 }
 
