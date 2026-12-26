@@ -1,0 +1,60 @@
+{
+  "bead": "BD-0081.2",
+  "kind": "digest",
+  "date": "2026-12-25",
+  "commit": "ef7272620cb4911500997099851208b37e9ea39e",
+  "lane": "aarch64-macos",
+  "runner": null,
+  "run_dir_digest": null,
+  "summary": {
+    "workload": "t-kern-17",
+    "consumer": "BD-0165",
+    "manifest_sha256": "sha256:0c12c60e8add95397e09fc1d4a0389cd78afad5edd539ba44e5358198977a47c",
+    "manifest": {
+      "version": "frr.t-kern-17.sweep/1",
+      "strata": [
+        {
+          "kind": "queued-cancel",
+          "seed": 5889,
+          "enrolled": 100,
+          "endpoint": "client cancel issue to observed owned-work retirement and durable disposition",
+          "fixture_digest": "e09f11c413e2a088f03985eeaef1d92abf2a435ea0db01cb4210a9f60b7d5def"
+        },
+        {
+          "kind": "active-cancel",
+          "seed": 5890,
+          "enrolled": 100,
+          "endpoint": "client cancel issue to observed owned-work retirement and durable disposition",
+          "fixture_digest": "22513612983acdaa76a80d60eeaa4e450479c340acc6a7624e13db8ea4fc8680"
+        },
+        {
+          "kind": "interactive-under-sweep",
+          "seed": 5891,
+          "enrolled": 100,
+          "endpoint": "client request issue to eligible progress response",
+          "fixture_digest": "963434668198d1035a1712b03520a504cb07b85f7c2f88954ca9b07d81886b5f"
+        }
+      ],
+      "full_queue_depth": 4,
+      "saturated_workers": 1,
+      "first_world_hashes": 4096,
+      "other_world_hashes": 1,
+      "handler": "chained BLAKE3 per world, poll at event boundaries"
+    }
+  },
+  "tests": [],
+  "artifacts": [
+    {
+      "role": "manifest.json",
+      "path": "docs/evidence/BD-0081.2/2026-12-25/manifest.json",
+      "sha256": "sha256:0c12c60e8add95397e09fc1d4a0389cd78afad5edd539ba44e5358198977a47c",
+      "exit_code": 0
+    }
+  ],
+  "rch": {
+    "worker": "mac-mini-max",
+    "build_id": "30168639152381464",
+    "receipt_root": "c6d48657c6a8bdee0f09d6b842583229ee0228207d5eb02072677fcc89757fba",
+    "content_root": "858664f86ddc74dfc79cb574c1d1dc3e08e87fbdf5b32588f31fdd4580fbca50"
+  }
+}

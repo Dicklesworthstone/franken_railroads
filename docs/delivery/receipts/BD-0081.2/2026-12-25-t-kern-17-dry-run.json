@@ -1,0 +1,190 @@
+{
+  "bead": "BD-0081.2",
+  "kind": "digest",
+  "date": "2026-12-25",
+  "commit": "ef7272620cb4911500997099851208b37e9ea39e",
+  "lane": "aarch64-macos",
+  "runner": null,
+  "run_dir_digest": null,
+  "summary": {
+    "workload": "t-kern-17",
+    "purpose": "pre-daemon engineering dry run",
+    "started_at": "2026-12-25T23:48:24Z",
+    "schema": "frr.bench.t-kern-17.dry-run/1",
+    "driver": "memory",
+    "host": {
+      "host": "Mac-mini-max",
+      "scheduled_cores": 14,
+      "load_milli": 6840
+    },
+    "declared_allocation": "unpinned",
+    "pinning": "None",
+    "applied_affinity": null,
+    "load_samples_milli": [
+      6840,
+      6840,
+      6840,
+      6840
+    ],
+    "host_contended": true,
+    "manifest_sha256": "sha256:0c12c60e8add95397e09fc1d4a0389cd78afad5edd539ba44e5358198977a47c",
+    "handoff": "docs/delivery/receipts/BD-0081.2/2026-12-25-t-kern-17-handoff-manifest.json",
+    "strata": [
+      {
+        "kind": "queued-cancel",
+        "handler": "chained-blake3",
+        "probes_digest": "ff02dbcd31d91c86c6054825ece5fdfd63c8b3d7e7aa9e58064945502e138d63",
+        "summary": {
+          "enrolled": 100,
+          "required": 99,
+          "within": null,
+          "latency_pass": null,
+          "unfinished": 0,
+          "timed_out": 0,
+          "invalid": 0,
+          "p95_ns": 269916,
+          "p99_ns": 307458,
+          "censored_lower_bounds": false,
+          "max_observed_ns": 410792,
+          "max_queue_cancel_ns": 36208,
+          "max_active_handler_ns": null,
+          "max_finalizer_ns": 65209,
+          "cap_overruns": [],
+          "caps_pass": true
+        }
+      },
+      {
+        "kind": "active-cancel",
+        "handler": "chained-blake3",
+        "probes_digest": "bce9216a2a0b18b4a586d30d86c25743a3ca2945e27ed605ecb7f5bcd6866677",
+        "summary": {
+          "enrolled": 100,
+          "required": 99,
+          "within": null,
+          "latency_pass": null,
+          "unfinished": 0,
+          "timed_out": 0,
+          "invalid": 0,
+          "p95_ns": 4410958,
+          "p99_ns": 4868583,
+          "censored_lower_bounds": false,
+          "max_observed_ns": 4903000,
+          "max_queue_cancel_ns": 35458,
+          "max_active_handler_ns": 4641084,
+          "max_finalizer_ns": 65292,
+          "cap_overruns": [],
+          "caps_pass": true
+        }
+      },
+      {
+        "kind": "interactive-under-sweep",
+        "handler": "chained-blake3",
+        "probes_digest": "db8cbc29683439f05f195f6f0713b643d15514cb036d1b8603a7b76f25354f3a",
+        "summary": {
+          "enrolled": 100,
+          "required": 99,
+          "within": null,
+          "latency_pass": null,
+          "unfinished": 0,
+          "timed_out": 0,
+          "invalid": 0,
+          "p95_ns": 63833,
+          "p99_ns": 76083,
+          "censored_lower_bounds": false,
+          "max_observed_ns": 200709,
+          "max_queue_cancel_ns": null,
+          "max_active_handler_ns": null,
+          "max_finalizer_ns": null,
+          "cap_overruns": [],
+          "caps_pass": true
+        }
+      }
+    ]
+  },
+  "tests": [
+    {
+      "name": "frr_bench::t_kern_17::tests::cancel_ignoring_handler_caught",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr_bench::t_kern_17::tests::cap_check_independent_of_latency",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr_bench::t_kern_17::tests::diagnostic_timestamps_not_endpoints",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr_bench::t_kern_17::tests::manifest_frozen_after_run",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr_bench::t_kern_17::tests::manifest_rejects_99_probes",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr_bench::t_kern_17::tests::manifest_rejects_missing_endpoint",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr_bench::t_kern_17::tests::nearest_rank_p99",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr_bench::t_kern_17::tests::omission_plant_rejected",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr_bench::t_kern_17::tests::verdict_150_needs_149",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr_bench::t_kern_17::tests::verdict_98_plus_2_unfinished_fails",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr_bench::t_kern_17::tests::verdict_99_of_100_passes",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr_runtime::sweep::tests::protected_progress_uses_same_pool_and_settles_once",
+      "verdict": "pass"
+    },
+    {
+      "name": "t_kern_17::t_kern_17_cli_exercises_all_three_strata_and_pins_its_inputs",
+      "verdict": "pass"
+    }
+  ],
+  "artifacts": [
+    {
+      "role": "receipt.json",
+      "path": "docs/evidence/BD-0081.2/2026-12-25/receipt.json",
+      "sha256": "sha256:147ebb4e858ec82434a10534ca5f409dc5cfb14e6c9a264376fe71579196d99b",
+      "exit_code": 0
+    },
+    {
+      "role": "manifest.json",
+      "path": "docs/evidence/BD-0081.2/2026-12-25/manifest.json",
+      "sha256": "sha256:0c12c60e8add95397e09fc1d4a0389cd78afad5edd539ba44e5358198977a47c",
+      "exit_code": 0
+    },
+    {
+      "role": "validation.json",
+      "path": "docs/evidence/BD-0081.2/2026-12-25/validation.json",
+      "sha256": "sha256:9b6a63571dc70dcb285604549f502d0456999423d6bce95e0ab32a55fa40d9ad",
+      "exit_code": 0
+    },
+    {
+      "role": "libtest.json",
+      "path": "docs/evidence/BD-0081.2/2026-12-25/libtest.json",
+      "sha256": "sha256:1747182e02d01d642ab62898930d2aa0214ca267b630b37f4df586c933c533c4",
+      "exit_code": 0
+    }
+  ],
+  "rch": {
+    "worker": "mac-mini-max",
+    "build_id": "30168639152381464",
+    "receipt_root": "c6d48657c6a8bdee0f09d6b842583229ee0228207d5eb02072677fcc89757fba",
+    "content_root": "858664f86ddc74dfc79cb574c1d1dc3e08e87fbdf5b32588f31fdd4580fbca50"
+  }
+}

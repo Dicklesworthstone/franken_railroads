@@ -1,0 +1,31 @@
+{
+  "version": "frr.t-kern-17.sweep/1",
+  "strata": [
+    {
+      "kind": "queued-cancel",
+      "seed": 5889,
+      "enrolled": 100,
+      "endpoint": "client cancel issue to observed owned-work retirement and durable disposition",
+      "fixture_digest": "e09f11c413e2a088f03985eeaef1d92abf2a435ea0db01cb4210a9f60b7d5def"
+    },
+    {
+      "kind": "active-cancel",
+      "seed": 5890,
+      "enrolled": 100,
+      "endpoint": "client cancel issue to observed owned-work retirement and durable disposition",
+      "fixture_digest": "22513612983acdaa76a80d60eeaa4e450479c340acc6a7624e13db8ea4fc8680"
+    },
+    {
+      "kind": "interactive-under-sweep",
+      "seed": 5891,
+      "enrolled": 100,
+      "endpoint": "client request issue to eligible progress response",
+      "fixture_digest": "963434668198d1035a1712b03520a504cb07b85f7c2f88954ca9b07d81886b5f"
+    }
+  ],
+  "full_queue_depth": 4,
+  "saturated_workers": 1,
+  "first_world_hashes": 4096,
+  "other_world_hashes": 1,
+  "handler": "chained BLAKE3 per world, poll at event boundaries"
+}

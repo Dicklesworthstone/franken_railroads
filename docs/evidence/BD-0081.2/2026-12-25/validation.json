@@ -1,0 +1,11 @@
+{
+  "calibration_ok": null,
+  "host_contended": true,
+  "load_milli": 6840,
+  "manifest_sha256": "sha256:0c12c60e8add95397e09fc1d4a0389cd78afad5edd539ba44e5358198977a47c",
+  "rule": null,
+  "schema": "frr.bench.t-kern-17.dry-run/1",
+  "strata": 3,
+  "valid": true,
+  "violations": []
+}
