@@ -21,6 +21,12 @@ permissions:
 
 env:
   CARGO_NET_GIT_FETCH_WITH_CLI: "true"
+  # Run 51900619120 left target/debug at 67 GB; m0_fsim_firewall alone took
+  # 12 GB and the scripts after net_schema_purity ran with 102 MB free. The
+  # next run lost its runner to a full disk. Incremental caches and full debug
+  # info are most of that; line tables keep panic locations readable.
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
 
 jobs:
   e2e-x86_64-linux:
@@ -30,6 +36,14 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
+      # The web_* scripts run bun producers and node (pins as in web.yml);
+      # without them all four were runner faults in run 51900619120.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: "26.8.1"
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: "1.4.3"
       - name: Install pinned Rust, rch and br (x86_64 Linux)
         shell: bash
         run: |
@@ -93,6 +107,32 @@ jobs:
           ' "$RUNNER_TEMP/rt2-build.jsonl")"
           test -x "$rt2"
           printf 'FRR_RT2_BIN=%s\n' "$rt2" >> "$GITHUB_ENV"
+      # m0_fa_money_core_admission (BD-0347) runs frr-core's paired FA test
+      # executables and xtask's fa_admission and never builds them; run
+      # 51900619120 faulted on the missing FA_BATTERY_BIN. A failed build here
+      # leaves that script's own missing-binary fault, not a stopped job.
+      - name: Build the FA money admission test executables
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -euo pipefail
+          exe() { # cargo-json target
+            jq -Rrs --arg t "$2" '
+              [split("\n")[] | fromjson? | select(.reason == "compiler-artifact" and
+                .target.name == $t and .profile.test and .executable) | .executable]
+              | if length == 1 then .[0] else error("expected one \($t) test executable") end
+            ' "$1"
+          }
+          rch exec -- cargo test --locked -p frr-core --features fa-money-alloc,fa-money-probe \
+            --test fa_money_battery --test fa_admission --no-run \
+            --message-format=json > "$RUNNER_TEMP/fa-core.jsonl"
+          rch exec -- cargo test --locked -p xtask --test fa_admission --no-run \
+            --message-format=json > "$RUNNER_TEMP/fa-xtask.jsonl"
+          battery="$(exe "$RUNNER_TEMP/fa-core.jsonl" fa_money_battery)"
+          admission="$(exe "$RUNNER_TEMP/fa-core.jsonl" fa_admission)"
+          registry="$(exe "$RUNNER_TEMP/fa-xtask.jsonl" fa_admission)"
+          printf 'FA_BATTERY_BIN=%s\nFA_ADMISSION_BIN=%s\nFA_REGISTRY_BIN=%s\n' \
+            "$battery" "$admission" "$registry" >> "$GITHUB_ENV"
       - name: Verify the actor cannot read a private shipper under a clean seal
         shell: bash
         run: |
@@ -163,6 +203,23 @@ jobs:
           test -d "$scratch"
           printf 'FRR_KERN1_PLANTED_ROOT=%s\n' "$scratch" >> "$GITHUB_ENV"
           echo "GATE-KERN-1 is unfiled. The seven-step control uses planted receipts." >> "$GITHUB_STEP_SUMMARY"
+      # m0_dr_case_13_14, m0_dr_case_15 and m0_tier_potency read their mutation
+      # rows (and the marked mutant builds) from <repo>/target/mutants/report.json
+      # and never invoke cargo. Without this step all three were runner faults
+      # in run 51900619120. Each script selects its own rows by id.
+      # A survived mutant or a missing report is judged by those scripts, so
+      # this step never stops the job.
+      - name: Produce the mutation report the DR and tier scripts read
+        shell: bash
+        run: |
+          set +e
+          set -uo pipefail
+          rch exec -- cargo run -p xtask --locked -- mutants \
+            --only mut-dr-13-midpoint --only mut-dr-14-units \
+            --only mut-dr-p12-clamp --only mut-dr-p12-smear-as-utc \
+            --only mut-tier-toy-grade-sign \
+            --report target/mutants/report.json
+          echo "[e2e-ci] mutants exit=$? report=$(test -s target/mutants/report.json && echo present || echo missing)"
       - name: Run the e2e scripts
         shell: bash
         run: |

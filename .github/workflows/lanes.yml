@@ -22,6 +22,12 @@ permissions:
 env:
   # frankensqlite is a 772 MB clone; Cargo's built-in Git client took 6.5 minutes over it.
   CARGO_NET_GIT_FETCH_WITH_CLI: "true"
+  # Full debug info and incremental caches filled the runner disks on the
+  # 2026-12-26 runs (the mutation jobs rebuild a package per mutant feature set;
+  # the macOS lane ran out during the README replays). Line tables keep panic
+  # locations and backtraces readable.
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
 
 jobs:
   lane-x86_64-linux:
@@ -517,9 +523,11 @@ jobs:
         shell: bash
         run: |
           set -uo pipefail
+          df -h "$RUNNER_TEMP"
           set +e
           rch exec -- cargo run -p xtask --locked -- mutants --report "$RUNNER_TEMP/mutation-x86_64-linux.json"
           rc=$?
+          df -h "$RUNNER_TEMP"
           set -e
           exit "$rc"
       - name: Upload mutation-x86_64-linux report
@@ -605,9 +613,11 @@ jobs:
         shell: bash
         run: |
           set -uo pipefail
+          df -h "$RUNNER_TEMP"
           set +e
           rch exec -- cargo run -p xtask --locked -- mutants --report "$RUNNER_TEMP/mutation-aarch64-macos.json"
           rc=$?
+          df -h "$RUNNER_TEMP"
           set -e
           exit "$rc"
       - name: Upload mutation-aarch64-macos report
