@@ -1,7 +1,7 @@
 name: E2E scripts
 
-# Runs every finished e2e/*.sh script on a Linux reference runner and reports
-# each script's exit code. The two lane jobs in lanes.yml already run
+# Runs hosted e2e/*.sh scripts on Linux. Each result includes the raw exit
+# or the local input needed to run it. The two lane jobs in lanes.yml already run
 # m1_freight_journey and m1_readme_simulations; the rest had no runner at all,
 # so their beads could only be checked by hand on a workstation. This workflow
 # is evidence collection with its own red/green signal: it does not feed the
@@ -99,7 +99,7 @@ jobs:
           # amount_result, timescale, ...) and find them under the target dir.
           rch exec -- cargo test --workspace --locked --no-run
           rch exec -- cargo test --locked -p frr-runtime --features native-store --lib --no-run \
-            --message-format=json > "$RUNNER_TEMP/rt2-build.jsonl"
+            --message-format=json-render-diagnostics > "$RUNNER_TEMP/rt2-build.jsonl"
           rt2="$(jq -Rrs '
             [split("\n")[] | fromjson? | select(.reason == "compiler-artifact" and
               .target.name == "frr_runtime" and .profile.test and .executable) | .executable]
@@ -107,6 +107,40 @@ jobs:
           ' "$RUNNER_TEMP/rt2-build.jsonl")"
           test -x "$rt2"
           printf 'FRR_RT2_BIN=%s\n' "$rt2" >> "$GITHUB_ENV"
+          # Pin each driver before a subsequent feature build can replace it.
+          # Cargo's output identifies the selected target even with stale hashes in deps/.
+          gen_driver() {
+            local var="$1" kind="$2" name="$3" exe
+            local dest="$RUNNER_TEMP/$1"
+            shift 3
+            rch exec -- cargo "$@" --locked -p frr-gen "--$kind" "$name" \
+              --message-format=json-render-diagnostics > "$dest.jsonl"
+            exe="$(jq -Rrs --arg kind "$kind" --arg name "$name" '
+              [split("\n")[] | fromjson? | select(.reason == "compiler-artifact" and
+                .target.name == $name and (.target.kind | index($kind)) and
+                .profile.test == ($kind == "test") and .executable) | .executable]
+              | if length == 1 then .[0] else error("expected one \($name) \($kind) executable") end
+            ' "$dest.jsonl")"
+            [[ -f "$exe" && -x "$exe" && ! -e "$dest" && ! -L "$dest" ]]
+            cp -n "$exe" "$dest"
+            cmp "$exe" "$dest"
+            printf '%s=%s\n' "$var" "$dest" >> "$GITHUB_ENV"
+          }
+          gen_driver FRR_TAMPERED_CARDS_BIN test physical_cards test --no-run --features mut-card-digest-skip
+          gen_driver FRR_SHORTLINE_CARDS_BIN test physical_cards test --no-run
+          gen_driver FRR_ISOLATION_LEAK_BIN example e2e_isolation build --features mut-answer-key-leak
+          gen_driver FRR_ISOLATION_BIN example e2e_isolation build
+      - name: Check hosted input handling and build without external adapters
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash e2e/lib/test_hosted.sh
+          clean="$(python3 -IB e2e/lib/gen_clean_checkout.py export)"
+          test -d "$clean"
+          cd "$clean"
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/clean-target" CARGO_NET_OFFLINE=true
+          rch exec -- cargo build --locked -p xtask -p frr-harness --bins
+          printf 'FRR_CLEAN_DIR=%s\n' "$clean" >> "$GITHUB_ENV"
       # m0_fa_money_core_admission (BD-0347) runs frr-core's paired FA test
       # executables and xtask's fa_admission and never builds them; run
       # 51900619120 faulted on the missing FA_BATTERY_BIN. A failed build here
@@ -125,9 +159,9 @@ jobs:
           }
           rch exec -- cargo test --locked -p frr-core --features fa-money-alloc,fa-money-probe \
             --test fa_money_battery --test fa_admission --no-run \
-            --message-format=json > "$RUNNER_TEMP/fa-core.jsonl"
+            --message-format=json-render-diagnostics > "$RUNNER_TEMP/fa-core.jsonl"
           rch exec -- cargo test --locked -p xtask --test fa_admission --no-run \
-            --message-format=json > "$RUNNER_TEMP/fa-xtask.jsonl"
+            --message-format=json-render-diagnostics > "$RUNNER_TEMP/fa-xtask.jsonl"
           battery="$(exe "$RUNNER_TEMP/fa-core.jsonl" fa_money_battery)"
           admission="$(exe "$RUNNER_TEMP/fa-core.jsonl" fa_admission)"
           registry="$(exe "$RUNNER_TEMP/fa-xtask.jsonl" fa_admission)"
@@ -170,8 +204,8 @@ jobs:
       # Excluded: _template.sh (a template); m1_freight_journey.sh and
       # m1_readme_simulations.sh (run by both lane jobs in lanes.yml);
       # web_simulator_routes.sh (needs the national edition on an external
-      # drive). Every other e2e/*.sh runs, so a new script is picked up
-      # without editing this file.
+      # drive). The main loop names other missing local inputs in both
+      # summaries. Newly added scripts run by default.
       - name: Exercise the M0 spike decision on isolated receipts until the first filing
         shell: bash
         run: |
@@ -191,7 +225,7 @@ jobs:
           jq -e '.records[-1] | .first_failing == "replay" and .unexecuted == 6' \
             target/e2e/m0_gate_kern1/unfiled/validate_log.json
           rch exec -- cargo test --locked -p xtask --test gate_record --no-run \
-            --message-format=json > "$RUNNER_TEMP/gate-test.jsonl"
+            --message-format=json-render-diagnostics > "$RUNNER_TEMP/gate-test.jsonl"
           test_bin="$(jq -Rrs '
             [split("\n")[] | fromjson? | select(.reason == "compiler-artifact" and
               .target.name == "gate_record" and .profile.test and .executable) | .executable]
@@ -247,12 +281,17 @@ jobs:
           export XTASK_BIN="$CARGO_TARGET_DIR/debug/xtask"
           export FRR_BIN="$CARGO_TARGET_DIR/debug/frr"
           export FRR_HARNESS_BIN="$CARGO_TARGET_DIR/debug/frr-harness"
+          source e2e/lib/hosted.sh || exit 1
           summary="$RUNNER_TEMP/e2e-logs/summary.tsv"
-          printf 'script\texit\tseconds\n' > "$summary"
+          printf 'script\texit\tseconds\tresult\n' > "$summary"
           {
-            echo "| script | exit | seconds |"
-            echo "|---|---|---|"
+            echo "| script | exit | seconds | result |"
+            echo "|---|---|---|---|"
           } >> "$GITHUB_STEP_SUMMARY"
+          report_result() {
+            printf '%s\t%s\t%s\t%s\n' "$name" "$1" "$2" "$3" >> "$summary"
+            echo "| $name | $1 | $2 | $3 |" >> "$GITHUB_STEP_SUMMARY"
+          }
           failed=0
           for path in e2e/*.sh; do
             name="$(basename "$path" .sh)"
@@ -261,6 +300,12 @@ jobs:
               # Requires both hosts. The obligation-replay matrix runs it on each.
               m0_obligation_evidence) continue ;;
             esac
+            need="$(hosted_local_input "$name")" || exit 1
+            if [[ -n "$need" ]]; then
+              report_result - - "local-only, not run ($need)"
+              echo "[e2e-ci] $name not run, requires $need"
+              continue
+            fi
             start="$(date +%s)"
             limit=900
             # m1_bundle_bench took 1284 s in run 51705542183; it measures a benchmark.
@@ -269,36 +314,45 @@ jobs:
             # unnamed allocation (usage exit 2 in run 51900619120), so pin it.
             pin=()
             [ "$name" = kernel_spike_throughput ] && pin=(env BENCH_ALLOCATION=cores=3 taskset -c 3)
-            timeout "$limit" "${pin[@]}" bash "$path" > "$RUNNER_TEMP/e2e-logs/$name.log" 2>&1
+            hosted_run "$name" "$limit" "${pin[@]}" > "$RUNNER_TEMP/e2e-logs/$name.log" 2>&1
             rc=$?
             secs=$(( $(date +%s) - start ))
-            printf '%s\t%s\t%s\n' "$name" "$rc" "$secs" >> "$summary"
-            echo "| $name | $rc | $secs |" >> "$GITHUB_STEP_SUMMARY"
             echo "[e2e-ci] $name exit=$rc seconds=$secs free=$(df --output=avail -BM . | tail -n 1 | tr -d ' ')"
-            [ "$rc" -eq 0 ] && echo "$name" >> "$RUNNER_TEMP/e2e-logs/passed.txt"
-            if [ "$rc" -ne 0 ]; then
-              failed=$(( failed + 1 ))
-              tail -n 40 "$RUNNER_TEMP/e2e-logs/$name.log"
-              # Print what each failed step's producer said (steps/<id>/*.diag).
-              run_dir="$(find "target/e2e/$name" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | sort | tail -n 1)"
-              grep -oE 'step .[^ ]+. (FAILED|runner_fault)' "$RUNNER_TEMP/e2e-logs/$name.log" \
-                | sed -E 's/^step .([^ ]+). .*/\1/' | while read -r step; do
-                for diag in "$run_dir/steps/$step"/*.diag; do
-                  [ -s "$diag" ] && { echo "--- $diag"; tail -n 25 "$diag"; }
-                done
-              done
+            if [[ "$name" == m0_fa_money_core_admission ]] && hosted_unfiled GATE-SUITE-1 fa-money-core; then
+              # Check the earlier negative even while the filing is outstanding.
+              # A pending script must never be added to passed.txt.
+              if hosted_fa_pending "$rc"; then
+                E2E_RUN_ID=plant-envelope_mismatch E2E_PLANT=envelope_mismatch \
+                  hosted_run "$name" "$limit" > "$RUNNER_TEMP/e2e-logs/$name.plant-envelope_mismatch.log" 2>&1
+                if hosted_expected_failure "$name" envelope_mismatch envelope "$?"; then
+                  report_result "$rc" "$secs" "5/7 passed, envelope plant caught, GATE-SUITE-1 unfiled"
+                  continue
+                fi
+              fi
+            elif [[ "$rc" == 0 ]]; then
+              report_result "$rc" "$secs" passed
+              echo "$name" >> "$RUNNER_TEMP/e2e-logs/passed.txt"
+              continue
             fi
+            report_result "$rc" "$secs" failed
+            failed=$(( failed + 1 ))
+            tail -n 40 "$RUNNER_TEMP/e2e-logs/$name.log"
+            # Print what each failed step's producer said (steps/<id>/*.diag).
+            run_dir="$(find "target/e2e/$name" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | sort | tail -n 1)"
+            grep -oE 'step .[^ ]+. (FAILED|runner_fault)' "$RUNNER_TEMP/e2e-logs/$name.log" \
+              | sed -E 's/^step .([^ ]+). .*/\1/' | while read -r step; do
+              for diag in "$run_dir/steps/$step"/*.diag; do
+                [ -s "$diag" ] && { echo "--- $diag"; tail -n 25 "$diag"; }
+              done
+            done
           done
-          echo "[e2e-ci] scripts with a nonzero exit: $failed"
+          echo "[e2e-ci] unexpected script outcomes: $failed"
           df -h . "$CARGO_TARGET_DIR"
           du -sh target/e2e "$CARGO_TARGET_DIR"/* 2>&1 | sort -h | tail -n 12
           exit $(( failed > 0 ? 1 : 0 ))
-      # A script that cannot see its own planted defect proves nothing. Every
-      # script declares its plants as `case "${E2E_PLANT:-}" in ""|a|b) ;;`;
-      # run each plant of each script whose control passed above. A plant that
-      # exits 0 went unnoticed and fails this step. Exit 2 is a valid log with
-      # the targeted step unmet. Other codes are listed as they are, since some
-      # plants remove a binary on purpose and expect a runner fault (3).
+      # Run plants against passing controls. Named cases specify the expected
+      # first failure and require a validated unmet run. Other scripts use
+      # grouped shell cases, some of which deliberately cause runner faults.
       - name: Run every declared plant against its passing control
         if: ${{ !cancelled() }}
         timeout-minutes: 120
@@ -315,12 +369,25 @@ jobs:
             echo "| script | plant | exit |"
             echo "|---|---|---|"
           } >> "$GITHUB_STEP_SUMMARY"
+          source e2e/lib/hosted.sh || exit 1
           unnoticed=0
           low_disk=0
           touch "$RUNNER_TEMP/e2e-logs/passed.txt"
           while read -r name; do
-            plants="$(awk '/case "\$\{E2E_PLANT:-\}" in/{f=1} f && /""\|/{ if (match($0, /""\|[^)]*\)/)) { s=substr($0, RSTART+3, RLENGTH-4); gsub(/\|/, " ", s); print s }; exit }' "e2e/$name.sh")"
-            for plant in $plants; do
+            case "$name" in
+              gen_shortline_worlds) plants="tampered_card_loads:tampered_card" ;;
+              gen_clean_checkout) plants="requires_snapshot:build_mini pass_ingest:plant_ingest_import pass_net:plant_net_import unrefused_claim:public_claim_refused" ;;
+              gen_isolation_generated) plants="leak_passes:report_leak wrong_refusal:cross_firm_delivery unequal_twin_bytes:twin_bytes" ;;
+              ingest_parsers) plants="wrong_root:framework.fixture_parser accepted_malformed:refusal.malformed_snapshot wrong_repair:refusal.malformed_snapshot" ;;
+              m0_cab_cli) plants="wrong_refusal:mutating_refused" ;;
+              m0_cab_capture_replay) plants="omit_refusal:bindings" ;;
+              m0_cab_capture_pairs) plants="extra_terminator:pairs" ;;
+              m0_fa_money_core_admission) plants="envelope_mismatch:envelope" ;;
+              m1_ballast_battery) plants="lost_obligation:restart-battery surviving_mutant:mutation-pass skip:t-kern-17-dry-run" ;;
+              *) plants="$(awk '/case "\$\{E2E_PLANT:-\}" in/{f=1} f && /""\|/{ if (match($0, /""\|[^)]*\)/)) { s=substr($0, RSTART+3, RLENGTH-4); gsub(/\|/, " ", s); print s }; exit }' "e2e/$name.sh")" ;;
+            esac
+            for entry in $plants; do
+              plant="${entry%%:*}"
               # Run 51724944403 filled the disk during this pass, and the runner
               # died without uploading any log. Stop with room left instead.
               free_mib="$(df --output=avail -BM . | tail -n 1 | tr -dc 0-9)"
@@ -331,18 +398,28 @@ jobs:
                 low_disk=1
                 break 2
               fi
-              gate_env=()
-              if [ "$name" = m0_gate_kern1 ]; then
-                gate_env=("E2E_RUN_ID=plant-$plant")
-              fi
-              pin=()
-              [ "$name" = kernel_spike_throughput ] && pin=(taskset -c 3)
-              [ "$name" = kernel_spike_throughput ] && gate_env+=("BENCH_ALLOCATION=cores=3")
-              env "${gate_env[@]}" E2E_PLANT="$plant" timeout 900 "${pin[@]}" bash "e2e/$name.sh" > "$RUNNER_TEMP/e2e-logs/$name.plant-$plant.log" 2>&1
+              (
+                if [[ "$name" = m0_gate_kern1 || "$entry" = *:* ]]; then
+                  export E2E_RUN_ID="plant-$plant"
+                fi
+                export E2E_PLANT="$plant"
+                pin=()
+                if [[ "$name" == kernel_spike_throughput ]]; then
+                  pin=(taskset -c 3)
+                  export BENCH_ALLOCATION=cores=3
+                fi
+                hosted_run "$name" 900 "${pin[@]}"
+              ) > "$RUNNER_TEMP/e2e-logs/$name.plant-$plant.log" 2>&1
               rc=$?
               echo "| $name | $plant | $rc |" >> "$GITHUB_STEP_SUMMARY"
               echo "[e2e-plant] $name $plant exit=$rc free=${free_mib}M"
-              if [ "$name" = m0_gate_kern1 ] && [ "$plant" = verdict_flipped ]; then
+              if [[ "$entry" = *:* ]]; then
+                if ! hosted_expected_failure "$name" "$plant" "${entry#*:}" "$rc"; then
+                  echo "[e2e-plant] $name $plant did not isolate ${entry#*:}"
+                  tail -n 20 "$RUNNER_TEMP/e2e-logs/$name.plant-$plant.log"
+                  unnoticed=$(( unnoticed + 1 ))
+                fi
+              elif [ "$name" = m0_gate_kern1 ] && [ "$plant" = verdict_flipped ]; then
                 gate_run="target/e2e/m0_gate_kern1/plant-$plant"
                 if [ "$rc" -ne 2 ] ||
                    ! jq -e '.records[-1] | .first_failing == "replay" and .unexecuted == 6' "$gate_run/validate_log.json" ||
@@ -356,7 +433,7 @@ jobs:
               fi
             done
           done < "$RUNNER_TEMP/e2e-logs/passed.txt"
-          echo "[e2e-plant] plants that exited 0: $unnoticed"
+          echo "[e2e-plant] plants without the expected detection: $unnoticed"
           exit $(( unnoticed > 0 || low_disk > 0 ? 1 : 0 ))
       - name: Upload e2e logs and harness runs
         if: always()

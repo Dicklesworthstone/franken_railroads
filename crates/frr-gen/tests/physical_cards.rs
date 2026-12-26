@@ -127,10 +127,11 @@ fn card_digest_mismatch_refused() {
             }
         }
     }
+    // The artifact log reserves refusal_code for Cab envelopes.
     let report = json!({
         "reality":"no-claim", "synthetic":true, "checked": originals.len(),
         "refused":refusals.len() == originals.len(), "rejected":refusals,
-        "refusal_code":code.map(|r|r.code.raw()), "refusal_exit":code.and_then(|r|r.exit).map(|e|e.0),
+        "card_refusal_code":code.map(|r|r.code.raw()), "refusal_exit":code.and_then(|r|r.exit).map(|e|e.0),
         "loaded_cards":accepted * originals.len()
     });
     eprintln!("PHYSICAL_TAMPER {report}");

@@ -1256,6 +1256,48 @@ fn runner_summary_not_script_writable() {
 }
 
 #[test]
+fn artifact_projection_cannot_overwrite_cab_fields() {
+    let step = artifact_planned(
+        "tampered_card",
+        "tamper.json",
+        None,
+        Some("card_refusal_code == 540"),
+    );
+    for key in frr_harness::e2elog::CAB_ONLY_FIELDS {
+        for kind in [None, Some(PlannedStepKind::ArtifactStep)] {
+            let mut bad = step.clone();
+            bad.kind = kind;
+            bad.record = vec!["checked".into(), key.into()];
+            let dir = fresh_run_dir("reserved-projection");
+            let fault = init_plan(&dir, self_test_spec("card", vec![bad]), None, None);
+            assert_eq!(fault.exit_code, EXIT_FAULT, "{key}");
+            assert!(
+                fault.stderr.contains("tampered_card") && fault.stderr.contains(key),
+                "{}",
+                fault.stderr
+            );
+            assert!(!dir.join("plan.json").exists());
+        }
+    }
+
+    let mut good = step;
+    good.record = vec!["card_refusal_code".into()];
+    let dir = fresh_run_dir("card-projection");
+    let init = init_plan(&dir, self_test_spec("card", vec![good]), None, None);
+    assert_eq!(init.exit_code, EXIT_OK, "{}", init.stderr);
+    fs::write(dir.join("tamper.json"), br#"{"card_refusal_code":540}"#).unwrap();
+    let produced = run_artifact_step(&dir, "tampered_card", "tamper.json", "sha256", &[]);
+    assert_eq!(produced.exit_code, EXIT_OK, "{}", produced.stderr);
+    assert_eq!(finish_run(&dir).exit_code, EXIT_OK);
+    let row = &read_jsonl_values(&dir)[0];
+    assert_eq!(row.get("refusal_code"), Some(&Value::Null));
+    assert_eq!(row["card_refusal_code"], 540);
+    eprintln!(
+        "all Cab-only keys rejected at plan time. Valid artifact logged RC-540 under its own key."
+    );
+}
+
+#[test]
 fn dynamic_artifact_sha256_still_checks_planned_predicate() {
     for (ok, expected) in [(true, EXIT_OK), (false, EXIT_UNMET)] {
         let dir = fresh_run_dir("dynamic-sha256");

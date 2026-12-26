@@ -44,10 +44,11 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use crate::e2elog::{
-    AllocInfo, ArtifactStep, CabStep, Digest, DigestAlgorithm, EXIT_INVALID_OR_INCOMPLETE,
-    EXIT_USAGE, EXIT_VALID_MET, EXIT_VALID_UNMET, EnvelopeFlags, FaultPhase, InterruptionRecord,
-    LogBudget, LogRecord, Plan, PlannedStep, PlannedStepKind, ReplayRef, RunnerFault, StepVerdict,
-    SummaryRecord, ValidationVerdict, is_valid_claim_type, is_valid_refusal_code, validate_run_dir,
+    AllocInfo, ArtifactStep, CAB_ONLY_FIELDS, CabStep, Digest, DigestAlgorithm,
+    EXIT_INVALID_OR_INCOMPLETE, EXIT_USAGE, EXIT_VALID_MET, EXIT_VALID_UNMET, EnvelopeFlags,
+    FaultPhase, InterruptionRecord, LogBudget, LogRecord, Plan, PlannedStep, PlannedStepKind,
+    ReplayRef, RunnerFault, StepVerdict, SummaryRecord, ValidationVerdict, is_valid_claim_type,
+    is_valid_refusal_code, validate_run_dir,
 };
 
 /// Canonical runner identifier stamped into `plan.json` and `summary` (HYPOTHESIS).
@@ -409,18 +410,12 @@ pub fn init_plan(
             path.display()
         ));
     }
+    let dir_name = || run_dir.file_name().unwrap_or_default().to_string_lossy();
     let run_id = run_id_override
-        .map(str::to_owned)
-        .or(spec.run_id.clone())
-        .or_else(|| {
-            run_dir
-                .file_name()
-                .map(|s| s.to_string_lossy().into_owned())
-        })
-        .unwrap_or_default();
+        .or(spec.run_id.as_deref())
+        .map_or_else(dir_name, Into::into);
     let script = script_override
-        .map(str::to_owned)
-        .or(spec.script.clone())
+        .or(spec.script.as_deref())
         .unwrap_or_default();
     if run_id.trim().is_empty() || script.trim().is_empty() || spec.bead.trim().is_empty() {
         return fault("plan requires non-empty `run_id`, `script`, and `bead`".into());
@@ -440,6 +435,14 @@ pub fn init_plan(
         }
         if !seen_steps.insert(sid) {
             return fault(format!("duplicate planned step ID `{sid}`"));
+        }
+        // Projected artifact data cannot overwrite V1's null Cab fields.
+        for key in &step.record {
+            if step.kind != Some(PlannedStepKind::CabStep)
+                && CAB_ONLY_FIELDS.contains(&key.as_str())
+            {
+                return fault(format!("step `{sid}` cannot record Cab-only field `{key}`"));
+            }
         }
         if let Some(pred) = &step.predicate
             && let Err(e) = parse_predicate(pred)
@@ -464,8 +467,8 @@ pub fn init_plan(
         .map(|s| s.trim().to_owned())
         .filter(|s| !s.is_empty());
     let plan = Plan {
-        run_id,
-        script,
+        run_id: run_id.into_owned(),
+        script: script.to_owned(),
         bead: spec.bead,
         runner: Some(RUNNER_ID.to_owned()),
         self_test: spec.self_test,

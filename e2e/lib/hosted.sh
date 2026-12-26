@@ -1,0 +1,156 @@
+#!/usr/bin/env bash
+# Shared by the control and plant passes in e2e.yml. A missing local input
+# can explain an unrun script. It cannot turn a failed script into a pass.
+
+# Even a dangling index row requires investigation. Let the script fail if
+# a filing is malformed, duplicated or missing from one side of the ledger.
+hosted_unfiled() {
+  local folder="docs/delivery/gates/$1" key="$2"
+  local matches=("$folder/"*"$key"*)
+  [[ ! -e "$folder" || -d "$folder" ]] || return 1
+  [[ ! -e "${matches[0]}" && ! -L "${matches[0]}" ]] || return 1
+  jq -es --arg root "$folder/" --arg key "$key" '
+    length > 0 and all(.[]; (.path | type == "string") and
+      (.path | (startswith($root) and contains($key)) | not))
+  ' docs/delivery/_index.jsonl >/dev/null
+}
+
+hosted_local_input() {
+  local spike="${BUILD_SSD:-}/frr-spike-frankensim-v2"
+  case "$1" in
+    week0_archive_verify|week0_service_periods)
+      local manifest="${W0_ARCHIVE_MANIFEST:-archive/week0_manifest.jsonl}"
+      local retained="${W0_RETAINED_MANIFEST:-${W0_SECOND_ROOT:-}/${manifest##*/}}"
+      if [[ -z "${W0_SECOND_ROOT:-}" || ! -e "$retained" ]]; then
+        echo "retained Week-0 archive and independent second copy"
+      fi ;;
+    m0_frankensim_spike)
+      if [[ ! -e "${FRANKENSIM_CHECKOUT:-$spike/frankensim-src}" &&
+            ! -e "${FRANKENSIM_XTASK_BIN:-$spike/target/debug/xtask}" ]]; then
+        echo "pinned FrankenSim checkout and its xtask"
+      fi ;;
+    m0_tracker_modes)
+      if [[ ! -e .beads/beads.db ]]; then
+        echo "live Beads database alongside its export"
+      fi ;;
+    w0_gate_ep724_archive)
+      if [[ -z "${W0_GATE_RECORD:-}" ]] && hosted_unfiled GATE-SRC-EP724-ARCHIVE ""; then
+        echo "GATE-SRC-EP724-ARCHIVE filing"
+      fi ;;
+  esac
+}
+
+# Keep each workspace and its executables together. In particular the clean
+# build must never find the full workspace's binaries by fallback.
+hosted_run() (
+  local name="$1" limit="$2"
+  shift 2
+  case "$name" in
+    gen_clean_checkout)
+      local out_root="$PWD/target/e2e" target="$RUNNER_TEMP/clean-target"
+      cd "${FRR_CLEAN_DIR:?}" || exit 3
+      [[ -x "$target/debug/xtask" && -x "$target/debug/frr-harness" ]] || exit 3
+      set -- "$@" env E2E_OUT_ROOT="$out_root" CARGO_TARGET_DIR="$target" \
+        XTASK_BIN="$target/debug/xtask" FRR_HARNESS_BIN="$target/debug/frr-harness" ;;
+    m0_fa_money_core_admission)
+      local run_id="${E2E_RUN_ID:-admission}"
+      set -- "$@" env E2E_RUN_ID="$run_id"
+      if ! hosted_unfiled GATE-SUITE-1 fa-money-core; then
+        local files=(docs/delivery/gates/GATE-SUITE-1/*-fa-money-core.md)
+        [[ "${#files[@]}" == 1 && -f "${files[0]}" ]] || exit 3
+        local out="$RUNNER_TEMP/e2e-logs/fa-$run_id"
+        "$XTASK_BIN" check-deps --locked --out "$out" || exit 3
+        export FA_GATE_RECORD="${files[0]##*/}" FA_CLOSURE_REPORT="$out/report.json"
+      fi ;;
+  esac
+  timeout "$limit" "$@" bash "e2e/$name.sh"
+)
+
+# This run still has exit 2. Only the missing decision after five successful
+# steps can be reported as pending. No launch, ledger or producer fault can.
+hosted_fa_pending() {
+  local dir=target/e2e/m0_fa_money_core_admission/admission
+  [[ "$1" == 2 ]] && hosted_unfiled GATE-SUITE-1 fa-money-core &&
+  jq -e '
+    .exit_code == 2 and .verdict.verdict == "Valid" and .verdict.met == false and
+    .plan_plant == null and
+    (.records[-1] | .tag == "summary" and .bead == "BD-0347" and
+      .script == "m0_fa_money_core_admission" and .run_id == "admission" and
+      .denominator == 7 and .passed == 5 and .failed == 1 and .first_failing == "gate" and
+      .faults == 0 and .skipped == 0 and .unexecuted == 1) and
+    ([.records[] | select(.verdict == "pass") | .step] ==
+      ["battery","schema","missing","binding","envelope"]) and
+    (.records[-3] | .tag == "artifact_step" and .step == "gate" and
+      .child_exit == 101 and .verdict == "fail") and
+    (.records[-2] | .step == "ledger" and .verdict == "unexecuted")
+  ' "$dir/validate_log.json" &&
+  jq -e '.ok == false and .gate == "GATE-SUITE-1" and .check == "fa-money-core"' "$dir/gate.json" &&
+  grep -Fq 'missing or ineligible FA disposition' "$dir/steps/gate/producer.diag"
+}
+
+# Require a valid unmet log for each named control, including evidence that
+# the intended fault, rather than an unrelated error, reached its predicate.
+hosted_expected_failure() {
+  local name="$1" plant="$2" step="$3" rc="$4"
+  local dir="target/e2e/$name/plant-$plant"
+  [[ "$rc" == 2 ]] || return 1
+  jq -e --arg name "$name" --arg plant "$plant" --arg step "$step" '
+    .exit_code == 2 and .verdict.verdict == "Valid" and .verdict.met == false and
+    .plan_plant == $plant and
+    (.records[-1] | .tag == "summary" and .script == $name and .plant == $plant and
+      .run_id == ("plant-" + $plant) and .faults == 0 and .skipped == 0 and
+      .passed + .failed + .unexecuted == .denominator) and
+    (if $name == "m1_ballast_battery" and $plant == "skip" then
+       (.records[-1] | .passed == 3 and .failed == 0 and .unexecuted == 1) and
+       (.records[-2] | .step == $step and .verdict == "unexecuted")
+     else
+       (.records[-1] | .first_failing == $step and .failed == 1) and
+       ([.records[] | select(.step == $step and .verdict == "fail")] | length == 1)
+     end)
+  ' "$dir/validate_log.json" || return 1
+  case "$name:$plant" in
+    gen_shortline_worlds:tampered_card_loads)
+      jq -e '.synthetic and .checked == 3 and .refused == false and
+        .rejected == [] and .loaded_cards == (3 * .checked) and
+        has("card_refusal_code") and .card_refusal_code == null and .refusal_exit == null' \
+        "$dir/tamper.json" &&
+      grep -Fq 'MUTANT_ACTIVATED: mut-card-digest-skip (accepted substituted ' \
+        "$dir/steps/tampered_card/producer.diag" ;;
+    gen_isolation_generated:leak_passes)
+      jq -e '.trial | .copied and .issued == 1 and .delivered == 1 and .refusal == null' \
+        "$dir/report_leak.json" &&
+      grep -Fq 'MUTANT_ACTIVATED: mut-answer-key-leak ' "$dir/steps/report_leak/producer.diag" ;;
+    gen_isolation_generated:wrong_refusal)
+      jq -e '.trial | .refusal == {"family":"Authority","code":301,"exit":7} and
+        .delivered_rows == 0 and .unchanged' "$dir/cross_firm_delivery.json" ;;
+    gen_isolation_generated:unequal_twin_bytes)
+      jq -e '.trial | .bytes_equal == false and .differences == ["actor_bytes"] and
+        .receipts_equal and .receipts[0] == .receipts[1]' "$dir/twin_bytes.json" ;;
+    gen_clean_checkout:*)
+      jq -e --arg step "$step" 'any(.records[]; .step == $step and
+        .child_exit == (if $step == "build_mini" then 1 else 0 end))' "$dir/validate_log.json" ;;
+    ingest_parsers:*|m0_cab_cli:wrong_refusal)
+      jq -e --arg step "$step" --arg plant "$plant" '
+        any(.records[]; .step == $step and .tag == "cab_step" and
+          ([.exit_code,.refusal_code] ==
+            (if $plant == "wrong_repair" then [3,"RC-275"]
+             elif $plant == "wrong_refusal" then [4,"RC-612"] else [0,null] end)))
+      ' "$dir/validate_log.json" ;;
+    m0_cab_capture_replay:omit_refusal|m0_cab_capture_pairs:extra_terminator)
+      jq -e '.first_mismatch == "candidate" and .candidate.ok == false and
+        .enrolled > 0 and .executed == .enrolled and .failed == [] and .false_successes == 0 and
+        (if .checks then (.checks | del(.candidate) | all) else .immutable end)' "$dir/$step.json" ;;
+    m1_ballast_battery:lost_obligation)
+      jq -e '.passed == false and .lost_obligations > 0 and .orphan_publications == 0 and
+        .fence_violations == 0' "$dir/restart.json" ;;
+    m1_ballast_battery:surviving_mutant)
+      jq -e '.passed == false and .report.summary.survived == 1 and
+        .report.summary.killed == 4 and .report.summary.invalid_run == 0 and
+        any(.report.mutants[]; .id == "mut-rt3-early-ack" and .activation > 0 and
+            .verdict == "Survived")' "$dir/mutations.json" ;;
+    m1_ballast_battery:skip) [[ ! -e "$dir/dry/receipt.json" ]] ;;
+    m0_fa_money_core_admission:envelope_mismatch)
+      jq -e '.ok == false and (.supported_size | contains("..40"))' "$dir/envelope.json" ;;
+    *) return 1 ;;
+  esac
+}
