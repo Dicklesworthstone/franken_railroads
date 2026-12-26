@@ -1,0 +1,36 @@
+# BD-0328. HYPOTHESIS parameters for the generated family. BLAKE3 digests.
+# Parameter IDs retain the existing v1 physical layout encoding. Additional
+# layer inputs belong to the scenario card set, never to a Roadbed projection.
+schema_version = 1
+grammar = "shortline-topology/v1"
+rules = "9f5bc00d87de0c36ecc6c443b1cf9966b8f2d89c005ebf81be5bd4d6aee14c0e"
+profile = "7b18265350189dcf9eac5575e78ab64fb3e9d7c346e0f4b47e581e15a57c2af8"
+yard = "fx-flat-1"
+yard_digest = "4805134fe43f49ab8059948216e50ecaefceaf2c63f0d838538c3ab3de714263"
+
+# A fixed local exclusion set only. Upstream never provided a historic moment.
+# Recheck with tools/index_shortline_exclusions.py against the offline archive.
+[exclusions]
+disposition = "CapturedUnpinned"
+entries = 545880
+digest = "0fd46d5c8dc1621782fa809af72372c852f070d028974f131f0094acbc2a64bc"
+
+[resample]
+rule = "retry-unauthorized-route-by-attempt/v1"
+attempts = 4
+
+[[card]]
+id = "gen:shortline-mini/v1"
+miles = 16
+customers = 3
+siding_every = 3
+interchanges = 1
+parameters = "a276f64f2bc43ad4754131677df0797c0052d398a4f7e0d3c84dcd33e16c36ba"
+
+[[card]]
+id = "gen:shortline/v1"
+miles = 60
+customers = 12
+siding_every = 3
+interchanges = 1
+parameters = "8ff66143c80b25ad0143a98d1694e8d1a1405ccf5d9a74f76c8d42f414c80a51"

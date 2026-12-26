@@ -195,8 +195,8 @@ codes_summary = "1xx, 2xx; 6xx except those below; 8xx except 840 and 843"
 [[exit_code]]
 code = 4
 meaning = "Environment or degraded mode"
-codes_summary = "RC-612 read-only or degraded store or daemon; RC-617 admission refused"
-override_codes = [612, 617]
+codes_summary = "RC-612 read-only or degraded store or daemon; RC-617 admission refused; RC-618 environment check failed"
+override_codes = [612, 617, 618]
 
 [[exit_code]]
 code = 5
@@ -1173,6 +1173,22 @@ disclosure = ["actor", "caller"]
 repair_schema = "intent:backoff_retry"
 owner = "§33"
 sources = ["§31.6"]
+status = "active"
+
+# Owner ruling 2026-12-26 on the BD-0053/BD-0055 conflict (frr-98u.4): a failing
+# environment check still exits 4 (BD-0053) and now carries this code, so every
+# nonzero exit except 2 names a registered refusal (BD-0055, PO-CAB-4).
+[[refusal]]
+code = 618
+family = "GymProtocol"
+meaning = "Environment check failed: frr doctor names each failing check, and frr doctor plan lists the repairs under one digest."
+exit = 4
+retry = { kind = "after_refresh" }
+contexts = ["BD-0053", "BD-0055"]
+disclosure = ["actor", "caller"]
+repair_schema = "intent:refresh_belief"
+owner = "§31"
+sources = ["BD-0055", "§31"]
 status = "active"
 
 [[refusal]]
