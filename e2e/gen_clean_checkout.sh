@@ -13,8 +13,9 @@ source "$here/lib/runner.sh"
 XTASK_BIN="${XTASK_BIN:-$(dirname "$FRR_HARNESS_BIN")/xtask}"
 case "$XTASK_BIN" in /*) ;; *) XTASK_BIN="$PWD/$XTASK_BIN" ;; esac
 export XTASK_BIN CARGO_NET_OFFLINE=true
-e2e_plan --spec - <<'JSON'
-{
+# Keep the reader live while feeding the plan. Under pipe pressure on
+# macOS Bash can block writing a large here-document before exec.
+e2e_plan --spec - < <(printf '%s\n' '{
   "bead":"BD-0328",
   "breakdown":{"seed":42,"family":"Generated","setup":"Check the clean source and plant two imports in independent copies in no_adapters."},
   "steps":[
@@ -40,8 +41,7 @@ e2e_plan --spec - <<'JSON'
      "predicate":"child_exit == 0 && synthetic == true && checked == true && forbidden_found == 0 && closure == 103",
      "record":["entries","closure","forbidden_found","report_sha256"]}
   ]
-}
-JSON
+}')
 copies="$(python3 -I "$driver" fresh)"
 for step in no_adapters build_mini build_shortline plant_ingest_import plant_net_import public_claim_refused closure_rule_34; do
   e2e_artifact_step "$step" "$step.json" sha256 -- python3 -I "$driver" "$step" "$copies"
