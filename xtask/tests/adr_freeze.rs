@@ -110,6 +110,47 @@ fn type_digest_matches() {
 }
 
 #[test]
+fn parser_source_contract() {
+    let adr = read(ADR);
+    let files = sources(root()).unwrap();
+    let source = "fn source(&self) -> crate::SrcId;";
+    let owner = "frr-src::parse";
+    compare(&adr, &files).expect("v2 API with unchanged v1 declaration");
+    for wrong in [
+        "",
+        "fn source(self) -> crate::SrcId;",
+        "fn source(&self) -> String;",
+        "fn source(&self) -> crate::SrcId { self.fallback() }",
+        "#[cfg(feature = \"fetch\")] fn source(&self) -> crate::SrcId;",
+    ] {
+        rejected(
+            &adr,
+            &edit(&files, owner, source, wrong),
+            "Parser v2 requires",
+        );
+    }
+    let changed = edit(
+        &files,
+        owner,
+        "fn version(&self) -> ParserVersion;",
+        "fn version(&self) -> String;",
+    );
+    rejected(&adr, &changed, "Parser: expected v1 digest");
+    let duplicate = edit(&files, owner, source, &format!("{source} {source}"));
+    rejected(&adr, &duplicate, "Parser: v1 members");
+    let docs = edit(
+        &files,
+        owner,
+        "independent of any offered snapshot",
+        "selected from the offered snapshot",
+    );
+    assert!(compare(&adr, &docs).unwrap().review_docs);
+    eprintln!(
+        "required Parser v2 source, preserved v1 signature and flagged changed method meaning"
+    );
+}
+
+#[test]
 fn additive_rule_lint() {
     let files = sources(root()).unwrap();
     let adr = read(ADR);
@@ -255,5 +296,6 @@ fn adr_sections_present() {
     assert!(run.status.success(), "{run:?}");
     let text = String::from_utf8(run.stdout).unwrap();
     assert!(text.contains("v1 declarations compatible"), "{text}");
+    assert!(text.contains("Parser v2 source required"), "{text}");
     eprintln!("{text}");
 }

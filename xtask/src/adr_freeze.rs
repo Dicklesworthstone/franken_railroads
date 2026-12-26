@@ -14,6 +14,7 @@ use std::{
 };
 
 pub const ADR: &str = "docs/adr/ADR-TBA-provenance-licence-freeze.md";
+const PARSER_API: &str = "docs/adr/ADR-TBA-parser-source-v2.md";
 const V1_TABLE: &str = "94daef05125533092f145b436f237ac826bde5aeaacd80e5f7fcad680eb86298";
 const V1_DOCS: &str = "00c6330b5410d31e6a970c81bfa74e549d1859c16f7feb520937bdee9e38f58a";
 
@@ -81,7 +82,7 @@ pub struct Comparison {
 /// declarations in both directions. An omitted module must not compare clean.
 pub fn compare(adr: &str, files: &Sources) -> Result<Comparison, String> {
     let old = frozen(adr)?;
-    let current = inventory::extract(files, &old)?;
+    let (current, review_source) = inventory::extract(files, &old)?;
     for key in old.keys() {
         if !current.contains_key(key) {
             return Err(format!("{key}: missing declaration"));
@@ -119,7 +120,7 @@ pub fn compare(adr: &str, files: &Sources) -> Result<Comparison, String> {
     }
     Ok(Comparison {
         declarations: current.len(),
-        review_docs: digest(&docs) != V1_DOCS,
+        review_docs: review_source || digest(&docs) != V1_DOCS,
     })
 }
 
@@ -139,7 +140,7 @@ struct Package {
 /// names (including aliased, optional and build edges). Multiple versions
 /// contribute the union of their edges, conservatively.
 pub fn placement_rule(files: &Sources, lock: &str) -> Result<(), String> {
-    let table = inventory::extract(files, &Table::new())?;
+    let (table, _) = inventory::extract(files, &Table::new())?;
     for key in [
         "frr-core::lane::LicenceLane",
         "frr-core::lane::Taint",
@@ -183,6 +184,12 @@ pub fn placement_rule(files: &Sources, lock: &str) -> Result<(), String> {
 
 /// Cross-check the LIC citations with the existing map and its source validator.
 pub fn adr_sections_present(repo: &Path, adr: &str) -> Result<(), String> {
+    let parser = read(repo, PARSER_API)?;
+    if !section(&parser, "Decision")?.contains("`fn source(&self) -> crate::SrcId;`")
+        || !section(&parser, "Migration")?.contains("No stored field changes.")
+    {
+        return Err("missing Parser v2 contract or migration".into());
+    }
     for (title, terms) in [
         (
             "MF-2 evidence cut",
@@ -293,7 +300,7 @@ pub fn run(args: &[String]) -> ExitCode {
     match check(Path::new(".")) {
         Ok(result) => {
             println!(
-                "adr-freeze-check: {} v1 declarations compatible",
+                "adr-freeze-check: {} v1 declarations compatible, Parser v2 source required",
                 result.declarations
             );
             if result.review_docs {

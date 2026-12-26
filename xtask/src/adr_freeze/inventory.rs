@@ -122,6 +122,28 @@ fn projected_fields(
     Ok(members)
 }
 
+/// Check the one v2 requirement on the parsed declaration. Removing it from
+/// this in-memory view must recover every token of the historical v1 trait.
+fn project_parser_v2(item: &mut Item) -> Result<bool, String> {
+    let Item::Trait(parser) = item else {
+        return Err("Parser v2 must be a trait".into());
+    };
+    let Some(syn::TraitItem::Fn(source)) = parser.items.get_mut(1) else {
+        return Err("Parser v2 requires source immediately after Row".into());
+    };
+    let mut docs = String::new();
+    strip_docs(&mut source.attrs, &mut docs);
+    let required = quote::quote! { fn source(&self) -> crate::SrcId; };
+    if source.to_token_stream().to_string() != required.to_string() {
+        return Err(format!("Parser v2 requires {required}"));
+    }
+    parser.items.remove(1);
+    let original = quote::quote! {
+        #[doc = " The source this adapter implements, independent of any offered snapshot."]
+    };
+    Ok(docs != original.to_string())
+}
+
 fn declaration(item: &mut Item, frozen: Option<&Row>) -> Result<Row, String> {
     let mut docs = String::new();
     let mut members = Vec::new();
@@ -269,8 +291,9 @@ fn generated(
     Ok(())
 }
 
-pub(super) fn extract(files: &Sources, frozen: &Table) -> Result<Table, String> {
+pub(super) fn extract(files: &Sources, frozen: &Table) -> Result<(Table, bool), String> {
     let mut rows = Table::new();
+    let mut review_source = false;
     for (owner, source) in files {
         let mut tree = syn::parse_file(source).map_err(|e| format!("{owner}: {e}"))?;
         for it in &tree.items {
@@ -313,9 +336,12 @@ pub(super) fn extract(files: &Sources, frozen: &Table) -> Result<Table, String> 
                 continue;
             }
             let key = format!("{owner}::{name}");
+            if key == "frr-src::parse::Parser" {
+                review_source = project_parser_v2(it)?;
+            }
             let row = declaration(it, frozen.get(&key)).map_err(|e| format!("{key}: {e}"))?;
             insert(&mut rows, key, row)?;
         }
     }
-    Ok(rows)
+    Ok((rows, review_source))
 }
