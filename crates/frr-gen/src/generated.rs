@@ -1,0 +1,248 @@
+//! Assemble an inspectable, synthetic Shortline world without any source
+//! adapters (BD-0328). This path opens no run and confers no qualification.
+mod fingerprints;
+mod layers;
+mod permissions;
+mod registry;
+mod tables;
+
+#[cfg(test)]
+mod tests;
+
+pub use tables::*;
+
+use crate::{Card, world::*};
+use frr_core::{
+    Digest,
+    ids::EvidenceCutId,
+    key::{EntityKey, FirmId, InterchangeId, PartyId, RailroadId, TruthFamilyId},
+    money::Jurisdiction,
+    quantity::Determinism,
+    time::{ScenarioEpoch, Tick, TickInterval, UtcMillis},
+};
+use frr_net_schema::TopologyLineage;
+use serde::Serialize;
+use std::collections::BTreeMap;
+
+const DAY: i64 = 86_400_000;
+const GRANT_END: i64 = 16 * 3_600_000;
+
+struct Identities {
+    family: TruthFamilyId,
+    railroad: RailroadId,
+    parties: [PartyId; 2],
+    firms: [FirmId; 2],
+    interchange: InterchangeId,
+}
+
+// Stable role identities within the family. Individual sites, trains, crews,
+// vehicles and installations use the store's lifecycle mint.
+fn identities() -> Result<Identities, WorldError> {
+    Ok(Identities {
+        family: TruthFamilyId::new_checked("gen:shortline/v1")
+            .map_err(|_| invalid("Shortline family"))?,
+        railroad: RailroadId::new_checked(1),
+        parties: [PartyId::new_checked(1), PartyId::new_checked(2)],
+        firms: [FirmId::new_checked(1), FirmId::new_checked(2)],
+        interchange: InterchangeId::new_checked(1),
+    })
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct GeneratedLineage {
+    pub grammar: Digest,
+    pub parameters: Digest,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct FailedAttempt {
+    pub attempt: u8,
+    pub cause: String,
+}
+
+/// No store handles, stream keys, hidden state or source receipts.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct GenerationReport {
+    pub schema_version: u16,
+    pub card: &'static str,
+    pub world_commitment: Digest,
+    pub lineage: GeneratedLineage,
+    pub yard_digest: Digest,
+    pub table_digests: BTreeMap<&'static str, Digest>,
+    pub resampling_rule: Digest,
+    pub failed_generation_count: usize,
+    pub failures: Vec<FailedAttempt>,
+}
+
+pub struct GeneratedWorld {
+    pub sealed: SealedWorld,
+    pub report: GenerationReport,
+}
+
+struct Family {
+    registered: registry::Registered,
+    ids: Identities,
+    manifest: FamilyManifest,
+    grant_end: Tick,
+}
+
+impl TruthFamily for Family {
+    fn manifest(&self) -> &FamilyManifest {
+        &self.manifest
+    }
+
+    fn draw(
+        &self,
+        spec: &WorldSpec,
+        _: &GenerationInputs,
+        streams: &WorldStreams,
+    ) -> Result<TruthWorld, WorldError> {
+        let net = streams.shortline(spec, self.registered.card.id)?;
+        let expected = TopologyLineage::Generated {
+            grammar: Digest::hash(crate::GRAMMAR),
+            parameters: self.registered.card.digest(),
+        };
+        if net.lineage != expected {
+            return Err(invalid("generated declaration differs from sealed recipe"));
+        }
+        layers::draw(self, spec, net, streams)
+    }
+}
+
+/// Use the sealed store's inspectable lane. Complete M1 world cards supply
+/// the hazard model and blind enrollment separately.
+pub fn generate_world(
+    store: &mut Evaluator,
+    card: &str,
+    seed: u64,
+) -> Result<GeneratedWorld, WorldError> {
+    build(store, registry::lookup(card)?, seed, Tick::new(GRANT_END))
+}
+
+fn build(
+    store: &mut Evaluator,
+    registered: registry::Registered,
+    seed: u64,
+    grant_end: Tick,
+) -> Result<GeneratedWorld, WorldError> {
+    let ids = identities()?;
+    let card = registered.card;
+    let context = DrawContext {
+        records: vec![("grant-window".into(), root("frr.gen.window/v1", grant_end)?)],
+        reports: vec![],
+    };
+    let cards = ScenarioCardSetId::from_digest(registered.scenario);
+    let cut = EvidenceCutId::from_digest(Digest::hash(registry::REGISTRY.as_bytes()));
+    let use_case = WorldUse::InferenceKnownAnswers;
+    let manifest = FamilyManifest {
+        id: ids.family.clone(),
+        implementation: Digest::hash(b"frr.gen.shortline-writer/v1"),
+        equations: registered.scenario,
+        fitted_parameters: None,
+        parameter_evidence: cut,
+        eligible_uses: vec![use_case],
+        independence_review: None,
+        determinism: Determinism::D0,
+        hazard_card: None,
+    };
+    // A fictitious day on a fixed elapsed-time calendar. No host clock.
+    let day = 50_000 + (seed % 3650) as i64;
+    let spec = WorldSpec {
+        topology: TopologySpec::shortline(card.id)?,
+        truth_family: ids.family.clone(),
+        use_case,
+        scenario_cards: cards,
+        condition_on: cut,
+        jurisdictions: vec![Jurisdiction::Us],
+        regimes: vec![RegimeVersionId::from_digest(Digest::hash(
+            b"synthetic-local/v1",
+        ))],
+        epoch: ScenarioEpoch::new(UtcMillis::new(day * DAY), Digest::hash(b"fixed-day/v1")),
+        horizon_ms: DAY,
+        disclosure: DisclosureMirrorId::from_digest(Digest::hash(b"synthetic-no-reports/v1")),
+    };
+    let inputs = GenerationInputs {
+        cut,
+        cards,
+        fitted: None,
+    };
+    let family = Family {
+        registered,
+        ids,
+        manifest,
+        grant_end,
+    };
+    let mut failures = Vec::new();
+    let policy = family.registered.policy;
+    for attempt in 0..family.registered.attempts {
+        let mut carriers = CarrierRegistry::default();
+        carriers.insert(CarrierBinding {
+            railroad: family.ids.railroad,
+            party: family.ids.parties[0],
+            firm: family.ids.firms[0],
+            valid: TickInterval {
+                start: Tick::ZERO,
+                end: Tick::new(DAY),
+            },
+        })?;
+        let request = DrawRequest {
+            family: &family,
+            spec: &spec,
+            inputs: &inputs,
+            hazard: None,
+            carriers,
+            observations: &[],
+        };
+        let namespace = root("frr.gen.draw/v1", (seed, policy, attempt))?;
+        let sealed = match store.generate(request, &context, namespace) {
+            Ok(result) => result,
+            Err(WorldError::Unsatisfiable { constraint })
+                if matches!(
+                    constraint.as_str(),
+                    permissions::UNROUTABLE | permissions::UNAUTHORIZED
+                ) =>
+            {
+                failures.push(FailedAttempt {
+                    attempt,
+                    cause: constraint,
+                });
+                continue;
+            }
+            Err(error) => return Err(error),
+        };
+        let (truth, _) = store
+            .mirror_scope(&sealed)
+            .map_err(|_| invalid("missing sealed record"))?;
+        let written = truth
+            .generated
+            .as_ref()
+            .ok_or_else(|| invalid("missing generated inputs"))?;
+        let TopologyLineage::Generated {
+            grammar,
+            parameters,
+        } = &written.tables.network.lineage
+        else {
+            return Err(invalid(
+                "inherited or projected topology in generated world",
+            ));
+        };
+        let report = GenerationReport {
+            schema_version: SCHEMA_VERSION,
+            card: card.id,
+            world_commitment: sealed.commitment().digest(),
+            lineage: GeneratedLineage {
+                grammar: *grammar,
+                parameters: *parameters,
+            },
+            yard_digest: written.tables.yard,
+            table_digests: written.digests.clone(),
+            resampling_rule: policy,
+            failed_generation_count: failures.len(),
+            failures,
+        };
+        return Ok(GeneratedWorld { sealed, report });
+    }
+    Err(invalid(&format!(
+        "generated attempts exhausted under {policy}: {failures:?}"
+    )))
+}

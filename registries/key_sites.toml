@@ -44,6 +44,11 @@ role = "mint"
 note = "Shortline placement draws: the key is the grammar's placement ordinal, never an arena slot"
 
 [[site]]
+site = "frr_gen::generated::identities"
+role = "mint"
+note = "BD-0328 fixes the synthetic family, operating carrier, two parties and firms, and interchange by scenario role. No external filing key is accepted."
+
+[[site]]
 site = "frr_gen::movement::sampling::new"
 role = "mint"
 note = "exogenous corridor traffic keyed by stable train serial (BD-0328.1)"

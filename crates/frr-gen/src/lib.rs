@@ -4,6 +4,7 @@
 mod card;
 pub mod disclosure;
 mod draw;
+pub mod generated;
 pub mod movement;
 pub mod performance;
 pub mod profile;

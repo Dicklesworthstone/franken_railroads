@@ -25,6 +25,7 @@ pub mod frankensim_spike;
 mod fulfill_orders;
 pub mod gate_record;
 mod gen_topology;
+mod gen_world;
 pub mod kernel_closure;
 pub mod ledger;
 pub mod lic;
@@ -228,6 +229,12 @@ pub const CHECKS: &[Check] = &[
         owner: "BD-0328",
         about: "generate a synthetic Shortline track layout and physical routes",
         run: Some(gen_topology::run),
+    },
+    Check {
+        name: "gen-world",
+        owner: "BD-0328",
+        about: "build and seal a synthetic Shortline world from a registered parameter card",
+        run: Some(gen_world::run),
     },
     Check {
         name: "check-deps",
@@ -500,6 +507,7 @@ mod tests {
                     | "ci-merge"
                     | "mutants"
                     | "gen-topology"
+                    | "gen-world"
                     | "run-physical"
                     | "replay-corridor"
                     | "run-physical-batch"

@@ -1,0 +1,269 @@
+//! BD-0328. Exercise the dispatched tools, including their failure reports.
+use serde_json::Value;
+use std::{
+    fs,
+    io::Write,
+    path::{Path, PathBuf},
+    process::{Command, Output},
+    sync::atomic::{AtomicUsize, Ordering},
+};
+use syn::visit::Visit;
+
+const XTASK: &str = env!("CARGO_BIN_EXE_xtask");
+const IMPORT_RULE: &str = "ban/generated-topology-imports";
+
+fn repo() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap()
+        .to_owned()
+}
+
+fn fresh(label: &str) -> PathBuf {
+    static N: AtomicUsize = AtomicUsize::new(0);
+    let root = repo();
+    let staging = root
+        .ancestors()
+        .find(|p| p.ends_with(".release-staging"))
+        .map(Path::to_owned)
+        .unwrap_or_else(|| root.parent().unwrap().join(".release-staging"));
+    fs::create_dir_all(&staging).unwrap();
+    let dir = staging.join(format!(
+        "frr-bd0328-{label}-{}-{}",
+        std::process::id(),
+        N.fetch_add(1, Ordering::Relaxed)
+    ));
+    fs::create_dir(&dir).unwrap();
+    dir
+}
+
+fn run(command: &mut Command, expected: i32) -> Output {
+    let out = command.output().unwrap();
+    eprintln!(
+        "{command:?} -> {:?} {}",
+        out.status.code(),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(
+        out.status.code(),
+        Some(expected),
+        "{}",
+        String::from_utf8_lossy(&out.stdout)
+    );
+    out
+}
+
+fn read(path: &Path) -> Value {
+    serde_json::from_slice(&fs::read(path).unwrap()).unwrap()
+}
+
+fn command(dir: &Path, card: &str, name: &str) -> Command {
+    let mut cmd = Command::new(XTASK);
+    cmd.current_dir(dir)
+        .args(["gen-world", "--card", card, "--report", name]);
+    cmd
+}
+
+#[test]
+fn clean_checkout_builds() {
+    let dir = fresh("clean");
+    assert_eq!(fs::read_dir(&dir).unwrap().count(), 0);
+    let mut reports = Vec::new();
+    for (name, card) in [
+        ("mini.json", "shortline-mini/v1"),
+        ("shortline.json", "shortline/v1"),
+    ] {
+        let mut cmd = command(&dir, card, name);
+        run(&mut cmd, 0);
+        let path = dir.join(name);
+        let v = read(&path);
+        assert_eq!(v["card"], format!("gen:{card}"));
+        assert_eq!(v["reality"], "synthetic");
+        assert_eq!(v["built"], true);
+        assert_eq!(v["lineage"]["kind"], "Generated");
+        assert!(v["claims"].as_array().unwrap().is_empty());
+        assert!(v.get("refusal").is_none());
+        assert_eq!(v["table_digests"].as_object().unwrap().len(), 19);
+        assert_eq!(v["table_digests"]["yard"], v["yard_digest"]);
+        assert_eq!(v["world_commitment"].as_str().unwrap().len(), 64);
+        assert_eq!(
+            v["failed_generation_count"],
+            v["failures"].as_array().unwrap().len()
+        );
+        eprintln!("{card} commitment {}", v["world_commitment"]);
+        // A second run cannot replace a historical report.
+        run(cmd.args(["--seed", "17"]), 1);
+        assert_eq!(read(&path), v);
+        reports.push(v);
+    }
+    assert_eq!(reports[0]["yard_digest"], reports[1]["yard_digest"]);
+    assert_eq!(
+        reports[0]["lineage"]["grammar"],
+        reports[1]["lineage"]["grammar"]
+    );
+    assert_ne!(
+        reports[0]["lineage"]["parameters"],
+        reports[1]["lineage"]["parameters"]
+    );
+    assert_ne!(
+        reports[0]["world_commitment"],
+        reports[1]["world_commitment"]
+    );
+    run(&mut command(&dir, "gen:missing/v1", "bad.json"), 1);
+    run(
+        command(&dir, "shortline/v1", "bad.json").args(["--seed", "3", "--seed", "7"]),
+        2,
+    );
+    assert!(!dir.join("bad.json").exists());
+}
+
+fn copy_rs(src: &Path, dst: &Path) {
+    fs::create_dir(dst).unwrap();
+    for e in fs::read_dir(src).unwrap() {
+        let e = e.unwrap();
+        let path = e.path();
+        let to = dst.join(e.file_name());
+        if e.file_type().unwrap().is_dir() {
+            copy_rs(&path, &to);
+        } else if path.extension().is_some_and(|ext| ext == "rs") {
+            fs::copy(path, to).unwrap();
+        }
+    }
+}
+
+#[test]
+fn planted_adapter_import_fails() {
+    let src = repo().join("crates/frr-gen");
+    for (name, edge) in [
+        ("clean", None),
+        ("ingest", Some("frr-ingest")),
+        ("roadbed", Some("frr-net")),
+    ] {
+        let dir = fresh(name);
+        fs::copy(src.join("Cargo.toml"), dir.join("Cargo.toml")).unwrap();
+        copy_rs(&src.join("src"), &dir.join("src"));
+        if let Some(target) = edge {
+            let mut f = fs::OpenOptions::new()
+                .append(true)
+                .open(dir.join("src/lib.rs"))
+                .unwrap();
+            writeln!(
+                f,
+                "\n#[cfg(any())]\nuse {} as external;",
+                target.replace('-', "_")
+            )
+            .unwrap();
+        }
+        let report = dir.join("imports.json");
+        run(
+            Command::new(XTASK)
+                .current_dir(repo())
+                .args(["check-deps", "--source-imports"])
+                .arg(&dir)
+                .arg("--report")
+                .arg(&report),
+            if edge.is_some() { 3 } else { 0 },
+        );
+        let out = read(&report);
+        assert_eq!(out["scope"], "source-imports");
+        assert!(
+            out["checked"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|r| r == IMPORT_RULE)
+        );
+        let findings = out["findings"].as_array().unwrap();
+        assert_eq!(findings.len(), usize::from(edge.is_some()), "{out}");
+        if let Some(edge) = edge {
+            let f = &findings[0];
+            assert_eq!(f["from"], "frr-gen");
+            assert_eq!(f["to"], edge);
+            assert_eq!(f["rule"], IMPORT_RULE);
+            assert!(f["detail"].as_str().unwrap().contains("src/lib.rs:"));
+        }
+        eprintln!("import policy {out}");
+    }
+}
+
+#[test]
+fn public_claim_refused_in_clean_checkout() {
+    let dir = fresh("claim");
+    let mut cmd = command(&dir, "shortline-mini/v1", "claim.json");
+    run(cmd.args(["--claim", "public-network"]), 1);
+    let report = read(&dir.join("claim.json"));
+    assert_eq!(report["built"], true);
+    assert_eq!(report["reality"], "synthetic");
+    assert_eq!(report["refusal"]["reason"], "missing_adapter_receipt");
+    assert_eq!(report["refusal"]["claim"], "public-network");
+    assert_eq!(report["claims"], serde_json::json!([]));
+    assert_eq!(fs::read_dir(dir).unwrap().count(), 1);
+    eprintln!("claim refused without emitting a claim row");
+}
+
+#[test]
+fn closure_rule_34() {
+    let out = run(
+        Command::new(XTASK)
+            .current_dir(repo())
+            .args(["plan-check", "--repo"])
+            .arg(repo())
+            .arg("--workspace")
+            .arg(repo()),
+        0,
+    );
+    let last = out
+        .stdout
+        .split(|c| *c == b'\n')
+        .rfind(|s| !s.is_empty())
+        .unwrap();
+    let summary: Value = serde_json::from_slice(last).unwrap();
+    let rule = &summary["facts"]["r7"]["rule34"];
+    eprintln!("rule 34 {rule}");
+    assert_eq!(summary["violations"], 0);
+    assert_eq!(rule["roots"], 6);
+    assert_eq!(rule["closure"], 103);
+    assert_eq!(rule["forbidden_found"], 0);
+    assert!(
+        rule["root_beads"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|r| r == "BD-0328")
+    );
+    assert_eq!(rule["crates"]["workspace_checked"], true);
+}
+
+#[derive(Default)]
+struct RuntimeNames(Vec<String>);
+
+impl<'ast> Visit<'ast> for RuntimeNames {
+    fn visit_ident(&mut self, id: &'ast syn::Ident) {
+        let name = id.to_string();
+        if matches!(
+            name.trim_start_matches("r#"),
+            "NetState" | "CrewState" | "InfraMember" | "frr_kernel" | "frr_infer"
+        ) {
+            self.0.push(name);
+        }
+    }
+}
+
+#[test]
+fn no_runtime_types_named() {
+    for path in ["world.rs", "generated/tables.rs"] {
+        let code = fs::read_to_string(repo().join("crates/frr-gen/src").join(path)).unwrap();
+        let mut scanner = RuntimeNames::default();
+        scanner.visit_file(&syn::parse_file(&code).unwrap());
+        assert!(scanner.0.is_empty(), "{path}: {:?}", scanner.0);
+        eprintln!("no runtime type imports in {path}");
+    }
+    let mut negative = RuntimeNames::default();
+    negative.visit_file(&syn::parse_file(
+        "use frr_kernel::NetState as Network; pub struct Bad(pub Network, pub CrewState, pub Option<InfraMember>);"
+    ).unwrap());
+    assert_eq!(
+        negative.0,
+        ["frr_kernel", "NetState", "CrewState", "InfraMember"]
+    );
+}

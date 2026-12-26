@@ -213,6 +213,7 @@ pub struct Realization {
 
 pub struct TruthWorld {
     world: WorldAddress,
+    pub(crate) generated: Option<Box<crate::generated::Written>>,
     topology: NetworkRealization,
     rights: RightsRealization,
     operating: OperatingSetup,
@@ -243,6 +244,7 @@ impl TruthWorld {
         } = data;
         Self {
             world: streams.world,
+            generated: None,
             topology,
             rights,
             operating,
@@ -281,7 +283,7 @@ impl std::fmt::Display for WorldError {
 }
 impl std::error::Error for WorldError {}
 
-fn invalid(reason: &str) -> WorldError {
+pub(crate) fn invalid(reason: &str) -> WorldError {
     WorldError::Unsatisfiable {
         constraint: reason.into(),
     }
@@ -346,7 +348,7 @@ impl CarrierRegistry {
 
 // Tagged tuples of typed records, integers, strings and ordered sequences
 // only. No unordered maps, floats, pointer values or Rust debug formatting.
-fn root(domain: &str, record: impl Serialize) -> Result<Digest, WorldError> {
+pub(crate) fn root(domain: &str, record: impl Serialize) -> Result<Digest, WorldError> {
     let bytes =
         serde_json::to_vec(&(domain, record)).map_err(|_| invalid("world record encoding"))?;
     Ok(Digest::hash(&bytes))

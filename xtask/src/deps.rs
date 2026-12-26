@@ -557,14 +557,25 @@ impl ForbidEdge {
     // The linked graph cannot see an import behind an inactive cfg. Use the
     // same literal/comment masker and Rust tokens as the determinism checks.
     fn source_paths(&self, w: &Workspace, id: &PackageId) -> Result<Vec<String>, String> {
-        use crate::{det, loc};
         let dir = w
             .packages
             .get(id)
             .and_then(|p| p.source.strip_prefix("path:"))
             .ok_or_else(|| format!("missing member source for {}", id.0))?;
+        Ok(Self::scan_imports(&w.root, &w.root.join(dir), &self.to)?
+            .into_iter()
+            .map(|(_, detail)| detail)
+            .collect())
+    }
+
+    fn scan_imports(
+        root: &Path,
+        dir: &Path,
+        to: &Matcher,
+    ) -> Result<Vec<(String, String)>, String> {
+        use crate::{det, loc};
         let mut files = Vec::new();
-        loc::walk(&w.root.join(dir).join("src"), &BTreeSet::new(), &mut files)?;
+        loc::walk(&dir.join("src"), &BTreeSet::new(), &mut files)?;
         let mut hits = Vec::new();
         for file in files
             .into_iter()
@@ -574,7 +585,7 @@ impl ForbidEdge {
             let tokens = det::tokens(&loc::mask(&src));
             let mut imports = BTreeSet::new();
             let mut record = |line: usize, name: &str| {
-                if self.to.hit(&name.replace('_', "-")) {
+                if to.hit(&name.replace('_', "-")) {
                     imports.insert((line, name.to_owned()));
                 }
             };
@@ -601,9 +612,12 @@ impl ForbidEdge {
                 }
             }
             for (line, name) in imports {
-                hits.push(format!(
-                    "{}:{line}: forbidden Rust path {name}",
-                    loc::rel(&w.root, &file)
+                hits.push((
+                    name.replace('_', "-"),
+                    format!(
+                        "{}:{line}: forbidden Rust path {name}",
+                        loc::rel(root, &file)
+                    ),
                 ));
             }
         }
@@ -2826,11 +2840,72 @@ pub fn run_fixture_variant(req: &FixtureRun<'_>) -> Result<Report, (u8, String)>
     run(&opt)
 }
 
+// A crate with an unresolved import cannot supply a linked-unit receipt.
+// Scan it with the same source rules as the full check. This report has no
+// closures or receipts and is never input to the unit-graph verifier.
+fn check_imports(dir: &Path, report: &Path) -> Result<u8, String> {
+    let manifest: toml::Value =
+        toml::from_str(&fs::read_to_string(dir.join("Cargo.toml")).map_err(|e| e.to_string())?)
+            .map_err(|e| format!("invalid Cargo.toml: {e}"))?;
+    let name = manifest
+        .get("package")
+        .and_then(|p| p.get("name"))
+        .and_then(toml::Value::as_str)
+        .ok_or("missing package name")?;
+    if !dir.join("src/lib.rs").is_file() {
+        return Err(format!("{name}: missing library source"));
+    }
+    let config = load_rules(Path::new("registries/closure_rules.toml"))?;
+    rules(&config)?;
+    let layer_of = layers(&config)?;
+    let mut checked = Vec::new();
+    let mut findings = Vec::new();
+    for rule in &config.rule {
+        if rule.kind != "forbid-rust-edge"
+            || !Matcher::new(&rule.from, &rule.from_layers, &layer_of).hit(name)
+        {
+            continue;
+        }
+        checked.push(&rule.name);
+        let to = Matcher::new(&rule.to, &rule.to_layers, &layer_of);
+        for (target, detail) in ForbidEdge::scan_imports(dir, dir, &to)? {
+            findings.push(json!({"rule": rule.name, "from": name, "to": target, "detail": detail}));
+        }
+    }
+    if checked.is_empty() {
+        return Err(format!("no registered import rules for {name}"));
+    }
+    let data = json!({"scope": "source-imports", "package": name, "checked": checked, "findings": findings});
+    fs::File::create_new(report)
+        .and_then(|mut f| writeln!(f, "{data}"))
+        .map_err(|e| format!("{}: {e}", report.display()))?;
+    Ok(if findings.is_empty() {
+        EXIT_OK
+    } else {
+        EXIT_VIOLATIONS
+    })
+}
+
 /// `cargo xtask check-deps [--workspace <dir>] [--topology <toml>]
 /// [--rules <toml>] [--out <dir>] [--root <id>]... [--fixture <name>]
 /// [--variant <name>] [--receipt <root-id>=<receipt.json>]... [--locked]
 /// [--online] [--cargo-home <dir>]`.
+///
+/// `check-deps --source-imports <crate> --report <path>` runs only the
+/// registered Rust import rules on an isolated source tree.
 pub fn check(args: &[String]) -> ExitCode {
+    if let [mode, dir, flag, report] = args
+        && mode == "--source-imports"
+        && flag == "--report"
+    {
+        return match check_imports(Path::new(dir), Path::new(report)) {
+            Ok(code) => ExitCode::from(code),
+            Err(error) => {
+                eprintln!("check-deps: {error}");
+                ExitCode::from(EXIT_USAGE)
+            }
+        };
+    }
     let mut opt = Options {
         workspace: PathBuf::from("."),
         topology: PathBuf::from("registries/topology.toml"),

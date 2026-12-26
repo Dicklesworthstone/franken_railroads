@@ -58,6 +58,7 @@ pub struct SealRoots {
 }
 
 pub struct AnswerKey<'a> {
+    pub generated: Option<&'a crate::generated::GeneratedTables>,
     pub topology: &'a NetworkRealization,
     pub rights: &'a RightsRealization,
     pub operating: &'a OperatingSetup,
@@ -232,6 +233,7 @@ impl Evaluator {
         let row = self.record(world)?;
         let t = &row.truth;
         Ok(AnswerKey {
+            generated: t.generated.as_ref().map(|written| &written.tables),
             topology: &t.topology,
             rights: &t.rights,
             operating: &t.operating,
@@ -313,7 +315,7 @@ impl TruthWorld {
             .into_iter()
             .map(|((firm, _), bytes)| (firm, bytes))
             .collect();
-        root(
+        let base = root(
             "frr.truth/v1",
             (
                 self.world.0,
@@ -327,7 +329,14 @@ impl TruthWorld {
                 self.firms.0,
                 balances,
             ),
-        )
+        )?;
+        // The v1 store predates materialized scenario inputs. Bind every
+        // additional table, including the scenario-only operating grants,
+        // without changing the commitments of other truth families.
+        match &self.generated {
+            Some(written) => root("frr.gen.truth/v1", (base, &written.digests)),
+            None => Ok(base),
+        }
     }
 }
 
