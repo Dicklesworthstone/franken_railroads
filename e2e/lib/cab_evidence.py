@@ -613,7 +613,7 @@ def main(action, group=None):
             check(info == plan(groups)["breakdown"], "enrolled inputs changed")
         result["ok"] = True
     except (ValueError, KeyError, TypeError, IndexError) as exc:
-        field = str(exc) if isinstance(exc, Mismatch) or str(exc) == "expected one bounded envelope" else type(exc).__name__
+        field = str(exc) if isinstance(exc, (Mismatch, cab.CaptureError)) else type(exc).__name__
         result["first_mismatch"] = dict(step=result.get("checking", name), field=field)
         print(compact(result["first_mismatch"]), file=sys.stderr)
     write(name + ".json", (compact(result) + "\n").encode())

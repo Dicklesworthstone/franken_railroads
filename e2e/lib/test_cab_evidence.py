@@ -93,7 +93,7 @@ class CabEvidence(unittest.TestCase):
                 evidence.renderings_match(env, broken)
         raw = (evidence.compact(env) + "\n").encode()
         evidence.cab.read_envelope(io.BytesIO(raw))
-        with self.assertRaisesRegex(ValueError, "one bounded envelope"):
+        with self.assertRaisesRegex(evidence.cab.CaptureError, "invalid terminator"):
             evidence.cab.read_envelope(io.BytesIO(raw + raw))
 
     def test_no_hidden_effect(self):
