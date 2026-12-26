@@ -284,11 +284,18 @@ fn sensitivity_domain_as_confidence_fails() {
         "under the prior of world W the loss is 0.5 nat (68% confidence)",
     );
     r.sensitivity_domain = true;
-    assert!(
-        lint_guarantee(&r)
-            .iter()
-            .any(|f| f.relabel == "sensitivity domain")
+    // Exactly one finding (fixtures/claim_lint/cases.json case8): the generic wording rule must
+    // not add a second one pointing at the "in the model" relabel.
+    let relabels: Vec<_> = lint_guarantee(&r).into_iter().map(|f| f.relabel).collect();
+    assert_eq!(relabels, ["sensitivity domain"]);
+    // A real wording fault alongside the confidence wording is still reported.
+    let mut r = render(
+        GuaranteeKind::ModelConditional,
+        "the loss is 0.5 nat (68% confidence)",
     );
+    r.sensitivity_domain = true;
+    let relabels: Vec<_> = lint_guarantee(&r).into_iter().map(|f| f.relabel).collect();
+    assert_eq!(relabels, ["in the model", "sensitivity domain"]);
 }
 
 /// Test 9: a renderer filling a missing point for a bounds-only `AmountResult` -> finding (DR suite

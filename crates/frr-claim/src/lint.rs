@@ -324,20 +324,26 @@ pub fn lint_guarantee(r: &GuaranteeRendering) -> Vec<LintFinding> {
     let text = r.text.to_lowercase();
     let rule = crate::promote::permitted_wording(r.kind);
     let mut out = Vec::new();
+    let sensitivity_as_confidence =
+        r.sensitivity_domain && (text.contains("confidence") || text.contains('%'));
     if text.contains(FORBIDDEN_POLICY_WORDING) {
         out.push(g_finding(
             r,
             "is capped at / is reserved up to",
             "policy bounds never say \"cannot lose more than\"",
         ));
-    } else if !rule.allows(&text) {
+    } else if !rule.allows(&text)
+        // When "confidence" is the only wording fault, the sensitivity-domain finding below
+        // names it and its relabel; a second finding would point at the wrong relabel.
+        && !(sensitivity_as_confidence && rule.allows(&text.replace("confidence", "")))
+    {
         out.push(g_finding(
             r,
             rule.phrases.first().copied().unwrap_or(""),
             "the wording is not permitted for this guarantee kind",
         ));
     }
-    if r.sensitivity_domain && (text.contains("confidence") || text.contains('%')) {
+    if sensitivity_as_confidence {
         out.push(g_finding(
             r,
             "sensitivity domain",
