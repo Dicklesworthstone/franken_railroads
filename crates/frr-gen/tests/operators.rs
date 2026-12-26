@@ -124,18 +124,20 @@ fn operator_cards_complete() {
     assert_eq!(specs.len(), 13);
     // Pins cover the common sealed Shortline prefix and the thirteen
     // hand-authored answers. The parent e2e consumes the same references.
-    let pins: std::collections::BTreeMap<Series, Digest> =
+    let expected_batches: std::collections::BTreeMap<Series, Digest> =
         serde_json::from_str(include_str!("../cards/operators/shortline_batches.json")).unwrap();
-    assert_eq!(pins.len(), specs.len());
+    assert_eq!(expected_batches.len(), specs.len());
     let mut all = vec![];
     let mut inputs = vec![];
     let mut rules = vec![];
-    let mut pins = BTreeSet::new();
+    let mut operator_ids = BTreeSet::new();
     for c in &specs {
         let s = c.series;
         let op = bind(s, &[CUT]);
-        let pin = op.contract().operator.digest();
-        assert!(pins.insert(pin));
+        assert!(
+            operator_ids.insert(op.contract().operator.digest()),
+            "duplicate operator for {s:?}"
+        );
         assert_eq!(op.contract().source_instructions, c.snapshot().unwrap());
         assert_eq!(op.contract().analogue_of, c.source);
         assert!(!c.citation.is_empty() && !c.publication.is_empty() && !c.parity_case.is_empty());
@@ -183,7 +185,7 @@ fn operator_cards_complete() {
             c.series
         );
         assert_eq!(
-            reference, pins[&c.series],
+            reference, expected_batches[&c.series],
             "{:?} fixture commitment",
             c.series
         );
