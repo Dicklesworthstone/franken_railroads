@@ -1,5 +1,5 @@
 /** The playground: documented scenarios to edit and run in the page. */
-import parity from "../data/recorded/parity.json";
+import { comparisons } from "./facts";
 import { embed, engine, figure, icon, title } from "./parts";
 
 export interface Preset {
@@ -46,22 +46,26 @@ export const presets: Preset[] = [
     ["Start with $2,000", '"opening_cash_cents": 10000', '"opening_cash_cents": 200000'],
   ] },
 ];
-const files = (parity as any).files as Record<string, string>;
-for (const p of presets)
+const { files, runs } = comparisons;
+for (const p of presets) {
+  if (!runs.some(r => r.kind === "exact" && r.args.join(" ") === p.args && r.inputs.includes(p.file))) {
+    throw Error(`Missing native baseline for ${p.id}`);
+  }
   for (const [label, find] of p.tries)
     if (files[p.file]!.split(find).length !== 2) throw Error(`Playground: "${label}" should match once in ${p.file}.`);
+}
 
 export const play = () => `
 <section class="ask play" id="play" aria-labelledby="play-title" style="--chapter:#ff7a3d"><div class="wrap">
 <div class="sec-head reveal"><div><p class="kick"><span class="joint on" aria-hidden="true"></span>Playground</p><h2 class="d2" id="play-title">${title("Edit a railroad. *Press run.*")}</h2></div>
-<p class="aside">These are the project’s own scenario files and commands. Change any number and see which results move.</p></div>
+<p class="aside">Each of these ${presets.length} synthetic scenarios starts with a native comparison. Edits run only in this tab and stay on your device.</p></div>
 ${figure({
   name: "play",
   live: true,
   kind: "live",
   finding: "Pick a scenario, *change a number*, run it",
   body: `${embed(presets)}<div class="play-pick" role="group" aria-label="Scenario">${presets.map((p, i) => `<button type="button" data-preset="${p.id}" aria-pressed="${i === 0}"><b>${p.name}</b><small>${p.what}</small></button>`).join("")}</div>
-<div class="play-grid"><div class="editor"><div class="editor-top"><code data-file>${presets[0]!.file.split("/").at(-1)}</code><button type="button" class="btn sm" data-reset>${icon("reset")}Reset</button><button type="button" class="btn sm go" data-run>${icon("play")}Run</button></div><div class="tries" data-tries role="group" aria-label="Ready-made changes"></div><textarea spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Scenario file, JSON" wrap="off"></textarea></div>
+<div class="play-grid"><div class="editor"><div class="editor-top"><code data-file>${presets[0]!.file.split("/").at(-1)}</code><button type="button" class="btn sm" data-reset>${icon("reset")}Reset</button><button type="button" class="btn sm go" data-run>${icon("play")}Run</button></div><div class="tries" data-tries role="group" aria-label="Ready-made changes"></div><textarea disabled spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Scenario file, JSON" wrap="off"></textarea></div>
 <div class="results"><div class="editor-top"><b data-verdict aria-live="polite">Not run yet</b></div><div class="moved-list" data-moved></div><details><summary>Full output${icon("down")}</summary><pre tabindex="0" aria-label="Full output" data-out></pre></details></div></div>
 ${engine("Ready to run", presets[0]!.args)}`,
 })}</div></section>`;

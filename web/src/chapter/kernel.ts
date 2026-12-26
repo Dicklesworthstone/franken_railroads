@@ -41,7 +41,7 @@ export const renderKernel = () =>
   chapterOpen(kernel, panel, [
     ["35 bytes", "in the key that orders every event", "#order"],
     ["58 of 58", "cut points gave the state of the full run", "#resume"],
-    ["178", "bugs planted in the code to test the tests", "#resume"],
+    ["1 bit", "changed in a checkpoint makes it fail verification", "#resume"],
   ]) +
   section({
     id: "order",
@@ -69,9 +69,9 @@ export const renderKernel = () =>
       `<li class="card">${dots(58)}<b>58 of 58</b><h4>cuts match the full run</h4><p>A 57-event meet, stopped after every possible number of events.</p></li>`,
       `<li class="card"><span class="fork" aria-hidden="true">${"<i></i>".repeat(6)}</span><b>6 of 6</b><h4>resumed runs match too</h4><p>Each one ended with the same export as the run that never stopped.</p></li>`,
       `<li class="card"><span class="threads" aria-hidden="true"><i></i><i></i></span><b>1 = 2</b><h4>worker threads</h4><p>Batches of worlds gave the same results with either, and with the seeds reversed.</p></li>`,
-      `<li class="card">${dots(178, "bugs")}<b>178</b><h4>planted bugs</h4><p>Deliberate faults behind switches, there to show that a test would notice.</p></li>`,
+      `<li class="card"><span class="lock" aria-hidden="true">SHA-256</span><b>32 bytes</b><h4>per output hash</h4><p>Changing a single byte in a saved run changes the hash the browser checks.</p></li>`,
       `<li class="card"><span class="versus" aria-hidden="true"><i>solver</i><i>checker</i></span><b>2 crates</b><h4>for every freight plan</h4><p>One makes the plan. The other checks it without trusting the first.</p></li>`,
-      `<li class="card"><span class="lock" aria-hidden="true">unsafe_code = "forbid"</span><b>0 lines</b><h4>of unsafe Rust</h4><p>Forbidden across the whole workspace, along with 2,406 tests that run on it.</p></li>`,
+      `<li class="card"><span class="lock" aria-hidden="true">unsafe_code = "forbid"</span><b>0 lines</b><h4>of unsafe Rust</h4><p>The workspace forbids unsafe Rust.</p></li>`,
     ].join("")}</div>`,
   }) +
   chapterClose;

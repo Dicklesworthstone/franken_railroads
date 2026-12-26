@@ -17,13 +17,34 @@ bun run deploy   # builds, then publishes with wrangler
 
 ## The engine
 
-Most figures run the project's own commands. `engine/` compiles the `xtask` command sources, which it reaches by symlink, to `engine/dist/frr.wasm` for `wasm32-wasip1`. After those sources change, rebuild it and check it against the native program:
+Most figures run the project’s Rust commands. `engine/` links the `xtask` sources into a `wasm32-wasip1` program. Its build script and the checked-in `engine/dist/frr.wasm` identify the engine used by this site. The proof chapter pairs it with a native `xtask` from the same revision. The ordinary site build uses the saved recording, Python 3 and Bun. It needs no Rust compiler or live service.
+
+### What the proof chapter compares
+
+`scripts/proof-inventory.py` reads the ordered, reviewed examples in `../e2e/lib/readme_commands.py` and checks them against the repository README. The inventory preserves repeats, continued lines, helper expansions and both runs of a loop. Only reviewed literal argument vectors reach the executable. A new or changed example needs review in the shared inventory first.
+
+Each full comparison checks the exit, the SHA-256 and length of both output streams and every named file. Crew duty and yard capacity have specific expected diagnostics. A resumed run consumes its own earlier verified checkpoint. The browser runs these synthetic examples locally. The playground checks the unedited baseline and reports edited results separately.
+
+The page counts README occurrences and comparisons separately. One tile can show what the command prints with its file flags removed. It never checks those files or earns credit for the full command. A full tile can coexist with this shorter version. Additional seeds and editing examples are supplemental. Native batch work, its dependent checkpoints and unsupported flags are listed with reasons. Replaying one build does not establish agreement across CPU architectures or a current test or mutation total.
+
+Select a tile to inspect the command and its hashes. Use the arrow keys to move between tiles. After a failed download or worker error, press **Run comparisons** or **Run** in the editor. Both panels can share the retry. The build checks the inputs and serves versioned assets. The page verifies the recording and engine bytes and checks the worker version before accepting a result.
+
+### Reproduce or update the recording
+
+`data/recorded/parity.json` records the native build command, target, executable checksum, Wasm checksum, engine revision, recorder inputs and any changes relative to its base revision. To repeat the check, point `XTASK_BIN` at that exact native executable. To record a reviewed new pair, first compare the native and Wasm sources, update the engine revision and digest together in `scripts/proof-recording.ts` and identify the native build independently. Keep the old recording until the new one passes.
 
 ```sh
-engine/build.sh
-bun scripts/record-parity.ts    # hashes the documented commands' native output
-bun scripts/parity.ts           # runs them in the WebAssembly engine and compares every byte
+# From web/, with XTASK_BIN set to an absolute path
+bun scripts/parity.ts engine/dist/frr.wasm "$XTASK_BIN"
+bun test test/parity.test.ts
+
+# To produce a candidate, set FRR_NATIVE_REVISION, FRR_NATIVE_SHA256 and
+# FRR_NATIVE_BUILD from the matching build and choose a fresh CANDIDATE path.
+bun scripts/record-parity.ts "$XTASK_BIN" "$CANDIDATE"
+bun scripts/parity.ts engine/dist/frr.wasm "$XTASK_BIN" "$CANDIDATE"
 ```
+
+`../e2e/web_proof_coverage.sh` uses `FRR_HARNESS_BIN`, `XTASK_BIN`, `FRR_PLAYWRIGHT_CORE` (path to Playwright Core) and Chrome or `FRR_CHROMIUM` (path to Chromium). It builds the site in the run directory using the local simulator page, serves it on loopback and blocks external requests. It checks the real pair, changes one input, injects a different refusal and a changed checkpoint, and tests retries on desktop and at 390 px with reduced motion. For a separate negative run, set `E2E_PLANT` to `drop_batch`, `promote_projection`, `missing_input`, `wrong_reason`, `changed_checkpoint`, `cached_rejection`, `late_answer` or `stuck_busy`. Each control must produce a validated unmet result at its intended step.
 
 - `src/client/engine.ts` shares the work among up to six threads. Each command is one run of the program with its own files in memory, supplied by `wasi.ts`.
 - `src/client/plan.ts` turns the levers into a scenario file.

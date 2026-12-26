@@ -25,7 +25,7 @@ class Exit {
 }
 
 const encoder = new TextEncoder();
-const decoder = new TextDecoder();
+const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 const bytesOf = (v: string | Uint8Array) => (typeof v === "string" ? encoder.encode(v) : v);
 
 export function run(module: WebAssembly.Module, args: string[], files: Files = {}): Run {
@@ -46,7 +46,15 @@ export function run(module: WebAssembly.Module, args: string[], files: Files = {
     view().setBigUint64(at + 24, 1n, true);
     view().setBigUint64(at + 32, BigInt(size), true);
   };
-  const inode = (path: string) => [...disk.keys()].indexOf(path) + 2;
+  const ids = new Map<string, number>();
+  const inode = (path: string) => {
+    if (!ids.has(path)) ids.set(path, ids.size + 2);
+    return ids.get(path)!;
+  };
+  // Canonicalizing an input before writing a checkpoint walks the parents
+  // one at a time. Only directories implied by this run's files exist.
+  const directory = (path: string) => path === "" || path === "." ||
+    [...disk.keys()].some((p) => p.startsWith(path.replace(/\/$/, "") + "/"));
   const spans = (iovs: number, count: number) =>
     Array.from({ length: count }, (_, i) => u8(view().getUint32(iovs + i * 8, true), view().getUint32(iovs + i * 8 + 4, true)));
 
@@ -100,18 +108,21 @@ export function run(module: WebAssembly.Module, args: string[], files: Files = {
     path_filestat_get(_dir, _flags, at, length, out) {
       const path = pathAt(at, length);
       if (path === "" || path === ".") return stat(out, 3, 0, 1), 0;
+      if (directory(path)) return stat(out, 3, 0, inode(path)), 0;
       const f = disk.get(path);
       if (!f) return NO_ENTRY;
       stat(out, 4, f.length, inode(path));
       return 0;
     },
     path_readlink(_dir, at, length) {
-      return disk.has(pathAt(at, length)) ? INVALID : NO_ENTRY;
+      const path = pathAt(at, length);
+      return disk.has(path) || directory(path) ? INVALID : NO_ENTRY;
     },
     path_open(_dir, _look, at, length, flags, _rights, _inherit, _fdflags, out) {
       const path = pathAt(at, length);
-      const [create, directory, exclusive, truncate] = [flags & 1, flags & 2, flags & 4, flags & 8];
-      if (directory) return NOT_DIR;
+      const [create, openDirectory, exclusive, truncate] = [flags & 1, flags & 2, flags & 4, flags & 8];
+      if (openDirectory) return NOT_DIR;
+      if (directory(path)) return INVALID;
       if (disk.has(path) && create && exclusive) return EXISTS;
       if (!disk.has(path)) {
         if (!create) return NO_ENTRY;

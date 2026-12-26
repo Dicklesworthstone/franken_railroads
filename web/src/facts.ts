@@ -15,7 +15,7 @@ import journey from "../data/recorded/journey.json";
 import profile from "../data/recorded/profile.json";
 import refusals from "../data/recorded/refusals.json";
 import speeds from "../data/recorded/speeds.json";
-import parity from "../data/recorded/parity.json";
+import { totals, type Recording } from "./proof-record";
 
 export function must<T>(what: string, got: T, want: T) {
   if (JSON.stringify(got) !== JSON.stringify(want)) throw Error(`${what} is now ${JSON.stringify(got)}; the page says ${JSON.stringify(want)}.`);
@@ -63,14 +63,14 @@ function readRun(sheet: unknown) {
 }
 export const held = readRun(heldSheet);
 export const plain = readRun(normalSheet);
-export const fuel = (r: typeof held) => r.trains.reduce((n, t) => n + t.fuel, 0);
+export const fuel = (r: typeof held) => r.trains.reduce((n: number, t: { fuel: number }) => n + t.fuel, 0);
 const movedBy = held.moves.map((m) => m.t - plain.moves.find((p) => p.id === m.id)!.t);
 must("Movements that shifted by 300 s", [movedBy.length, movedBy.filter((d) => d === 300_000).length], [45, 45]);
 must("Pay without and with the work", [plain.paid, held.paid], [30_397, 31_997]);
 must("Fuel", [fuel(plain), fuel(held)], [339_285, 339_285]);
 must("Events", [plain.events, held.events], [61, 67]);
 must("The westbound's wait", held.trains[1]!.waiting, 1_436_713);
-for (const p of held.people) must(`${p.dir} ${p.role}'s pay adds up`, Object.values(p.parts).reduce((a, b) => a + b, 0), p.cost);
+for (const p of held.people) must(`${p.dir} ${p.role}'s pay adds up`, Object.values<number>(p.parts).reduce((a, b) => a + b, 0), p.cost);
 
 /* ---------- Two operating plans ---------- */
 const c = comparison as any;
@@ -155,6 +155,8 @@ must("Verbs", verbs.length, 94);
 must("What the effect cluster can do", verbs.filter((v) => v.cluster === "effect").map((v) => v.name), ["effect.prepare", "effect.status", "effect.list"]);
 
 /* ---------- The recorded runs ---------- */
-export const documented = (parity as any).runs as { args: string[]; exit: number; bytes: number; sha256: string }[];
-must("Documented runs and their output", [documented.length, documented.reduce((n, r) => n + r.bytes, 0)], [77, 3_996_736]);
+export const recordingBytes = readFileSync(new URL("../data/recorded/parity.json", import.meta.url));
+export const comparisons: Recording = JSON.parse(recordingBytes.toString("utf8"));
+export const documented = comparisons.runs;
+export const coverage = totals(comparisons);
 export const digestOf = (command: string) => documented.find((r) => r.args.join(" ") === command)!.sha256;

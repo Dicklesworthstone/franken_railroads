@@ -6,6 +6,8 @@ import type { Files, Run } from "./wasi";
 import { fixed } from "./util";
 
 declare const __WASM__: string;
+declare const __WASM_SHA__: string;
+declare const __PROOF_PAIR__: string;
 declare const __WORKER__: string;
 
 export type { Files, Run };
@@ -19,6 +21,7 @@ interface Job {
   files: Files;
   cancelled?: () => boolean;
   replyMs?: number;
+  verifyPair?: boolean;
   timer?: number;
   done: (a: Answer) => void;
   fail: (e: Error) => void;
@@ -29,8 +32,12 @@ const module = () =>
   (compiled ??= (async () => {
     const response = await fetch(__WASM__, { signal: AbortSignal.timeout(60_000) });
     if (!response.ok) throw Error(`The engine didn't download (${response.status}).`);
-    // Streaming needs the right content type; without it the bytes still compile.
-    return /wasm/.test(response.headers.get("content-type") ?? "") ? WebAssembly.compileStreaming(response) : WebAssembly.compile(await response.arrayBuffer());
+    const bytes = await response.arrayBuffer();
+    const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+    if (Array.from(digest, b => b.toString(16).padStart(2, "0")).join("") !== __WASM_SHA__) {
+      throw Error("The download does not match this engine version.");
+    }
+    return WebAssembly.compile(bytes);
   })().catch((e) => {
     compiled = null;
     throw e;
@@ -97,10 +104,15 @@ async function hire() {
         retire(worker, Error("Engine reply did not match the pending request."));
         return;
       }
+      if (job.verifyPair && data.pair !== __PROOF_PAIR__) {
+        retire(worker, Error("The worker belongs to a different recording."));
+        return;
+      }
       const r: Run | undefined = data.run;
       if (typeof data.error !== "string" && (!r || !Number.isInteger(r.code) ||
           typeof r.out !== "string" || typeof r.err !== "string" ||
-          !Number.isFinite(r.ms) || !r.wrote || typeof r.wrote !== "object")) {
+          !Number.isFinite(r.ms) || r.ms < 0 || !r.wrote || typeof r.wrote !== "object" ||
+          Array.isArray(r.wrote) || Object.values(r.wrote).some(v => !(v instanceof Uint8Array)))) {
         retire(worker, Error("Engine returned an incomplete result."));
         return;
       }
@@ -133,9 +145,9 @@ async function hire() {
 
 /** Runs one command: the arguments after `cargo xtask`, and the files it may read. `first` jumps the queue. */
 export const command = (args: string[], files: Files = {}, first = true,
-  { cancelled, replyMs }: Pick<Job, "cancelled" | "replyMs"> = {}) =>
+  { cancelled, replyMs, verifyPair }: Pick<Job, "cancelled" | "replyMs" | "verifyPair"> = {}) =>
   new Promise<Answer>((done, fail) => {
-    const job = { id: ++serial, args, files, done, fail, cancelled, replyMs };
+    const job = { id: ++serial, args, files, done, fail, cancelled, replyMs, verifyPair };
     if (first) queue.unshift(job);
     else queue.push(job);
     pump();
@@ -178,13 +190,17 @@ export function strip(root: Element) {
     done(facts: string[], ms: number, args?: string[]) {
       compiledYet = true;
       node.dataset.engine = "done";
-      say.innerHTML = [...facts, `${took(ms)}`].map((f) => `<b>${f}</b>`).join("");
+      say.replaceChildren(...[...facts, took(ms)].map((fact, i) => {
+        const item = document.createElement("b");
+        item.textContent = (i ? " " : "") + fact;
+        return item;
+      }));
       if (line && args) line.textContent = `cargo xtask ${args.join(" ")}`;
     },
-    failed(error: unknown) {
-      console.error(error);
+    failed(error: unknown, recovery?: string) {
+      if (!recovery) console.error(error);
       node.dataset.engine = "failed";
-      say.textContent = "The engine didn’t load. Reload the page to try again.";
+      say.textContent = recovery ?? "The engine didn’t load. Reload the page to try again.";
     },
   };
 }

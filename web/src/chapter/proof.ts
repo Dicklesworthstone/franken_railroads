@@ -2,8 +2,9 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { ARGS, readReference } from "../client/cut";
 import { run } from "../client/wasi";
-import { documented, held } from "../facts";
-import { readme, repo } from "../layout";
+import { omission } from "../proof-record";
+import { comparisons, coverage, documented, held } from "../facts";
+import { escape, readme, repo } from "../layout";
 import { bars, chapterClose, chapterOpen, engine, figure, icon, range, section, type Chapter } from "../parts";
 
 export const proof: Chapter = {
@@ -14,11 +15,11 @@ export const proof: Chapter = {
   colour: "#c4a5ff",
   title: "Don’t take our word. *Run it again.*",
   thesis:
-    "Every run can be repeated to the byte, cut in half, carried to another computer and checked by a second program. You can do all of that from this page.",
-  jumps: [["77 identical runs", "parity"], ["Cut and resume", "resume"], ["Shuffle the events", "order"], ["Your data", "recordings"]],
+    "Compare native reports with the output of your own browser. Stop a synthetic freight run at any event, then resume it from the saved file.",
+  jumps: [[`Compare ${coverage.paired} runs`, "parity"], ["Cut and resume", "resume"], ["Shuffle the events", "order"], ["Your data", "recordings"]],
   card: {
-    line: "77 native runs, repeated in your browser and matched byte for byte.",
-    facts: ["77 of 77 identical", "2,406 tests", "No unsafe Rust"],
+    line: `Repeat ${coverage.paired} native comparisons in your browser.`,
+    facts: [`${coverage.exact} full commands`, `${coverage.outputFiles} files`, "No unsafe Rust"],
   },
 };
 
@@ -38,10 +39,39 @@ const print = (sha: string) =>
     return `<rect x="${i * 4}" y="${(20 - h).toFixed(1)}" width="3" height="${h.toFixed(1)}"/>`;
   }).join("")}</svg>`;
 const groups = [...new Set(documented.map((r) => r.args[0]!))].map((c) => ({ c, list: documented.map((r, i) => ({ r, i })).filter(({ r }) => r.args[0] === c) })).sort((a, b) => b.list.length - a.list.length);
-const wall = `<div class="wall-top"><p class="wall-count"><b class="num"><span data-same>0</span><i>/77</i></b><span>runs identical</span></p><p class="wall-count"><b class="num" data-bytes>0.00 MB</b><span>of output matched</span></p><button type="button" class="btn sm go" data-again>${icon("reset")}Run all 77 again</button></div>
-<div class="wall">${groups.map(({ c, list }) => `<div class="wall-group" style="--n:${list.length}"><h5>${c}</h5><div>${list.map(({ r, i }) => `<button type="button" data-run="${i}" data-state="wait" aria-pressed="false" aria-label="Run ${i + 1}: ${c}">${print(r.sha256)}</button>`).join("")}</div></div>`).join("")}</div>
-<div class="hashes"><code class="hash-line" data-command tabindex="0">cargo xtask ${documented[0]!.args.join(" ")}</code><dl><div><dt>Native program</dt><dd data-native>${documented[0]!.sha256}</dd></div><div><dt>Your browser</dt><dd data-mine>waiting for its turn</dd></div></dl><small data-took></small></div>
-${engine("Ready to run")}`;
+const { engine: pair, occurrences, producer, readme: basis } = comparisons;
+const gaps = occurrences.filter(e => omission(e));
+const notes = gaps.map(e => `<li data-omitted="${e.id}"><b>Line ${e.line} · ${e.id}</b> ${escape(omission(e)!)}
+<code>${escape(e.example)}</code></li>`).join("");
+const build = [
+  `README.md · ${basis.sha256}`,
+  `Engine revision · ${pair.revision}`,
+  `Native · ${pair.native.target} · ${pair.native.sha256}`, pair.native.build,
+  `Wasm · ${pair.wasm.sha256}`, pair.wasm.build,
+  `Recorder base · ${producer.revision}`,
+  ...producer.changed,
+  ...Object.entries(producer.inputs).map(([path, fp]) => `${path} · ${fp.bytes} bytes · ${fp.sha256}`),
+].join("\n");
+const wall = `<div class="wall-top">
+  <p class="wall-count"><b class="num"><span data-same>0</span><i>/${coverage.paired}</i></b><span>comparisons matched</span></p>
+  <p class="wall-count"><b class="num" data-bytes>0.00 MB</b><span>of output matched</span></p>
+  <button type="button" class="btn sm go" data-again>${icon("reset")}Run comparisons</button>
+</div>
+<div class="proof-status"><p><b data-failed>0</b> failed · <b data-left>${coverage.paired}</b> unexecuted</p><button class="btn sm" type="button" data-inspect hidden>Inspect first failure</button>${engine("Ready to compare")}</div>
+<p class="proof-key">${coverage.exact} full commands · <b>−</b> ${coverage.transformed} with file flags removed · <b>+</b> ${coverage.supplemental} supplemental</p>
+<div class="wall" role="group" aria-label="Comparisons. Use the arrow keys to select a command.">${groups.map(({ c, list }) => `<div class="wall-group"><h5>${c}</h5><div>${list.map(({ r, i }) => {
+  const label = `${i + 1} · ${r.id} · ${r.kind} · ${c}`;
+  return `<button type="button" data-run="${i}" data-case="${r.id}" tabindex="${i === 0 ? 0 : -1}" data-state="wait" aria-pressed="${i === 0}" aria-label="${label}" title="${label}">${print(r.sha256)}${r.kind === "exact" ? "" : `<span aria-hidden="true">${r.kind === "supplemental" ? "+" : "−"}</span>`}</button>`;
+}).join("")}</div></div>`).join("")}</div>
+<div class="hashes"><p data-basis></p><code class="hash-line" data-command tabindex="0">Select a comparison</code>
+<dl><div><dt>Native stdout</dt><dd data-native>Waiting</dd></div><div><dt>Browser stdout</dt><dd data-mine>Waiting</dd></div></dl>
+<small data-took role="status"></small>
+<details><summary>Inputs, stderr and file hashes</summary><pre data-detail></pre></details></div>
+<div class="proof-scope">
+<p>${coverage.all} README examples include ${coverage.commands} xtask commands. The browser runs ${coverage.exact} in full. It can run ${coverage.transformedOnly} more after removing file flags. The remaining ${coverage.nativeOnly} need a native build. The other ${coverage.other} examples use separate programs.</p>
+<details><summary>Which commands can’t run in full?</summary><ul>${notes}</ul></details>
+<details><summary>Engine, recording and input versions</summary><pre>${escape(build)}</pre><pre data-assets></pre></details>
+</div>`;
 
 /* ---------- Cut and resume ---------- */
 /**
@@ -68,7 +98,6 @@ const KEY: [name: string, bytes: number, what: string][] = [
   ["Origin", 8, "Who sent it"],
   ["Sequence", 8, "Its nth message"],
 ];
-const dots = (n: number, cls = "") => `<span class="dots ${cls}" aria-hidden="true">${"<i></i>".repeat(n)}</span>`;
 
 /* ---------- A real train ---------- */
 const MARKS: [name: string, low: number, high: number][] = [["Rigid train", 26.77, 27.67], ["All 107 vehicles", 26.17, 27.08]];
@@ -79,24 +108,24 @@ const RECORDINGS = ["Ground and wheel speed", "Coupler force", "Brake cylinder p
 
 export const renderProof = () =>
   chapterOpen(proof, panel, [
-    ["77 of 77", "documented runs, byte for byte the same here", "#parity"],
+    [`${coverage.exact} of ${coverage.commands}`, "README commands you can run in full here", "#parity"],
     ["1 bit", "changed in a saved run is enough to get it refused", "#resume"],
-    ["178 bugs", "planted on purpose, for the tests to catch", "#behind"],
+    [`${coverage.outputFiles} files`, "checked as well as the printed reports", "#parity"],
   ]) +
   section({
     id: "parity",
     label: "Same bytes",
-    title: "77 native runs, *repeated in your browser*",
-    lede: "Each tile is one command from the documentation. Its bars are drawn from the hash of the native program’s output, and it lights up when your browser produces the same one.",
+    title: `${coverage.paired} comparisons, *run in your browser*`,
+    lede: "Pick a tile to inspect its command. The bars show a piece of the native report’s hash. A match requires the expected exit, both output streams and every listed file.",
     more: ["How the page is built", `${repo}/tree/main/web`],
     body: figure({
       name: "parity",
       live: true,
       kind: "live",
-      chips: ["SHA-256", "4 MB of reports"],
-      finding: "Freight, crews, fuel, yards and refusals: *the same output, to the byte*",
+      chips: ["SHA-256", "Synthetic examples"],
+      finding: "Do both engines give *the same answer?*",
       body: wall,
-      how: "The native program ran every command first and its hashes were recorded. This tab runs the same Rust source, compiled to WebAssembly, on the same input files and hashes what it prints.",
+      how: "The native program ran each tile first. This tab runs WebAssembly on the same inputs and passes verified checkpoints to later commands. A shortened command gets no credit for files it skips. This comparison covers one native build.",
     }),
   }) +
   section({
@@ -134,9 +163,9 @@ export const renderProof = () =>
     label: "Behind the code",
     title: "What it takes *to be this sure*",
     body: `<ul class="cards three proofs">${[
-      `<li class="card">${dots(178, "bugs")}<b>178</b><h4>planted bugs</h4><p>Deliberate faults behind switches, each one there for a test to catch.</p></li>`,
+      `<li class="card"><span class="lock" aria-hidden="true">SHA-256</span><b>32 bytes</b><h4>per output hash</h4><p>Changing a single byte in a saved run changes the hash the browser checks.</p></li>`,
       `<li class="card"><span class="versus" aria-hidden="true"><i>solver</i><i>checker</i></span><b>2 crates</b><h4>for every freight plan</h4><p>One makes the plan. The other checks it without trusting the first.</p></li>`,
-      `<li class="card"><span class="lock" aria-hidden="true">unsafe_code = "forbid"</span><b>0 lines</b><h4>of unsafe Rust</h4><p>Forbidden across the whole workspace, with 2,406 tests running on it.</p></li>`,
+      `<li class="card"><span class="lock" aria-hidden="true">unsafe_code = "forbid"</span><b>0 lines</b><h4>of unsafe Rust</h4><p>The workspace forbids unsafe Rust.</p></li>`,
     ].join("")}</ul>`,
   }) +
   section({

@@ -1,7 +1,7 @@
 import { art } from "./art";
 import { chapters } from "./chapters";
 import { clock, why } from "./clock";
-import { digestOf, force, held, must, plain, span, usd } from "./facts";
+import { coverage, digestOf, force, held, must, plain, span, usd } from "./facts";
 import { readme, repo } from "./layout";
 import { engine, gauge, icon, playButton, range, tabs, title, type ICONS } from "./parts";
 import { play } from "./play";
@@ -19,10 +19,10 @@ const spots: [spot: string, gauge: string, head: string, value: string, to: stri
 ];
 const stats: [icon: keyof typeof ICONS, value: string, label: string, to: string][] = [
   ["map", "41,795", "real rail links to race a train across", "#race"],
-  ["check", "77 of 77", "native runs matched byte for byte in your browser", "#parity"],
+  ["check", `${coverage.exact} of ${coverage.commands}`, "README commands you can replay in full", "#parity"],
   ["clock", "1 ms", "ticks, with one legal order for every event", "#order"],
   ["cube", "775", "plans checked live for two agents to explore", "#gym"],
-  ["shield", "2,406", "tests, and 178 planted bugs to test them", "#behind"],
+  ["shield", `${coverage.outputFiles}`, "files checked alongside the printed reports", "#parity"],
 ];
 
 const hero = () => `

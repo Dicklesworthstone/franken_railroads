@@ -1,7 +1,8 @@
 /** The playground: edit a documented scenario, run it, and list the results that moved. */
 import type { Preset } from "../play";
 import { command, strip } from "./engine";
-import { inputs, recorded, type Recorded } from "./parity";
+import { attempts, difference, disposition, identify, inputSet, measure, tokens, type Recording } from "../proof-record";
+import { describe, recordings } from "./parity";
 import { embedded } from "./util";
 
 type Leaf = [path: string, value: string];
@@ -49,41 +50,79 @@ export default function mount(root: HTMLElement) {
   const tries = $<HTMLElement>("[data-tries]"), moved = $<HTMLElement>("[data-moved]"), verdict = $<HTMLElement>("[data-verdict]"), full = $<HTMLElement>("[data-out]");
   const bar = strip(root);
   const before = new Map<string, Leaf[]>();
-  let all: Recorded | null = null;
+  const sequence = attempts();
+  const lamp = $<HTMLElement>("[data-engine]");
+  const say = $<HTMLElement>("[data-ran]");
+  say.setAttribute("role", "status");
+  let all: Recording | undefined;
   let now = presets[0]!;
-  let serial = 0;
-
   const original = () => all!.files[now.file]!;
-  const args = () => now.args.split(" ");
-  async function baseline() {
-    if (!before.has(now.id)) {
-      const a = await command(args(), inputs(all!, args()));
-      before.set(now.id, leaves(JSON.parse(a.out)));
-    }
-    return before.get(now.id)!;
+
+  function clear(state: string, message: string) {
+    root.dataset.play = state;
+    verdict.textContent = message;
+    moved.replaceChildren();
+    full.textContent = "";
+    lamp.dataset.engine = "idle";
+    say.textContent = message;
   }
-  async function run() {
-    const mark = ++serial, text = area.value;
+
+  const retry = () => { void run(); };
+  // Capture every choice at dispatch time. An older baseline can never fill
+  // a newer preset's cache or overwrite edits typed while it was running.
+  async function run(asWritten = false) {
+    recordings.forget(retry);
+    const attempt = sequence.begin();
+    root.dataset.attempt = String(attempt.id);
+    const p = now, text = area.value;
+    $("[data-line]").textContent = `cargo xtask ${p.args}`;
+    clear("busy", all ? "Checking scenario" : "Loading scenarios");
     try {
-      JSON.parse(text);
-    } catch (error) {
-      root.dataset.play = "bad";
-      verdict.textContent = "That isn’t valid JSON yet";
-      moved.innerHTML = `<p class="quiet">${escape((error as Error).message)}</p>`;
-      return;
-    }
-    bar.busy();
-    try {
-      const was = await baseline();
-      const a = await command(args(), { ...inputs(all!, args()), [now.file]: text });
-      if (mark !== serial) return;
+      if (!all) {
+        area.disabled = true;
+        const proof = await recordings.read();
+        if (!attempt.active()) return;
+        all = proof;
+        area.disabled = false;
+        open(p, asWritten);
+        return;
+      }
+      try {
+        JSON.parse(text);
+      } catch (error) {
+        clear("bad", "That isn’t valid JSON yet");
+        moved.textContent = describe(error);
+        return;
+      }
+      bar.busy();
+      const args = p.args.split(" ");
+      const row = all.runs.find(r => r.kind === "exact" && tokens(r.args) === tokens(args) && r.inputs.includes(p.file));
+      if (!row) throw Error("No recorded baseline for this file.");
+      const inputs = inputSet(all, row);
+      const options = { cancelled: () => !attempt.active(), replyMs: 15_000, verifyPair: true };
+      const same = text === all.files[p.file];
+      let was = before.get(p.id);
+      let baseline;
+      if (!was || same) {
+        baseline = await command(args, inputs, true, options);
+        if (!attempt.active()) return;
+        const reason = disposition(row, baseline) ?? difference(row, await measure(baseline, identify));
+        if (!attempt.active()) return;
+        if (reason) throw Error(`Native baseline differs in ${reason}.`);
+        was = leaves(JSON.parse(baseline.out));
+        before.set(p.id, was);
+      }
+      const a = same ? baseline! : await command(args, { ...inputs, [p.file]: text }, true, options);
+      if (!attempt.active()) return;
       let report: unknown = null;
       try {
         report = JSON.parse(a.out);
-      } catch {}
+      } catch {
+        if (a.code === 0 || !a.err.trim()) throw Error("The engine returned an incomplete report.");
+      }
+      if (a.code < 0 || a.code > 125) throw Error(`The command stopped with exit ${a.code}.`);
       full.textContent = report ? JSON.stringify(report, null, 2) : a.err.trim();
       root.dataset.play = a.code ? "refused" : "done";
-      const same = text === original();
       if (!report) {
         verdict.textContent = "The engine refused it";
         moved.innerHTML = `<p class="refusal-text">${escape(a.err.trim())}</p>`;
@@ -103,13 +142,20 @@ export default function mount(root: HTMLElement) {
           if (row) row.more++;
           else rows.set(same, { path, was: from, is: to, more: 0 });
         }
-        const list = [...rows.values()], edit = edited(original(), text);
+        const list = [...rows.values()], edit = edited(all.files[p.file]!, text);
         moved.innerHTML = `${edit ? `<p class="edit"><small>You changed${edit[0] ? ` <code>${escape(edit[0])}</code>` : ""}</small><s>${escape(edit[1])}</s><b>${escape(edit[2])}</b></p>` : ""}<ul>${list.slice(0, 60).map((r) => `<li><code>${escape(r.path)}${r.more ? `<i>and ${r.more} more</i>` : ""}</code><span>${r.was ? `<s>${escape(r.was)}</s>` : ""}${r.is ? `<b>${escape(r.is)}</b>` : "<em>gone</em>"}</span></li>`).join("")}</ul>${list.length > 60 ? `<p class="quiet">The first 60 are listed. The full output has the rest.</p>` : ""}`;
         moved.scrollTop = 0;
       }
-      bar.done([a.code ? `Exit ${a.code}` : "Accepted", `${a.out.length.toLocaleString("en-US")} bytes`], a.ms, args());
+      const label = same ? `Native match · exit ${a.code}` : a.code ? `Edited · exit ${a.code}` : "Edited · accepted";
+      const bytes = new TextEncoder().encode(a.out).length;
+      bar.done([label, `${group(bytes)} stdout bytes`], a.ms, args);
     } catch (error) {
-      bar.failed(error);
+      if (!attempt.active()) return;
+      clear("failed", "Run unavailable");
+      recordings.retryWith(retry);
+      bar.failed(error, `${describe(error)} Press Run to retry.`);
+    } finally {
+      attempt.end();
     }
   }
   /** How far down a character sits once long lines have wrapped, measured on a hidden copy. */
@@ -127,6 +173,7 @@ export default function mount(root: HTMLElement) {
     now = p;
     for (const b of root.querySelectorAll<HTMLElement>("[data-preset]")) b.setAttribute("aria-pressed", String(b.dataset.preset === p.id));
     $("[data-file]").textContent = p.file.split("/").at(-1)!;
+    if (!all) return void run(asWritten);
     area.value = original();
     area.scrollTop = area.scrollLeft = 0;
     tries.replaceChildren(
@@ -152,23 +199,26 @@ export default function mount(root: HTMLElement) {
     if (first && !asWritten) first.click();
     else void run();
   }
-  for (const b of root.querySelectorAll<HTMLElement>("[data-preset]")) b.addEventListener("click", () => all && open(presets.find((p) => p.id === b.dataset.preset)!));
-  $("[data-run]").addEventListener("click", () => void run());
-  $("[data-reset]").addEventListener("click", () => all && open(now, true));
+  for (const b of root.querySelectorAll<HTMLElement>("[data-preset]")) {
+    b.addEventListener("click", () => open(presets.find(p => p.id === b.dataset.preset)!));
+  }
+  function submit() {
+    retry();
+    recordings.retryPeers();
+  }
+  $("[data-run]").addEventListener("click", submit);
+  $("[data-reset]").addEventListener("click", () => open(now, true));
   area.addEventListener("input", () => {
+    sequence.cancel();
+    recordings.forget(retry);
+    clear("editing", "Edited · press Run to compare");
     for (const x of tries.children) x.setAttribute("aria-pressed", "false");
   });
   area.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
       e.preventDefault();
-      void run();
+      submit();
     }
   });
-  recorded().then(
-    (r) => {
-      all = r;
-      open(now);
-    },
-    (error) => bar.failed(error),
-  );
+  open(now);
 }

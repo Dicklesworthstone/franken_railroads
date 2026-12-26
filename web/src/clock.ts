@@ -1,5 +1,5 @@
 /** The section after the hero: one freight day on one clock, and what a late track job does to it. */
-import { verbs } from "./facts";
+import { coverage, verbs } from "./facts";
 import { engine, figure, gauge, icon, range, seg, title } from "./parts";
 
 export const clock = () => `
@@ -45,10 +45,10 @@ export function why(kinds: string[], digest: string, refusal: string): string {
     },
     {
       wide: true,
-      title: "The same bytes on any machine",
-      say: "Your browser just ran a railroad and hashed the report. The native program’s report has the same hash.",
+      title: "Compare two reports",
+      say: "Your browser runs a railroad and hashes the report. Compare that hash with the native program’s result.",
       to: "#parity",
-      link: "Check all 77 runs yourself",
+      link: `Explore ${coverage.paired} comparisons`,
       picture: `<div class="twins" data-fig="twin" data-want="${digest}"><p><small>Native program</small><code>${digest.slice(0, 32)}</code></p><p><small>Your browser</small><code data-got>waiting</code></p></div>`,
     },
     {

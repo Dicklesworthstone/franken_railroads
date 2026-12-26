@@ -112,8 +112,10 @@
   background: var(--east);
   box-shadow: 0 0 12px 1px rgb(126 232 199 / 0.55);
 }
-[data-engine="failed"] .lamp {
+[data-engine="failed"] .lamp,
+[data-wall="differs"] .lamp {
   background: #ff6a52;
+  box-shadow: none;
 }
 .engine p {
   flex: 1;
@@ -1469,6 +1471,43 @@ svg.cash text.paid.candidate {
   gap: 1rem 3rem;
   margin-bottom: 1.4rem;
 }
+.proof-status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  align-items: center;
+}
+.proof-status .engine {
+  margin: 0;
+  flex: 1 1 20rem;
+  padding-block: 0.45rem;
+  overflow-wrap: anywhere;
+}
+.proof-status > p, .proof-key, .proof-scope, .hashes p, .hashes summary {
+  font-size: 0.92rem;
+  color: var(--muted);
+}
+.proof-key, .proof-scope {
+  margin-block: 1rem;
+}
+.proof-key b, .hashes p {
+  color: #ddd0ff;
+}
+.proof-scope li {
+  margin: 0.7rem 0 0.9rem;
+}
+.proof-scope code, .proof-scope pre, .hashes pre {
+  display: block;
+  margin-top: 0.45rem;
+  font: 500 0.78rem/1.6 var(--mono);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.proof-scope summary, .hashes summary {
+  cursor: pointer;
+  padding: 0.65rem 0;
+  color: var(--soft);
+}
 .wall-top .btn {
   margin-left: auto;
 }
@@ -1510,6 +1549,7 @@ svg.cash text.paid.candidate {
   gap: 5px;
 }
 .wall button {
+  position: relative;
   width: 3.4rem;
   height: 2.75rem;
   padding: 0.4rem 0.45rem;
@@ -1517,6 +1557,16 @@ svg.cash text.paid.candidate {
   border-radius: 0.55rem;
   background: rgb(0 0 0 / 0.35);
   transition: border-color 0.25s, background-color 0.25s, translate 0.25s var(--ease);
+}
+.wall button span {
+  position: absolute;
+  right: -1px;
+  top: -1px;
+  width: 1rem;
+  border-radius: 0.3rem;
+  background: #342849;
+  color: #ddd0ff;
+  font: 700 0.85rem/1rem var(--mono);
 }
 .wall button svg {
   width: 100%;
@@ -1537,6 +1587,23 @@ svg.cash text.paid.candidate {
 }
 .wall [data-state="differs"] {
   border-color: #ff6a52;
+  background: rgb(255 106 82 / 0.18);
+}
+.wall [data-state="differs"] svg {
+  fill: #ff9b8a;
+}
+.wall [data-state="blocked"] {
+  border-style: dashed;
+}
+.wall button:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .wall button, .wall button svg, .wall button:hover {
+    transition: none;
+    translate: none;
+  }
 }
 .wall button[aria-pressed="true"] {
   border-color: #fff;
@@ -1551,10 +1618,10 @@ svg.cash text.paid.candidate {
 }
 .hash-line {
   display: block;
-  overflow-x: auto;
-  padding-bottom: 0.7rem;
+  padding-block: 0.5rem;
   font-size: 0.84rem;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
   color: #ddd0ff;
   scrollbar-width: thin;
 }
@@ -2400,7 +2467,7 @@ svg.cash text.paid.candidate {
     border-radius: 1.1rem;
     background: rgb(255 255 255 / 0.03);
   }
-  /* One grid for all 77 runs. The command shows under it when a tile is tapped. */
+  /* One grid for all runs. The command shows under it when a tile is tapped. */
   .wall {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(2.75rem, 1fr));

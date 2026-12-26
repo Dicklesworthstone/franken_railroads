@@ -66,7 +66,7 @@ const cards: Card[] = [
     colour: "#ff7a3d",
     headline: "Every train, crew and dollar *on one clock.*",
     line: "A freight railroad simulator in Rust. Open the page and run the real one in your browser.",
-    facts: ["1 ms ticks", "77 of 77 runs identical", "Open source"],
+    facts: ["1 ms ticks", "Replay in your browser", "Open source"],
   },
   {
     name: "network",

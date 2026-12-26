@@ -4,6 +4,8 @@
  */
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import { checkInputs, fingerprint } from "../scripts/proof-recording";
+import { comparisons, recordingBytes } from "./facts";
 import { chapters } from "./chapters";
 import { home, homeNav, searchRows } from "./home";
 import { national } from "./national";
@@ -62,9 +64,19 @@ const asset = (name: string, data: string | Uint8Array) => {
 };
 // The engine is the repository's own commands, compiled by engine/build.sh. The engine, the rail map
 // and the documented scenarios are fetched only when a figure asks for them.
-const wasm = asset("frr.wasm", readFileSync(join(root, "engine/dist/frr.wasm")));
+const wasmBytes = readFileSync(join(root, "engine/dist/frr.wasm"));
+await checkInputs(comparisons, wasmBytes);
+const wasmSha = fingerprint(wasmBytes).sha256;
+const runsSha = fingerprint(recordingBytes).sha256;
+const pins = {
+  __WASM_SHA__: JSON.stringify(wasmSha),
+  __WASM_SIZE__: String(wasmBytes.length),
+  __RUNS_SHA__: JSON.stringify(runsSha),
+  __PROOF_PAIR__: JSON.stringify(wasmSha + "/" + runsSha),
+};
+const wasm = asset("frr.wasm", wasmBytes);
 const rails = asset("rails.json", readFileSync(join(root, "media/rails.json")));
-const runs = asset("runs.json", readFileSync(join(root, "data/recorded/parity.json")));
+const runs = asset("runs.json", recordingBytes);
 async function bundled(entry: string, define: Record<string, string> = {}, plugins = [three]) {
   const bundle = await Bun.build({
     entrypoints: [join(root, entry)],
@@ -87,7 +99,7 @@ async function bundled(entry: string, define: Record<string, string> = {}, plugi
   }
   return start;
 }
-const worker = await bundled("src/client/worker.ts");
+const worker = await bundled("src/client/worker.ts", pins);
 /* The 3D stage: the line and its cars in one file, and the ground in tiles fetched as the train nears them. */
 const pack = readFileSync(join(root, "data/stage/ground.bin"));
 const ground = `/assets/ground-${hash(pack)}`;
@@ -130,6 +142,7 @@ const stage = {
   source: modelCode,
 };
 const client = await bundled("src/client/home.ts", {
+  ...pins,
   __WASM__: JSON.stringify(wasm),
   __WORKER__: JSON.stringify(worker),
   __RAILS__: JSON.stringify(rails),
@@ -217,6 +230,7 @@ const nationalData = {
 const nationalClient = await bundled(
   "src/national/app.ts",
   {
+    ...pins,
     __WASM__: JSON.stringify(wasm),
     __WORKER__: JSON.stringify(worker),
     __NATIONAL__: JSON.stringify(nationalData),
