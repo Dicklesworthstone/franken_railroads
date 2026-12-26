@@ -2946,6 +2946,7 @@ dependencies = [
  "frr-src",
  "frr-store",
  "frr-verbs",
+ "quote",
  "rustix",
  "serde",
  "serde_json",
