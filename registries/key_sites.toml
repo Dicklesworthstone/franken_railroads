@@ -31,6 +31,7 @@ types = [
     "EffectId", "DelegationId", "IssuerId", "RegisteredOperationId", "DelegationRef",
     "DoaRowRef", "OfficerRef", "DestinationRef", "KillSwitchRef", "CalibRef", "SetRef",
     "LaneRef", "RateScopeRef", "ConnectorKey", "RouteRef", "PremiseRef",
+    "QualifiedRoleRef", "BrakeTestRuleRef", "ExceptionRef",
 ]
 
 [[site]]

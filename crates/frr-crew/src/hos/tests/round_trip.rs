@@ -1,3 +1,5 @@
+#![cfg(test)]
+
 //! All fixtures below are synthetic. No rule row is claimed to be operative.
 use super::*;
 

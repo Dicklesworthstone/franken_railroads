@@ -1,3 +1,5 @@
+#![cfg(test)]
+
 //! Synthetic authored plans and a finite table of paired replay observations.
 //! No simulation, production checker or calibration claim is implied.
 use super::*;

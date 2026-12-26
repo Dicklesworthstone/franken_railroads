@@ -1,3 +1,5 @@
+#![cfg(test)]
+
 //! §20 factual schema and pinned rule regression cases.
 mod round_trip;
 mod schema;

@@ -1,3 +1,5 @@
+#![cfg(test)]
+
 use super::*;
 use fixtures::*;
 use frr_core::{Blake3, quantity::MeasureUnitId};

@@ -488,6 +488,46 @@ fn assert_key_site(site: &str, role: &str, path: &str, key: &str) {
     );
 }
 
+/// A source file called tests.rs can also be a production module. Only an
+/// actual test configuration makes these synthetic constructors test-only.
+#[test]
+fn brake_references_require_registered_sites_outside_test_builds() {
+    let ws = fixture("brake-key-sites");
+    let path = "crates/fixture-runtime/src/tests.rs";
+    let plant = r#"pub fn forge(hash: Blake3) {
+    let _ = QualifiedRoleRef::new_checked(hash);
+    let _ = BrakeTestRuleRef::new_checked(hash);
+    let _ = ExceptionRef::new_checked(hash);
+}
+"#;
+    append(&ws, RUNTIME_LIB, "\nmod tests;\n");
+    let scan = || {
+        caps::run(&Options {
+            repo: ws.clone(),
+            registry: PathBuf::from("registries/regions.toml"),
+            key_sites: root().join(caps::KEY_SITES),
+        })
+        .unwrap()
+    };
+    fs::write(ws.join(path), plant).unwrap();
+    let rejected = only(&scan(), "caps/key-construction");
+    eprintln!("unregistered yard brake references: {rejected:?}");
+    assert_eq!(rejected.len(), 3);
+    for ty in ["QualifiedRoleRef", "BrakeTestRuleRef", "ExceptionRef"] {
+        assert!(
+            rejected.iter().any(|(file, reason)| {
+                file == path
+                    && reason.contains(&format!(
+                        "{ty}::new_checked in fixture_runtime::tests::forge,"
+                    ))
+            }),
+            "missing rejection for {ty}"
+        );
+    }
+    edit(&ws, path, |text| format!("#![cfg(test)]\n{text}"));
+    assert_eq!(scan().exit(), caps::EXIT_OK);
+}
+
 /// The committed guard covers every guarded home module (`frr-core::key` plus
 /// any `extra_homes` such as `frr-core::time::witness` for `RecordStamp`) and
 /// names no type that is not declared there, so a guarded type added without
