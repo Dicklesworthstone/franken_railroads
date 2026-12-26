@@ -20,7 +20,7 @@ COMMANDS = {
     "robot_docs": (0, None, "budget.est_tokens > 0 && len(data.verbs) > 0 && len(data.refusals) > 0"),
     "dp_schema": (0, None, 'data.id == "frr.dp.batch/1"'),
     "triage": (0, None, "data.capabilities.missing > 0 && len(next_actions) > 0"),
-    "doctor": (4, None, "data.summary.asupersync_packages == 1 && len(data.checks) > 0"),
+    "doctor": (4, "RC-618", "data.summary.asupersync_packages == 1 && len(data.checks) > 0"),
     "doctor_plan": (0, None, "data.digest != null && len(data.plan) > 0"),
     "doctor_apply_other": (6, "RC-632", "len(data.executed) == 0"),
     "verbs_decide": (0, None, "data.count > 0 && data.count <= 7"),

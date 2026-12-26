@@ -319,7 +319,8 @@ class CommandIdentity(unittest.TestCase):
         commands = helper["CAB_COMMANDS"]
         self.assertEqual(len({req for _, _, req in commands.values()}), 14)
         refusals = {"mutating_refused": (4, "RC-612"), "release_approve": (7, "RC-312"),
-                    "authority_mint": (7, "RC-312"), "doctor_apply_other": (6, "RC-632")}
+                    "authority_mint": (7, "RC-312"), "doctor_apply_other": (6, "RC-632"),
+                    "doctor": (4, "RC-618")}
         for step, other in itertools.permutations(commands, 2):
             verb, event, req = commands[step]
             mode = "shadow" if step in ("release_approve", "authority_mint") else "sim"
@@ -339,8 +340,9 @@ def exercise_native_audit(scratch):
     plan = dict(identity, steps=[], budget={"byte_budget": 16384})
     rows, frames = [], {}
     refusals = {"mutating_refused": (4, "RC-612"), "release_approve": (7, "RC-312"),
-                "authority_mint": (7, "RC-312"), "doctor_apply_other": (6, "RC-632")}
-    other_exits = {"unknown_verb": 2, "consolidated": 2, "doctor": 4}
+                "authority_mint": (7, "RC-312"), "doctor_apply_other": (6, "RC-632"),
+                "doctor": (4, "RC-618")}
+    other_exits = {"unknown_verb": 2, "consolidated": 2}
     for step, (verb, event, req) in helper["CAB_COMMANDS"].items():
         mode = "shadow" if step in ("release_approve", "authority_mint") else "sim"
         status, code = refusals.get(step, (other_exits.get(step, 0), None))

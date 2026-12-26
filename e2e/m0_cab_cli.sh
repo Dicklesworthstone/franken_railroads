@@ -20,7 +20,7 @@
 #    9. authority_mint      `frr authority mint`: exit 7, RC-312
 #   10. unknown_verb        `frr no-such-verb`: exit 2, no refusal code
 #   11. consolidated        `frr src promote`: exit 2, no refusal code, one intent naming src.admit --promote
-#   12. doctor              `frr doctor`: exit 4 (the fresh state home has no frr directory); MCP, TUI and
+#   12. doctor              `frr doctor`: exit 4, RC-618 (the fresh state home has no frr directory); MCP, TUI and
 #                           annex parity are missing-capability; one asupersync package for frr
 #   13. doctor_plan         `frr doctor plan`: exit 0, one repair under one digest
 #   14. doctor_apply_other  `frr doctor apply <zeros>`: exit 6, RC-632, nothing executed
@@ -121,7 +121,7 @@ e2e_plan --spec - <<JSON
     $(cab authority_mint 7 RC-312 'len(warnings) == 1'),
     $(cab unknown_verb 2 - "$P10"),
     $(cab consolidated 2 - "$P11"),
-    $(cab doctor 4 - "$P12"),
+    $(cab doctor 4 RC-618 "$P12"),
     $(cab doctor_plan 0 - "$P13"),
     $(cab doctor_apply_other 6 RC-632 "$P14"),
     { "step": "envelopes", "kind": "artifact_step", "required": true, "object": "envelopes.json", "predicate": $(_json "$P15") }
