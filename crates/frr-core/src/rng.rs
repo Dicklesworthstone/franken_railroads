@@ -78,6 +78,12 @@ pub enum UsageUnit {
     ConditionDamage,
     /// One inbound inspection per train visit to a specific yard (§17.3).
     YardInspection,
+    /// A hump placement or a flat-yard cut under its pinned service table.
+    YardSort,
+    /// An assembly, rehandle or securement job in the trim pool.
+    YardTrim,
+    /// An inspection of an outbound consist on an air-test server.
+    YardAirTest,
 }
 
 /// Payload-free Gauge colour tag. A tag does not establish the card's evidence.

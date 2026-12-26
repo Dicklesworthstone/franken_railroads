@@ -535,6 +535,7 @@ digest_references! {
     ExecutionReceiptRef, EvidenceArtifactRef, BuildDigest, SnapshotDigest,
     DelegationRef, DoaRowRef, OfficerRef, DestinationRef, KillSwitchRef,
     CalibRef, SetRef, LaneRef, RateScopeRef, ConnectorKey, RouteRef,
+    QualifiedRoleRef, BrakeTestRuleRef, ExceptionRef,
 }
 
 /// BDX-0012 plan-verbatim digest references (§24.3, §28.7, §29.7): public BLAKE3

@@ -70,8 +70,16 @@ pub struct YardState {
     pub(crate) approach: BTreeMap<EntityKey, Inbound>,
     pub(crate) received: BTreeMap<EntityKey, Received>,
     pub(crate) visits: BTreeMap<EntityKey, VisitDwell>,
+    // Physical length is fixed for a visit. Other facts, including holds
+    // and a car's block, may change under the kernel's authority.
+    pub(crate) admitted_mm: BTreeMap<EntityKey, u64>,
     pub(crate) running: BTreeMap<JobToken, Inspection>,
     pub(crate) completed: BTreeMap<JobToken, EntityKey>,
+    pub(crate) work: work::Work,
+    pub(crate) sorting: classify::Sorting,
+    pub(crate) assembly: pull::Assembly,
+    pub(crate) brakes: brake::Testing,
+    pub(crate) connections: dwell::Connections,
 }
 
 impl YardState {
@@ -121,8 +129,14 @@ impl YardState {
             approach: BTreeMap::new(),
             received: BTreeMap::new(),
             visits: BTreeMap::new(),
+            admitted_mm: BTreeMap::new(),
             running: BTreeMap::new(),
             completed: BTreeMap::new(),
+            work: Default::default(),
+            sorting: Default::default(),
+            assembly: Default::default(),
+            brakes: Default::default(),
+            connections: Default::default(),
         })
     }
 
@@ -160,7 +174,7 @@ impl YardState {
         }
         let mut unique = BTreeSet::new();
         for &car in &inbound.cars {
-            if car.kind() != car_kind || !unique.insert(car) {
+            if car.kind() != car_kind || self.visits.contains_key(&car) || !unique.insert(car) {
                 return Err(YardFault::InvalidCar { car });
             }
         }
@@ -239,7 +253,7 @@ impl YardState {
         Ok((next, out))
     }
 
-    fn check_phase(&self, at: EventKey) -> Result<(), YardFault> {
+    pub(crate) fn check_phase(&self, at: EventKey) -> Result<(), YardFault> {
         if at.phase != Phase::Yard {
             return Err(YardFault::WrongPhase(at.phase));
         }
@@ -260,8 +274,11 @@ pub fn transition(
     ev: &YardEvent,
 ) -> Result<(YardState, YardOutputs), YardFault> {
     state.check_phase(at)?;
-    let mut next = state.clone();
     let mut out = YardOutputs::default();
+    if state.work.disposed(ev, &mut out)? {
+        return Ok((state.clone(), out));
+    }
+    let mut next = state.clone();
     match *ev {
         YardEvent::InboundOffered { train } => arrive::offered(&next, input, at, train, &mut out)?,
         YardEvent::ReceivingFull { train } => arrive::hold(&next, input, train, &mut out)?,
@@ -271,6 +288,32 @@ pub fn transition(
         YardEvent::InspectDone { train, done } => {
             inspect::finish(&mut next, at, train, done, &mut out)?
         }
+        YardEvent::SortStart { cut } => classify::start(&mut next, input, at, cut, &mut out)?,
+        YardEvent::SubcutDone { .. } | YardEvent::SortDone { .. } => {
+            classify::finish(&mut next, input, at, ev, &mut out)?
+        }
+        YardEvent::TrackFull { .. } | YardEvent::Overflow { .. } => {
+            classify::signal(&mut next, at, ev, &mut out)?
+        }
+        YardEvent::PullStart { .. } => pull::start(&mut next, input, at, ev, &mut out)?,
+        YardEvent::AssembleDone { outbound, done } => {
+            pull::finish(&mut next, input, at, outbound, done, &mut out)?
+        }
+        YardEvent::BoardingClosed {
+            outbound,
+            stop,
+            block,
+        } => next.close_boarding(
+            at,
+            Boarding {
+                outbound,
+                stop,
+                block,
+            },
+            &mut out,
+        )?,
+        YardEvent::AirTestDone { .. } => brake::finish(&mut next, input, at, ev, &mut out)?,
+        YardEvent::TrainReady { .. } => brake::release(&mut next, input, at, ev, &mut out)?,
         _ => return Err(YardFault::UnsupportedEvent(ev.kind())),
     }
     Ok((next, out))

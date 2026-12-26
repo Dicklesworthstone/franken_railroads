@@ -2,24 +2,27 @@
 //! reservation. It never searches for an alternative assignment on failure.
 use super::*;
 
-fn inbound_length(
+fn inbound_lengths(
     state: &YardState,
     input: &dyn YardInputs,
     train: EntityKey,
-) -> Result<u64, YardFault> {
+) -> Result<(u64, Vec<u64>), YardFault> {
     let invalid = YardFault::InvalidConsist { train };
     let inbound = state.approach.get(&train).ok_or_else(|| invalid.clone())?;
     if input.train_consist(inbound.run) != Some(inbound.consist) {
         return Err(invalid);
     }
-    inbound.cars.iter().try_fold(0u64, |mm, &car| {
+    let mut lengths = Vec::with_capacity(inbound.cars.len());
+    let total = inbound.cars.iter().try_fold(0u64, |mm, &car| {
         let facts = input
             .car(car)
             .filter(|c| c.length_mm > 0)
             .ok_or(YardFault::InvalidCar { car })?;
+        lengths.push(facts.length_mm);
         mm.checked_add(facts.length_mm)
             .ok_or(YardFault::LimitExceeded)
-    })
+    })?;
+    Ok((total, lengths))
 }
 
 fn reservation(
@@ -68,7 +71,7 @@ pub(crate) fn hold(
     if reservation(state, input, train)?.is_some() {
         return Err(YardFault::MissingReservation { train });
     }
-    let length = inbound_length(state, input, train)?;
+    let (length, _) = inbound_lengths(state, input, train)?;
     let mut longest = None;
     for track in &state.layout.receiving {
         let current = &state.tracks[state.track_slot(track.id)?];
@@ -115,7 +118,7 @@ pub(crate) fn assign(
     {
         return Err(missing);
     }
-    let length = inbound_length(state, input, train)?;
+    let (length, lengths) = inbound_lengths(state, input, train)?;
     if length > spec.clear_mm {
         return Err(YardFault::OverCapacity {
             track,
@@ -135,8 +138,8 @@ pub(crate) fn assign(
             return Err(YardFault::InvalidCar { car });
         }
     }
-    for &car in &cars {
-        if state.visits.contains_key(&car) {
+    for (&car, mm) in cars.iter().zip(lengths) {
+        if state.visits.contains_key(&car) || state.admitted_mm.insert(car, mm).is_some() {
             return Err(YardFault::InvalidCar { car });
         }
         let ordinal = state.next_visit(car)?;

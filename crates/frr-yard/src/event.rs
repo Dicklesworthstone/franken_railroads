@@ -178,6 +178,42 @@ pub enum YardObs {
         train: EntityKey,
         done: JobToken,
     },
+    Sorted {
+        car: EntityKey,
+        track: TrackId,
+        modeled: Tick,
+        committed: EventKey,
+    },
+    Overflowed {
+        car: EntityKey,
+        to: TrackId,
+        rule: OverflowRule,
+        cause: OverflowCause,
+    },
+    TrackFull {
+        track: TrackId,
+    },
+    BoardingClosed {
+        outbound: ServiceRun,
+        stop: u16,
+        block: BlockId,
+    },
+    Assembled {
+        outbound: ServiceRun,
+        done: JobToken,
+    },
+    Tested {
+        record: BrakeTestId,
+        done: JobToken,
+    },
+    Ready {
+        outbound: ServiceRun,
+        release: BrakeReadinessRef,
+    },
+    /// Private disposition only, never an actor report.
+    Superseded {
+        done: JobToken,
+    },
     /// Private disposition only, never an actor report.
     AlreadyCommitted {
         done: JobToken,
@@ -194,6 +230,14 @@ pub enum YardFault {
     UnsupportedEvent(YardEventKind),
     InvalidConsist { train: EntityKey },
     InvalidCar { car: EntityKey },
+    BlockedCut { track: TrackId, blocking: EntityKey },
+    InvalidOrder(CutId),
+    LeadUnavailable(LeadId),
+    ServerUnavailable(ServerRole),
+    MissingClaim(TrackId),
+    StaleOverflow(TrackId),
+    BoardingClosed(BlockId),
+    MissingBrakeEvidence,
     InvalidTiming,
     LimitExceeded,
     InvalidState,

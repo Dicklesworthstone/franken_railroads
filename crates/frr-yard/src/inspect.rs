@@ -1,6 +1,7 @@
 //! Inbound inspection is non-preemptive. No service time is drawn for a
 //! hold or a wait, and changing the queue order never changes a draw address.
 use super::*;
+use crate::work::Activity;
 use frr_core::{
     ids::CardRef,
     key::EntityKindRegistry,
@@ -61,13 +62,76 @@ impl InspectionLaw {
         resolved
             .check_quantiles(service)
             .map_err(|_| SpecFault::DrawRegistry)?;
+        let mut streams = vec![resolved];
+        for activity in [Activity::Sort, Activity::Trim, Activity::AirTest] {
+            let (kind, unit, name, digest, quantiles) = match activity {
+                Activity::Sort => match &layout.sort {
+                    SortSpec::Hump { per_car, .. } => (
+                        3,
+                        UsageUnit::YardSort,
+                        "hump time per car",
+                        per_car.content(),
+                        Some(per_car.content()),
+                    ),
+                    SortSpec::Flat { per_cut, .. } => (
+                        5,
+                        UsageUnit::YardSort,
+                        "flat switching by car and cut count",
+                        per_cut.digest,
+                        None,
+                    ),
+                },
+                Activity::Trim | Activity::AirTest => {
+                    let (role, kind, unit, name) = match activity {
+                        Activity::Trim => (
+                            ServerRole::Trim,
+                            5,
+                            UsageUnit::YardTrim,
+                            "trim time per work order",
+                        ),
+                        _ => (
+                            ServerRole::AirTest,
+                            2,
+                            UsageUnit::YardAirTest,
+                            "air-test duration per attempt",
+                        ),
+                    };
+                    let Some(pool) = layout.servers.iter().find(|p| p.role == role) else {
+                        continue;
+                    };
+                    let digest = pool.service.content();
+                    (kind, unit, name, digest, Some(digest))
+                }
+            };
+            streams.push(
+                ResolvedStream::from_spec(
+                    StreamSpec {
+                        id: activity.stream(layout.id),
+                        meaning: name,
+                        keyed_by: kinds.kind(kind).map_err(|_| SpecFault::DrawRegistry)?,
+                        exogenous: false,
+                        unit,
+                        card: CardRef::from_digest(digest),
+                        colour: ColourTag::Unrated,
+                        beyond_card: false,
+                    },
+                    StreamMeaning {
+                        draws: name.into(),
+                        consumer: "frr-yard".into(),
+                    },
+                    law,
+                    quantiles,
+                )
+                .map_err(|_| SpecFault::DrawRegistry)?,
+            );
+        }
         let registry = StreamRegistry::new(
             kinds,
             [(
                 law,
-                "yard high 16 bits followed by zero-based train visit".into(),
+                "yard high 16 bits followed by zero-based entity visit or job attempt".into(),
             )],
-            [resolved],
+            streams,
         )
         .map_err(|_| SpecFault::DrawRegistry)?;
         Ok(Self {
@@ -76,6 +140,40 @@ impl InspectionLaw {
             world,
             stream,
         })
+    }
+
+    pub(crate) fn duration(
+        &self,
+        yard: YardId,
+        activity: Activity,
+        entity: EntityKey,
+        ordinal: u32,
+        table: &IntQuantileTable,
+    ) -> Result<DurationMs, YardFault> {
+        let draw = DrawKey {
+            world: self.world,
+            stream: activity.stream(yard),
+            entity,
+            ordinal: (u64::from(yard.get() >> 16) << 32) | u64::from(ordinal),
+        };
+        let stream = self
+            .registry
+            .resolve(draw.stream)
+            .map_err(|_| YardFault::InvalidState)?;
+        // Flat switching resolves a cell of the validated, digest-pinned grid.
+        if stream.quantiles().is_some() {
+            stream
+                .check_quantiles(table)
+                .map_err(|_| YardFault::InvalidState)?;
+        }
+        let word = self
+            .registry
+            .draw_u32(&draw)
+            .map_err(|_| YardFault::InvalidState)?;
+        let ms = table.sample(word).map_err(|_| YardFault::InvalidTiming)?;
+        Ok(DurationMs::new(
+            u64::try_from(ms).map_err(|_| YardFault::InvalidTiming)?,
+        ))
     }
 
     fn service(

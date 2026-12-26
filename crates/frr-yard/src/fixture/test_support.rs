@@ -128,3 +128,6 @@ pub fn completion(out: &YardOutputs) -> (EventKey, YardEvent) {
     key.target = *target;
     (key, ev.clone())
 }
+
+#[path = "operations.rs"]
+pub mod operations;
