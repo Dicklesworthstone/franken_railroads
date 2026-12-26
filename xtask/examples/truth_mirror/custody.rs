@@ -36,9 +36,13 @@ impl CanonicalRow for Month {
     }
 }
 
-struct Form55;
+struct Form55(frr_src::SrcId);
 impl Parser for Form55 {
     type Row = Month;
+
+    fn source(&self) -> frr_src::SrcId {
+        self.0.clone()
+    }
 
     fn version(&self) -> ParserVersion {
         ParserVersion(Digest::hash(b"frr.fixture.form55.jsonlines/v1"))
@@ -103,10 +107,11 @@ impl Shortline {
                 to: CivilDate::new(2026, 3, 31).unwrap(),
             },
         );
-        let parsed = checked("Form 55 control", Form55.parse(&snap, &captured))?;
+        let parser = Form55(schema.source.clone());
+        let parsed = checked("Form 55 control", parser.parse(&snap, &captured))?;
         let interp = Interpretation {
             snapshot: snap.id(),
-            parser: Form55.version(),
+            parser: parser.version(),
             schema: schema.clone(),
             canonical: parsed.digest,
         };
@@ -114,7 +119,7 @@ impl Shortline {
         let importer = SyntheticImport::new(self.origin(), schema);
         let (synth, actual) = checked(
             "synthetic import",
-            importer.admit(&rendered, &snap, &Form55, parts(&interp)),
+            importer.admit(&rendered, &snap, &parser, parts(&interp)),
         )?;
         let mut store = MemoryStore::new();
         let scope = DefaultScope("form55/system-month".into());
@@ -172,7 +177,7 @@ fn canonical_month_needs_a_unique_key_and_the_captured_period() {
                 to: date,
             },
         );
-        Form55.parse(&snapshot, &Captured(bytes))
+        Form55(form.contract().schema.source.clone()).parse(&snapshot, &Captured(bytes))
     };
     let line = format!("{}\n", sample(Series::TrainMiles)["expected"][0]);
     let bytes = line.as_bytes();

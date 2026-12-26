@@ -131,9 +131,15 @@ mod waybill {
 
     /// A minimal fixture parser using the ordinary Parser and BlobStore
     /// interfaces. Neither the bytes nor the parser distinguish provenance.
-    struct Lines;
+    struct Lines {
+        source: frr_src::SrcId,
+        change_rows_after_digest: bool,
+    }
     impl Parser for Lines {
         type Row = Line;
+        fn source(&self) -> frr_src::SrcId {
+            self.source.clone()
+        }
         fn version(&self) -> ParserVersion {
             ParserVersion(d(72))
         }
@@ -159,7 +165,11 @@ mod waybill {
                 let (name, miles) = line.split_once(',').ok_or_else(bad)?;
                 rows.push(Line(name.to_owned(), miles.parse().map_err(|_| bad())?));
             }
-            Ok(CanonicalTable::new(rows))
+            let mut table = CanonicalTable::new(rows);
+            if self.change_rows_after_digest {
+                table.rows.clear();
+            }
+            Ok(table)
         }
     }
 
@@ -185,10 +195,14 @@ mod waybill {
         assert_eq!(received, captured.0);
         let schema = rendered.rule().schema.clone();
         let snap = acquisition(&captured.0, schema.clone());
-        let parsed = Lines.parse(&snap, &captured).unwrap();
+        let parser = Lines {
+            source: schema.source.clone(),
+            change_rows_after_digest: false,
+        };
+        let parsed = parser.parse(&snap, &captured).unwrap();
         let interp = Interpretation {
             snapshot: snap.id(),
-            parser: Lines.version(),
+            parser: parser.version(),
             schema: schema.clone(),
             canonical: parsed.digest,
         };
@@ -199,8 +213,26 @@ mod waybill {
             run_namespace: spec.namespace,
         };
         let importer = SyntheticImport::new(expected, schema.clone());
+        let foreign = Lines {
+            source: frr_src::SrcId::new("SRC-US-028").unwrap(),
+            change_rows_after_digest: false,
+        };
+        assert_eq!(
+            importer.admit(&rendered, &snap, &foreign, parts(&interp)),
+            Err(ImportError::WrongScope),
+            "an adapter for another source cannot admit identical bytes"
+        );
+        let stale = Lines {
+            source: schema.source.clone(),
+            change_rows_after_digest: true,
+        };
+        assert_eq!(
+            importer.admit(&rendered, &snap, &stale, parts(&interp)),
+            Err(ImportError::WrongInterpretation),
+            "a substituted table cannot carry forward the old digest"
+        );
         let (synth, synthetic_interp) = importer
-            .admit(&rendered, &snap, &Lines, parts(&interp))
+            .admit(&rendered, &snap, &parser, parts(&interp))
             .unwrap();
         assert_eq!(synthetic_interp, interp);
         assert_eq!(synth.interpretation(), real.interpretation());
@@ -224,7 +256,7 @@ mod waybill {
                 SyntheticImport::new(other, schema.clone()).admit(
                     &rendered,
                     &snap,
-                    &Lines,
+                    &parser,
                     parts(&interp)
                 ),
                 Err(ImportError::WrongScope)
@@ -232,7 +264,7 @@ mod waybill {
         }
         let other = acquisition(b"L1,13\nL2,7\n", schema.clone());
         assert!(matches!(
-            importer.admit(&rendered, &other, &Lines, parts(&interp)),
+            importer.admit(&rendered, &other, &parser, parts(&interp)),
             Err(ImportError::WrongSnapshot)
         ));
         let changed = SchemaVersion {
@@ -240,13 +272,18 @@ mod waybill {
             ..schema.clone()
         };
         assert!(matches!(
-            SyntheticImport::new(expected, changed).admit(&rendered, &snap, &Lines, parts(&interp)),
+            SyntheticImport::new(expected, changed).admit(
+                &rendered,
+                &snap,
+                &parser,
+                parts(&interp)
+            ),
             Err(ImportError::WrongScope)
         ));
         let mut substituted = parts(&interp);
         substituted.interpretation = InterpretationId(d(99));
         assert!(matches!(
-            importer.admit(&rendered, &snap, &Lines, substituted),
+            importer.admit(&rendered, &snap, &parser, substituted),
             Err(ImportError::WrongInterpretation)
         ));
 
