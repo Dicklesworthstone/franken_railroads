@@ -208,18 +208,33 @@ jobs:
       # and never invoke cargo. Without this step all three were runner faults
       # in run 51900619120. Each script selects its own rows by id.
       # A survived mutant or a missing report is judged by those scripts, so
-      # this step never stops the job.
+      # the mutation run itself never stops the job. A mutant test build also
+      # rebuilds its package's binaries into the shared target dir. In run
+      # 51970290093, m0_tier_potency's toy baseline ran the
+      # mut-tier-toy-grade-sign frr-harness. The binaries the scripts call are
+      # copied aside first, put back afterwards, and must match their
+      # pre-mutation bytes.
       - name: Produce the mutation report the DR and tier scripts read
         shell: bash
         run: |
           set +e
           set -uo pipefail
+          bins="$RUNNER_TEMP/bins-before"
+          mkdir -p "$bins"
+          find "$CARGO_TARGET_DIR/debug" -maxdepth 1 -type f -perm -u+x -exec cp -p {} "$bins/" \;
+          (cd "$bins" && sha256sum -- *) > "$RUNNER_TEMP/bins-before.sha256"
           rch exec -- cargo run -p xtask --locked -- mutants \
             --only mut-dr-13-midpoint --only mut-dr-14-units \
             --only mut-dr-p12-clamp --only mut-dr-p12-smear-as-utc \
             --only mut-tier-toy-grade-sign \
             --report target/mutants/report.json
           echo "[e2e-ci] mutants exit=$? report=$(test -s target/mutants/report.json && echo present || echo missing)"
+          echo "[e2e-ci] binaries the mutation run replaced:"
+          (cd "$CARGO_TARGET_DIR/debug" && sha256sum --check --quiet "$RUNNER_TEMP/bins-before.sha256")
+          set -e
+          # --remove-destination: cargo hard-links target/debug/<bin> to its deps artifact.
+          cp -p --remove-destination "$bins"/* "$CARGO_TARGET_DIR/debug/"
+          (cd "$CARGO_TARGET_DIR/debug" && sha256sum --check --quiet "$RUNNER_TEMP/bins-before.sha256")
       - name: Run the e2e scripts
         shell: bash
         run: |
