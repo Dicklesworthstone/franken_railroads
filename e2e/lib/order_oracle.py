@@ -32,7 +32,7 @@ def same(check, where, expected, actual):
     """Fail at the first field, including JSON type and missing/extra keys."""
     if type(expected) is type(actual):
         if isinstance(expected, dict):
-            same(check, where + ".keys", sorted(expected), sorted(actual))
+            same(check, f"{where}.keys", sorted(expected), sorted(actual))
             for key, value in expected.items():
                 same(check, f"{where}.{key}", value, actual[key])
             return
