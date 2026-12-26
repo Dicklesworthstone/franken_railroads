@@ -4,7 +4,7 @@ use super::pack::Segment;
 use super::pack::{UP, hash};
 use frr_claim::{
     claim::registered_refusal_by_name,
-    reduce::{RecipeBody, reduce_ratio},
+    reduce::{Contribution, RecipeBody, reduce_ratio},
     scope::{EventRuleRef, ExclusionRuleRef},
 };
 use frr_core::{ContentHash, quantity::Rational, refusal::Refusal};
@@ -167,9 +167,52 @@ fn visit_rules_and_end_week_edges() {
     );
 }
 
+fn dwell_pair(start: &Event, minutes: i64, body: &RecipeBody) -> (Contribution, Contribution) {
+    let key = format!("{}@{}", start.car, start.at);
+    let pop = body.reporter_perimeter;
+    // Convert only the extensive numerator to car-hours.
+    let mut hours = UP.cell(&key, "car-minutes", minutes, pop).part;
+    hours.value = frr_claim::reduce::Quantity::new(
+        Rational::new(minutes.into(), 60).unwrap(),
+        frr_core::ids::UnitRef::from_digest(hash("car-hours")),
+        body.numerator.unwrap(),
+    );
+    (hours, UP.cell(&key, "visits", 1, pop).part)
+}
+
+#[test]
+fn inventory_denominator_needs_paired_support() {
+    let body = UP.body();
+    let trace = UP.rows::<Event>();
+    let start = |car: &str| {
+        trace
+            .iter()
+            .find(|e| e.car == car && body.start_events.contains(&e.rule()))
+            .unwrap()
+    };
+    let (c1, v1) = dwell_pair(start("C1"), 18 * 60, &body);
+    let (c2, v2) = dwell_pair(start("C2"), 30 * 60, &body);
+    let (excluded, v3) = dwell_pair(start("R1"), 0, &body);
+    let num = [c1, c2, excluded];
+    let den = [v1, v2, v3];
+
+    // An extra unpaired denominator is a support error. It never tests
+    // whether the answer discriminates the wrong divisor from the right one.
+    let err = reduce_ratio(&num[..2], &den, &body).unwrap_err();
+    super::pack::check_rc(&err, 151, frr_claim::claim::ROW_INVALID_SUPPORT_OPERATION);
+    assert_eq!(
+        reduce_ratio(&num, &den, &body).unwrap(),
+        Rational::from_integer(16)
+    );
+    assert_eq!(
+        reduce_ratio(&num[..2], &den[..2], &body).unwrap(),
+        Rational::from_integer(24)
+    );
+    eprintln!("UP: unpaired inventory refused, 48/3 = 16 differs from 48/2 = 24");
+}
+
 pub fn report(trace: &[Event]) -> Report {
     let body = UP.body();
-    let pop = body.reporter_perimeter;
     let mut arrivals = BTreeMap::new();
     let mut physical = BTreeMap::new();
     let mut visits = Vec::new();
@@ -185,32 +228,31 @@ pub fn report(trace: &[Event]) -> Report {
             *total = total.checked_add(elapsed).unwrap();
         }
     }
-    for (start, minutes) in reported_visits(trace, &body) {
-        let key = format!("{}@{}", start.car, start.at);
-        let elapsed = Rational::new(minutes.into(), 60).unwrap();
+    let reported = reported_visits(trace, &body);
+    for &(start, minutes) in &reported {
+        let (part, visit) = dwell_pair(start, minutes, &body);
+        let elapsed = part.value.value;
         visits.push((start.car.clone(), elapsed));
         hours = hours.checked_add(elapsed).unwrap();
-        // The trace is timestamped in whole minutes. Convert only the
-        // extensive numerator to car-hours before dividing by visits.
-        let mut part = UP.cell(&key, "car-minutes", minutes, pop).part;
-        part.value = frr_claim::reduce::Quantity::new(
-            elapsed,
-            frr_core::ids::UnitRef::from_digest(hash("car-hours")),
-            body.numerator.unwrap(),
-        );
         num.push(part);
-        den.push(UP.cell(&key, "visits", 1, pop).part);
+        den.push(visit);
     }
     if cfg!(feature = "mut-recipe-up-inventory-denominator") {
-        eprintln!("MUTANT_ACTIVATED: mut-recipe-up-inventory-denominator (all inventory entrants)");
-        den = trace
-            .iter()
-            .filter(|e| body.start_events.contains(&e.rule()))
-            .map(|e| {
-                UP.cell(&format!("{}@{}", e.car, e.at), "visits", 1, pop)
-                    .part
-            })
-            .collect();
+        // Keep the reported hours fixed, but divide by all entrants. An
+        // inventory-only entrant contributes zero reported hours and one
+        // visit. Omitting its numerator would trip the support guard first.
+        let mut seen: BTreeSet<_> = reported.iter().map(|(e, _)| (&e.car, e.at)).collect();
+        for e in trace {
+            if body.start_events.contains(&e.rule()) && seen.insert((&e.car, e.at)) {
+                let (zero, entrant) = dwell_pair(e, 0, &body);
+                num.push(zero);
+                den.push(entrant);
+                eprintln!(
+                    "MUTANT_ACTIVATED: mut-recipe-up-inventory-denominator (inventory entrant {})",
+                    e.car
+                );
+            }
+        }
     }
     Report {
         visits,
