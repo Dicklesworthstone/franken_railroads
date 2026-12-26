@@ -277,7 +277,10 @@ impl HazardCard {
             s.q.retain(|v| v.1.get() == 0);
         }
         let base = HazardCardCommitment(match &compilation {
-            Some(binding) => root("frr.hazard.base/v2", (&family, hyperprior, binding, &base_rows))?,
+            Some(binding) => root(
+                "frr.hazard.base/v2",
+                (&family, hyperprior, binding, &base_rows),
+            )?,
             None => root("frr.hazard.base/v1", (&family, hyperprior, &base_rows))?,
         });
         let mut variants = Vec::new();
@@ -286,7 +289,11 @@ impl HazardCard {
                 .iter()
                 .map(|s| s.q.iter().filter(|v| v.1 == variant).collect::<Vec<_>>())
                 .collect();
-            let domain = if compilation.is_some() { "frr.hazard.variant/v2" } else { "frr.hazard.variant/v1" };
+            let domain = if compilation.is_some() {
+                "frr.hazard.variant/v2"
+            } else {
+                "frr.hazard.variant/v1"
+            };
             let digest = root(domain, (base, variant, &rule, column))?;
             variants.push(HazardVariantCard {
                 variant,
@@ -312,7 +319,11 @@ impl HazardCard {
     }
 
     fn schema(&self) -> &'static str {
-        if self.compilation.is_some() { "frr.hazard/v2" } else { "frr.hazard/v1" }
+        if self.compilation.is_some() {
+            "frr.hazard/v2"
+        } else {
+            "frr.hazard/v1"
+        }
     }
 
     pub fn canonical_bytes(&self) -> Result<Vec<u8>, WorldError> {

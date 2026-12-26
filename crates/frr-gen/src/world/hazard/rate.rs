@@ -22,14 +22,17 @@ fn ticks(rate: FixedPointRate) -> Result<u128, WorldError> {
 
 /// Inclusive bounds in ticks of the specified internal scale.
 #[derive(Clone, Copy)]
-struct Bounds {
+struct ExponentialBounds {
     low: u128,
     high: u128,
 }
 
-impl Bounds {
+impl ExponentialBounds {
     fn one(unit: u128) -> Self {
-        Self { low: unit, high: unit }
+        Self {
+            low: unit,
+            high: unit,
+        }
     }
 
     fn reciprocal(self, unit: u128) -> Result<Self, WorldError> {
@@ -37,7 +40,10 @@ impl Bounds {
             return Err(refuse());
         }
         let square = unit.checked_mul(unit).ok_or_else(refuse)?;
-        Ok(Self { low: square / self.high, high: square.div_ceil(self.low) })
+        Ok(Self {
+            low: square / self.high,
+            high: square.div_ceil(self.low),
+        })
     }
 }
 
@@ -48,11 +54,11 @@ fn product(a: u128, b: u128) -> Result<u128, WorldError> {
 // For 0 < x <= 8, after the 64th positive Taylor term, every
 // successive ratio is <= 8/65 < 1/2. Bound the entire omitted tail
 // by twice the outward-rounded 65th term. Invert for negative x.
-fn direct(p: u128, q: u128, negative: bool) -> Result<Bounds, WorldError> {
+fn direct(p: u128, q: u128, negative: bool) -> Result<ExponentialBounds, WorldError> {
     if p == 0 {
-        return Ok(Bounds::one(DIRECT));
+        return Ok(ExponentialBounds::one(DIRECT));
     }
-    let mut term = Bounds::one(DIRECT);
+    let mut term = ExponentialBounds::one(DIRECT);
     let mut sum = term;
     for k in 1..=64 {
         let divisor = q * k;
@@ -63,7 +69,11 @@ fn direct(p: u128, q: u128, negative: bool) -> Result<Bounds, WorldError> {
     }
     let next = product(term.high, p)?.div_ceil(q * 65);
     sum.high = sum.high.checked_add(product(2, next)?).ok_or_else(refuse)?;
-    if negative { sum.reciprocal(DIRECT) } else { Ok(sum) }
+    if negative {
+        sum.reciprocal(DIRECT)
+    } else {
+        Ok(sum)
+    }
 }
 
 // Independent reference. Set z = |x| / 16 <= 1/2. The alternating
@@ -71,20 +81,31 @@ fn direct(p: u128, q: u128, negative: bool) -> Result<Bounds, WorldError> {
 // Enclose that tail at k=25, then substitute backwards with directed
 // rounding. Four outward squarings give exp(-|x|), so it is now the
 // *positive* inputs that need a reciprocal.
-fn reference(p: u128, q: u128, negative: bool) -> Result<Bounds, WorldError> {
-    let mut value = Bounds { low: 0, high: REFERENCE };
+fn reference(p: u128, q: u128, negative: bool) -> Result<ExponentialBounds, WorldError> {
+    let mut value = ExponentialBounds {
+        low: 0,
+        high: REFERENCE,
+    };
     for k in (1..=24).rev() {
         let divisor = q * 16 * k;
-        value = Bounds {
-            low: REFERENCE.checked_sub(product(p, value.high)?.div_ceil(divisor)).ok_or_else(refuse)?,
-            high: REFERENCE.checked_sub(product(p, value.low)? / divisor).ok_or_else(refuse)?,
+        value = ExponentialBounds {
+            low: REFERENCE
+                .checked_sub(product(p, value.high)?.div_ceil(divisor))
+                .ok_or_else(refuse)?,
+            high: REFERENCE
+                .checked_sub(product(p, value.low)? / divisor)
+                .ok_or_else(refuse)?,
         };
     }
     for _ in 0..4 {
         value.low = product(value.low, value.low)? / REFERENCE;
         value.high = product(value.high, value.high)?.div_ceil(REFERENCE);
     }
-    if negative { Ok(value) } else { value.reciprocal(REFERENCE) }
+    if negative {
+        Ok(value)
+    } else {
+        value.reciprocal(REFERENCE)
+    }
 }
 
 // The half variant can have a fractional input tick. Keep its divisor
@@ -98,7 +119,11 @@ fn round(n: u128, d: u128, extra: u128) -> Result<u64, WorldError> {
 }
 
 fn checked_tick(
-    bounds: Bounds, unit: u128, base: u128, divisor: u128, extra: u128,
+    bounds: ExponentialBounds,
+    unit: u128,
+    base: u128,
+    divisor: u128,
+    extra: u128,
 ) -> Result<u64, WorldError> {
     let denominator = unit * divisor;
     let low = round(product(bounds.low, base)?, denominator, extra)?;
@@ -112,7 +137,11 @@ fn checked_tick(
 /// The input dot product is in coefficient thousandths times integer
 /// covariate ticks. Scaling by 1/2 or 2 applies to BOTH lambda0 and theta.
 pub(super) fn compile_rate(
-    base: FixedPointRate, dot: i128, scale: u32, variant: u16, latent: FixedPointRate,
+    base: FixedPointRate,
+    dot: i128,
+    scale: u32,
+    variant: u16,
+    latent: FixedPointRate,
 ) -> Result<FixedPointRate, WorldError> {
     let (factor, divisor, extra) = match variant {
         0 => (1, 1, 0),

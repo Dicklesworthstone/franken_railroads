@@ -134,7 +134,38 @@ fn build(
     seed: u64,
     grant_end: Tick,
 ) -> Result<GeneratedWorld, WorldError> {
-    assemble(store, registered, seed, grant_end, None)
+    assemble(store, registered, seed, grant_end, None, None)
+}
+
+/// Generate an inspectable synthetic world for exposure scoring using the
+/// evaluator's already compiled family draw. A legacy table cannot enter
+/// this lane. Only the opaque world commitment goes into the public report.
+pub fn generate_with_hazard(
+    store: &mut Evaluator,
+    card: &str,
+    seed: u64,
+    hazard: &HazardCard,
+) -> Result<GeneratedWorld, WorldError> {
+    assemble(
+        store,
+        registry::lookup(card)?,
+        seed,
+        Tick::new(GRANT_END),
+        None,
+        Some(hazard),
+    )
+}
+
+/// The same controlled intervention as the disclosure twins, with one
+/// family law across both arms. No resampling when the condition changes.
+pub fn generate_hazard_pair(
+    store: &mut Evaluator,
+    card: &str,
+    seed: u64,
+    mirror: &crate::disclosure::DisclosureMirror,
+    hazard: &HazardCard,
+) -> Result<[GeneratedWorld; 2], WorldError> {
+    twins(store, card, seed, mirror, Some(hazard))
 }
 
 /// Draw both inspectable arms afresh from their registered parameter card.
@@ -147,6 +178,16 @@ pub(crate) fn isolation_pair(
     seed: u64,
     mirror: &crate::disclosure::DisclosureMirror,
 ) -> Result<[GeneratedWorld; 2], WorldError> {
+    twins(store, card, seed, mirror, None)
+}
+
+fn twins(
+    store: &mut Evaluator,
+    card: &str,
+    seed: u64,
+    mirror: &crate::disclosure::DisclosureMirror,
+    hazard: Option<&HazardCard>,
+) -> Result<[GeneratedWorld; 2], WorldError> {
     let mut draw = |condition| {
         assemble(
             store,
@@ -154,6 +195,7 @@ pub(crate) fn isolation_pair(
             seed,
             Tick::new(GRANT_END),
             Some((mirror, condition)),
+            hazard,
         )
     };
     Ok([draw(980_000)?, draw(820_000)?])
@@ -165,6 +207,7 @@ fn assemble(
     seed: u64,
     grant_end: Tick,
     pair: Option<(&crate::disclosure::DisclosureMirror, u32)>,
+    hazard: Option<&HazardCard>,
 ) -> Result<GeneratedWorld, WorldError> {
     let ids = identities()?;
     let card = registered.card;
@@ -174,7 +217,12 @@ fn assemble(
     };
     let cards = ScenarioCardSetId::from_digest(registered.scenario);
     let cut = EvidenceCutId::from_digest(Digest::hash(registry::REGISTRY.as_bytes()));
-    let use_case = WorldUse::InferenceKnownAnswers;
+    let hazard_card = hazard.map(HazardCard::compiled_commitment).transpose()?;
+    let use_case = if hazard_card.is_some() {
+        WorldUse::Discovery
+    } else {
+        WorldUse::InferenceKnownAnswers
+    };
     let manifest = FamilyManifest {
         id: ids.family.clone(),
         implementation: if pair.is_some() {
@@ -188,7 +236,7 @@ fn assemble(
         eligible_uses: vec![use_case],
         independence_review: None,
         determinism: Determinism::D0,
-        hazard_card: None,
+        hazard_card,
     };
     // A fictitious day on a fixed elapsed-time calendar. No host clock.
     let day = 50_000 + (seed % 3650) as i64;
@@ -238,7 +286,7 @@ fn assemble(
             family: &family,
             spec: &spec,
             inputs: &inputs,
-            hazard: None,
+            hazard,
             carriers,
             observations: &[],
         };

@@ -90,6 +90,9 @@ pub struct Evaluator {
     pub(super) issuer: Arc<()>,
     records: BTreeMap<WorldCommitment, Arc<Stored>>,
     confirmed: BTreeMap<(Digest, WorldAddress), WorldCommitment>,
+    /// Mini, parent, paired arms and disruptions share one registered draw.
+    /// No window or exposure limit belongs to this key.
+    hazard_draws: BTreeMap<(TruthFamilyId, u64), (Digest, HazardCardCommitment)>,
 }
 
 // Evaluation-only projection of an inference start, after the draw and
@@ -175,6 +178,26 @@ impl Evaluator {
         if manifest.hazard_card != card {
             return Err(invalid("uncommitted hazard card"));
         }
+        let enrollment = hazard.and_then(HazardCard::enrollment).zip(card);
+        if let Some(((rotation, draw), commitment)) = enrollment {
+            let key = (manifest.id.clone(), rotation);
+            if self
+                .hazard_draws
+                .get(&key)
+                .is_some_and(|old| *old != (draw, commitment))
+            {
+                return Err(invalid("hazard law changed within a family rotation"));
+            }
+            if self
+                .hazard_draws
+                .iter()
+                .any(|((family, earlier), (prior, _))| {
+                    *family == manifest.id && *earlier != rotation && *prior == draw
+                })
+            {
+                return Err(invalid("family rotation reused a hazard draw"));
+            }
+        }
         // A family iterating these rows must see the very same order used
         // for addressing. Otherwise two equal addresses could draw different worlds.
         let mut ordered = spec.clone();
@@ -221,6 +244,12 @@ impl Evaluator {
             && *self.confirmed.entry((roster, streams.world)).or_insert(id) != id
         {
             return Err(invalid("confirmed cluster changed after sealing"));
+        }
+        // All fallible draw, manifest and roster checks precede enrollment.
+        // A rejected attempt cannot reserve a rotation or poison a retry.
+        if let Some(((rotation, draw), commitment)) = enrollment {
+            self.hazard_draws
+                .insert((manifest.id, rotation), (draw, commitment));
         }
         let stored = self.records.entry(id).or_insert_with(|| {
             Arc::new(Stored {
