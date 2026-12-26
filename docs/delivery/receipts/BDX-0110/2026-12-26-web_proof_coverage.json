@@ -1,0 +1,503 @@
+{
+  "bead": "BDX-0110",
+  "kind": "e2e",
+  "date": "2026-12-26",
+  "commit": "88e753f31e988287fa4325ae20c30b4b72688648",
+  "lane": "aarch64-macos",
+  "runner": "e2e/lib/runner.sh",
+  "run_dir_digest": "sha256:9e463bf7cf044fdd955897ae982ee1dbaff625637be1a8c2b55984fa9706c2f8",
+  "summary": {
+    "tag": "summary",
+    "ts_utc": "2026-12-26T06:37:44.994Z",
+    "run_id": "peach-88e753f3-a-clean",
+    "script": "web_proof_coverage",
+    "denominator": 4,
+    "passed": 4,
+    "failed": 0,
+    "skipped": 0,
+    "unexecuted": 0,
+    "first_failing": null,
+    "run_manifest": "run_manifest.json",
+    "bead": "BDX-0110",
+    "replay_refs": [],
+    "faults": 0,
+    "runner": "frr-harness-e2e/1",
+    "budget": {
+      "byte_budget": 1048576,
+      "bytes_used": 126509,
+      "summary_reserve_bytes": 4096,
+      "interruption_reserve_bytes": 4096,
+      "sampled_bytes_admitted": 123954,
+      "truncated": false
+    }
+  },
+  "tests": [
+    {
+      "name": "coverage_occurrences",
+      "verdict": "pass"
+    },
+    {
+      "name": "output_channels",
+      "verdict": "pass"
+    },
+    {
+      "name": "refusal_is_specific",
+      "verdict": "pass"
+    },
+    {
+      "name": "recording_version_pair",
+      "verdict": "pass"
+    },
+    {
+      "name": "rerun_releases_failed_load",
+      "verdict": "pass"
+    },
+    {
+      "name": "parity_late_answer",
+      "verdict": "pass"
+    },
+    {
+      "name": "comparison_digest_respects_byte_range",
+      "verdict": "pass"
+    }
+  ],
+  "command": "bash e2e/web_proof_coverage.sh",
+  "profile": "Offline loopback site, desktop and 390 px with reduced motion",
+  "runtime": "Bun 1.4.0, Playwright Core 1.65.2, Chromium headless 159.0.8154.6, arm64 macOS",
+  "build": {
+    "engine": {
+      "revision": "e39c907b4aa792f550e97d5678899a7932202abe",
+      "native": {
+        "bytes": 92952496,
+        "sha256": "f6f80da540ccf1bcedf023a2161805caf418a1d6dae94da43d557997c16fb32f",
+        "build": "rustc 1.100.0 (0ef1bc386 2026-11-09), rch exec --require-remote -- cargo run -p xtask --target aarch64-apple-darwin --locked -j 1 --config profile.dev.debug=0 --config profile.test.debug=0 --config profile.dev.incremental=false --config profile.test.incremental=false -- --list",
+        "target": "arm64-darwin"
+      },
+      "wasm": {
+        "bytes": 5948849,
+        "sha256": "cca9bea0563e9a30a41ff2c0847e98108b114e84f0ebf3d01c3129e066491c3b",
+        "path": "web/engine/dist/frr.wasm",
+        "build": "web/engine/build.sh, wasm32-wasip1 release, wasm-opt -O3"
+      }
+    },
+    "native_worker": "mac-mini-max",
+    "native_build_id": "30169610620985121",
+    "native_receipt": "sha256:2369a6792cb13097f46c42604f0b5fb3109ed57332245e10ef2c208eaeabc581",
+    "producer": "7a5e431513d58f360c47b200381bed966fb3a1a4",
+    "changed_inputs": [
+      "M web/scripts/record-parity.ts",
+      "M web/src/client/wasi.ts",
+      "?? web/scripts/proof-inventory.py",
+      "?? web/scripts/proof-recording.ts",
+      "?? web/src/proof-record.ts"
+    ],
+    "input_manifest": "plan.json",
+    "sources": 32,
+    "recording": {
+      "bytes": 991779,
+      "sha256": "fc9022d81893ef520af6d1160018010b63675225142e96c845535e1c8d1278ec"
+    }
+  },
+  "unit": {
+    "command": "FRR_NATIVE=$XTASK_BIN bun test test/ (from web)",
+    "passed": 67,
+    "failed": 0,
+    "skipped": 0,
+    "assertions": 28348,
+    "stdout": "sha256:575d30a46716ff8d5670af1a286ca7274cfc621af4fae2dd9b0deced9895d482",
+    "stderr": "sha256:dd59992170d402ac757a8ecde75facaca563b86bf8765a73cadcf3301ac7eb0a"
+  },
+  "scope": {
+    "occurrences": 104,
+    "xtask": 102,
+    "full": 87,
+    "transformed_only": 1,
+    "native_only": 16,
+    "also_transformed": 5
+  },
+  "paired": {
+    "runs": 103,
+    "kinds": {
+      "exact": 87,
+      "transformed": 6,
+      "supplemental": 10
+    },
+    "expected_nonzero": {
+      "duty": 1,
+      "yard": 3
+    },
+    "stdout_bytes": 6204109,
+    "produced_files": 29,
+    "file_bytes": 900538,
+    "checkpoint_chains": 6,
+    "embedded_inputs": 69
+  },
+  "baseline": {
+    "commit": "7a5e431513d58f360c47b200381bed966fb3a1a4",
+    "record": {
+      "bytes": 705246,
+      "sha256": "9925335c24d5afa9fb85271e83b0229b600db0423708267a90487c08998b8f65"
+    },
+    "runs_preserved": 77,
+    "inputs_preserved": 60
+  },
+  "clean": {
+    "run_id": "peach-88e753f3-a-clean",
+    "exit": 0,
+    "counts": {
+      "denominator": 4,
+      "passed": 4,
+      "failed": 0,
+      "unexecuted": 0,
+      "skipped": 0,
+      "faults": 0
+    },
+    "log": "sha256:9e463bf7cf044fdd955897ae982ee1dbaff625637be1a8c2b55984fa9706c2f8",
+    "plan": "sha256:2b509449f63f23d5a39aa357385b36ceacf95cf257adfe7966395336e2901d2d",
+    "validation": "sha256:e122ec7dfb3bb9aec4a6361426ce7da3375b070272c8ef408772d25032bedc75",
+    "stdout": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "stderr": "sha256:f349dd762d0168e76b1be6f4c7fe392249624800598e6c9d2abe9ddc402ec286"
+  },
+  "first_mismatch": null,
+  "cases": {
+    "compare_tile_truth": 8,
+    "keyboard_recovery": 2,
+    "map_occurrences": 211,
+    "recover_in_place": 9
+  },
+  "screen_captures": {
+    "compare_tile_truth-truth-initial.png": "sha256:da1ec7bfbfce6270f7b8ae827296ee76faf22c28d709ddbea20d0bc0cbb5b69a",
+    "compare_tile_truth-truth-editor.png": "sha256:485708d2778e4966d4edf8a731a4afc7c7a11ccefb5598303dd546ad6d5c1213",
+    "keyboard_recovery-desktop-failure.png": "sha256:f2c8e6e83d0a04d13d2092288211481ca6986f6d2cefa230653f811b29992a4d",
+    "keyboard_recovery-desktop-recovered.png": "sha256:2e804720449da664a382fbdebe84e476a4983649266fc7197e70d3613c2012c6",
+    "keyboard_recovery-compact-failure.png": "sha256:00ed8ce266f9f281d06b78ebfe09cc5df8074cf0bfd8e9d4a6760c2cd6609174",
+    "keyboard_recovery-compact-recovered.png": "sha256:ab440fec66e1a436953f215bf8caff9d0b3a6c0ffb520acb05cec20567618221",
+    "recover_in_place-load-failed.png": "sha256:d973a4d0e82e487a4ffb882f91bbe90cdc2a5e21e9f177dad12c8b1fa5511b66",
+    "recover_in_place-load-restored.png": "sha256:9be47a844c847ada028b4478f40d7e55ebf1a132abce5d73de01626d21e3ee4c"
+  },
+  "shared_load": {
+    "before": {
+      "wall": "failed",
+      "matched": 0,
+      "failed": 97,
+      "left": 6,
+      "engine": "failed",
+      "bytes": "0.00 MB"
+    },
+    "message": "Interrupted Wasm compilation. Choose “Run comparisons” to retry.",
+    "generation": 2,
+    "activated": [
+      "compile"
+    ],
+    "down": {
+      "engine": "failed",
+      "gauge": "off",
+      "status": "Interrupted Wasm compilation.",
+      "retry": true
+    },
+    "restored": {
+      "engine": "done",
+      "gauge": "same",
+      "status": "61 events trace f4cbd938 85 ms",
+      "retry": false
+    }
+  },
+  "focus": {
+    "held_observers": 2,
+    "compact": {
+      "failed": "failed",
+      "outage": true,
+      "fetches": 2,
+      "recovered": {
+        "wall": "same",
+        "matched": 103,
+        "failed": 0,
+        "left": 0,
+        "engine": "done",
+        "bytes": "7.10 MB"
+      },
+      "rerun": {
+        "wall": "same",
+        "matched": 103,
+        "failed": 0,
+        "left": 0,
+        "engine": "done",
+        "bytes": "7.10 MB"
+      },
+      "generations": [
+        1,
+        2,
+        3
+      ],
+      "focusBeforeIntersection": true,
+      "navigable": true,
+      "usable": true,
+      "errors": []
+    },
+    "desktop": {
+      "failed": "failed",
+      "outage": true,
+      "fetches": 2,
+      "recovered": {
+        "wall": "same",
+        "matched": 103,
+        "failed": 0,
+        "left": 0,
+        "engine": "done",
+        "bytes": "7.10 MB"
+      },
+      "rerun": {
+        "wall": "same",
+        "matched": 103,
+        "failed": 0,
+        "left": 0,
+        "engine": "done",
+        "bytes": "7.10 MB"
+      },
+      "generations": [
+        1,
+        2,
+        3
+      ],
+      "focusBeforeIntersection": false,
+      "navigable": true,
+      "usable": true,
+      "errors": []
+    }
+  },
+  "negative_command": "E2E_PLANT=<plant> bash e2e/web_proof_coverage.sh in a separate fresh run",
+  "negative_runs": [
+    {
+      "run_id": "peach-88e753f3-a-drop-batch",
+      "exit": 2,
+      "counts": {
+        "denominator": 4,
+        "passed": 0,
+        "failed": 1,
+        "unexecuted": 3,
+        "skipped": 0,
+        "faults": 0
+      },
+      "log": "sha256:f4ec36ad2f33ad343933a3c7080421cfaf45fccaa2e4454dde5d954b9382cd2d",
+      "plan": "sha256:2baab4875793e012b004d3bf0b5eb730d04f742ecec98476526295988df73081",
+      "validation": "sha256:4437fc8535ec8e8cbb4a8cf49cfe0db3911ea8272c3dc87adf2474a0ef8d3a97",
+      "stdout": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr": "sha256:8a8777a6e08ca0ad4a89f53c93c6acd0fb4450552ec268edc04682ddf22516c0",
+      "plant": "drop_batch",
+      "first_failing": "map_occurrences",
+      "first_mismatch": {
+        "case": "source/ensemble",
+        "field": "occurrences",
+        "expected": 1,
+        "observed": 0
+      },
+      "crash_pack": "sha256:2d61bc95110bfbefa2d43ce865a540b872e521a1a60755fde1655c6f736508ed"
+    },
+    {
+      "run_id": "peach-88e753f3-a-promote-projection",
+      "exit": 2,
+      "counts": {
+        "denominator": 4,
+        "passed": 0,
+        "failed": 1,
+        "unexecuted": 3,
+        "skipped": 0,
+        "faults": 0
+      },
+      "log": "sha256:6668bf61f668cb95e6b015a9ba24dcc220f6bab337fb1633a6f3ee4065d0f1ba",
+      "plan": "sha256:851aa0af8f833b0d01161bd7d3578728b7d15745f46238e2e996eb2e92083d6b",
+      "validation": "sha256:32d0ac0a02ae19e1f56514e5dc6971e46feb99c874869a909872ba5f293155a2",
+      "stdout": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr": "sha256:4ca6e6ab1090f058e7f3181c749092b18cd74c6edd53f4e1faa74c52f625f8c1",
+      "plant": "promote_projection",
+      "first_failing": "map_occurrences",
+      "first_mismatch": {
+        "case": "source/executed-cut",
+        "field": "full.1",
+        "expected": null,
+        "observed": [
+          "run-freight",
+          "--scenario",
+          "fixtures/shortline/executed-connection.json",
+          "--until-ms",
+          "31199999"
+        ]
+      },
+      "crash_pack": "sha256:fa3cb556139d58608f01d4182432f51f0159deffdfc9c639512eb8e0849a1597"
+    },
+    {
+      "run_id": "peach-88e753f3-a-missing-input",
+      "exit": 2,
+      "counts": {
+        "denominator": 4,
+        "passed": 0,
+        "failed": 1,
+        "unexecuted": 3,
+        "skipped": 0,
+        "faults": 0
+      },
+      "log": "sha256:7cfa4dae585006b87a84a881ec6071ce9dbdddefff618f3d83409e63b42e16ce",
+      "plan": "sha256:08bb9e38a21d9bea7a377801147e68f8ce50acc68cb0e37f7db56ae6d07d6d2b",
+      "validation": "sha256:bf1bc0243d467b1980afbb6eba49af1dfc77a484f93b995167d44976eabf6331",
+      "stdout": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr": "sha256:999a7cbc96077fba55966be2956d576ea9963c12fa7f5c2f24d5bdf1166c9409",
+      "plant": "missing_input",
+      "first_failing": "map_occurrences",
+      "first_mismatch": {
+        "case": "pair/corridor",
+        "field": "inputs.fixtures/shortline/readme/owner-baseline.json",
+        "expected": {
+          "bytes": 50548,
+          "sha256": "db7a47716b88a43ea598c07849f5b871f491ed077bca0aac6a5150a9abd087eb"
+        },
+        "observed": null
+      },
+      "crash_pack": "sha256:66299590d001c0e4ee232b2bdfbed4dcbb65a37348804a66297f8b7cfc97bf41"
+    },
+    {
+      "run_id": "peach-88e753f3-a-wrong-reason",
+      "exit": 2,
+      "counts": {
+        "denominator": 4,
+        "passed": 1,
+        "failed": 1,
+        "unexecuted": 2,
+        "skipped": 0,
+        "faults": 0
+      },
+      "log": "sha256:9a3514fc5429053005b5df25fe2591cafde0963e98ee6c4985d179c669a8b079",
+      "plan": "sha256:db9ea7dbb0ace8e98413abc119bb9bf986dafd546d8a9e654b44aeb92ad9ccd1",
+      "validation": "sha256:de9fc463bca5afcc6d48ebc3a74ed53ea98e5795a716da72bdfd38c746ede4f9",
+      "stdout": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr": "sha256:e28b72a62ba4ae542dca7379bfda2331bd2068a88e72fca1462cc9246b4d8278",
+      "plant": "wrong_reason",
+      "first_failing": "compare_tile_truth",
+      "first_mismatch": {
+        "case": "wall",
+        "field": "differences.0",
+        "expected": null,
+        "observed": "duty"
+      },
+      "crash_pack": "sha256:72f8499bd07a232391a46523387f5d8239af375935d6af149807f124798ab304"
+    },
+    {
+      "run_id": "peach-88e753f3-a-changed-checkpoint",
+      "exit": 2,
+      "counts": {
+        "denominator": 4,
+        "passed": 1,
+        "failed": 1,
+        "unexecuted": 2,
+        "skipped": 0,
+        "faults": 0
+      },
+      "log": "sha256:0cd96286ae97fdbe4e419b7f9248615e2f0d0b5e2686566c764235bc666cf6dc",
+      "plan": "sha256:7cb8d7f041ec0e97e84b6bb1f9fde724d884d816259b1f42655d435af4d16f17",
+      "validation": "sha256:1da57066f0b851cc388737fec11e61535420e3e0f25d75867212daf1f58e6ae0",
+      "stdout": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr": "sha256:648e0b6c79a56ed7826fe56dbb99ce5b98712b4383c60471e3b684cce8967941",
+      "plant": "changed_checkpoint",
+      "first_failing": "compare_tile_truth",
+      "first_mismatch": {
+        "case": "wall",
+        "field": "differences.0",
+        "expected": null,
+        "observed": "executed-cut"
+      },
+      "crash_pack": "sha256:724f014d0ef9828644d0e05e94069c75c3870537926b261054dc53576e52e567"
+    },
+    {
+      "run_id": "peach-88e753f3-a-cached-rejection",
+      "exit": 2,
+      "counts": {
+        "denominator": 4,
+        "passed": 2,
+        "failed": 1,
+        "unexecuted": 1,
+        "skipped": 0,
+        "faults": 0
+      },
+      "log": "sha256:cbf87ddd378c294f0772d6f7e0747d4c36f19aae7909eaf5df1248c45d38e333",
+      "plan": "sha256:91e7f22a5cac9126d40438a6dd02928ba1748e9617bb63b0a569de91830858f1",
+      "validation": "sha256:ba6a2ea6a1f1fd8a767c5c9e1c7e772b325c3ce4639b2c1c13147cbca0c029fb",
+      "stdout": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr": "sha256:c57204eab66a2f61755dd1cd8367e2a390880ad4b8087461e56eca8fca758524",
+      "plant": "cached_rejection",
+      "first_failing": "recover_in_place",
+      "first_mismatch": {
+        "case": "load",
+        "field": "fetches",
+        "expected": 2,
+        "observed": 1
+      },
+      "crash_pack": "sha256:039b66e97bdc299720702d36799b0db4e7c0fa86310c104a28c197e136f79424"
+    },
+    {
+      "run_id": "peach-88e753f3-b-late-answer",
+      "exit": 2,
+      "counts": {
+        "denominator": 4,
+        "passed": 2,
+        "failed": 1,
+        "unexecuted": 1,
+        "skipped": 0,
+        "faults": 0
+      },
+      "log": "sha256:082d72865484edade9ec4babf90ecef8dc7301681c44f15e5967b21e66d3bcd7",
+      "plan": "sha256:a109abf13b2dd8694eae6e42e51e709c0f327505900584a41e8a3ced999f6aab",
+      "validation": "sha256:6f5b35f23b06078bbaef8b9deffaea3f94099f9b4415228333d848ceaa26a275",
+      "stdout": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr": "sha256:eeffd568603c16a070563181cdbdaa246daccbf21fb9f9289602c32b93465ea9",
+      "plant": "late_answer",
+      "first_failing": "recover_in_place",
+      "first_mismatch": {
+        "case": "late",
+        "field": "command",
+        "expected": "cargo xtask yard-capacity --scenario fixtures/shortline/yard-capacity.json",
+        "observed": "cargo xtask distribute-empties --scenario fixtures/shortline/empty-car-orders.json"
+      },
+      "crash_pack": "sha256:c893d23b8aa02a4b2f34d608cba50fd04f330b2cbaeb3c568f33e1a89d13244c"
+    },
+    {
+      "run_id": "peach-88e753f3-a-stuck-busy",
+      "exit": 2,
+      "counts": {
+        "denominator": 4,
+        "passed": 3,
+        "failed": 1,
+        "unexecuted": 0,
+        "skipped": 0,
+        "faults": 0
+      },
+      "log": "sha256:27f68df1b5aa6c2ce9566c6a6950b06cd55bb321291fc9e7e8f0b90c7665225f",
+      "plan": "sha256:d3f1190829ab8a82469e28d425d7a20bc0c83b7de733745b5ee3459515a17041",
+      "validation": "sha256:2a86e9e8c3ecea5a03086551ea7c105fbc58287db5ce1d8ea030f3151ce9188c",
+      "stdout": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr": "sha256:6205330aa00d6068623e454a71c2d603f219facada520b71ebdffd4e928de090",
+      "plant": "stuck_busy",
+      "first_failing": "keyboard_recovery",
+      "first_mismatch": {
+        "case": "compact",
+        "field": "rerun.wall",
+        "expected": "same",
+        "observed": "busy"
+      },
+      "crash_pack": "sha256:da9e9a36b3c2d7488349e16cde015b96bfb688c62ce36d84641ec262aaa7df14"
+    }
+  ],
+  "excluded": "The first 88e753f3 late_answer attempt faulted while taking a screenshot in compare_tile_truth before its plant. Only the fresh b run is counted. Earlier revisions are diagnostic only. Screenshot and recovery faults, including the 85147f73 late-answer c/d/e timeouts before the focus fix, and the unbuilt OUT_DIR probe contribute no passes.",
+  "artifacts": [
+    {
+      "path": "docs/evidence/BDX-0110/2026-12-26/web_proof_coverage/log.jsonl",
+      "sha256": "sha256:9e463bf7cf044fdd955897ae982ee1dbaff625637be1a8c2b55984fa9706c2f8"
+    },
+    {
+      "path": "docs/evidence/BDX-0110/2026-12-26/web_proof_coverage/plan.json",
+      "sha256": "sha256:2b509449f63f23d5a39aa357385b36ceacf95cf257adfe7966395336e2901d2d"
+    },
+    {
+      "path": "docs/evidence/BDX-0110/2026-12-26/web_proof_coverage/run_manifest.json",
+      "sha256": "sha256:696ca47825d9c6101b5e9a71caa22c5b8319daa55848f9ce87d630ecb6d7cb71"
+    }
+  ]
+}

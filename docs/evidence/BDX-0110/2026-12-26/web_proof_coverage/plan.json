@@ -1,0 +1,715 @@
+{
+  "run_id": "peach-88e753f3-a-clean",
+  "script": "web_proof_coverage",
+  "bead": "BDX-0110",
+  "runner": "frr-harness-e2e/1",
+  "self_test": false,
+  "budget": {
+    "byte_budget": 1048576,
+    "bytes_used": 0,
+    "summary_reserve_bytes": 4096,
+    "interruption_reserve_bytes": 4096,
+    "sampled_bytes_admitted": 0,
+    "truncated": false
+  },
+  "breakdown": {
+    "cases": {
+      "compare_tile_truth": [
+        "wall",
+        "full",
+        "projection",
+        "extra",
+        "editor",
+        "reason",
+        "checkpoint",
+        "rerun"
+      ],
+      "keyboard_recovery": [
+        "desktop",
+        "compact"
+      ],
+      "map_occurrences": [
+        "source/corridor",
+        "source/orders",
+        "source/commercial",
+        "source/crew-pay",
+        "source/fuel",
+        "source/empty-fuel",
+        "source/terminal-handling",
+        "source/possession",
+        "source/mill-supply",
+        "source/empty-supply",
+        "source/empty-transfer",
+        "source/empty-power",
+        "source/empty-crew",
+        "source/customer-cycle",
+        "source/fulfillment",
+        "source/dispatch",
+        "source/crews",
+        "source/duty",
+        "source/multistop",
+        "source/equipment",
+        "source/yard",
+        "source/tracks",
+        "source/recover",
+        "source/recover-crews",
+        "source/executed",
+        "source/executed-cut",
+        "source/executed-resume",
+        "source/connection",
+        "source/connection-cut",
+        "source/connection-resume",
+        "source/physical",
+        "source/physical-cut",
+        "source/physical-resume",
+        "source/formed-freight",
+        "source/congested",
+        "source/crewed",
+        "source/multileg",
+        "source/cross-carrier",
+        "source/haulage",
+        "source/reentrant",
+        "source/multileg-recovery",
+        "source/held-recovery",
+        "source/crew-held",
+        "source/actual-crew",
+        "source/relief",
+        "source/automatic-relief",
+        "source/automatic-relief-chain",
+        "source/transported-relief",
+        "source/returning-relief-chain",
+        "source/powered",
+        "source/power-held",
+        "source/positioning",
+        "source/equipment-trip",
+        "source/paired",
+        "source/extra-server",
+        "source/collections",
+        "source/reserve",
+        "source/cycle-server",
+        "source/cycle-spot",
+        "source/empties",
+        "source/shared",
+        "source/topology",
+        "source/meet",
+        "source/completed",
+        "source/trackage",
+        "source/haulage-meet",
+        "source/paused",
+        "source/resumed",
+        "source/shift-traffic",
+        "source/equipped",
+        "source/meet-crews",
+        "source/meet-power",
+        "source/cycle",
+        "source/retimed",
+        "source/trip",
+        "source/weekday",
+        "source/cards",
+        "source/ensemble",
+        "source/haulage-batch",
+        "source/haulage-single",
+        "source/fuel-single",
+        "source/fuel-batch",
+        "source/fuel-cut",
+        "source/fuel-resume",
+        "source/through-central",
+        "source/through-no-work",
+        "source/base-sheet",
+        "source/work-sheet",
+        "source/sheet-cut",
+        "source/sheet-resume",
+        "source/crew-normal",
+        "source/crew-held-meet",
+        "source/crew-cut",
+        "source/crew-resume",
+        "source/crew-batch",
+        "source/before-work",
+        "source/after-work",
+        "source/work-batch",
+        "source/work-cut",
+        "source/work-resume",
+        "source/limited",
+        "source/continued",
+        "source/haulage-cut",
+        "source/haulage-resume",
+        "pair/corridor",
+        "pair/orders",
+        "pair/commercial",
+        "pair/crew-pay",
+        "pair/fuel",
+        "pair/empty-fuel",
+        "pair/terminal-handling",
+        "pair/possession",
+        "pair/mill-supply",
+        "pair/empty-supply",
+        "pair/empty-transfer",
+        "pair/empty-power",
+        "pair/empty-crew",
+        "pair/customer-cycle",
+        "pair/fulfillment",
+        "pair/dispatch",
+        "pair/crews",
+        "pair/duty",
+        "pair/multistop",
+        "pair/equipment",
+        "pair/yard",
+        "pair/tracks",
+        "pair/recover",
+        "pair/recover-crews",
+        "pair/executed",
+        "pair/executed-cut",
+        "pair/stdout-executed-cut",
+        "pair/executed-resume",
+        "pair/connection",
+        "pair/connection-cut",
+        "pair/stdout-connection-cut",
+        "pair/connection-resume",
+        "pair/physical",
+        "pair/physical-cut",
+        "pair/stdout-physical-cut",
+        "pair/physical-resume",
+        "pair/formed-freight",
+        "pair/congested",
+        "pair/crewed",
+        "pair/multileg",
+        "pair/cross-carrier",
+        "pair/haulage",
+        "pair/reentrant",
+        "pair/multileg-recovery",
+        "pair/held-recovery",
+        "pair/crew-held",
+        "pair/actual-crew",
+        "pair/relief",
+        "pair/automatic-relief",
+        "pair/automatic-relief-chain",
+        "pair/transported-relief",
+        "pair/returning-relief-chain",
+        "pair/powered",
+        "pair/power-held",
+        "pair/positioning",
+        "pair/equipment-trip",
+        "pair/paired",
+        "pair/extra-server",
+        "pair/collections",
+        "pair/reserve",
+        "pair/cycle-server",
+        "pair/cycle-spot",
+        "pair/empties",
+        "pair/shared",
+        "pair/stdout-topology",
+        "pair/completed",
+        "pair/stdout-completed",
+        "pair/trackage",
+        "pair/haulage-meet",
+        "pair/paused",
+        "pair/stdout-paused",
+        "pair/resumed",
+        "pair/equipped",
+        "pair/meet-crews",
+        "pair/meet-power",
+        "pair/cycle",
+        "pair/retimed",
+        "pair/trip",
+        "pair/weekday",
+        "pair/haulage-single",
+        "pair/fuel-single",
+        "pair/through-central",
+        "pair/through-no-work",
+        "pair/base-sheet",
+        "pair/work-sheet",
+        "pair/sheet-cut",
+        "pair/sheet-resume",
+        "pair/crew-normal",
+        "pair/crew-held-meet",
+        "pair/crew-cut",
+        "pair/crew-resume",
+        "pair/before-work",
+        "pair/after-work",
+        "pair/extra-run-physical-1",
+        "pair/extra-gen-topology-1",
+        "pair/extra-run-physical-7",
+        "pair/extra-gen-topology-7",
+        "pair/extra-run-physical-1234567",
+        "pair/extra-gen-topology-1234567",
+        "pair/extra-empties-1",
+        "pair/extra-empties-4",
+        "pair/extra-empties-7",
+        "pair/extra-cash-floor",
+        "source_edit",
+        "changed_input",
+        "typed_duty",
+        "typed_yard"
+      ],
+      "recover_in_place": [
+        "load",
+        "mixed",
+        "compile",
+        "worker",
+        "command",
+        "timeout",
+        "duplicate",
+        "wrong_pair",
+        "late"
+      ]
+    },
+    "harness": {
+      "bytes": 13190072,
+      "sha256": "bd66e4fc22818d84371866672bf740047abfa31de60941220c92db1d754a0267"
+    },
+    "native": {
+      "bytes": 92952496,
+      "sha256": "f6f80da540ccf1bcedf023a2161805caf418a1d6dae94da43d557997c16fb32f"
+    },
+    "recording": {
+      "bytes": 991779,
+      "sha256": "fc9022d81893ef520af6d1160018010b63675225142e96c845535e1c8d1278ec"
+    },
+    "scenarios": {
+      "collections.json": {
+        "bytes": 10910,
+        "sha256": "8f04607a798c479c2f12a12fe34bfa3726e11501924a585dd49c9204bdac27e6"
+      },
+      "fixtures/crew/actual_duty_audit.json": {
+        "bytes": 1440,
+        "sha256": "f6e2a80605a06afd93bdfbdf650a5738fdc0e8a314fa507a5cacb6583486b15b"
+      },
+      "fixtures/shortline/accepted-order-supply.json": {
+        "bytes": 3053,
+        "sha256": "d88f1686d106d254fd8bd4d7831eaeef49c36aecac4e3e9b3cbe755e8f9d8d7b"
+      },
+      "fixtures/shortline/actual-crew-journey.json": {
+        "bytes": 15433,
+        "sha256": "388c9eec26bdfda3a4a5de2e53e358a99ab45fcca761fce12823b11e1c13e432"
+      },
+      "fixtures/shortline/automatic-relief-chain-journey.json": {
+        "bytes": 19693,
+        "sha256": "ea99cbfb4b089481f53d468525fa55b1fe353b5d54d35c81559eb85080e4007d"
+      },
+      "fixtures/shortline/automatic-relief-journey.json": {
+        "bytes": 17670,
+        "sha256": "af7daacd64caf1caba9012584b1c6e1078617730e600d41816c788bd110a73d5"
+      },
+      "fixtures/shortline/car-orders.json": {
+        "bytes": 4161,
+        "sha256": "18d803261fdaa649d9a50fdac19718db6a0c707f8cd0a519a906f1fe5197ab5e"
+      },
+      "fixtures/shortline/commercial-journey.json": {
+        "bytes": 10742,
+        "sha256": "943e4d1cf9f42475a7066c5dbb4e1851fe08bc352910c96e26e3c2af2719fa5b"
+      },
+      "fixtures/shortline/congested-journey.json": {
+        "bytes": 7489,
+        "sha256": "65090d76a00d9f475bc8405b2b7cd1fd2b1e0e9072dc302bc2b84fbacb59e89b"
+      },
+      "fixtures/shortline/connecting-freight.json": {
+        "bytes": 991,
+        "sha256": "5a32ae6dd6bd2079627fbb047ea8a54a652fbcc777038a807158ff195fa3a04f"
+      },
+      "fixtures/shortline/crew-held-journey.json": {
+        "bytes": 15403,
+        "sha256": "1efa4b42101b26e733ca7e602bd8793ec431b6968f8fb469ddecfd4760fac971"
+      },
+      "fixtures/shortline/crew-pay-journey.json": {
+        "bytes": 28154,
+        "sha256": "ed2933ef644101435d2e22ee0192c8a5df3e031040a7d7b879b0e38f4efd3619"
+      },
+      "fixtures/shortline/crewed-freight.json": {
+        "bytes": 4827,
+        "sha256": "13701ee64d9691a51cc61858cefd89c57eb54533c4401722532d3584a6e4bb26"
+      },
+      "fixtures/shortline/crewed-journey.json": {
+        "bytes": 16907,
+        "sha256": "82ccbdd093202e54e6565b67ae4cc08afee75fcdc2f6b22729013c12c842a179"
+      },
+      "fixtures/shortline/cross-carrier-journey.json": {
+        "bytes": 7613,
+        "sha256": "e078e100e96838a7d236bedd4242dfd4798ab8e558927dd06cd7ca16dfa5a016"
+      },
+      "fixtures/shortline/customer-cycle-journey.json": {
+        "bytes": 14279,
+        "sha256": "00ea5eb11f892d5d0f37ec9118496fdab1c07782bbef3f7f3b428af60369c2ee"
+      },
+      "fixtures/shortline/dispatch-freight.json": {
+        "bytes": 2453,
+        "sha256": "1dff916814fc44f644ed9f09270b1fcde9ae879afef8c4c63173d36b116c581c"
+      },
+      "fixtures/shortline/empty-car-orders.json": {
+        "bytes": 1016,
+        "sha256": "669934152e6e554b4d775dbf212422b95c7335590f9ceffd1a263fe7f6292eca"
+      },
+      "fixtures/shortline/empty-crew-journey.json": {
+        "bytes": 52350,
+        "sha256": "9849de9e3d7bf811bd6dca069f43faf9d55c786c43029e7384b09c19d1a26955"
+      },
+      "fixtures/shortline/empty-fuel-journey.json": {
+        "bytes": 19396,
+        "sha256": "2b16c87b95a413574a286ec113777e530ca179d6b6ef817aabddbaf399b1d295"
+      },
+      "fixtures/shortline/empty-power-journey.json": {
+        "bytes": 17646,
+        "sha256": "e5d32bf58ae6e0a65eb48f7e68e2ccf50f0f00eb84a300648beee1c8b1bd1dae"
+      },
+      "fixtures/shortline/equipment-journey.json": {
+        "bytes": 11376,
+        "sha256": "5df30c2b8a81e666f37acbbc7761ec3d486993086004689ffff2f3aab8fa23dd"
+      },
+      "fixtures/shortline/equipment-routes.json": {
+        "bytes": 5767,
+        "sha256": "88cfa2e5c33f8b146e4e32d2b18d3627bb999a1afb71a52077e4f06033b82b82"
+      },
+      "fixtures/shortline/executed-connection.json": {
+        "bytes": 2954,
+        "sha256": "97d11a92aa2a9268ee81f91fee37557bc87ecbbab17e6fc2179d62b3bad9ceae"
+      },
+      "fixtures/shortline/formed-freight-journey.json": {
+        "bytes": 11825,
+        "sha256": "f70af30eee05bdf3eecb88680cb3bc0c2e06df1f5c62ef699e25d453c253da6a"
+      },
+      "fixtures/shortline/fuel-journey.json": {
+        "bytes": 14057,
+        "sha256": "e3fd8e89a97356cf92866e5c9266a5b037d9c8fddab6e522a7c289a497592d58"
+      },
+      "fixtures/shortline/haulage-journey.json": {
+        "bytes": 25375,
+        "sha256": "701a5c283aad9411a30f2fd7cf3307a0b5323f73b9199f4d1f9ffbb84bd047ea"
+      },
+      "fixtures/shortline/held-recovery.json": {
+        "bytes": 8995,
+        "sha256": "37a55e6e970a12eea15bc10ffe04560ebbd449e83e5c63d5d623f99f949c0900"
+      },
+      "fixtures/shortline/mill-supply-journey.json": {
+        "bytes": 12579,
+        "sha256": "2ce6c52efac576eff4653ed7bdbca042514b8fd91ea17c143df70039c61ad6a8"
+      },
+      "fixtures/shortline/missed-connection-crews.json": {
+        "bytes": 8119,
+        "sha256": "a7e715f18dc38f78c89b8f06aaf176f3831f21f7c9cb5cda9b7a6760e3e4564e"
+      },
+      "fixtures/shortline/missed-connection.json": {
+        "bytes": 3704,
+        "sha256": "141d14b84b4b40ab76e35f59098510c1655dd86659fddbd9bdc8c8d90b7971ce"
+      },
+      "fixtures/shortline/multileg-journey.json": {
+        "bytes": 7100,
+        "sha256": "3f5dabb34d504a53b8091103dcb4b2e962232c83d80b39b89c0fe1a9f2c5113f"
+      },
+      "fixtures/shortline/multileg-recovery.json": {
+        "bytes": 7991,
+        "sha256": "de49e4b5096a586f43852ef2c1b89e4040afcb6f6027e835d101f5c6ffb37caa"
+      },
+      "fixtures/shortline/multistop-freight.json": {
+        "bytes": 1260,
+        "sha256": "0d0ed442830c667f1459cf6e351e25f915ea82a507790063a600e34e21f76b13"
+      },
+      "fixtures/shortline/one-engine-cycle.json": {
+        "bytes": 645,
+        "sha256": "115d260eb6410b9b95efc586c3fbda0272c0330a38efb6c676cd283038c0825a"
+      },
+      "fixtures/shortline/one-engine-pool.json": {
+        "bytes": 208,
+        "sha256": "366774085b059f882c15718b93d662a014ff6fb72a3cd5b5dde979f6dd479cbc"
+      },
+      "fixtures/shortline/physical-connection.json": {
+        "bytes": 6791,
+        "sha256": "21429660206248b0274b81a3b180c908aece3d1672fde593c52b6d4d4953ad8c"
+      },
+      "fixtures/shortline/physical-empty-supply.json": {
+        "bytes": 13000,
+        "sha256": "1ca783ea182d4d64ccdcef0f34d962b94c3d3f4589002a34641cd6db25b3e56b"
+      },
+      "fixtures/shortline/physical-empty-transfer.json": {
+        "bytes": 14650,
+        "sha256": "2c08a2c1e9909ade83d2270088dcfcc53ab3f6f78d90efb5d9ef7a69d9958ca3"
+      },
+      "fixtures/shortline/physical-journey.json": {
+        "bytes": 7490,
+        "sha256": "7ecc4d13372ae498c2c3e9f8b887c850166a15dd62e8170d9199d2ef263ca0dd"
+      },
+      "fixtures/shortline/positioning-journey.json": {
+        "bytes": 29507,
+        "sha256": "33f94e91d063e180e8d13b2eba23d36447cf1dcbf8c7c313477048446923c3cb"
+      },
+      "fixtures/shortline/possession-journey.json": {
+        "bytes": 28413,
+        "sha256": "5c0ab018ef74c91ccd9a49b674f4c149c6ab827f65c3ec7723b93c36011448e6"
+      },
+      "fixtures/shortline/power-held-journey.json": {
+        "bytes": 8731,
+        "sha256": "cbabc9aac46eb9d68ed985ba088a3e285e9205685227e098739bde5e6a4454de"
+      },
+      "fixtures/shortline/power-pool.json": {
+        "bytes": 565,
+        "sha256": "96ecef4e698423e9dfffbd05534c6c7a7ff1f6062007a07db9dbb72fdad71398"
+      },
+      "fixtures/shortline/powered-journey.json": {
+        "bytes": 8700,
+        "sha256": "327c2e86cba20ac850a9764b6590abe3b0aae386512745ad0150be780ab15562"
+      },
+      "fixtures/shortline/readme/central-input.json": {
+        "bytes": 30431,
+        "sha256": "135adb0387553698af01e76c741ee6005bf1fc95e5d46a3d21bc39e9ea3dde54"
+      },
+      "fixtures/shortline/readme/no-work-input.json": {
+        "bytes": 30293,
+        "sha256": "ff9e98ddfdfa15fe75808882f6cacfafcd11b34735a6d1021c8b21e9ea2e0b06"
+      },
+      "fixtures/shortline/readme/owner-baseline.json": {
+        "bytes": 50548,
+        "sha256": "db7a47716b88a43ea598c07849f5b871f491ed077bca0aac6a5150a9abd087eb"
+      },
+      "fixtures/shortline/reentrant-terminal.json": {
+        "bytes": 9502,
+        "sha256": "2214cb3e0bec0810b6ee62efaf981cee4110b63bb5ead90884bc712af60c5ba7"
+      },
+      "fixtures/shortline/relief-journey.json": {
+        "bytes": 17086,
+        "sha256": "f3476ea8ff9b5150c5460a08a5f155fbd337bba3f184c6d0f394fd973519f5b8"
+      },
+      "fixtures/shortline/replay-crew-pay.json": {
+        "bytes": 1766,
+        "sha256": "2bbd55b82d40a3621256778c2a4018284a1be5e16c26266aced9e14736e2c0b1"
+      },
+      "fixtures/shortline/replay-crews.json": {
+        "bytes": 2682,
+        "sha256": "ad87ede09690f61efd84a1c2a168c8aaf913954f5c567c0ab5e3b36bede86f52"
+      },
+      "fixtures/shortline/replay-equipment.json": {
+        "bytes": 1092,
+        "sha256": "bdb3342d25c333c58db6d956efb10b025fd80f054b3ad9e9a0e9b3cb56002c46"
+      },
+      "fixtures/shortline/replay-fuel.json": {
+        "bytes": 901,
+        "sha256": "11fe55f769017ba668d5669f9eb51278f0c10046baa1c4d83626458daf8ad0eb"
+      },
+      "fixtures/shortline/replay-work.json": {
+        "bytes": 201,
+        "sha256": "6eca0273706ed1891e82528ac9f224db406236c980184ebcb8f53ade3b454721"
+      },
+      "fixtures/shortline/retimed-freight.json": {
+        "bytes": 1479,
+        "sha256": "fb6143363421bd36e5f8d817325066981f8acc43a5b21555e91f744ab917993b"
+      },
+      "fixtures/shortline/returning-relief-chain-journey.json": {
+        "bytes": 20088,
+        "sha256": "ff341a26b84e285ec21bda3fc2c0ab449db9110066c3e70b49422c4daea66789"
+      },
+      "fixtures/shortline/shared-empty-moves.json": {
+        "bytes": 1507,
+        "sha256": "50c8079ce3bd0afb42551d9061d6fdb310e5d2ca8a9bf22960a5be5539a699e5"
+      },
+      "fixtures/shortline/terminal-handling-journey.json": {
+        "bytes": 28501,
+        "sha256": "aa1cfdd7d3b4bb850f7ae0203e61e5b884e5751f31ddb9b3c1a876597ab5d01e"
+      },
+      "fixtures/shortline/transported-relief-journey.json": {
+        "bytes": 17774,
+        "sha256": "823a5e63aba140d2c5cc92997346eb25a5438edc4a2c12697d0538f285f6549a"
+      },
+      "fixtures/shortline/weekday-freight.json": {
+        "bytes": 1142,
+        "sha256": "7861e27173ab0eab78c87da6a69a27e7e0a5d308aec941a4b95d513870fc8f71"
+      },
+      "fixtures/shortline/yard-capacity.json": {
+        "bytes": 688,
+        "sha256": "e9788b529beeb5127d4a70eec7350b1cea8aa4f30112fe2bd14ed64cff1924f2"
+      },
+      "fixtures/shortline/yard-track-allocation.json": {
+        "bytes": 3343,
+        "sha256": "fec1435d6bb4868ffb2ba38c5ec1f826e7e70ca296c80e740a570c6ac5e9f248"
+      },
+      "meet-duties.json": {
+        "bytes": 2057,
+        "sha256": "1be5518a48de414824aa0474e954e30fd8d7733192a97cb8c68140d096f7522e"
+      },
+      "reserve.json": {
+        "bytes": 11111,
+        "sha256": "c28d163c4fdd887a20af46d19408405e29a9f3e876517392e690092bc8c57149"
+      },
+      "web/data/plans/cash-floor.json": {
+        "bytes": 8822,
+        "sha256": "c14e2f659ec950d091f38572568a5cd3293c989c608506153e9f4d01bdf08bb5"
+      },
+      "web/data/plans/empties-1.json": {
+        "bytes": 1142,
+        "sha256": "b92c8da06c9a5439ccb5400070c8416205d87ec397ace26db307ef1f2973b7c7"
+      },
+      "web/data/plans/empties-4.json": {
+        "bytes": 1142,
+        "sha256": "71ee6512ea7986b16f412da9de61a31e690b7a2f604b981ee9d0eab2aec9562e"
+      },
+      "web/data/plans/empties-7.json": {
+        "bytes": 1142,
+        "sha256": "209514bb40f3282edffd880bfdc74e5984b4c10c5efb9dac598bdeaca871988f"
+      }
+    },
+    "sources": {
+      "README.md": {
+        "bytes": 385591,
+        "sha256": "1d033c6b270d5823d49dbc030311221e5d96fe2dca88090bbacb0da282415197"
+      },
+      "e2e/lib/freight_checks.py": {
+        "bytes": 14679,
+        "sha256": "017fc5b943cf70eecc5384af07bf453be581eccaf37130cab51ec353b0370918"
+      },
+      "e2e/lib/readme_commands.py": {
+        "bytes": 17797,
+        "sha256": "bd09a584f0ff46de34294433a93dcdd24460b2e9a0e10ac7df7f3fe0722a198d"
+      },
+      "e2e/lib/readme_simulations.py": {
+        "bytes": 23839,
+        "sha256": "75d1bfb56f176413850b6a09f8e8ac47180449c9d02e40af6e921a057566dfde"
+      },
+      "e2e/lib/web_proof_browser.ts": {
+        "bytes": 25786,
+        "sha256": "66dc6a49a3cef5cfa51f650e1fb0fa92e008458f94515e9885001014ceea270c"
+      },
+      "e2e/lib/web_proof_coverage.ts": {
+        "bytes": 11942,
+        "sha256": "5e88cc9809e8d29ad9dc35e6e95b4b50a52d2ea3b9d9889faabdadd015bc4da1"
+      },
+      "e2e/web_proof_coverage.sh": {
+        "bytes": 811,
+        "sha256": "fbe981685f3b92afe16086ec5d772986216b3ce793f64a9112ff06ab8b5a15e2"
+      },
+      "web/engine/Cargo.lock": {
+        "bytes": 10141,
+        "sha256": "65b0a49956a0e63f71831fd62ebd46e13c467a88cf44e1e1458531c8376aabe7"
+      },
+      "web/engine/Cargo.toml": {
+        "bytes": 1259,
+        "sha256": "a2a748b600849d24d9318545a525dbca749dd6a159800fdddde58d64748f7c05"
+      },
+      "web/engine/build.sh": {
+        "bytes": 1380,
+        "sha256": "8f430a97d40a3f72ed54401a985fab0637fa3471ffff435f3fab7494109f0a3c"
+      },
+      "web/scripts/parity.ts": {
+        "bytes": 712,
+        "sha256": "67d8cf1675b1a459399dd6fc024d64a27d1a1cd6db4901777e3c27dc68376114"
+      },
+      "web/scripts/proof-inventory.py": {
+        "bytes": 2040,
+        "sha256": "a4cea6cdba8844b09417dfdb557e633bcc06230bc90a9cdb23c5ee76669539bc"
+      },
+      "web/scripts/proof-recording.ts": {
+        "bytes": 8274,
+        "sha256": "40db5a75da13ff4bb1bcd2a25a01c263ff67555e76d87fb5780c8e5e9b26fcaf"
+      },
+      "web/scripts/record-parity.ts": {
+        "bytes": 537,
+        "sha256": "213418d913265be9c9a0fe170f215689b30c5ea14e5427fdee2f2e12396a4280"
+      },
+      "web/src/build.ts": {
+        "bytes": 17951,
+        "sha256": "b5b66e94d29ce878b3ec9bb0afdb513a59e02db9d3dbfc895db537246b87d496"
+      },
+      "web/src/chapter/proof.ts": {
+        "bytes": 12767,
+        "sha256": "c9d85fdeb8408a56dbec2abd57c98884554fb4fa42a8bfec61555964b7dea781"
+      },
+      "web/src/client/console.ts": {
+        "bytes": 4789,
+        "sha256": "12587be86f38b876707192f54e278ab6cdb2e06e3ee9d13fe79d6c2beced459b"
+      },
+      "web/src/client/engine.ts": {
+        "bytes": 8234,
+        "sha256": "e3d7665f5c91df62adf5a577eb6c8317f88c9152b790bbc5d2a12bc786e1893e"
+      },
+      "web/src/client/home.ts": {
+        "bytes": 5253,
+        "sha256": "b2b829d0024355b7eafb2c787711e04ebb53c42c9ee61d1466f8053c1b28cb69"
+      },
+      "web/src/client/lab.ts": {
+        "bytes": 3242,
+        "sha256": "55236059e991801d30ee09608ac01a70d328f46a60d1b311ebf99d7d4fb5a689"
+      },
+      "web/src/client/parity.ts": {
+        "bytes": 8096,
+        "sha256": "9df9c14289429398baada71e066fbc6519de299960d7b8dae97b0614cc9a27d4"
+      },
+      "web/src/client/plan.ts": {
+        "bytes": 7019,
+        "sha256": "94eef71cb16e23c781764c0f19c168547d19e781e5eeef467fd2552b3497125d"
+      },
+      "web/src/client/play.ts": {
+        "bytes": 11591,
+        "sha256": "d71b2d0446197084fda93b0719ab5a4dc802d3c44f72a994d0bbe853b8bf417b"
+      },
+      "web/src/client/util.ts": {
+        "bytes": 5250,
+        "sha256": "8c669d7d1e9790b97efb2aeca7f52368dfceb54f6c6b009a3ac64587208b8690"
+      },
+      "web/src/client/wasi.ts": {
+        "bytes": 7642,
+        "sha256": "c0fbda944f6c30dfa863072cd449885b1121c58d3731b6a1868db42ff7003587"
+      },
+      "web/src/client/worker.ts": {
+        "bytes": 602,
+        "sha256": "cee898b5fce59a29b7ee1ac03c0a6e5ad3a4698fc8f2a1fbfe72b636bf766af4"
+      },
+      "web/src/clock.ts": {
+        "bytes": 5868,
+        "sha256": "9f7bb8b5d52c42d7447f56ca36d4426a4dc95e1e8f4e56e441eb2dfc7670205d"
+      },
+      "web/src/facts.ts": {
+        "bytes": 10721,
+        "sha256": "f38fc4edcbe4bf6bbe3555aee50030951a19b40651cbdea6ccc647593fdbc955"
+      },
+      "web/src/home.ts": {
+        "bytes": 11643,
+        "sha256": "a1dace357889f6d065f64dc06b0d2b3589cb1fca7289a2b10fe4fd9dcf7c7f78"
+      },
+      "web/src/play.ts": {
+        "bytes": 5772,
+        "sha256": "b60e3b533f3dc88ffc6d04d4b9e41ce384878fc23c31369f7cb73b19fd555e54"
+      },
+      "web/src/proof-record.ts": {
+        "bytes": 15039,
+        "sha256": "d26c0df1713554d628e821510a75225b53b8cfae8d8c5929c86fe4805d64d9f5"
+      },
+      "web/static/live.css": {
+        "bytes": 48781,
+        "sha256": "73cbc970141487006be64c417db6dbdc0968e2172bec5124aab769f3e6ded7e3"
+      }
+    },
+    "wasm": {
+      "bytes": 5948849,
+      "sha256": "cca9bea0563e9a30a41ff2c0847e98108b114e84f0ebf3d01c3129e066491c3b"
+    }
+  },
+  "steps": [
+    {
+      "step": "map_occurrences",
+      "kind": "artifact_step",
+      "required": true,
+      "stateful": false,
+      "object": "map_occurrences.json",
+      "predicate": "child_exit == 0 && violations == 0 && checked == planned && planned > 0"
+    },
+    {
+      "step": "compare_tile_truth",
+      "kind": "artifact_step",
+      "required": true,
+      "stateful": false,
+      "object": "compare_tile_truth.json",
+      "predicate": "child_exit == 0 && violations == 0 && checked == planned && planned > 0"
+    },
+    {
+      "step": "recover_in_place",
+      "kind": "artifact_step",
+      "required": true,
+      "stateful": false,
+      "object": "recover_in_place.json",
+      "predicate": "child_exit == 0 && violations == 0 && checked == planned && planned > 0"
+    },
+    {
+      "step": "keyboard_recovery",
+      "kind": "artifact_step",
+      "required": true,
+      "stateful": false,
+      "object": "keyboard_recovery.json",
+      "predicate": "child_exit == 0 && violations == 0 && checked == planned && planned > 0"
+    }
+  ]
+}
