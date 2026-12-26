@@ -119,6 +119,9 @@ jobs:
       - name: Check kernel transactions in release mode
         if: github.event_name != 'schedule'
         run: rch exec -- cargo test -p frr-kernel --release --locked
+      # In run 51989567692 (c5ee34d) the first red binary, xtask --test caps,
+      # stopped cargo, so no xtask test after it reported. Each run now
+      # reports every test binary, even when an earlier step failed.
       - name: Run the workspace regression batch
-        if: github.event_name != 'schedule'
-        run: rch exec -- cargo test --workspace --locked
+        if: ${{ !cancelled() && github.event_name != 'schedule' }}
+        run: rch exec -- cargo test --workspace --locked --no-fail-fast
