@@ -453,7 +453,7 @@ fn exact_retry_binds_the_entire_reader_run() {
         enrol(&mut store, &changed),
         Err(ReleaseFault::Cell(CellFault::KeyConflict))
     );
-    assert_eq!(enrol(&mut store, &original), Ok(enrolled.clone()));
+    assert_eq!(enrol(&mut store, &original), Ok(enrolled));
 
     let c2 = candidate(2, Some(h1.id()), enrolled.roster);
     let accepted = pass("a", c2);
