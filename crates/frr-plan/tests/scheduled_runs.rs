@@ -332,7 +332,8 @@ fn authored_pickups_reach_the_dated_witness_on_the_operating_weekday() {
         blocks: vec![],
         crew_districts: vec![],
     };
-    let expand = |train| WeeklyService::from_schema(train, 2, AmbiguityRule::Refuse, None);
+    let expand =
+        |train: &TrainService| WeeklyService::from_schema(train, 2, AmbiguityRule::Refuse, None);
     let runs = clock
         .expand(&[expand(&train).unwrap()], 0, 4 * DAY)
         .unwrap();
