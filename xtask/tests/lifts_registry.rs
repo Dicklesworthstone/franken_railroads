@@ -220,6 +220,10 @@ fn copy_registry_source_inputs(ws: &Path) {
                 xtask::refusals::FAMILY_TABLE_REL,
                 xtask::refusals::DOC_PAGE_REL,
                 xtask::refusals::SURFACES_REL,
+                "crates/frr-gen/cards/profile-sl1-v1.toml",
+                "fixtures/yard/fx-flat-1.toml",
+                "fixtures/shortline/tyc5/fresh-counts.toml",
+                "fixtures/shortline/tyc5/stale-batch.toml",
             ]
             .into_iter()
             .map(str::to_owned),

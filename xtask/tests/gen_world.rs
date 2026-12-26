@@ -65,6 +65,122 @@ fn command(dir: &Path, card: &str, name: &str) -> Command {
 }
 
 #[test]
+fn registered_families_check_the_selected_checkout() {
+    use xtask::registry::{self, Options};
+    const GENERATED: &str = "registries/generated_topology.toml";
+    const MOVEMENT: &str = "registries/movement_truth.toml";
+    const FRESH: &str = "fixtures/shortline/tyc5/fresh-counts.toml";
+    const STALE: &str = "fixtures/shortline/tyc5/stale-batch.toml";
+    const INDEX: &str = "registries/generated_topology_fingerprints.bin";
+    const PROFILE: &str = "crates/frr-gen/cards/profile-sl1-v1.toml";
+    const YARD: &str = "fixtures/yard/fx-flat-1.toml";
+
+    let dir = fresh("family-registries");
+    for path in [GENERATED, MOVEMENT, FRESH, STALE, INDEX, PROFILE, YARD] {
+        let dest = dir.join(path);
+        fs::create_dir_all(dest.parent().unwrap()).unwrap();
+        fs::copy(repo().join(path), dest).unwrap();
+    }
+    // Keep the actual two registrations. A handcrafted schema here could
+    // let the test pass while the main registry still skipped these files.
+    let mut schemas: toml::Table =
+        toml::from_str(&fs::read_to_string(repo().join(registry::LIST)).unwrap()).unwrap();
+    let entries = schemas.get_mut("registry").unwrap().as_array_mut().unwrap();
+    entries.retain(|entry| {
+        matches!(
+            entry["name"].as_str(),
+            Some("generated-topology" | "movement-truth")
+        )
+    });
+    assert_eq!(entries.len(), 2);
+    fs::write(dir.join(registry::LIST), toml::to_string(&schemas).unwrap()).unwrap();
+
+    let check = || {
+        registry::run(&Options {
+            repo: dir.clone(),
+            target: "registries".into(),
+        })
+        .unwrap()
+    };
+    let baseline = check();
+    assert_eq!(baseline.exit(), 0, "{:?}", baseline.violations);
+    assert_eq!(
+        baseline.files[GENERATED],
+        ("generated-topology".to_owned(), 2)
+    );
+    assert_eq!(baseline.files[MOVEMENT], ("movement-truth".to_owned(), 2));
+    let rejects = |path: &str, reason: &str| {
+        let report = check();
+        assert_eq!(report.exit(), 3, "{path}: {reason}");
+        assert_eq!(report.violations.len(), 1, "{:?}", report.violations);
+        let v = &report.violations[0];
+        assert_eq!(v.rule, "registry/schema");
+        assert_eq!(v.path, path);
+        assert!(v.detail.contains(reason), "{reason}: {v:?}");
+        assert_eq!(report.files[path].1, 0);
+        eprintln!("detected {path}: {}", v.detail);
+    };
+    for (file, old, new, path, reason) in [
+        (
+            GENERATED,
+            "customers = 3",
+            "customers = 4",
+            GENERATED,
+            "physical card",
+        ),
+        (
+            GENERATED,
+            "attempts = 4",
+            "attempts = 0",
+            GENERATED,
+            "bad generated family inputs",
+        ),
+        (
+            MOVEMENT,
+            "fresh-counts.toml",
+            "stale-batch.toml",
+            MOVEMENT,
+            "case binding",
+        ),
+        (FRESH, "240000", "240001", MOVEMENT, "case binding"),
+        (PROFILE, "\n", "\n# stale profile\n", GENERATED, "RC-540"),
+        (
+            YARD,
+            "\n",
+            "\n# stale yard\n",
+            GENERATED,
+            "bad generated family inputs",
+        ),
+    ] {
+        let dest = dir.join(file);
+        let original = fs::read_to_string(&dest).unwrap();
+        let changed = original.replacen(old, new, 1);
+        assert_ne!(original, changed);
+        fs::write(&dest, changed).unwrap();
+        rejects(path, reason);
+        fs::write(&dest, original).unwrap();
+    }
+    let mut bytes = fs::read(dir.join(INDEX)).unwrap();
+    bytes[0] ^= 1;
+    fs::write(dir.join(INDEX), bytes).unwrap();
+    rejects(GENERATED, "exclusion index");
+    fs::copy(repo().join(INDEX), dir.join(INDEX)).unwrap();
+
+    // A forged stale batch with its own matching digest must still
+    // disagree with the real crossing counts when replayed.
+    let original = fs::read_to_string(dir.join(STALE)).unwrap();
+    let changed = original.replace("[1, 1]", "[7, 2]");
+    assert_ne!(original, changed);
+    let digest = |s: &str| frr_core::Digest::hash(s.as_bytes()).to_string();
+    let before = fs::read_to_string(dir.join(MOVEMENT)).unwrap();
+    let after = before.replace(&digest(&original), &digest(&changed));
+    assert_ne!(before, after);
+    fs::write(dir.join(STALE), changed).unwrap();
+    fs::write(dir.join(MOVEMENT), after).unwrap();
+    rejects(MOVEMENT, "starts disagree");
+}
+
+#[test]
 fn clean_checkout_builds() {
     let dir = fresh("clean");
     assert_eq!(fs::read_dir(&dir).unwrap().count(), 0);

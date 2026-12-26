@@ -58,16 +58,24 @@ pub(super) struct Index(&'static [[u8; 16]]);
 
 impl Index {
     pub(super) fn from_registry(entries: usize, digest: Digest) -> Result<Self, WorldError> {
-        let (keys, tail) = BYTES.as_chunks::<16>();
+        Ok(Self(Self::checked_keys(BYTES, entries, digest)?))
+    }
+
+    pub(super) fn checked_keys(
+        bytes: &[u8],
+        entries: usize,
+        digest: Digest,
+    ) -> Result<&[[u8; 16]], WorldError> {
+        let (keys, tail) = bytes.as_chunks::<16>();
         if !tail.is_empty()
             || keys.is_empty()
             || entries != keys.len()
-            || Digest::hash(BYTES) != digest
+            || Digest::hash(bytes) != digest
             || keys.windows(2).any(|w| w[0] >= w[1])
         {
             return Err(invalid("incomplete generated exclusion index"));
         }
-        Ok(Self(keys))
+        Ok(keys)
     }
 
     fn contains(&self, kind: &str, value: &str) -> bool {

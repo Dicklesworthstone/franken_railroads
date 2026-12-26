@@ -348,6 +348,18 @@ validator = "policy-matrix"
 note = "BD-0064 policy-matrix seed, 1,440 explicit cells, envelope_real R3, OD-03 absent (frr_verbs::seeds::validate_matrix; read by frr doctor)"
 
 [[registry]]
+name = "generated-topology"
+files = ["registries/generated_topology.toml"]
+validator = "generated-topology"
+note = "BD-0328 Shortline grammar, parameter cards, rail profile, yard and exclusion index"
+
+[[registry]]
+name = "movement-truth"
+files = ["registries/movement_truth.toml"]
+validator = "movement-truth"
+note = "BD-0328.1 sealed T-YC-5 fresh and stale batches on the shared skeleton"
+
+[[registry]]
 name = "lic-enforcement"
 files = ["registries/lic_enforcement.toml"]
 validator = "lic-enforcement"

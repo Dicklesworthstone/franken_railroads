@@ -98,8 +98,15 @@ struct Family {
 
 impl Family {
     fn registered(start: Start) -> Result<(Self, WorldSpec), WorldError> {
-        let registry: Registry =
-            toml::from_str(REGISTRY).map_err(|_| invalid("T-YC-5 registry"))?;
+        Self::from_registry(start, REGISTRY, [FRESH, STALE])
+    }
+
+    fn from_registry(
+        start: Start,
+        text: &str,
+        sources: [&str; 2],
+    ) -> Result<(Self, WorldSpec), WorldError> {
+        let registry: Registry = toml::from_str(text).map_err(|_| invalid("T-YC-5 registry"))?;
         if registry.schema_version != 1
             || registry.skeleton != "tyc5/two-links/v1"
             || registry.span_mm != 1_000_000
@@ -107,10 +114,11 @@ impl Family {
         {
             return Err(invalid("T-YC-5 skeleton"));
         }
-        let (i, id, source) = match start {
-            Start::FreshCounts => (0, "fresh-counts", FRESH),
-            Start::StaleBatch => (1, "stale-batch", STALE),
+        let (i, id) = match start {
+            Start::FreshCounts => (0, "fresh-counts"),
+            Start::StaleBatch => (1, "stale-batch"),
         };
+        let source = sources[i];
         let entry = &registry.case[i];
         let card: Card = toml::from_str(source).map_err(|_| invalid("T-YC-5 case"))?;
         let scenario = Digest::hash(source.as_bytes());
@@ -160,7 +168,7 @@ impl Family {
             .map_err(|_| invalid("T-YC-5 graph"))?;
         let truth_family =
             TruthFamilyId::new_checked("gen:tyc5/v1").map_err(|_| invalid("T-YC-5 family"))?;
-        let cut = EvidenceCutId::from_digest(Digest::hash(REGISTRY.as_bytes()));
+        let cut = EvidenceCutId::from_digest(Digest::hash(text.as_bytes()));
         let use_case = WorldUse::InferenceKnownAnswers;
         let manifest = FamilyManifest {
             id: truth_family.clone(),
@@ -272,6 +280,35 @@ impl TruthFamily for Family {
     }
 }
 
+/// Replay both T-YC-5 starts from the supplied registry and its two local
+/// fixtures. A correct file digest alone cannot establish a paired witness.
+pub fn validate_registry(text: &str, fresh: &str, stale: &str) -> Result<usize, WorldError> {
+    let sources = [fresh, stale];
+    let read = |start| Family::from_registry(start, text, sources);
+    let a = read(Start::FreshCounts)?;
+    let b = read(Start::StaleBatch)?;
+    if a.0.card.load_kg == b.0.card.load_kg {
+        return Err(invalid("T-YC-5 requires distinct segment loads"));
+    }
+    let mut store = Evaluator::default();
+    let fresh = seal_start(&mut store, a, false)?;
+    let stale = seal_start(&mut store, b, false)?;
+    let replay = seal_start(&mut store, read(Start::StaleBatch)?, true)?;
+    let x = &fresh.observations;
+    let y = &stale.observations;
+    if fresh.spans != stale.spans
+        || x.skeleton != y.skeleton
+        || x.density_histogram_kg != y.density_histogram_kg
+        || x.county_kg_mm != y.county_kg_mm
+        || x.system_kg_mm != y.system_kg_mm
+        || x.counts != y.counts
+        || y.counts != replay.observations.counts
+    {
+        return Err(invalid("T-YC-5 starts disagree on common observations"));
+    }
+    Ok(sources.len())
+}
+
 /// Recompute the crossing batch from the selected world's own movements
 /// when `refresh` is true. The stale and refreshed runs share exactly one
 /// draw namespace. Only the disclosed observation root changes.
@@ -280,7 +317,14 @@ pub fn start_case(
     start: Start,
     refresh: bool,
 ) -> Result<StartCase, WorldError> {
-    let (family, spec) = Family::registered(start)?;
+    seal_start(store, Family::registered(start)?, refresh)
+}
+
+fn seal_start(
+    store: &mut Evaluator,
+    (family, spec): (Family, WorldSpec),
+    refresh: bool,
+) -> Result<StartCase, WorldError> {
     let inputs = GenerationInputs {
         cut: spec.condition_on,
         cards: spec.scenario_cards,

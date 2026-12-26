@@ -13,6 +13,7 @@ mod tests;
 pub(crate) use fingerprints::check_enrollment;
 pub use fingerprints::{BlindedExclusion, check_blinded_topology};
 pub use physical::{PROFILE_ID, PhysicalDigests, ShortlineCards};
+pub use registry::validate_registry;
 pub use tables::*;
 
 use crate::{Card, world::*};

@@ -140,14 +140,12 @@ pub(super) struct Registered {
     pub scenario: Digest,
 }
 
-pub(super) fn lookup(id: &str) -> Result<Registered, WorldError> {
-    let card = Card::resolve(id).ok_or_else(|| invalid("unknown generated parameter card"))?;
-    let r: Registry =
-        toml::from_str(REGISTRY).map_err(|_| invalid("generated registry encoding"))?;
+fn checked_registry(text: &str, yard: &str, profile: &[u8]) -> Result<Registry, WorldError> {
+    let r: Registry = toml::from_str(text).map_err(|_| invalid("generated registry encoding"))?;
     if r.schema_version != 1
         || r.grammar != "shortline-topology/v1"
         || r.rules != Digest::hash(GRAMMAR)
-        || r.yard_digest != Digest::hash(YARD.as_bytes())
+        || r.yard_digest != Digest::hash(yard.as_bytes())
         || r.card.len() != 2
         || r.resample.rule != "retry-unauthorized-route-by-attempt/v1"
         || r.resample.attempts == 0
@@ -155,7 +153,7 @@ pub(super) fn lookup(id: &str) -> Result<Registered, WorldError> {
     {
         return Err(invalid("bad generated family inputs"));
     }
-    let yard: Yard = toml::from_str(YARD).map_err(|_| invalid("unreadable flat yard"))?;
+    let yard: Yard = toml::from_str(yard).map_err(|_| invalid("unreadable flat yard"))?;
     yard.check(&r.yard)?;
     let mut seen = BTreeSet::new();
     for row in &r.card {
@@ -171,12 +169,37 @@ pub(super) fn lookup(id: &str) -> Result<Registered, WorldError> {
             return Err(invalid("physical card and registry differ"));
         }
     }
-    let policy = root("frr.gen.resample/v1", &r.resample)?;
-    if r.profile != Digest::hash(PROFILE) {
+    if r.profile != Digest::hash(profile) {
         return Err(WorldError::CardBindingMismatch {
             card: super::PROFILE_ID,
         });
     }
+    Ok(r)
+}
+
+/// Check the caller's checkout, including the complete exclusion index.
+/// The compiled-in copies are only for running the registered family.
+pub fn validate_registry(
+    text: &str,
+    yard: &str,
+    profile: &str,
+    fingerprints: &[u8],
+) -> Result<usize, WorldError> {
+    let r = checked_registry(text, yard, profile.as_bytes())?;
+    ShortlineProfile::from_card_bytes(profile)
+        .map_err(|_| invalid("invalid Shortline rail profile"))?;
+    super::fingerprints::Index::checked_keys(
+        fingerprints,
+        r.exclusions.entries,
+        r.exclusions.digest,
+    )?;
+    Ok(r.card.len())
+}
+
+pub(super) fn lookup(id: &str) -> Result<Registered, WorldError> {
+    let card = Card::resolve(id).ok_or_else(|| invalid("unknown generated parameter card"))?;
+    let r = checked_registry(REGISTRY, YARD, PROFILE)?;
+    let policy = root("frr.gen.resample/v1", &r.resample)?;
     let base = root(
         "frr.gen.card-set/v1",
         (

@@ -607,6 +607,8 @@ fn list_problems(list: &List) -> Vec<String> {
                 | "verbs"
                 | "licence-positions"
                 | "policy-matrix"
+                | "generated-topology"
+                | "movement-truth"
                 | "lic-enforcement",
             ) => {
                 if !r.section.is_empty() {
@@ -665,6 +667,32 @@ fn list_problems(list: &List) -> Vec<String> {
         }
     }
     p
+}
+
+// These registries commit other local files. Check the selected checkout
+// even when it differs from the checkout that built this executable.
+fn family_rows(repo: &Path, rel: &str, validator: &str) -> Result<usize, String> {
+    let read = |file: &str| fs::read_to_string(repo.join(file)).map_err(|e| format!("{file}: {e}"));
+    let text = read(rel)?;
+    match (validator, rel) {
+        ("generated-topology", "registries/generated_topology.toml") => {
+            let index = "registries/generated_topology_fingerprints.bin";
+            let bytes = fs::read(repo.join(index)).map_err(|e| format!("{index}: {e}"))?;
+            frr_gen::generated::validate_registry(
+                &text,
+                &read("fixtures/yard/fx-flat-1.toml")?,
+                &read("crates/frr-gen/cards/profile-sl1-v1.toml")?,
+                &bytes,
+            )
+        }
+        ("movement-truth", "registries/movement_truth.toml") => frr_gen::tyc5::validate_registry(
+            &text,
+            &read("fixtures/shortline/tyc5/fresh-counts.toml")?,
+            &read("fixtures/shortline/tyc5/stale-batch.toml")?,
+        ),
+        _ => return Err(format!("unexpected registry for {validator}")),
+    }
+    .map_err(|e| e.to_string())
 }
 
 pub fn run(opt: &Options) -> Result<Report, (u8, String)> {
@@ -819,6 +847,12 @@ pub fn run_with_as_of(opt: &Options, as_of: Option<&str>) -> Result<Report, (u8,
                         crate::verbs::check_policy_matrix(&repo, rel, &mut cx.out)
                     }
                     Some("lic-enforcement") => crate::lic::check(&repo, rel, &mut cx.out),
+                    Some(validator @ ("generated-topology" | "movement-truth")) => {
+                        family_rows(&repo, rel, validator).unwrap_or_else(|e| {
+                            cx.v("registry/schema", rel, e);
+                            0
+                        })
+                    }
                     _ => check_declared(&mut cx, &repo, rel, reg),
                 };
                 report.files.insert(rel.clone(), (reg.name.clone(), rows));
