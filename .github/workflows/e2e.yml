@@ -121,6 +121,11 @@ jobs:
           printf 'FRR_TRUTH_PLANT_BIN=%s\n' "$plant" >> "$GITHUB_ENV"
           rch exec -- cargo build --locked -p xtask --example e2e_truth_mirror
           rch exec -- cargo build --release --locked -p xtask -p frr-harness -p frr-bench --bins
+          # Keep both release executables from the checked revision together.
+          # Later feature and mutation builds may replace Cargo's executables.
+          bench="$RUNNER_TEMP/bundle-$GITHUB_SHA/release"
+          mkdir -p "$bench"
+          cp -p "$CARGO_TARGET_DIR/release/"{xtask,frr-harness} "$bench/"
           # Several scripts drive integration-test binaries (core_fixtures,
           # amount_result, timescale, ...) and find them under the target dir.
           rch exec -- cargo test --workspace --locked --no-run
@@ -334,7 +339,8 @@ jobs:
             fi
             start="$(date +%s)"
             limit=900
-            # m1_bundle_bench took 1284 s in run 51705542183; it measures a benchmark.
+            # Use the prebuilt release pair in hosted_run. In 52004759936
+            # even the 20 debug warmups took 40 s before 1,000 measurements.
             [ "$name" = m1_bundle_bench ] && limit=1800
             # BD-0057: the launcher owns affinity. The kernel spike refuses an
             # unnamed allocation (usage exit 2 in run 51900619120), so pin it.
@@ -408,6 +414,7 @@ jobs:
               m0_cab_cli) plants="wrong_refusal:mutating_refused" ;;
               m0_cab_capture_replay) plants="omit_refusal:bindings" ;;
               m0_cab_capture_pairs) plants="extra_terminator:pairs" ;;
+              net_schema_purity) plants="forbidden_dep:closure_pure planted_accepted:planted_ingest_refused corrupt_golden:golden_digests_match" ;;
               m0_harn1_record) plants="undeclared_key:ledger_check" ;;
               m0_fa_money_core_admission) plants="envelope_mismatch:envelope" ;;
               m1_ballast_battery) plants="lost_obligation:restart-battery surviving_mutant:mutation-pass skip:t-kern-17-dry-run" ;;
@@ -469,12 +476,20 @@ jobs:
           name: e2e-x86_64-linux
           # The runner writes each script's plan, step records and child
           # stderr under <repo>/target/e2e; that is where a failure explains itself.
+          # check-deps writes receipts beside its disposable Cargo build tree.
+          # Keep each report, receipt, digest and diagnostic. Run 52004759936
+          # uploaded 3.71 GB just from deps-clean/build for the firewall.
           path: |
             ${{ runner.temp }}/e2e-logs
             target/e2e
             ${{ env.CARGO_TARGET_DIR }}/harness
             target/e2e/m0_store_crash_cuts/*/*.json*
             target/e2e/m0_store_crash_cuts/*/cost/*.json
+            !target/e2e/m0_fsim_firewall/*/work/deps-clean/build/**
+            !target/e2e/net_schema_purity/*/step1_target/**
+            !target/e2e/net_schema_purity/*/step3_deps/build/**
+            !target/e2e/net_schema_purity/*/step4_deps/build/**
+            !target/e2e/m1_bundle_bench/**
           if-no-files-found: error
 
   obligation-inputs:

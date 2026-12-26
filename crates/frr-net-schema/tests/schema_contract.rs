@@ -1149,6 +1149,11 @@ fn canonical_bytes_cross_isa() {
         "canonical digests drifted from committed golden fixture {}",
         golden_path.display()
     );
+    // The e2e comparison consumes the computed bytes from this invocation.
+    eprintln!(
+        "FRR_NET_DIGESTS={}",
+        serde_json::to_string(&computed).unwrap()
+    );
 }
 
 // ------------------------------------------------------------ Case 3: linkid_birth_key_distinct

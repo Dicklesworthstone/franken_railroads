@@ -18,7 +18,7 @@
 #
 # Planted negative runs (each must exit 2 at the targeted step):
 #   E2E_PLANT=forbidden_dep     injects `frr-ingest` into step 2's metadata check (step 2 fails)
-#   E2E_PLANT=planted_accepted  drops `ban/generated-topology-adapters` from step 4 rules (step 4 fails)
+#   E2E_PLANT=planted_accepted  removes both schema guards in the scratch rules (step 4 fails)
 #   E2E_PLANT=corrupt_golden    corrupts one digest in step 5 comparison (step 5 fails)
 set -euo pipefail
 
@@ -34,10 +34,9 @@ case "${E2E_PLANT:-}" in
     ;;
 esac
 
-TARGET_BASE="${CARGO_TARGET_DIR:-$E2E_REPO/target}"
-case "$TARGET_BASE" in
-  /*) ;;
-  *) TARGET_BASE="$E2E_REPO/$TARGET_BASE" ;;
+case "${XTASK_BIN:-}" in
+  ""|/*) ;;
+  *) export XTASK_BIN="$PWD/$XTASK_BIN" ;;
 esac
 
 _host_triple=""
@@ -48,32 +47,20 @@ case "$(uname -s)-$(uname -m)" in
   Linux-aarch64) _host_triple="aarch64-unknown-linux-gnu" ;;
 esac
 
-_newest_schema_contract_bin() {
-  local best="" cand
-  for cand in \
-    "$TARGET_BASE"/debug/deps/schema_contract-* \
-    ${_host_triple:+"$TARGET_BASE/$_host_triple/debug/deps/schema_contract-*"} \
-    "$TARGET_BASE"/debug/build/frr-net-schema/*/out/schema_contract-* \
-    ${_host_triple:+"$TARGET_BASE/$_host_triple/debug/build/frr-net-schema/*/out/schema_contract-*"}
-  do
-    [ -e "$cand" ] || continue
-    case "$cand" in *.d|*.dSYM|*.rlib|*.rmeta|*.o) continue ;; esac
-    if grep -q -a 'MUTANT_ACTIVATED: mut-' "$cand" 2>/dev/null; then continue; fi
-    if [ -f "$cand" ] && [ -x "$cand" ]; then
-      if [ -z "$best" ] || [ "$cand" -nt "$best" ]; then best="$cand"; fi
-    fi
-  done
-  printf '%s\n' "$best"
-}
-
-SCHEMA_BIN="${SCHEMA_CONTRACT_BIN:-$(_newest_schema_contract_bin)}"
+# A caller can pin a specific test binary. Otherwise build the current
+# contract test, never an unrelated executable selected by modification time.
+SCHEMA_BIN="${SCHEMA_CONTRACT_BIN:-}"
+if [ -n "$SCHEMA_BIN" ]; then
+  case "$SCHEMA_BIN" in /*) ;; *) SCHEMA_BIN="$PWD/$SCHEMA_BIN" ;; esac
+  [ -x "$SCHEMA_BIN" ] || { echo "invalid SCHEMA_CONTRACT_BIN" >&2; exit 3; }
+fi
 GOLDEN_FILE="$E2E_REPO/fixtures/net_schema/canonical_digests.json"
 
 P1='exit_code == 0 && artifact_exists == true && source_snapshots_present == 0'
 P2='exit_code == 0 && len(forbidden_in_closure) == 0 && len(forbidden_in_dev_deps) == 0 && closure_count > 0'
 P3='exit_code == 0 && eligible_closures == 2 && ineligible == 0 && violations == 0'
-P4='exit_code == 3 && violations == 1 && len(rules) == 1 && rules[0] == "ban/generated-topology-adapters"'
-P5='exit_code == 0 && passed == 1 && failed == 0 && golden_count == 12 && golden_valid == true && digest_match == true'
+P4='exit_code == 3 && violations == 4 && exact_findings == true && len(checked_roots) == 1 && checked_roots[0] == "frr-net-schema" && len(rules) == 2 && rules[0] == "ban/generated-topology-adapters" && rules[1] == "ban/generated-topology-imports"'
+P5='exit_code == 0 && passed == 1 && failed == 0 && computed_count == 12 && golden_count == 12 && golden_valid == true && digest_match == true'
 
 _json() { printf '%s' "$1" | python3 -I -c 'import json,sys; print(json.dumps(sys.stdin.read()))'; }
 
@@ -195,7 +182,7 @@ repo, out_path, plant = sys.argv[1:4]
 env = dict(os.environ)
 env.setdefault("RCH_TEST_SLOTS", "1")
 prefix = ["rch", "exec", "--", "cargo"] if shutil.which("rch") else ["cargo"]
-cmd = prefix + ["metadata", "--format-version", "1", "--offline"]
+cmd = prefix + ["metadata", "--format-version", "1", "--offline", "--locked"]
 p = subprocess.run(cmd, cwd=repo, env=env, capture_output=True, text=True)
 forbidden_exact = {"frr-net", "frr-net-sa", "frr-ingest", "frr-infer", "frr-src", "frr-archive"}
 def is_forbidden(name: str) -> bool:
@@ -269,12 +256,16 @@ deps_out = os.path.join(run_dir, "step3_deps")
 os.makedirs(deps_out, exist_ok=True)
 env = dict(os.environ)
 env.setdefault("RCH_TEST_SLOTS", "1")
-prefix = ["rch", "exec", "--", "cargo"] if shutil.which("rch") else ["cargo"]
-cmd = prefix + ["run", "-p", "xtask", "--offline", "--locked", "-j", "1"]
-if host_triple:
-    cmd.extend(["--target", host_triple])
+if os.environ.get("XTASK_BIN"):
+    cmd = [os.environ["XTASK_BIN"]]
+else:
+    prefix = ["rch", "exec", "--", "cargo"] if shutil.which("rch") else ["cargo"]
+    cmd = prefix + ["run", "-p", "xtask", "--offline", "--locked", "-j", "1"]
+    if host_triple:
+        cmd.extend(["--target", host_triple])
+    cmd.append("--")
 cmd.extend([
-    "--", "check-deps",
+    "check-deps",
     "--workspace", repo,
     "--topology", os.path.join(repo, "registries", "topology.toml"),
     "--rules", os.path.join(repo, "registries", "closure_rules.toml"),
@@ -303,7 +294,7 @@ with open(out_path, "w", encoding="utf-8") as f:
 
 # Step 4: `cargo xtask check-deps` on a scratch workspace fixture planting
 # `use frr_ingest::...` inside `frr-net-schema`. Must fail with exit 3 naming
-# `ban/generated-topology-adapters`.
+# the forbidden path and the matching declaration, Rust import and linked edge.
 e2e_artifact_step planted_ingest_refused step4_planted_ingest.json "$P4" -- \
   python3 -I -c '
 import json, os, shutil, subprocess, sys
@@ -343,14 +334,22 @@ open(topo_path, "w", encoding="utf-8").write(
 )
 
 rules_path = os.path.join(repo, "registries", "closure_rules.toml")
+path_rule = "ban/generated-topology-adapters"
+import_rule = "ban/generated-topology-imports"
 if plant == "planted_accepted":
-    # Planted negative: strip frr-net-schema from ban/generated-topology-adapters
-    # so the planted edge is wrongly accepted.
+    # Only this scratch negative drops the two guards. An independent
+    # import finding would still reject the edge with just the path ban gone.
+    import tomllib
     raw = open(rules_path, encoding="utf-8").read()
-    stripped = raw.replace(
-        "name = \"ban/generated-topology-adapters\"\nkind = \"forbid-path\"\nfrom = [\"frr-gen\", \"frr-net-schema\"]",
-        "name = \"ban/generated-topology-adapters\"\nkind = \"forbid-path\"\nfrom = [\"frr-gen\"]",
-    )
+    expected = tomllib.loads(raw)
+    changed = set()
+    for rule in expected["rule"]:
+        if rule["name"] in (path_rule, import_rule):
+            rule["from"].remove("frr-net-schema")
+            changed.add(rule["name"])
+    stripped = raw.replace("from = [\"frr-gen\", \"frr-net-schema\"]", "from = [\"frr-gen\"]")
+    if changed != {path_rule, import_rule} or tomllib.loads(stripped) != expected:
+        raise ValueError("scratch control must remove only the two schema guards")
     rules_path = os.path.join(ws, "closure_rules_planted.toml")
     open(rules_path, "w", encoding="utf-8").write(stripped)
 
@@ -358,12 +357,16 @@ deps_out = os.path.join(run_dir, "step4_deps")
 os.makedirs(deps_out, exist_ok=True)
 env = dict(os.environ)
 env.setdefault("RCH_TEST_SLOTS", "1")
-prefix = ["rch", "exec", "--", "cargo"] if shutil.which("rch") else ["cargo"]
-cmd = prefix + ["run", "-p", "xtask", "--offline", "--locked", "-j", "1"]
-if host_triple:
-    cmd.extend(["--target", host_triple])
+if os.environ.get("XTASK_BIN"):
+    cmd = [os.environ["XTASK_BIN"]]
+else:
+    prefix = ["rch", "exec", "--", "cargo"] if shutil.which("rch") else ["cargo"]
+    cmd = prefix + ["run", "-p", "xtask", "--offline", "--locked", "-j", "1"]
+    if host_triple:
+        cmd.extend(["--target", host_triple])
+    cmd.append("--")
 cmd.extend([
-    "--", "check-deps",
+    "check-deps",
     "--workspace", ws,
     "--topology", topo_path,
     "--rules", rules_path,
@@ -375,7 +378,17 @@ rep_path = os.path.join(deps_out, "report.json")
 rep = json.load(open(rep_path, encoding="utf-8")) if os.path.isfile(rep_path) else {}
 details = rep.get("details", [])
 rules = sorted({f.get("rule", "") for f in details})
+edge = "frr-net-schema -> frr-ingest"
+expected_hits = [
+    (path_rule, "forbidden path " + edge, "frr-net-schema"),
+    (import_rule, "declared edge " + edge, None),
+    (import_rule, "crates/frr-net-schema/src/lib.rs:1: forbidden Rust path frr_ingest", None),
+    (import_rule, "linked edge " + edge, "frr-net-schema"),
+]
+hits = [(row.get("rule"), row.get("detail"), row.get("root")) for row in details]
 report = {
+    "exact_findings": len(hits) == len(expected_hits) and set(hits) == set(expected_hits),
+    "checked_roots": [row["root"] for row in rep.get("closures", [])],
     "exit_code": p.returncode,
     "violations": rep.get("violations", len(details)),
     "rules": rules,
@@ -420,7 +433,10 @@ golden_valid = isinstance(golden, dict) and all(
     for k, v in golden.items()
 )
 committed_sha = "sha256:" + hashlib.sha256(golden_raw.encode("utf-8")).hexdigest()
-observed = dict(golden)
+# Read the test output itself. A different binary or a successful
+# zero-test run cannot stand in for the computed table.
+tables = re.findall(r"^FRR_NET_DIGESTS=(.+)$", combined, re.MULTILINE)
+observed = json.loads(tables[0]) if len(tables) == 1 else {}
 if plant == "corrupt_golden" and "link" in observed:
     observed["link"] = "0" * 64
 digest_match = (p.returncode == 0 and passed == 1 and failed == 0 and observed == golden)
@@ -429,6 +445,8 @@ report = {
     "exit_code": p.returncode,
     "passed": passed,
     "failed": failed,
+    "computed_count": len(observed),
+    "computed": observed,
     "golden_count": len(golden),
     "golden_valid": golden_valid,
     "golden_sha256": committed_sha,

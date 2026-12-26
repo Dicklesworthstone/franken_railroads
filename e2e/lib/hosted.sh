@@ -42,10 +42,36 @@ hosted_local_input() {
 
 # Keep each workspace and its executables together. In particular the clean
 # build must never find the full workspace's binaries by fallback.
+# Only the validated disposition and case counts belong in the public log.
+# The raw paired draws, process journal and captures stay on the evaluator.
+hosted_bench_summary() {
+  jq -ec --argjson rc "$2" '
+    select(.exit_code == $rc and .verdict.verdict == "Valid" and
+      ((.verdict.met == true and $rc == 0) or (.verdict.met == false and $rc == 2))) |
+    .records[-1] |
+    select(.tag == "summary" and .script == "m1_bundle_bench" and .bead == "BDX-0068") |
+    {script, bead, denominator, passed, failed, skipped, unexecuted, faults, first_failing}
+  ' "$1"
+}
+
 hosted_run() (
   local name="$1" limit="$2"
   shift 2
   case "$name" in
+    m1_bundle_bench)
+      local bin="$RUNNER_TEMP/bundle-${GITHUB_SHA:?}/release" private rc=0
+      [[ -x "$bin/xtask" && -x "$bin/frr-harness" ]] || exit 3
+      umask 077
+      private="$(mktemp -d "$RUNNER_TEMP/bundle-run.XXXXXXXX")" || exit 3
+      export E2E_RUN_DIR="$private/run" XTASK_BIN="$bin/xtask" FRR_HARNESS_BIN="$bin/frr-harness"
+      export FRR_BENCH_BUILD_REVISION="$GITHUB_SHA"
+      timeout "$limit" "$@" bash "e2e/$name.sh" > "$private/driver.log" 2>&1 || rc=$?
+      if [[ "$rc" == 0 || "$rc" == 2 ]]; then
+        hosted_bench_summary "$E2E_RUN_DIR/validate_log.json" "$rc" || exit 3
+      else
+        echo "bundle benchmark interrupted or faulted (exit $rc)" >&2
+      fi
+      exit "$rc" ;;
     gen_clean_checkout)
       local out_root="$PWD/target/e2e" target="$RUNNER_TEMP/clean-target"
       cd "${FRR_CLEAN_DIR:?}" || exit 3
@@ -135,6 +161,18 @@ hosted_expected_failure() {
      end)
   ' "$dir/validate_log.json" || return 1
   case "$name:$plant" in
+    net_schema_purity:forbidden_dep)
+      jq -e '.exit_code == 0 and .forbidden_in_closure == ["frr-ingest"] and
+        .forbidden_in_dev_deps == []' "$dir/step2_closure_pure.json" ;;
+    net_schema_purity:planted_accepted)
+      jq -e '.exit_code == 0 and .violations == 0 and .checked_roots == ["frr-net-schema"] and
+        .exact_findings == false and .rules == [] and .details == []' "$dir/step4_planted_ingest.json" ;;
+    net_schema_purity:corrupt_golden)
+      jq -e --slurpfile expected fixtures/net_schema/canonical_digests.json '
+        .exit_code == 0 and .passed == 1 and .failed == 0 and .golden_valid and
+        .golden_count == 12 and .computed_count == 12 and .digest_match == false and
+        .computed == ($expected[0] | .link = ("0" * 64)) and .computed != $expected[0]
+      ' "$dir/step5_golden_digests.json" ;;
     gen_shortline_worlds:tampered_card_loads)
       jq -e '.synthetic and .checked == 3 and .refused == false and
         .rejected == [] and .loaded_cards == (3 * .checked) and

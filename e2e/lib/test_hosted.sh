@@ -67,3 +67,17 @@ if hosted_expected_failure m0_harn1_record undeclared_key ledger_check "$rc"; th
   exit 1
 fi
 echo "Week-0 hosted matcher binds the validator result, intended failure and original ledger bytes."
+
+# Exercise only the public projection. The paired benchmark runs separately.
+bench_result='{"exit_code":2,"verdict":{"verdict":"Valid","met":false},"records":[{"runs":["private"]},{"tag":"summary","bead":"BDX-0068","script":"m1_bundle_bench","denominator":11,"passed":9,"failed":1,"skipped":0,"faults":0,"unexecuted":1,"first_failing":"measured","extra":"private"}]}'
+printf '%s\n' "$bench_result" > bench.json
+brief="$(hosted_bench_summary bench.json 2)"
+[[ "$brief" != *private* ]]
+jq -e '.passed == 9 and .unexecuted == 1 and .first_failing == "measured"' <<<"$brief"
+if hosted_bench_summary bench.json 0; then exit 1; fi
+jq '.verdict.verdict = "Invalid"' bench.json > invalid.json
+if hosted_bench_summary invalid.json 2; then exit 1; fi
+jq '.exit_code = 0 | .verdict.met = true | .records[-1] +=
+    {passed:11,failed:0,unexecuted:0,first_failing:null}' bench.json > met.json
+hosted_bench_summary met.json 0 | jq -e '.passed == .denominator and .failed == 0'
+echo "Public benchmark summary excludes native draws and rejects an invalid or mismatched verdict."
