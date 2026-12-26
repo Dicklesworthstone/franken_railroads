@@ -80,6 +80,8 @@ pub struct YardState {
     pub(crate) assembly: pull::Assembly,
     pub(crate) brakes: brake::Testing,
     pub(crate) connections: dwell::Connections,
+    pub(crate) local: local::Locals,
+    pub(crate) handoffs: interchange::Handoffs,
 }
 
 impl YardState {
@@ -137,6 +139,8 @@ impl YardState {
             assembly: Default::default(),
             brakes: Default::default(),
             connections: Default::default(),
+            local: Default::default(),
+            handoffs: Default::default(),
         })
     }
 
@@ -314,7 +318,24 @@ pub fn transition(
         )?,
         YardEvent::AirTestDone { .. } => brake::finish(&mut next, input, at, ev, &mut out)?,
         YardEvent::TrainReady { .. } => brake::release(&mut next, input, at, ev, &mut out)?,
-        _ => return Err(YardFault::UnsupportedEvent(ev.kind())),
+        YardEvent::LocalDepart { job, plan } => {
+            local::depart(&mut next, input, at, job, plan, &mut out)?
+        }
+        YardEvent::Spot { .. } | YardEvent::Pull { .. } => {
+            local::finish(&mut next, input, at, ev, &mut out)?
+        }
+        YardEvent::PlacementNoticeIssued { notice } => {
+            next.issue_notice(input, at, notice, &mut out)?
+        }
+        YardEvent::InterchangeOffered { .. }
+        | YardEvent::InterchangeAcknowledged { .. }
+        | YardEvent::InterchangeRefused { .. }
+        | YardEvent::InterchangeExpired { .. }
+        | YardEvent::InterchangeDelivered { .. }
+        | YardEvent::InterchangeReceived { .. }
+        | YardEvent::InterchangeDocumentation { .. } => {
+            interchange::apply(&mut next, input, at, ev, &mut out)?
+        }
     }
     Ok((next, out))
 }

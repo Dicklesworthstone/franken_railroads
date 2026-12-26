@@ -1,7 +1,7 @@
 //! Shared claims, service and completion accounting for the yard phase.
 use super::*;
 use frr_core::{quantity::DurationMs, rng::StreamId};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Activity {
@@ -63,6 +63,7 @@ pub struct WorkCredit {
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub(crate) struct Work {
     counter: u64,
+    local_ids: BTreeSet<JobId>,
     attempts: BTreeMap<(Activity, EntityKey), u32>,
     /// Retain only issued keys. A revision comparison alone would accept a forgery.
     retired: BTreeMap<JobToken, (YardEventKind, bool)>,
@@ -82,7 +83,9 @@ impl Work {
             YardEvent::SubcutDone { done, .. }
             | YardEvent::SortDone { done, .. }
             | YardEvent::AssembleDone { done, .. }
-            | YardEvent::AirTestDone { done, .. } => done,
+            | YardEvent::AirTestDone { done, .. }
+            | YardEvent::Spot { done, .. }
+            | YardEvent::Pull { done, .. } => done,
             _ => return Ok(false),
         };
         let Some(&(kind, superseded)) = self.retired.get(&done) else {
@@ -99,14 +102,26 @@ impl Work {
         Ok(true)
     }
 
+    pub(crate) fn reserve_local(&mut self, id: JobId) -> Result<(), YardFault> {
+        if id.0 <= self.counter || id.0 > EntityKey::MAX_SERIAL || !self.local_ids.insert(id) {
+            return Err(YardFault::InvalidState);
+        }
+        Ok(())
+    }
+
     pub(crate) fn issue(&mut self) -> Result<JobToken, YardFault> {
         // Train and cut keys have a nonzero kind byte. The low namespace is for
         // the yard's own consecutively allocated pull and air-test jobs.
-        self.counter = self
-            .counter
-            .checked_add(1)
-            .filter(|n| *n <= EntityKey::MAX_SERIAL)
-            .ok_or(YardFault::LimitExceeded)?;
+        loop {
+            self.counter = self
+                .counter
+                .checked_add(1)
+                .filter(|n| *n <= EntityKey::MAX_SERIAL)
+                .ok_or(YardFault::LimitExceeded)?;
+            if !self.local_ids.remove(&JobId(self.counter)) {
+                break;
+            }
+        }
         Ok(JobToken {
             job: JobId(self.counter),
             revision: 0,

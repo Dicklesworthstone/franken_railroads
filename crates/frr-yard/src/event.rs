@@ -102,6 +102,11 @@ pub trait YardInputs {
     fn car(&self, k: EntityKey) -> Option<CarFacts>;
     fn train_consist(&self, run: ServiceRun) -> Option<ConsistRevision>;
     fn receiving_grant(&self, train: EntityKey, track: TrackId) -> Option<GrantId>;
+    /// The adapter resolves only a work plan admitted by the maneuver checker.
+    /// Adapters without local service cannot dispatch an unchecked plan.
+    fn checked_local_plan(&self, _job: JobId) -> Option<LocalWorkPlanRef> {
+        None
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -210,6 +215,48 @@ pub enum YardObs {
         outbound: ServiceRun,
         release: BrakeReadinessRef,
     },
+    LocalStarted {
+        job: JobId,
+        plan: LocalWorkPlanRef,
+    },
+    /// Both physical completions and unsuccessful attempts count in service
+    /// accounting. A customer exception is recorded separately from a notice.
+    IndustryAttempt {
+        at: EventKey,
+        plan: LocalWorkPlanRef,
+        step: u16,
+        done: JobToken,
+        action: YardEventKind,
+        car: EntityKey,
+        customer: ShipperSiteId,
+        attempt: ServiceWindowId,
+        track: TrackId,
+        held: Option<WaitCause>,
+        interswitch: Option<CarPhaseKind>,
+    },
+    PlacementNoticeIssued {
+        notice: PlacementNoticeId,
+    },
+    Handoff {
+        attempt: HandoffAttemptId,
+        state: HandoffState,
+    },
+    Documented {
+        attempt: HandoffAttemptId,
+        car: EntityKey,
+        lineage: HandoffLineageId,
+        evidence: EvidenceRef,
+    },
+    /// The kernel checks current custody and commits its interval and usage.
+    CustodyDue {
+        attempt: HandoffAttemptId,
+        car: EntityKey,
+        lineage: HandoffLineageId,
+        from: RailroadId,
+        to: RailroadId,
+        on: CustodyOn,
+        at: EventKey,
+    },
     /// Private disposition only, never an actor report.
     Superseded {
         done: JobToken,
@@ -227,7 +274,11 @@ pub enum YardFault {
     MissingReservation { train: EntityKey },
     UnissuedToken { token: JobToken },
     WrongPhase(Phase),
-    UnsupportedEvent(YardEventKind),
+    UnresolvedPlan(LocalWorkPlanRef),
+    InvalidStep { plan: LocalWorkPlanRef, step: u16 },
+    InvalidNotice(PlacementNoticeId),
+    InvalidHandoff(HandoffAttemptId),
+    CustomsHeld { car: EntityKey, hold: CustomsHoldId },
     InvalidConsist { train: EntityKey },
     InvalidCar { car: EntityKey },
     BlockedCut { track: TrackId, blocking: EntityKey },

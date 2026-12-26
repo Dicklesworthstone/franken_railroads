@@ -8,6 +8,8 @@ pub mod dwell;
 pub mod event;
 mod fixture;
 pub mod inspect;
+pub mod interchange;
+pub mod local;
 pub mod pull;
 pub mod spec;
 pub mod state;
@@ -18,6 +20,7 @@ pub use classify::{OverflowCause, SortOrder};
 pub use dwell::*;
 pub use event::*;
 pub use fixture::FixtureYard;
+pub use local::{JobKind, ShiftSpec, YardJob};
 pub use pull::{PullOrder, cut_order};
 pub use spec::*;
 pub use state::*;
@@ -33,9 +36,10 @@ pub use frr_core::{
     },
     rng::IntQuantileTable,
     service::{
-        AssignmentPurpose, BlockTrackAssignment, CustomsHoldId, EvidenceRef, HandoffRefusal,
-        HandoffState, IndustryStop, LocalService, MechanicalDisposition, PlacementNotice,
-        PlacementNoticeId, ServiceRun, TrackFormulation, WaitCause, WeekTime,
+        AssignmentPurpose, AssignmentRef, BlockTrackAssignment, CarPhaseKind, ConstructiveCause,
+        CustodyOn, CustomsHoldId, EvidenceRef, HandoffRefusal, HandoffState, IndustryStop,
+        LocalService, MechanicalDisposition, PlacementNotice, PlacementNoticeId, ServiceRun,
+        ServiceWindowId, TrackFormulation, WaitCause, WeekTime,
     },
     time::Tick,
 };

@@ -63,6 +63,14 @@ pub(crate) struct Assembly {
 }
 
 impl YardState {
+    pub(crate) fn named_cut(&self, cut: CutId) -> Result<&[EntityKey], YardFault> {
+        self.assembly
+            .cuts
+            .get(&cut)
+            .map(Vec::as_slice)
+            .ok_or(YardFault::InvalidOrder(cut))
+    }
+
     /// Describe an ordered cut. This alone grants neither access nor a right
     /// to move. A cut can be named while an earlier operation is pending.
     pub fn name_cut(&mut self, cut: CutId, cars: Vec<EntityKey>) -> Result<Blake3, YardFault> {
@@ -132,6 +140,7 @@ impl YardState {
                 .iter()
                 .any(|t| t.track != to && t.reserved_by == Some(order.grant))
             || self.sort_destination(to)
+            || self.local.owns(to)
         {
             return Err(YardFault::MissingClaim(to));
         }
@@ -216,7 +225,7 @@ impl YardState {
                 return Err(YardFault::LeadUnavailable(order.lead));
             }
             let slot = &self.tracks[self.track_slot(track)?];
-            if slot.reserved_by.is_some() {
+            if slot.reserved_by.is_some() || self.local.owns(track) {
                 return Err(YardFault::MissingClaim(track));
             }
             let keys = self

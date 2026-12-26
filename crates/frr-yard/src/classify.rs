@@ -231,7 +231,10 @@ pub(crate) fn start(
     };
     state.claim_lead(order.lead, at.t, token.job)?;
     let (placements, batch) = sequence::compile(state, input, &order, at.t, &cars, token)?;
-    if placements.iter().any(|p| state.sort_destination(p.track)) {
+    if placements
+        .iter()
+        .any(|p| state.sort_destination(p.track) || state.local.owns(p.track))
+    {
         return Err(YardFault::InvalidState);
     }
     let push = Push {

@@ -290,6 +290,31 @@ impl YardState {
         Ok(())
     }
 
+    /// A physical spot or an interchange delivery ends the current
+    /// unserved wait. A notice or a document cannot stop this clock.
+    pub(crate) fn served_at(&mut self, car: EntityKey, at: Tick) -> Result<(), YardFault> {
+        let history = self
+            .connections
+            .visits
+            .get_mut(&car)
+            .ok_or(YardFault::InvalidCar { car })?;
+        if let Some(from) = history.unserved_since.take() {
+            history.unserved_ms = history
+                .unserved_ms
+                .checked_add(work::elapsed(from, at)?.get())
+                .ok_or(YardFault::LimitExceeded)?;
+        }
+        history.sorted = None;
+        if let Some(last) = history
+            .opportunities
+            .last_mut()
+            .filter(|a| a.left.is_none())
+        {
+            last.missed = true;
+        }
+        Ok(())
+    }
+
     pub fn attempts(&self, car: EntityKey) -> &[Attempt] {
         self.connections
             .visits

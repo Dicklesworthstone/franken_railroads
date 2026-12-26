@@ -142,6 +142,62 @@ impl InspectionLaw {
         })
     }
 
+    /// A service window is pinned by the adapter. Replaying or reordering
+    /// unrelated local jobs must not shift the switch-time draw for a car.
+    pub(crate) fn switch_duration(
+        &self,
+        yard: YardId,
+        car: EntityKey,
+        attempt: ServiceWindowId,
+        table: &IntQuantileTable,
+    ) -> Result<DurationMs, YardFault> {
+        let id = StreamId::new(0x594c_0000 | (yard.get() & 0xffff));
+        let kinds = EntityKindRegistry::built_in().map_err(|_| YardFault::InvalidState)?;
+        let law = OrdinalLawId::new(1);
+        let stream = ResolvedStream::from_spec(
+            StreamSpec {
+                id,
+                meaning: "customer switching per car and service window",
+                keyed_by: kinds.kind(3).map_err(|_| YardFault::InvalidState)?,
+                exogenous: false,
+                unit: UsageUnit::YardIndustry,
+                card: CardRef::from_digest(table.content()),
+                colour: ColourTag::Unrated,
+                beyond_card: false,
+            },
+            StreamMeaning {
+                draws: "one industry attempt in milliseconds".into(),
+                consumer: "frr-yard::local".into(),
+            },
+            law,
+            Some(table.content()),
+        )
+        .map_err(|_| YardFault::InvalidState)?;
+        stream
+            .check_quantiles(table)
+            .map_err(|_| YardFault::InvalidState)?;
+        let registry = StreamRegistry::new(
+            kinds,
+            [(law, "yard high 16 bits and service window".into())],
+            [stream],
+        )
+        .map_err(|_| YardFault::InvalidState)?;
+        let word = registry
+            .draw_u32(&DrawKey {
+                world: self.world,
+                stream: id,
+                entity: car,
+                ordinal: (u64::from(yard.get() >> 16) << 32) | u64::from(attempt.get()),
+            })
+            .map_err(|_| YardFault::InvalidState)?;
+        let ms = table.sample(word).map_err(|_| YardFault::InvalidTiming)?;
+        u64::try_from(ms)
+            .ok()
+            .filter(|ms| *ms > 0)
+            .map(DurationMs::new)
+            .ok_or(YardFault::InvalidTiming)
+    }
+
     pub(crate) fn duration(
         &self,
         yard: YardId,
