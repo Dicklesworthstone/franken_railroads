@@ -66,18 +66,24 @@ fn known(s: Series) -> Vec<Value> {
 
 // Reconstruct the release commitment from the independently authored rows,
 // never from the operator's output, and check its byte framing as well.
-fn expected_digest(rule: &DisclosureRule, manifest: &ReportManifest, expected: &[Value]) -> Digest {
+fn expected_report(
+    rule: &DisclosureRule,
+    manifest: &ReportManifest,
+    expected: &[Value],
+) -> (Digest, Vec<u8>) {
     let header = serde_json::to_vec(&("frr.disclosure.header/v1", (rule, manifest))).unwrap();
     let mut preimage = b"frr.disclosure/v1\0".to_vec();
     preimage.extend_from_slice(blake3::hash(&header).as_bytes());
     preimage.extend_from_slice(&(expected.len() as u64).to_be_bytes());
+    let mut payload = Vec::new();
     for row in expected {
         let mut bytes = serde_json::to_vec(row).unwrap();
         bytes.push(b'\n');
         preimage.extend_from_slice(&(bytes.len() as u64).to_be_bytes());
         preimage.extend_from_slice(&bytes);
+        payload.extend_from_slice(&bytes);
     }
-    Digest::hash(&preimage)
+    (Digest::hash(&preimage), payload)
 }
 
 #[test]
@@ -160,6 +166,10 @@ fn operator_cards_complete() {
         .unwrap();
     let prefix = e.commit(e.prefix(), CUT, &inputs).unwrap();
     let mut digests = BTreeSet::new();
+    let desk = owner.grant(person(1), actor());
+    let other = owner.grant(person(2), actor());
+    let at = Tick::new(CUT + 2);
+    let mut delivered_count = 0;
     for (c, rule) in specs.iter().zip(&rules) {
         assert_eq!(e.next_release(), Some(CUT));
         let batch = e.render(rule.operator, window(CUT), prefix).unwrap();
@@ -177,7 +187,7 @@ fn operator_cards_complete() {
         );
         let expected = sample(c.series);
         let values = expected["expected"].as_array().unwrap();
-        let reference = expected_digest(rule, batch.manifest(), values);
+        let (reference, payload) = expected_report(rule, batch.manifest(), values);
         assert_eq!(
             &rows(&batch),
             values,
@@ -191,11 +201,48 @@ fn operator_cards_complete() {
         );
         assert_eq!(batch.digest(), reference);
         assert!(digests.insert(batch.digest()));
+
+        // An issued batch isn't an authorization. The same desk role on a
+        // different principal must receive nothing, even after publication.
+        for (to, tick) in [(&other, at), (&desk, Tick::new(CUT + 1))] {
+            assert_eq!(
+                e.deliver(&batch, to, tick, None),
+                Err(RenderError::OutOfScope),
+                "{:?} reached the wrong principal or arrived early",
+                c.series
+            );
+        }
+        let delivered = e.deliver(&batch, &desk, at, None);
+        match c.series {
+            Series::Puws | Series::Tariffs => {
+                assert_eq!(
+                    delivered,
+                    Err(RenderError::OutOfScope),
+                    "{:?} bypassed distribution review",
+                    c.series
+                );
+            }
+            _ => {
+                assert_eq!(
+                    delivered.unwrap(),
+                    payload,
+                    "{:?} changed in transit",
+                    c.series
+                );
+                delivered_count += 1;
+            }
+        }
         eprintln!(
             "FORWARD_BATCH {}",
             json!({"series":c.series,"operator":rule.operator.digest(),"fixture_sha256":c.fixture_sha256,"snapshot":rule.source_instructions,"expected_digest":reference,"digest":batch.digest(),"origin":"synthetic","world":batch.origin().world,"renderer":batch.origin().renderer.0,"run_namespace":batch.origin().run_namespace.0})
         );
     }
+    assert_eq!(delivered_count, 11);
+    eprintln!(
+        "Shortline delivery at {} ms. {delivered_count} exact payloads, PUWS and tariffs withheld pending distribution review. Early and wrong-principal reads refused for all {}.",
+        CUT + 2,
+        specs.len()
+    );
     assert_eq!(e.next_release(), None);
     let profile = e.profile().unwrap();
     assert_eq!(profile.operators.len(), 13);
