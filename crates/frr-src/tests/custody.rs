@@ -592,7 +592,8 @@ fn admission_id_binds_every_field() {
     let id = |p: AdmissionParts| AdmissionReceipt::admit(p).unwrap().id();
     assert_eq!(id(base.clone()), id(base.clone()), "equal parts, equal ids");
 
-    let variants: Vec<(&str, Box<dyn Fn(&mut AdmissionParts)>)> = vec![
+    type Edit = Box<dyn Fn(&mut AdmissionParts)>;
+    let variants: Vec<(&str, Edit)> = vec![
         (
             "anchor reference",
             Box::new(|p| {
