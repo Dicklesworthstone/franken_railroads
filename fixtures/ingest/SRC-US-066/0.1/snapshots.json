@@ -1,0 +1,15 @@
+{
+  "origin": "synthetic/frr-ingest/freight/0.1",
+  "source": "SRC-US-066",
+  "schema": "0.1",
+  "retrieved_at_ms": 1767225600000,
+  "period": "2026-01-01",
+  "input": {
+    "snapshot": "a483ac9127b9d875207ca47a83129a1743946969b6ccdbd4cd877c69dbdc55e0",
+    "blob": "dd257ede86b90a843b113ce17d3c45f3816aec400f0a8c5be6a5a1f9f207004b"
+  },
+  "malformed": {
+    "snapshot": "6b4e4eec5b2c9e5cc00b15e99f68e00c6ce3a27c9dd67aac21e86010e24346bb",
+    "blob": "198d6d210766771902e99748bb732c500056380099b1a38c92c5b99807110e54"
+  }
+}
