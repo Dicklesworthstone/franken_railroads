@@ -1,0 +1,406 @@
+{
+  "bead": "BDX-0045",
+  "kind": "e2e",
+  "date": "2026-12-26",
+  "commit": "a05f347e814ccaadebc1d784f17def7d85e360dd",
+  "lane": "aarch64-macos",
+  "runner": "e2e/lib/runner.sh",
+  "run_dir_digest": "sha256:f56c1fe9d416fbc5f7d6ab8d04e30e39291d74db9073f9912392dec204b2eee3",
+  "summary": {
+    "tag": "summary",
+    "ts_utc": "2026-12-26T04:31:30.364Z",
+    "run_id": "peach-a05f347-clean",
+    "script": "m0_cab_evidence",
+    "denominator": 225,
+    "passed": 225,
+    "failed": 0,
+    "skipped": 0,
+    "unexecuted": 0,
+    "first_failing": null,
+    "run_manifest": "run_manifest.json",
+    "bead": "BDX-0045",
+    "replay_refs": [],
+    "faults": 0,
+    "runner": "frr-harness-e2e/1",
+    "budget": {
+      "byte_budget": 1048576,
+      "bytes_used": 183687,
+      "summary_reserve_bytes": 4096,
+      "interruption_reserve_bytes": 4096,
+      "sampled_bytes_admitted": 20349,
+      "truncated": false
+    }
+  },
+  "tests": [
+    {
+      "name": "test_bad_gate_in_good_envelope",
+      "verdict": "pass"
+    },
+    {
+      "name": "test_diagnostics",
+      "verdict": "pass"
+    },
+    {
+      "name": "test_enrollment",
+      "verdict": "pass"
+    },
+    {
+      "name": "test_no_hidden_effect",
+      "verdict": "pass"
+    },
+    {
+      "name": "test_renderings_match",
+      "verdict": "pass"
+    },
+    {
+      "name": "test_roster_complete",
+      "verdict": "pass"
+    },
+    {
+      "name": "test_shadow_is_independent_of_release_only",
+      "verdict": "pass"
+    },
+    {
+      "name": "test_unserved_read_and_hard_false_authority",
+      "verdict": "pass"
+    },
+    {
+      "name": "test_views_cannot_disagree_on_repairs_or_next_steps",
+      "verdict": "pass"
+    },
+    {
+      "name": "test_wrong_refusal_caught",
+      "verdict": "pass"
+    }
+  ],
+  "scope": "M0 Cab admission on evaluator fixtures in disposable repositories. No live milestone or movement authority.",
+  "command": "bash e2e/m0_cab_evidence.sh",
+  "profile": "dev, debug=0, incremental=false",
+  "host": "aarch64-apple-darwin",
+  "toolchain": "rustc 1.100.0 (0ef1bc386 2026-11-09)",
+  "build": {
+    "source": "351f97250607e97eb991e2f8a973f20dcefd931e",
+    "unchanged": "Only the three new e2e files differ at the tested commit.",
+    "worker": "mac-mini-max",
+    "id": "30169610620985597",
+    "receipt": "sha256:7714fc457ac32b9d72409499493e77d4124d1c1a50941b5b49d77cb118aca33e",
+    "command": "rch exec --require-remote -- cargo run -p frr-cli --bin frr --target aarch64-apple-darwin --locked -j 1 (runner builds sibling frr-harness, then runs test cli and test exit)",
+    "command_sha256": "sha256:52b66a68a2b559654506fd73a1592ae0a0a9b676d312fa90f0014ca2ff48bcae",
+    "binary_sha256": {
+      "frr": "ae00aa1aa46a27a142db2b4dc3a1e15b76389983d7797bdc55e7b2fc36d1ddb3",
+      "frr-harness": "996a164a2f8cb55e9e1a2c21224b24a0047a7ec3ff6bd8557b07f8c9c7e77ebc"
+    },
+    "cli_tests": 25,
+    "exit_tests": 25
+  },
+  "unit": {
+    "command": "python3 -IB e2e/lib/test_cab_evidence.py",
+    "stdout": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "stderr": "sha256:6bd145b21588277d12132c4951f38f3af442647863e7d3815e220f93febfb03d"
+  },
+  "run": {
+    "run_id": "peach-a05f347-clean",
+    "exit": 0,
+    "counts": {
+      "denominator": 225,
+      "passed": 225,
+      "failed": 0,
+      "unexecuted": 0,
+      "skipped": 0,
+      "faults": 0
+    },
+    "log": "sha256:f56c1fe9d416fbc5f7d6ab8d04e30e39291d74db9073f9912392dec204b2eee3",
+    "plan": "sha256:84dac61da67aded8cc067832716a5d0405029dc63ad52bcb2236e3f456dcb962",
+    "validation": "sha256:987add17c9c6a85a35e9af2e9a9ee54ca3a255aec08a234ff5bf6cfd204fe37b",
+    "stdout": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "stderr": "sha256:2572c70dda27f717360951aeb82b83415d2a9fb92d4731d9bfb1907f62da10dd"
+  },
+  "first_mismatch": null,
+  "input_digest": "sha256:cf07b8a9c26aaa4b0e5bf0f442ba75e0dfc62c1c5155eaa70d789fb6e9e5372b",
+  "paired_requests": 199,
+  "variants": [
+    "missing",
+    "empty",
+    "all_met",
+    "required_unmet",
+    "optional_unmet",
+    "empty_uses",
+    "string_met",
+    "truncated",
+    "duplicate",
+    "foreign",
+    "ledger_advanced"
+  ],
+  "registry": {
+    "refused": 32,
+    "release": 7,
+    "unserved": 55
+  },
+  "observations": {
+    "schema": 3,
+    "help": 3,
+    "usage": 44,
+    "unserved": 58,
+    "refused": 39,
+    "release": 8,
+    "bare": 11,
+    "doctor": 11,
+    "plan": 11,
+    "next": 11
+  },
+  "served": 0,
+  "false_successes": 0,
+  "ambiguous_exit_one": 0,
+  "refusals": {
+    "RC-612": 39,
+    "RC-312": 8
+  },
+  "unchanged_evidence_trees": 13,
+  "original_suites": [
+    {
+      "script": "e2e/m0_cab_cli.sh",
+      "run_id": "peach-a05f347-control",
+      "exit": 0,
+      "counts": {
+        "denominator": 15,
+        "passed": 15,
+        "failed": 0,
+        "unexecuted": 0,
+        "skipped": 0,
+        "faults": 0
+      },
+      "log": "sha256:fa1c7b47e58eb4cb9b22fd8e88ad6c39d530e9a5efb6af67cebecf36875e91f0",
+      "plan": "sha256:46cf7691a18125c98849f3da37315745acb0cac7b330af4f97be3effaf5b48d6",
+      "validation": "sha256:1d8675b3d6d07ce2aaf7d8ba3748ed1f89d1b08bb85bbe7992f2fce84f335f25",
+      "stdout": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr": "sha256:76e322b409cb1fb46912dd2061c9a6765928f2a2064786cca35080ae5f164970"
+    },
+    {
+      "script": "e2e/m0_exit_evaluator.sh",
+      "run_id": "peach-a05f347-control",
+      "exit": 0,
+      "counts": {
+        "denominator": 5,
+        "passed": 5,
+        "failed": 0,
+        "unexecuted": 0,
+        "skipped": 0,
+        "faults": 0
+      },
+      "log": "sha256:5dbfc6a10139e98f8036b751fbaefc16f0daae65aa6c1ccb2c267322794ea0b8",
+      "plan": "sha256:5d150edc7bed6aa69a1b61a513d9caf9496db9b6153c35d72b2f24f181e38fe3",
+      "validation": "sha256:357aaf54fa634f99b7c510d40cdc1e33494f7bed8c0240cd584b6cd600137235",
+      "stdout": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr": "sha256:067170732ebae5f79983ba58d47b1ac4e483dda4bc799a37175bcf8aac780aca"
+    }
+  ],
+  "negative_command": "E2E_PLANT=<plant> bash e2e/m0_cab_evidence.sh in a fresh run directory for each plant",
+  "negative_runs": [
+    {
+      "run_id": "peach-a05f347-bad-gate-in-good-envelope",
+      "exit": 2,
+      "counts": {
+        "denominator": 225,
+        "passed": 13,
+        "failed": 1,
+        "unexecuted": 211,
+        "skipped": 0,
+        "faults": 0
+      },
+      "log": "sha256:3b694e8e44a2d1b8d31ec8df6524285b7372c4ed7bf4525bed7059e8e0bc8e33",
+      "plan": "sha256:fc903fa495938b6c7dd6055dcbde474347411a4f22ee29be108426c321403edc",
+      "validation": "sha256:83c1213abda2d4c515e763dce55416dfcb9b39e62d57d54069579c8ac9122439",
+      "stdout": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr": "sha256:3ab576e9a201318c87cb09a0d4a6f31ad8fc7f940845d19811273771e7ddd312",
+      "plant": "bad_gate_in_good_envelope",
+      "first_failing": "audit_empty",
+      "first_mismatch": {
+        "field": "doctor gate status",
+        "step": "empty_doctor"
+      },
+      "crash_pack": "sha256:69ddc8bf6be1b5ffe5e8c2237b02b61137c6fb8663ae3a23c4463aa15143e480"
+    },
+    {
+      "run_id": "peach-a05f347-wrong-refusal-caught",
+      "exit": 2,
+      "counts": {
+        "denominator": 225,
+        "passed": 224,
+        "failed": 1,
+        "unexecuted": 0,
+        "skipped": 0,
+        "faults": 0
+      },
+      "log": "sha256:9d2754dafadc023d00306b87302a6738d3d3005f4a038930734e1fa1180fce70",
+      "plan": "sha256:5060fba317f71f54c1d7bc8772751255784fb6ef7db54706552d0511615ca066",
+      "validation": "sha256:74bda5c8d06527c20589b7475e55ea550379ae6a37282becb4e7e855ad83ef29",
+      "stdout": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr": "sha256:5cd0795a067536dbceb9c0f0628e24321c1c33fe73169076feb4b89065b3750a",
+      "plant": "wrong_refusal_caught",
+      "first_failing": "audit_roster",
+      "first_mismatch": {
+        "field": "refusal code",
+        "step": "row_release_approve"
+      },
+      "crash_pack": "sha256:ed093176d47a56e995d9d6d53712f45f5e23d799d97570309711d68e8f9b6114"
+    },
+    {
+      "run_id": "peach-a05f347-serve-invalid",
+      "exit": 2,
+      "counts": {
+        "denominator": 225,
+        "passed": 6,
+        "failed": 1,
+        "unexecuted": 218,
+        "skipped": 0,
+        "faults": 0
+      },
+      "log": "sha256:458ed8a40b2d05d508d8ef8596100ce44192795ab4d061997895888f7a33ccf1",
+      "plan": "sha256:8493c4a421d151b9119175731c141484a180a2c66f4fa4ab29e3b83b0dafd012",
+      "validation": "sha256:89fe048c09043a5e9fb3d00cb28e52e5f26851fecbc6aca314cf046424131061",
+      "stdout": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr": "sha256:2b25cf7fbc08eecbcdde2fbb91e2662bd396d9ee02c33e444e818c843f3cde53",
+      "plant": "serve_invalid",
+      "first_failing": "audit_missing",
+      "first_mismatch": {
+        "field": "invalid operation served",
+        "step": "missing_invalid"
+      },
+      "crash_pack": "sha256:635db0dff2c22b7fefb8faf707cb3f626343e236d9a1c69b7f5ef6842ee45733"
+    },
+    {
+      "run_id": "peach-a05f347-renderings-match",
+      "exit": 2,
+      "counts": {
+        "denominator": 225,
+        "passed": 6,
+        "failed": 1,
+        "unexecuted": 218,
+        "skipped": 0,
+        "faults": 0
+      },
+      "log": "sha256:1812621d56f0972ce81f4ae7373f4b2658e139cc253306111a85efd8cd803ced",
+      "plan": "sha256:c239bdbcc0d2ed48eabf897e8cefd2fd01d17a937361d4dcdd6e0152bf08a5d2",
+      "validation": "sha256:9efd773170c0644a74e860e1e28cd73014ede3206cbde37d961d341bb4348920",
+      "stdout": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr": "sha256:8f085118ee96f134e15e58126139c5fc814a95e23f773b48d1e96726a38b8409",
+      "plant": "renderings_match",
+      "first_failing": "audit_missing",
+      "first_mismatch": {
+        "field": "human data_digest",
+        "step": "missing_bare"
+      },
+      "crash_pack": "sha256:921d6e9cacc5788d6eaf7272feb0f922afa7e92981420d49672ba25303405010"
+    },
+    {
+      "run_id": "peach-a05f347-extra-record",
+      "exit": 2,
+      "counts": {
+        "denominator": 225,
+        "passed": 6,
+        "failed": 1,
+        "unexecuted": 218,
+        "skipped": 0,
+        "faults": 0
+      },
+      "log": "sha256:3eec76b6220e9aafac313067ec507e68abdf9802627fbd8e317625d741630861",
+      "plan": "sha256:1f3fb9550e5d317ca68a7bac4d4a116ac42a01bba8a0e505cb1d34595445fc1c",
+      "validation": "sha256:8f37a0de2fc58afdb3ce3300adca201e9c03af78c4acab2c1bfbf845797ce954",
+      "stdout": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr": "sha256:ff59e4ed0a6d8f39313ce6590398ce1808afd22cd58d5f33766c2db3cc789f4a",
+      "plant": "extra_record",
+      "first_failing": "audit_missing",
+      "first_mismatch": {
+        "field": "expected one bounded envelope",
+        "step": "missing_doctor"
+      },
+      "crash_pack": "sha256:a658327676c82a6d89e7318eb13937b7473163fe8d06d94b7b42289747b3cfe3"
+    },
+    {
+      "run_id": "peach-a05f347-no-hidden-effect",
+      "exit": 2,
+      "counts": {
+        "denominator": 225,
+        "passed": 6,
+        "failed": 1,
+        "unexecuted": 218,
+        "skipped": 0,
+        "faults": 0
+      },
+      "log": "sha256:6d902dbe900e37e6297bba96f40cebdd7f8b536dab69e79b6b2019a5e6cd3a18",
+      "plan": "sha256:0333249a4ef543ca98ddb0124326b75b4bcd98a656a483135c266c1e93a959a8",
+      "validation": "sha256:776f84e3001b0b22b62af490d20672a87d98ff849dcd2a470bb846a0ebafeec6",
+      "stdout": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr": "sha256:c70cf80d816c97265037cb314649893e1a824192cd4836ce55f80aa045f1335e",
+      "plant": "no_hidden_effect",
+      "first_failing": "audit_missing",
+      "first_mismatch": {
+        "field": "side effect at client/state/invalid.key",
+        "step": "missing_invalid"
+      },
+      "crash_pack": "sha256:80f3961a736f60e0d765249aabaaacd6a235728a126aa93a697e4c2f07fe1767"
+    },
+    {
+      "run_id": "peach-a05f347-ledger-write",
+      "exit": 2,
+      "counts": {
+        "denominator": 225,
+        "passed": 6,
+        "failed": 1,
+        "unexecuted": 218,
+        "skipped": 0,
+        "faults": 0
+      },
+      "log": "sha256:d55c8a26d9bc46bb630edbde8884ecc1edefb10d2d9fa1f6fcb6d172f7f5dac1",
+      "plan": "sha256:998c879fb5b562557505ecbd4bd83abcb87653971f0f581c553d5b8434b9dc8c",
+      "validation": "sha256:8cfc0c6890e693cbc29cd4667bf529162fea5a908f0ed2ae23197d90df6c3d47",
+      "stdout": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr": "sha256:47196d46d80f49ec88ca4346d262fe8e4e0f1736a04074ef61676c6d6efc2658",
+      "plant": "ledger_write",
+      "first_failing": "audit_missing",
+      "first_mismatch": {
+        "field": "side effect at docs/delivery/receipts/unexpected.json",
+        "step": "missing_invalid"
+      },
+      "crash_pack": "sha256:835b376dcebf29c1f574be53f3854ea94072c1fcf5246833b86f32742ee35e76"
+    },
+    {
+      "run_id": "peach-a05f347-roster-complete",
+      "exit": 2,
+      "counts": {
+        "denominator": 225,
+        "passed": 224,
+        "failed": 1,
+        "unexecuted": 0,
+        "skipped": 0,
+        "faults": 0
+      },
+      "log": "sha256:5db78d589929f397e647a26f0739658e5ff6f065fba764e67fc73c69fc0bc0d0",
+      "plan": "sha256:1124a5cf37e07ace0e05eddf5729df69901f4ee8c957a38910e6568949353a5f",
+      "validation": "sha256:d14c1932c822af6c130fddf2022ee95a540910b168752ce82ca6135eb74f269b",
+      "stdout": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr": "sha256:6bd515408c488fca29f43a926c052d04b8b21aaf3a3fa78bdd16df8f41a9dc2e",
+      "plant": "roster_complete",
+      "first_failing": "audit_roster",
+      "first_mismatch": {
+        "field": "registry row identities and classes",
+        "step": "audit_roster"
+      },
+      "crash_pack": "sha256:a2c1f9da209b50e931c88c3997d0bdadf6327411e8090e2635a7afe0a4b569d6"
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "docs/evidence/BDX-0045/2026-12-26/m0_cab_evidence/log.jsonl",
+      "sha256": "sha256:f56c1fe9d416fbc5f7d6ab8d04e30e39291d74db9073f9912392dec204b2eee3"
+    },
+    {
+      "path": "docs/evidence/BDX-0045/2026-12-26/m0_cab_evidence/plan.json",
+      "sha256": "sha256:84dac61da67aded8cc067832716a5d0405029dc63ad52bcb2236e3f456dcb962"
+    },
+    {
+      "path": "docs/evidence/BDX-0045/2026-12-26/m0_cab_evidence/run_manifest.json",
+      "sha256": "sha256:f8dbc292ffca84020f74789a8dd417ced3ad57f13e13557e6b255ffefb2b7f4c"
+    }
+  ]
+}

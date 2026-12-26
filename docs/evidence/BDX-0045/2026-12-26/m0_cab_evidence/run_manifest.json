@@ -1,0 +1,9 @@
+{
+  "bead": "BDX-0045",
+  "plan": "plan.json",
+  "plant": null,
+  "run_id": "peach-a05f347-clean",
+  "runner": "frr-harness-e2e/1",
+  "script": "m0_cab_evidence",
+  "self_test": false
+}

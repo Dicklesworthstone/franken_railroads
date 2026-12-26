@@ -1,0 +1,3321 @@
+{
+  "run_id": "peach-a05f347-clean",
+  "script": "m0_cab_evidence",
+  "bead": "BDX-0045",
+  "runner": "frr-harness-e2e/1",
+  "self_test": false,
+  "frr_binary": "/Volumes/SANDISK_SSD/build/rch-target/frr-1rKyjmIK-cab-evidence-pair-b/aarch64-apple-darwin/debug/frr",
+  "budget": {
+    "byte_budget": 1048576,
+    "bytes_used": 0,
+    "summary_reserve_bytes": 4096,
+    "interruption_reserve_bytes": 4096,
+    "sampled_bytes_admitted": 0,
+    "truncated": false
+  },
+  "breakdown": {
+    "case_count": 199,
+    "cases": {
+      "bare": 11,
+      "doctor": 11,
+      "help": 3,
+      "next": 11,
+      "plan": 11,
+      "refused": 39,
+      "release": 8,
+      "schema": 3,
+      "unserved": 58,
+      "usage": 44
+    },
+    "input_sha256": "cf07b8a9c26aaa4b0e5bf0f442ba75e0dfc62c1c5155eaa70d789fb6e9e5372b",
+    "inputs": {
+      "binaries": {
+        "frr": "ae00aa1aa46a27a142db2b4dc3a1e15b76389983d7797bdc55e7b2fc36d1ddb3",
+        "frr-harness": "996a164a2f8cb55e9e1a2c21224b24a0047a7ec3ff6bd8557b07f8c9c7e77ebc"
+      },
+      "files": {
+        "crates/frr-cli/tests/fixtures/m1_journey_inputs.json": "e556c17a36a3e3724f0df817ca9f258ff260dd7e9747f480b53ac5c084b1998f",
+        "fixtures/exit_eval/m0_fixture/_index.jsonl": "c60993a5989a96f6b227391ced5a82646e9278e57e455db63f813fd0d611772e",
+        "fixtures/exit_eval/m0_fixture/gate_keys/GATE-FIX-A.toml": "180c585309fb7425f44a012d2358df38e9d7d723bb24e0c7ec606fad52e63818",
+        "fixtures/exit_eval/m0_fixture/gate_keys/GATE-FIX-B.toml": "81cc7612a639696db805ee847cef776db903be2cc9639d376b4813909e3a72e0",
+        "fixtures/exit_eval/m0_fixture/gate_keys/GATE-FIX-C.toml": "18b8c98e72789232d450e46d292c73f73a7db0346b76d061d4b95869496baa7b",
+        "fixtures/exit_eval/m0_fixture/gates/GATE-FIX-A/2026-12-03-check-a.md": "1450a29e3ed2ae94f10714f1d3c8e58bd81be3707046d8854563830ba7dd1221",
+        "fixtures/exit_eval/m0_fixture/gates/GATE-FIX-C/2026-12-03-check-c.md": "3b8ba8d81c6468bf41dfa418e5b9c0e2f8a0e1e8c2b7cafcb9f7192bac384e07",
+        "fixtures/exit_eval/m0_fixture/receipts/BD-0320/2026-12-03-check-a.json": "d14d7f633698ac85ddb4a7289223aca4be17df29ceed9374e6527788afe2edb1",
+        "fixtures/exit_eval/m0_fixture/receipts/BD-0320/2026-12-03-check-c.json": "55a4527363c3cbee284ec99cbaca8c17d9dcfab8d4d0dbdde2d532b4d9c6e2cb",
+        "fixtures/exit_eval/m0_fixture/receipts/BD-0320/2026-12-03-fb-c-witness.json": "2a423614be1dcec74104891916c5885a17ebad744236a08fc295154e1f306f14",
+        "fixtures/exit_eval/m0_fixture/uses/M0-fixture/GATE-FIX-A.md": "7e92922caf829223a3c55cd0bd5fa337ce164a571554151f67f929957109f9cc",
+        "fixtures/exit_eval/m0_fixture/uses/M0-fixture/GATE-FIX-B.md": "7494591e582c0ebb2748eedcb83aed093122c1bd6f730428d4d9b82a43ec63c9",
+        "fixtures/exit_eval/m0_fixture/uses/M0-fixture/GATE-FIX-C.md": "6a47ee6403165b727ae290341d54c1f68800feb6466cf46e70bd65c152268227",
+        "registries/verbs.toml": "d21c09badad4226c30de2b3a842b9555c3f5cb841cb2e26d6e1d42c762ce4c62",
+        "schemas/verbs/frr.decide.atlas.input.v1.json": "65234802704cf21deddff81f3031f377f67aa7087e80eb24ebc4cc80310da4e8",
+        "schemas/verbs/frr.net.rights.input.v1.json": "87a247b4a5ae5d17b4ce70f4b5a49ccd40152682384b03485dc4527361785ccd",
+        "schemas/verbs/frr.src.candidate.input.v1.json": "668ea0cf759a2ec21b99021585127524858ae6f5d384ba01eec7c340e04aaa0f"
+      }
+    },
+    "plant": "",
+    "plant_step": null,
+    "registry": {
+      "refused": 32,
+      "release": 7,
+      "unserved": 55
+    },
+    "requests": {
+      "all_met_bare": {
+        "argv_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "group": "all_met",
+        "kind": "bare",
+        "op": null,
+        "verb": null
+      },
+      "all_met_doctor": {
+        "argv_sha256": "3e93591fecd79dd2b131872a3755d32be87e6c9258861c44f41a2e3e528a6885",
+        "group": "all_met",
+        "kind": "doctor",
+        "op": null,
+        "verb": null
+      },
+      "all_met_invalid": {
+        "argv_sha256": "1f7f1fb36d1eb8b58d9ef925da19c00374f507deb07d29d55dcb3e55eb3271fe",
+        "group": "all_met",
+        "kind": "usage",
+        "op": null,
+        "verb": null
+      },
+      "all_met_next": {
+        "argv_sha256": "ca5f0a3d6ed927a4abe0e5bb225fb763bd85b44755c8cc3fd239801e3fdf5559",
+        "group": "all_met",
+        "kind": "next",
+        "op": null,
+        "verb": null
+      },
+      "all_met_plan": {
+        "argv_sha256": "6137141ffad254a434bee50d7a3d91b15dcc7627b63b16edc6517c0f774356f7",
+        "group": "all_met",
+        "kind": "plan",
+        "op": null,
+        "verb": null
+      },
+      "atlas_at_absent": {
+        "argv_sha256": "19b69b2f860d8ca87b5db441a81c10891ca9dbe8b43a93bf4be7376402b52d46",
+        "group": "operations",
+        "kind": "usage",
+        "op": null,
+        "verb": null
+      },
+      "atlas_at_consumed": {
+        "argv_sha256": "4720c16bd6d54fb41edc42be33d10fcda0ad5184c2350b681588ab0343181b74",
+        "group": "operations",
+        "kind": "usage",
+        "op": null,
+        "verb": null
+      },
+      "atlas_at_repeat": {
+        "argv_sha256": "9e785aa8ddc034cfde141ccb064ea96f7486f6eb3e5642b0594c9e6d68e8520f",
+        "group": "operations",
+        "kind": "usage",
+        "op": null,
+        "verb": null
+      },
+      "atlas_at_value": {
+        "argv_sha256": "ec8a0b25bb08d960b6d8565014ef5b52d3bead650f4e2c247a8e601079e2f524",
+        "group": "operations",
+        "kind": "unserved",
+        "op": "inspect",
+        "verb": "decide.atlas"
+      },
+      "atlas_extra": {
+        "argv_sha256": "4aa212436bbe100843a2a3bfafd1a5529a240f14bc271f51f4263c9f41b753ea",
+        "group": "operations",
+        "kind": "usage",
+        "op": null,
+        "verb": null
+      },
+      "atlas_help": {
+        "argv_sha256": "706bee793825d6dc61d489ef14ef6e8476f2002835da180eab68744ee4d9dc31",
+        "group": "operations",
+        "kind": "help",
+        "op": null,
+        "verb": "decide.atlas"
+      },
+      "atlas_missing": {
+        "argv_sha256": "e7a343d1fef94cbd0d980c597de0a5f8679406832b5a27337782acf66dedb3d9",
+        "group": "operations",
+        "kind": "usage",
+        "op": null,
+        "verb": null
+      },
+      "atlas_op_flag": {
+        "argv_sha256": "a6d5cfef8c415ea6769048d8f12da54957724a3a1f30eb48b4a42ce829fb8b86",
+        "group": "operations",
+        "kind": "usage",
+        "op": null,
+        "verb": null
+      },
+      "atlas_schema": {
+        "argv_sha256": "9d3cfcfdd16d82515ebb26814bde0d193879eb8a368bc4a2d70789004e0f4137",
+        "group": "operations",
+        "kind": "schema",
+        "op": null,
+        "verb": "decide.atlas"
+      },
+      "atlas_typo": {
+        "argv_sha256": "9381894185b3744b56bbcbae58a14bc9b6ba121919ed58f7b2319c9848e673c4",
+        "group": "operations",
+        "kind": "usage",
+        "op": null,
+        "verb": null
+      },
+      "atlas_unknown": {
+        "argv_sha256": "1f7f1fb36d1eb8b58d9ef925da19c00374f507deb07d29d55dcb3e55eb3271fe",
+        "group": "operations",
+        "kind": "usage",
+        "op": null,
+        "verb": null
+      },
+      "candidate_acquire": {
+        "argv_sha256": "8aafee3eafbe73b2fea1b1c3f71f2858eb7ecbed8eabf6b772b3544abc44e4fe",
+        "group": "operations",
+        "kind": "refused",
+        "op": "acquire",
+        "verb": "src.candidate"
+      },
+      "candidate_admit": {
+        "argv_sha256": "b2a00af05f337ed1dc366a4b92effff80c7fc7ebd237766069ac2c47aa01ce69",
+        "group": "operations",
+        "kind": "refused",
+        "op": "admit",
+        "verb": "src.candidate"
+      },
+      "candidate_candidate_absent": {
+        "argv_sha256": "1b27ddc709f40fb2c84f7e3ea06598d287607d8f012bcde7afa3f4cd2afd99dc",
+        "group": "operations",
+        "kind": "usage",
+        "op": null,
+        "verb": null
+      },
+      "candidate_candidate_consumed": {
+        "argv_sha256": "83fe1cc69171b11c7d2ffa491c4d49459b1006c87eae2ed3ebb051fa0289f8f7",
+        "group": "operations",
+        "kind": "usage",
+        "op": null,
+        "verb": null
+      },
+      "candidate_candidate_repeat": {
+        "argv_sha256": "c0a306548953bfe88ce8b4d21c31d0faabb1dc361ce59ad17a31ebcf6c6b570b",
+        "group": "operations",
+        "kind": "usage",
+        "op": null,
+        "verb": null
+      },
+      "candidate_candidate_value": {
+        "argv_sha256": "b24a017ce8e4c01cc141b989be3b2d5eda0f9e3d775c95cbaa795e3591d2272c",
+        "group": "operations",
+        "kind": "refused",
+        "op": "register",
+        "verb": "src.candidate"
+      },
+      "candidate_compare": {
+        "argv_sha256": "2e2b5d90de479514644fc36c97e7c0ab5ae89623752baf9864e33bf2fa503899",
+        "group": "operations",
+        "kind": "refused",
+        "op": "compare",
+        "verb": "src.candidate"
+      },
+      "candidate_extra": {
+        "argv_sha256": "40c2ba5f982317a511f1ea8ba463cfeae074361a6b17cf557390f6441bac4597",
+        "group": "operations",
+        "kind": "usage",
+        "op": null,
+        "verb": null
+      },
+      "candidate_help": {
+        "argv_sha256": "87ee24f1966f54157fe9694e92a2684e6d11950013115e87ef4d234b7849dd3b",
+        "group": "operations",
+        "kind": "help",
+        "op": null,
+        "verb": "src.candidate"
+      },
+      "candidate_interpret": {
+        "argv_sha256": "81f280e4189ceadd69da419e09ed0115064c78ebb788a1046c9d1e0f000ee64f",
+        "group": "operations",
+        "kind": "refused",
+        "op": "interpret",
+        "verb": "src.candidate"
+      },
+      "candidate_missing": {
+        "argv_sha256": "6eaae98e6c3ce1699e684c061678270e909541f23f1b0ef24fe802167e67e2d7",
+        "group": "operations",
+        "kind": "usage",
+        "op": null,
+        "verb": null
+      },
+      "candidate_op_flag": {
+        "argv_sha256": "d22b603d91f777d53e207468aaca793aab6d7166ae3e5adef44561e996f142af",
+        "group": "operations",
+        "kind": "usage",
+        "op": null,
+        "verb": null
+      },
+      "candidate_schema": {
+        "argv_sha256": "3c85c83c14a713ff0bfee92933c4ab2eb5dd6f4c79652060f51e80c25742ec64",
+        "group": "operations",
+        "kind": "schema",
+        "op": null,
+        "verb": "src.candidate"
+      },
+      "candidate_scope_absent": {
+        "argv_sha256": "2e36df54abba8670e5ebf9a08d1147bca7611980fd7bc41a0cdfc58ef7695108",
+        "group": "operations",
+        "kind": "usage",
+        "op": null,
+        "verb": null
+      },
+      "candidate_scope_consumed": {
+        "argv_sha256": "744e0901a623ceda375bfdb1d001ef7d3da0229b191bedbcc9d05384df9dd06a",
+        "group": "operations",
+        "kind": "usage",
+        "op": null,
+        "verb": null
+      },
+      "candidate_scope_repeat": {
+        "argv_sha256": "79a61815024c8c1c44747e996ec3bb4a306025f13778538efbc2d3a63f9f9b18",
+        "group": "operations",
+        "kind": "usage",
+        "op": null,
+        "verb": null
+      },
+      "candidate_scope_value": {
+        "argv_sha256": "7385e540be81fd3336df68c267a6acdfffbffcf13aff48e26e59606312298646",
+        "group": "operations",
+        "kind": "refused",
+        "op": "register",
+        "verb": "src.candidate"
+      },
+      "candidate_typo": {
+        "argv_sha256": "cf334b21ec1a079f334dbc3c88596e9351b84ff194617ebc78e23b74119c2902",
+        "group": "operations",
+        "kind": "usage",
+        "op": null,
+        "verb": null
+      },
+      "candidate_unknown": {
+        "argv_sha256": "0ed6b6597fae5c8d63160f504587a2b1b8230398a663930b9a3219e5f81d953c",
+        "group": "operations",
+        "kind": "usage",
+        "op": null,
+        "verb": null
+      },
+      "duplicate_bare": {
+        "argv_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "group": "duplicate",
+        "kind": "bare",
+        "op": null,
+        "verb": null
+      },
+      "duplicate_doctor": {
+        "argv_sha256": "3e93591fecd79dd2b131872a3755d32be87e6c9258861c44f41a2e3e528a6885",
+        "group": "duplicate",
+        "kind": "doctor",
+        "op": null,
+        "verb": null
+      },
+      "duplicate_invalid": {
+        "argv_sha256": "1f7f1fb36d1eb8b58d9ef925da19c00374f507deb07d29d55dcb3e55eb3271fe",
+        "group": "duplicate",
+        "kind": "usage",
+        "op": null,
+        "verb": null
+      },
+      "duplicate_next": {
+        "argv_sha256": "ca5f0a3d6ed927a4abe0e5bb225fb763bd85b44755c8cc3fd239801e3fdf5559",
+        "group": "duplicate",
+        "kind": "next",
+        "op": null,
+        "verb": null
+      },
+      "duplicate_plan": {
+        "argv_sha256": "6137141ffad254a434bee50d7a3d91b15dcc7627b63b16edc6517c0f774356f7",
+        "group": "duplicate",
+        "kind": "plan",
+        "op": null,
+        "verb": null
+      },
+      "empty_bare": {
+        "argv_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "group": "empty",
+        "kind": "bare",
+        "op": null,
+        "verb": null
+      },
+      "empty_doctor": {
+        "argv_sha256": "3e93591fecd79dd2b131872a3755d32be87e6c9258861c44f41a2e3e528a6885",
+        "group": "empty",
+        "kind": "doctor",
+        "op": null,
+        "verb": null
+      },
+      "empty_invalid": {
+        "argv_sha256": "0ed6b6597fae5c8d63160f504587a2b1b8230398a663930b9a3219e5f81d953c",
+        "group": "empty",
+        "kind": "usage",
+        "op": null,
+        "verb": null
+      },
+      "empty_key": {
+        "argv_sha256": "b6cb0a4159640dcb8f4fa3be6872aef47541ef8388e517a856e946fc191d966b",
+        "group": "operations",
+        "kind": "usage",
+        "op": null,
+        "verb": null
+      },
+      "empty_next": {
+        "argv_sha256": "ca5f0a3d6ed927a4abe0e5bb225fb763bd85b44755c8cc3fd239801e3fdf5559",
+        "group": "empty",
+        "kind": "next",
+        "op": null,
+        "verb": null
+      },
+      "empty_plan": {
+        "argv_sha256": "6137141ffad254a434bee50d7a3d91b15dcc7627b63b16edc6517c0f774356f7",
+        "group": "empty",
+        "kind": "plan",
+        "op": null,
+        "verb": null
+      },
+      "empty_uses_bare": {
+        "argv_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "group": "empty_uses",
+        "kind": "bare",
+        "op": null,
+        "verb": null
+      },
+      "empty_uses_doctor": {
+        "argv_sha256": "3e93591fecd79dd2b131872a3755d32be87e6c9258861c44f41a2e3e528a6885",
+        "group": "empty_uses",
+        "kind": "doctor",
+        "op": null,
+        "verb": null
+      },
+      "empty_uses_invalid": {
+        "argv_sha256": "1f7f1fb36d1eb8b58d9ef925da19c00374f507deb07d29d55dcb3e55eb3271fe",
+        "group": "empty_uses",
+        "kind": "usage",
+        "op": null,
+        "verb": null
+      },
+      "empty_uses_next": {
+        "argv_sha256": "ca5f0a3d6ed927a4abe0e5bb225fb763bd85b44755c8cc3fd239801e3fdf5559",
+        "group": "empty_uses",
+        "kind": "next",
+        "op": null,
+        "verb": null
+      },
+      "empty_uses_plan": {
+        "argv_sha256": "6137141ffad254a434bee50d7a3d91b15dcc7627b63b16edc6517c0f774356f7",
+        "group": "empty_uses",
+        "kind": "plan",
+        "op": null,
+        "verb": null
+      },
+      "foreign_bare": {
+        "argv_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "group": "foreign",
+        "kind": "bare",
+        "op": null,
+        "verb": null
+      },
+      "foreign_doctor": {
+        "argv_sha256": "3e93591fecd79dd2b131872a3755d32be87e6c9258861c44f41a2e3e528a6885",
+        "group": "foreign",
+        "kind": "doctor",
+        "op": null,
+        "verb": null
+      },
+      "foreign_invalid": {
+        "argv_sha256": "8e3fad85e02bc2c22f69798eeb397ad137ca0cfe0b6511d1edf95ac74c691806",
+        "group": "foreign",
+        "kind": "usage",
+        "op": null,
+        "verb": null
+      },
+      "foreign_next": {
+        "argv_sha256": "ca5f0a3d6ed927a4abe0e5bb225fb763bd85b44755c8cc3fd239801e3fdf5559",
+        "group": "foreign",
+        "kind": "next",
+        "op": null,
+        "verb": null
+      },
+      "foreign_plan": {
+        "argv_sha256": "6137141ffad254a434bee50d7a3d91b15dcc7627b63b16edc6517c0f774356f7",
+        "group": "foreign",
+        "kind": "plan",
+        "op": null,
+        "verb": null
+      },
+      "hint_decide_atlas_inspect": {
+        "argv_sha256": "60c8568d7797e165a1e956b91eb58c0b8357921b37e9f43df53c455de37dfd9f",
+        "group": "operations",
+        "kind": "usage",
+        "op": null,
+        "verb": null
+      },
+      "hint_net_milepost": {
+        "argv_sha256": "9714525a02ad65e6b34e7af415e7b2bbf70f6aefffe79859d1d3dddcbb9dab77",
+        "group": "operations",
+        "kind": "usage",
+        "op": null,
+        "verb": null
+      },
+      "hint_src_candidate_admit": {
+        "argv_sha256": "0e3701556328df54a5dea3ea77d5113f0d888a260c5bb7b4a98653c73a5161d7",
+        "group": "operations",
+        "kind": "usage",
+        "op": null,
+        "verb": null
+      },
+      "hint_src_candidates": {
+        "argv_sha256": "1a90b181a531c36e3eb0ee89a2e27d0688b601db3b99231cb3161a12913536f1",
+        "group": "operations",
+        "kind": "usage",
+        "op": null,
+        "verb": null
+      },
+      "hint_src_promote": {
+        "argv_sha256": "2a46dfd52d828390f460af6e63c640b0ef6e3daddfb90aac8ff18a740a9a5151",
+        "group": "operations",
+        "kind": "usage",
+        "op": null,
+        "verb": null
+      },
+      "ledger_advanced_bare": {
+        "argv_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "group": "ledger_advanced",
+        "kind": "bare",
+        "op": null,
+        "verb": null
+      },
+      "ledger_advanced_doctor": {
+        "argv_sha256": "3e93591fecd79dd2b131872a3755d32be87e6c9258861c44f41a2e3e528a6885",
+        "group": "ledger_advanced",
+        "kind": "doctor",
+        "op": null,
+        "verb": null
+      },
+      "ledger_advanced_invalid": {
+        "argv_sha256": "0ed6b6597fae5c8d63160f504587a2b1b8230398a663930b9a3219e5f81d953c",
+        "group": "ledger_advanced",
+        "kind": "usage",
+        "op": null,
+        "verb": null
+      },
+      "ledger_advanced_next": {
+        "argv_sha256": "ca5f0a3d6ed927a4abe0e5bb225fb763bd85b44755c8cc3fd239801e3fdf5559",
+        "group": "ledger_advanced",
+        "kind": "next",
+        "op": null,
+        "verb": null
+      },
+      "ledger_advanced_plan": {
+        "argv_sha256": "6137141ffad254a434bee50d7a3d91b15dcc7627b63b16edc6517c0f774356f7",
+        "group": "ledger_advanced",
+        "kind": "plan",
+        "op": null,
+        "verb": null
+      },
+      "missing_bare": {
+        "argv_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "group": "missing",
+        "kind": "bare",
+        "op": null,
+        "verb": null
+      },
+      "missing_doctor": {
+        "argv_sha256": "3e93591fecd79dd2b131872a3755d32be87e6c9258861c44f41a2e3e528a6885",
+        "group": "missing",
+        "kind": "doctor",
+        "op": null,
+        "verb": null
+      },
+      "missing_invalid": {
+        "argv_sha256": "8e3fad85e02bc2c22f69798eeb397ad137ca0cfe0b6511d1edf95ac74c691806",
+        "group": "missing",
+        "kind": "usage",
+        "op": null,
+        "verb": null
+      },
+      "missing_next": {
+        "argv_sha256": "ca5f0a3d6ed927a4abe0e5bb225fb763bd85b44755c8cc3fd239801e3fdf5559",
+        "group": "missing",
+        "kind": "next",
+        "op": null,
+        "verb": null
+      },
+      "missing_plan": {
+        "argv_sha256": "6137141ffad254a434bee50d7a3d91b15dcc7627b63b16edc6517c0f774356f7",
+        "group": "missing",
+        "kind": "plan",
+        "op": null,
+        "verb": null
+      },
+      "no_daemon": {
+        "argv_sha256": "e291e8330b52860a0096c913ee5591c82d2f988b513da14b43502906c2e0fc95",
+        "group": "operations",
+        "kind": "refused",
+        "op": null,
+        "verb": "decide.commit"
+      },
+      "optional_unmet_bare": {
+        "argv_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "group": "optional_unmet",
+        "kind": "bare",
+        "op": null,
+        "verb": null
+      },
+      "optional_unmet_doctor": {
+        "argv_sha256": "3e93591fecd79dd2b131872a3755d32be87e6c9258861c44f41a2e3e528a6885",
+        "group": "optional_unmet",
+        "kind": "doctor",
+        "op": null,
+        "verb": null
+      },
+      "optional_unmet_invalid": {
+        "argv_sha256": "0ed6b6597fae5c8d63160f504587a2b1b8230398a663930b9a3219e5f81d953c",
+        "group": "optional_unmet",
+        "kind": "usage",
+        "op": null,
+        "verb": null
+      },
+      "optional_unmet_next": {
+        "argv_sha256": "ca5f0a3d6ed927a4abe0e5bb225fb763bd85b44755c8cc3fd239801e3fdf5559",
+        "group": "optional_unmet",
+        "kind": "next",
+        "op": null,
+        "verb": null
+      },
+      "optional_unmet_plan": {
+        "argv_sha256": "6137141ffad254a434bee50d7a3d91b15dcc7627b63b16edc6517c0f774356f7",
+        "group": "optional_unmet",
+        "kind": "plan",
+        "op": null,
+        "verb": null
+      },
+      "release_reserved": {
+        "argv_sha256": "a67c450d0e317e2027c07775c1240fc0c52a1cf5fb9d584337cfb731e31ebef0",
+        "group": "operations",
+        "kind": "release",
+        "op": null,
+        "verb": "release.approve"
+      },
+      "required_unmet_bare": {
+        "argv_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "group": "required_unmet",
+        "kind": "bare",
+        "op": null,
+        "verb": null
+      },
+      "required_unmet_doctor": {
+        "argv_sha256": "3e93591fecd79dd2b131872a3755d32be87e6c9258861c44f41a2e3e528a6885",
+        "group": "required_unmet",
+        "kind": "doctor",
+        "op": null,
+        "verb": null
+      },
+      "required_unmet_invalid": {
+        "argv_sha256": "8e3fad85e02bc2c22f69798eeb397ad137ca0cfe0b6511d1edf95ac74c691806",
+        "group": "required_unmet",
+        "kind": "usage",
+        "op": null,
+        "verb": null
+      },
+      "required_unmet_next": {
+        "argv_sha256": "ca5f0a3d6ed927a4abe0e5bb225fb763bd85b44755c8cc3fd239801e3fdf5559",
+        "group": "required_unmet",
+        "kind": "next",
+        "op": null,
+        "verb": null
+      },
+      "required_unmet_plan": {
+        "argv_sha256": "6137141ffad254a434bee50d7a3d91b15dcc7627b63b16edc6517c0f774356f7",
+        "group": "required_unmet",
+        "kind": "plan",
+        "op": null,
+        "verb": null
+      },
+      "rights_extra": {
+        "argv_sha256": "bf51b08be5400ff3c4e5eb073df165e53772d16929f79598f529e4d93bf96dc3",
+        "group": "operations",
+        "kind": "usage",
+        "op": null,
+        "verb": null
+      },
+      "rights_help": {
+        "argv_sha256": "d06caca998e9b82ed98cbf641d2f9bc1d18b8cd5e4f4f47b29da61cfdf85a48e",
+        "group": "operations",
+        "kind": "help",
+        "op": null,
+        "verb": "net.rights"
+      },
+      "rights_missing": {
+        "argv_sha256": "d983c034faff78dfd3b63f7427ed5078fffebbdcbc7806f2defbd720d36259ed",
+        "group": "operations",
+        "kind": "usage",
+        "op": null,
+        "verb": null
+      },
+      "rights_op_flag": {
+        "argv_sha256": "3ed7c3b406f519bc096ba47bd119afb7e624a05144d9ae84eb16170f5f188869",
+        "group": "operations",
+        "kind": "usage",
+        "op": null,
+        "verb": null
+      },
+      "rights_parity": {
+        "argv_sha256": "27f3996ae965f3484d92b92193ae6b3bf0fe248b406c7588b9bac354046c4c6e",
+        "group": "operations",
+        "kind": "unserved",
+        "op": "parity",
+        "verb": "net.rights"
+      },
+      "rights_r1_absent": {
+        "argv_sha256": "4ae9e0e15c4682b66cd34f9ed9d468eb2a64452a901c03e6ffc97e557161d07d",
+        "group": "operations",
+        "kind": "usage",
+        "op": null,
+        "verb": null
+      },
+      "rights_r1_consumed": {
+        "argv_sha256": "a255ad8eb495aa3cbb7cdcdc270a30939026d82ba6c85dcad3798164276fb651",
+        "group": "operations",
+        "kind": "usage",
+        "op": null,
+        "verb": null
+      },
+      "rights_r1_repeat": {
+        "argv_sha256": "e2e8bcb12f1d099490e8b31d8eaf43fdbf13f388afaa7e984a313720408e3678",
+        "group": "operations",
+        "kind": "usage",
+        "op": null,
+        "verb": null
+      },
+      "rights_r1_value": {
+        "argv_sha256": "aeb6e0f867d02eb61f2f86ccc89f9b8dcc84ac4e6017ad895a66a1bbfc09e585",
+        "group": "operations",
+        "kind": "unserved",
+        "op": "query",
+        "verb": "net.rights"
+      },
+      "rights_schema": {
+        "argv_sha256": "b21f407756897b313e1a9b79703d7cff8f11decfa320f1f20f1eac56aed9207a",
+        "group": "operations",
+        "kind": "schema",
+        "op": null,
+        "verb": "net.rights"
+      },
+      "rights_typo": {
+        "argv_sha256": "b23e698688160a94a04f8445aaf0ccc874f776ae463fb3ebd4373e50baaf3838",
+        "group": "operations",
+        "kind": "usage",
+        "op": null,
+        "verb": null
+      },
+      "rights_unknown": {
+        "argv_sha256": "8e3fad85e02bc2c22f69798eeb397ad137ca0cfe0b6511d1edf95ac74c691806",
+        "group": "operations",
+        "kind": "usage",
+        "op": null,
+        "verb": null
+      },
+      "row_authority_mint": {
+        "argv_sha256": "8f98e193085b0dc72eacd41ec794c8246e2cbb103ea702f81f6b162be5abfa60",
+        "group": "roster",
+        "kind": "release",
+        "op": null,
+        "verb": "authority.mint"
+      },
+      "row_card_build": {
+        "argv_sha256": "d97f8ad04af9b327371f8fcd870a833e5d9d9ca134faafeb9d49dcc59355199c",
+        "group": "roster",
+        "kind": "unserved",
+        "op": null,
+        "verb": "card.build"
+      },
+      "row_card_retro": {
+        "argv_sha256": "5d4a274e6d2f11d7554616e4b9e5585fdc79e0ee8bd319cc10d11d5e625d7c5c",
+        "group": "roster",
+        "kind": "unserved",
+        "op": null,
+        "verb": "card.retro"
+      },
+      "row_card_voi": {
+        "argv_sha256": "496d1b678684e4a70482e803e0faf03b4d4723ff5ef539bf543dca0fd46bc8b5",
+        "group": "roster",
+        "kind": "unserved",
+        "op": null,
+        "verb": "card.voi"
+      },
+      "row_claim_get": {
+        "argv_sha256": "b1b51630abb319d1229503dbbd1eb15db9a65ec3c21ced2f0383a063e092ce4d",
+        "group": "roster",
+        "kind": "unserved",
+        "op": null,
+        "verb": "claim.get"
+      },
+      "row_decide_atlas": {
+        "argv_sha256": "d0927842f8ba31429a46946f51407c97daeb2c8926814657693bc98ed9cb9a8f",
+        "group": "roster",
+        "kind": "unserved",
+        "op": "inspect",
+        "verb": "decide.atlas"
+      },
+      "row_decide_commit": {
+        "argv_sha256": "d12a64e5b12e81f0af48cf17dd839d2ada6c52a6f8e353c85cd048190de0cd61",
+        "group": "roster",
+        "kind": "refused",
+        "op": null,
+        "verb": "decide.commit"
+      },
+      "row_decide_defer": {
+        "argv_sha256": "e66404ac055fa11ab0aefb3d8339b5ecbc8b05a9c19e54042e8c5ce52da5fd84",
+        "group": "roster",
+        "kind": "refused",
+        "op": null,
+        "verb": "decide.defer"
+      },
+      "row_decide_explain": {
+        "argv_sha256": "266ccf2f9d1bbe39e6955a4823385cb7dac111fa52ce0426304bb33631922f56",
+        "group": "roster",
+        "kind": "unserved",
+        "op": null,
+        "verb": "decide.explain"
+      },
+      "row_decide_preview": {
+        "argv_sha256": "6cf67146382346f9e8418ac79d9e44aaac6573cc5b5e8e2516ea9ae759fce4ad",
+        "group": "roster",
+        "kind": "unserved",
+        "op": null,
+        "verb": "decide.preview"
+      },
+      "row_decide_propose": {
+        "argv_sha256": "51f1d6d3f840aedaae826af5c4e399cd2ad482c15071a2599fd6bb791b195b6a",
+        "group": "roster",
+        "kind": "refused",
+        "op": null,
+        "verb": "decide.propose"
+      },
+      "row_delegation_grant": {
+        "argv_sha256": "359b3ac1d77b5afa52117781b146877abf7a787953916b82cbe6d8b206fbeec0",
+        "group": "roster",
+        "kind": "release",
+        "op": null,
+        "verb": "delegation.grant"
+      },
+      "row_delegation_kill": {
+        "argv_sha256": "1b5d4946fe75eb1e06583a0af83ebf46d15d71aad3acb150baa56dec96d65923",
+        "group": "roster",
+        "kind": "release",
+        "op": null,
+        "verb": "delegation.kill"
+      },
+      "row_delegation_revoke": {
+        "argv_sha256": "365b04594020683e8264f258fcc699cb12328c675c2143823714bcb7d829f795",
+        "group": "roster",
+        "kind": "release",
+        "op": null,
+        "verb": "delegation.revoke"
+      },
+      "row_demand_fit": {
+        "argv_sha256": "4cdc51383fc75af3cc826ce45bf5a6f383a01dbe8200251dd1880571a355b09e",
+        "group": "roster",
+        "kind": "refused",
+        "op": null,
+        "verb": "demand.fit"
+      },
+      "row_desk_list": {
+        "argv_sha256": "bc8347cdcfc426e0d06d33cace22dc4312d4ae63698befac87c31d85e6d942ba",
+        "group": "roster",
+        "kind": "unserved",
+        "op": null,
+        "verb": "desk.list"
+      },
+      "row_desk_pending": {
+        "argv_sha256": "1c583933f0068a4979d9588b9fe99f4e0013961974f2c980b0236d63aa6a6517",
+        "group": "roster",
+        "kind": "unserved",
+        "op": null,
+        "verb": "desk.pending"
+      },
+      "row_desk_show": {
+        "argv_sha256": "cdd007236df0d6f10131b65744e2e1270dfa78ea554f6f86e8121b2ceeedd810",
+        "group": "roster",
+        "kind": "unserved",
+        "op": null,
+        "verb": "desk.show"
+      },
+      "row_desk_subscribe": {
+        "argv_sha256": "55de8e0343e1bba331534f4f94310f8a5f034f3f0c08d94eedee2378c54fdb18",
+        "group": "roster",
+        "kind": "unserved",
+        "op": null,
+        "verb": "desk.subscribe"
+      },
+      "row_desk_watch": {
+        "argv_sha256": "fddcd47d7c718d944d0954a406dc1486ddc60383adab6436bbd5497bc8398215",
+        "group": "roster",
+        "kind": "unserved",
+        "op": null,
+        "verb": "desk.watch"
+      },
+      "row_econ_cost": {
+        "argv_sha256": "b079e3265372350588f387c044d112c3d51bd9c88c4ffcd5124e9c80157a30bd",
+        "group": "roster",
+        "kind": "unserved",
+        "op": null,
+        "verb": "econ.cost"
+      },
+      "row_econ_prospect": {
+        "argv_sha256": "1acef479697182a9db5052545f3d7a65779757a3fa5b68f11d9d7a0a05044ffa",
+        "group": "roster",
+        "kind": "unserved",
+        "op": null,
+        "verb": "econ.prospect"
+      },
+      "row_econ_quote": {
+        "argv_sha256": "a3a29828970df567502d67d297d160b985ae666b2fc4560c906749e56485d4a8",
+        "group": "roster",
+        "kind": "unserved",
+        "op": null,
+        "verb": "econ.quote"
+      },
+      "row_econ_reconcile": {
+        "argv_sha256": "91829d8e107b639580d836ce24a3415ca8880a58f62a756b2e28b98d50ea5d74",
+        "group": "roster",
+        "kind": "unserved",
+        "op": null,
+        "verb": "econ.reconcile"
+      },
+      "row_econ_window": {
+        "argv_sha256": "849ed70ae8aec15f4330bca94b6aeeaa2b73952998848ee99e525dddb934e062",
+        "group": "roster",
+        "kind": "unserved",
+        "op": null,
+        "verb": "econ.window"
+      },
+      "row_effect_list": {
+        "argv_sha256": "195d08ea67124ec783d434a8813c5460be4938b330b5848c1d1d83e404098461",
+        "group": "roster",
+        "kind": "unserved",
+        "op": null,
+        "verb": "effect.list"
+      },
+      "row_effect_prepare": {
+        "argv_sha256": "125996aa758e4bcbea66bc3b158a8694ce1ca7d8f4b4e89e9b82b5cc619bb9a2",
+        "group": "roster",
+        "kind": "refused",
+        "op": null,
+        "verb": "effect.prepare"
+      },
+      "row_effect_status": {
+        "argv_sha256": "cf35b7193162cb329a730a880922e9399ec56aa2f0c0e8f251208f65b0155e74",
+        "group": "roster",
+        "kind": "unserved",
+        "op": null,
+        "verb": "effect.status"
+      },
+      "row_eval_audit_task": {
+        "argv_sha256": "3f4f9f2c4d5a1580b02436645b4ab9ff1754de2208722ebec6e14af8d1279c2e",
+        "group": "roster",
+        "kind": "unserved",
+        "op": null,
+        "verb": "eval.audit-task"
+      },
+      "row_eval_compare": {
+        "argv_sha256": "e3138ffa137ef69a4ea3f3e11e52e60262d8a38a4510fb87f04be3291a98e408",
+        "group": "roster",
+        "kind": "unserved",
+        "op": null,
+        "verb": "eval.compare"
+      },
+      "row_eval_detect": {
+        "argv_sha256": "dd3db0a00f2bf5c006e540d2b9edded494e9cd7efdc7aa13e1c0c2105a36fe2f",
+        "group": "roster",
+        "kind": "unserved",
+        "op": null,
+        "verb": "eval.detect"
+      },
+      "row_eval_ledger": {
+        "argv_sha256": "4cb348564a9819ec9cc60e89a21c4633fdeb95b17174b87f0a645447f758ef25",
+        "group": "roster",
+        "kind": "unserved",
+        "op": null,
+        "verb": "eval.ledger"
+      },
+      "row_eval_preanalyze": {
+        "argv_sha256": "d3aab00b7b388459a672422bf512614dc81627f7f4fb39d19cec47732212932a",
+        "group": "roster",
+        "kind": "unserved",
+        "op": null,
+        "verb": "eval.preanalyze"
+      },
+      "row_eval_qualify": {
+        "argv_sha256": "5809a9374111cef13add9aaf72fc6b2deb4b8436147b92ed2597e35d76ba5a0a",
+        "group": "roster",
+        "kind": "refused",
+        "op": null,
+        "verb": "eval.qualify"
+      },
+      "row_eval_scorecard": {
+        "argv_sha256": "a94f160248e06c4899eefb7485b90d9580484bf42cf82a55498a98dc7c5307f2",
+        "group": "roster",
+        "kind": "unserved",
+        "op": null,
+        "verb": "eval.scorecard"
+      },
+      "row_infer_export": {
+        "argv_sha256": "bdedc3a68a020c96721661463cdffcda45c4c82e5217a2e82d2fae1d0b2ffb68",
+        "group": "roster",
+        "kind": "unserved",
+        "op": null,
+        "verb": "infer.export"
+      },
+      "row_infer_fit": {
+        "argv_sha256": "e5863b8de30268a89e4e7ee7feb47701d0156501b6a55d5580d0ea9e2aaee866",
+        "group": "roster",
+        "kind": "refused",
+        "op": null,
+        "verb": "infer.fit"
+      },
+      "row_infer_query": {
+        "argv_sha256": "3a848c012c513b64e3ee66f368997b2d577f09eb8e72288e678d37f8eb99df24",
+        "group": "roster",
+        "kind": "unserved",
+        "op": null,
+        "verb": "infer.query"
+      },
+      "row_infer_run": {
+        "argv_sha256": "d1dd557bf5462b86cc2ee4de5218954967ff7a6eba081f59f3023b2a4e3b29d4",
+        "group": "roster",
+        "kind": "refused",
+        "op": null,
+        "verb": "infer.run"
+      },
+      "row_kpi_price_list": {
+        "argv_sha256": "c0c966eedb5c95bf00a3cbdefcf8bf0314fe09ca88789eee03cab7a4b9d4f182",
+        "group": "roster",
+        "kind": "unserved",
+        "op": null,
+        "verb": "kpi.price-list"
+      },
+      "row_label_naip": {
+        "argv_sha256": "39754299857970e7d46cde31979f7fcf01a4250dcd384c3fe9fd6ff44e29ddda",
+        "group": "roster",
+        "kind": "refused",
+        "op": null,
+        "verb": "label.naip"
+      },
+      "row_label_read": {
+        "argv_sha256": "738660544eed5c346f3e69347e70cb80e05ce5d0a38e505645d6e1c2102fad64",
+        "group": "roster",
+        "kind": "unserved",
+        "op": null,
+        "verb": "label.read"
+      },
+      "row_ledger_certify": {
+        "argv_sha256": "b494ca9c2d4bbd88bc49d33201e182cc59e634a12abf9b48b2281d52054eb8f2",
+        "group": "roster",
+        "kind": "refused",
+        "op": null,
+        "verb": "ledger.certify"
+      },
+      "row_ledger_project": {
+        "argv_sha256": "08eec8284f9caf3050bf1a1ea6afa223eab38405d757e59f38527427ce73d5c6",
+        "group": "roster",
+        "kind": "unserved",
+        "op": null,
+        "verb": "ledger.project"
+      },
+      "row_net_census": {
+        "argv_sha256": "ebf921873d033594a57923b89adef1f6fb084d90d492ba1093ca25dc57ee18e3",
+        "group": "roster",
+        "kind": "unserved",
+        "op": null,
+        "verb": "net.census"
+      },
+      "row_net_coverage": {
+        "argv_sha256": "95d632690ddb5e1870b69229a25e151b9eaee9d4ed56cf963de8b789b9c4dba0",
+        "group": "roster",
+        "kind": "unserved",
+        "op": null,
+        "verb": "net.coverage"
+      },
+      "row_net_project": {
+        "argv_sha256": "c0a0a663496f05e25ec2d0dc6e2f4eff17d442acf1fe4d0b7c0d41b00ba7f568",
+        "group": "roster",
+        "kind": "unserved",
+        "op": null,
+        "verb": "net.project"
+      },
+      "row_net_query": {
+        "argv_sha256": "b6c9d596e82dcba83c59d1df4db3caa9f2815a942efc8370b28c03863311bef8",
+        "group": "roster",
+        "kind": "unserved",
+        "op": null,
+        "verb": "net.query"
+      },
+      "row_net_rail_profile": {
+        "argv_sha256": "e0d1be71740e0fb16719747de3f3b34a5b731042988968a49aca7442541a3c1e",
+        "group": "roster",
+        "kind": "unserved",
+        "op": null,
+        "verb": "net.rail-profile"
+      },
+      "row_net_replay": {
+        "argv_sha256": "0bd946ad15615bff6698fb52d2dd3a18c9795cbf05969d24e165f5dec56a8eac",
+        "group": "roster",
+        "kind": "unserved",
+        "op": null,
+        "verb": "net.replay"
+      },
+      "row_net_rights": {
+        "argv_sha256": "35f171e797176bfe198b6ef7c2277062b501b27c78a7d08728a15fbffdb9c426",
+        "group": "roster",
+        "kind": "unserved",
+        "op": "query",
+        "verb": "net.rights"
+      },
+      "row_ns11_build": {
+        "argv_sha256": "ef107848aac334848eadc37a902e10fd833ca80eef55b20420114f5aa00934c2",
+        "group": "roster",
+        "kind": "refused",
+        "op": null,
+        "verb": "ns11.build"
+      },
+      "row_ns11_inspect": {
+        "argv_sha256": "df2d489140f8801074d50c4f4ff4cd63dcf51d189f9c3dba8a88040dad89d0d0",
+        "group": "roster",
+        "kind": "unserved",
+        "op": null,
+        "verb": "ns11.inspect"
+      },
+      "row_ns11_render": {
+        "argv_sha256": "a1df84ea7994b81babf4dd18966af59d25a968bac58fc8216ed43330a470eaba",
+        "group": "roster",
+        "kind": "unserved",
+        "op": null,
+        "verb": "ns11.render"
+      },
+      "row_ns11_replay": {
+        "argv_sha256": "f09900a30226480fc2131c4655af2a091624030e10cb966d8553337d82378517",
+        "group": "roster",
+        "kind": "unserved",
+        "op": null,
+        "verb": "ns11.replay"
+      },
+      "row_ns11_substitute": {
+        "argv_sha256": "2fd86179006e7b3303bc7a427f74eaed6ae0bdadcbefc1c6de991814f051f4cc",
+        "group": "roster",
+        "kind": "refused",
+        "op": null,
+        "verb": "ns11.substitute"
+      },
+      "row_observe_books": {
+        "argv_sha256": "24832724361b67f8413d31e0e3b3c599a7340afdd92fa3f6ea2d24b1e5e5438b",
+        "group": "roster",
+        "kind": "unserved",
+        "op": null,
+        "verb": "observe.books"
+      },
+      "row_observe_kpi": {
+        "argv_sha256": "2ab86f5574a630d1283520c9a040c25983d9dd30c37e605847aba92941e04360",
+        "group": "roster",
+        "kind": "unserved",
+        "op": null,
+        "verb": "observe.kpi"
+      },
+      "row_observe_query": {
+        "argv_sha256": "787ce53f22c852d1416e2a2f83a2d56445efff69bf44fef11882c4d831a82cef",
+        "group": "roster",
+        "kind": "unserved",
+        "op": null,
+        "verb": "observe.query"
+      },
+      "row_observe_reports": {
+        "argv_sha256": "fc3b609231a1e66f3d8e1f5d81138d2ff311682d8a98caf6c66a17576439b96b",
+        "group": "roster",
+        "kind": "unserved",
+        "op": null,
+        "verb": "observe.reports"
+      },
+      "row_op_status": {
+        "argv_sha256": "ad70a891647601a066c3ee0b290f7c6c6a98429e477720da7ff953244fc072cb",
+        "group": "roster",
+        "kind": "unserved",
+        "op": null,
+        "verb": "op.status"
+      },
+      "row_org_budget": {
+        "argv_sha256": "902d281d8552f8c1d6c5c01266ac38783723205c68e520b53af2bd268b2d1726",
+        "group": "roster",
+        "kind": "unserved",
+        "op": null,
+        "verb": "org.budget"
+      },
+      "row_org_memo": {
+        "argv_sha256": "0ad89f875562b065be6d79b8cb9632c61d55a8002d8c9e82b994b00cff1e5a57",
+        "group": "roster",
+        "kind": "refused",
+        "op": null,
+        "verb": "org.memo"
+      },
+      "row_org_trace": {
+        "argv_sha256": "ecbdd066e850c6175f256c930f6a0f3817e3378ab48b38e4d2352cd1aba9dfa1",
+        "group": "roster",
+        "kind": "unserved",
+        "op": null,
+        "verb": "org.trace"
+      },
+      "row_recipe_run": {
+        "argv_sha256": "cbd01b9aaa78ee8e46502d3aa5fd1947b4efa5187e6b58c913d4d5417cbe3301",
+        "group": "roster",
+        "kind": "refused",
+        "op": null,
+        "verb": "recipe.run"
+      },
+      "row_regime_audit": {
+        "argv_sha256": "fa9a6e6b3e070cb7351231ab62b94eb9847aed633ad17f766c2de624ad2e820b",
+        "group": "roster",
+        "kind": "unserved",
+        "op": null,
+        "verb": "regime.audit"
+      },
+      "row_regime_branch": {
+        "argv_sha256": "2d142bd5c6c99c3e933670893297af47bfc527c6ff57398df947e2e26d03f903",
+        "group": "roster",
+        "kind": "refused",
+        "op": null,
+        "verb": "regime.branch"
+      },
+      "row_regime_resolve": {
+        "argv_sha256": "c8bbb6f6fc28dc020b915f6499f809ed048ae86c36c52d78e79a204ce834f4fe",
+        "group": "roster",
+        "kind": "unserved",
+        "op": null,
+        "verb": "regime.resolve"
+      },
+      "row_regime_show": {
+        "argv_sha256": "fb0d9386fa9c18f06cbe3d24621d369d22cd6b364602dc1ab443118f8d03f61f",
+        "group": "roster",
+        "kind": "unserved",
+        "op": null,
+        "verb": "regime.show"
+      },
+      "row_release_approve": {
+        "argv_sha256": "bbda76af429dc8199fd8ff5b7672eedce0dbe40f52b0de2a4b4c9ce21b22f8f1",
+        "group": "roster",
+        "kind": "release",
+        "op": null,
+        "verb": "release.approve"
+      },
+      "row_release_list": {
+        "argv_sha256": "3b61b012f27b1b841df6f7beea3149abbbde4be3c575e3959a420cd389fc00e4",
+        "group": "roster",
+        "kind": "release",
+        "op": null,
+        "verb": "release.list"
+      },
+      "row_release_reject": {
+        "argv_sha256": "aba0eddddeded96a9651ffeb2e589bf646c0e022b6f1d74db264acfee7ee5408",
+        "group": "roster",
+        "kind": "release",
+        "op": null,
+        "verb": "release.reject"
+      },
+      "row_run_batch": {
+        "argv_sha256": "3a79d5766427bd47d66ea18f6c2d027d8ddb674d164d16062192d8cbe2618984",
+        "group": "roster",
+        "kind": "refused",
+        "op": null,
+        "verb": "run.batch"
+      },
+      "row_run_cancel": {
+        "argv_sha256": "19e2cababac22c8f7f2dc93d81cc50d0eb9c23d9ef4dcdb0110324eb93aafed2",
+        "group": "roster",
+        "kind": "refused",
+        "op": null,
+        "verb": "run.cancel"
+      },
+      "row_run_status": {
+        "argv_sha256": "25e82d43c2eccb483a8186658579867a332048115f593949a1f44bc872b2dff8",
+        "group": "roster",
+        "kind": "unserved",
+        "op": null,
+        "verb": "run.status"
+      },
+      "row_run_step": {
+        "argv_sha256": "7bc8961cdf6f1620edaf229508478d4af3a370a25e790596a031e6de6f65a06a",
+        "group": "roster",
+        "kind": "refused",
+        "op": null,
+        "verb": "run.step"
+      },
+      "row_run_until": {
+        "argv_sha256": "5e301342e8b58f82f5be24692bff1324c195c3f74f932c2e847108fd2b5203d7",
+        "group": "roster",
+        "kind": "refused",
+        "op": null,
+        "verb": "run.until"
+      },
+      "row_session_renew": {
+        "argv_sha256": "d58f78142dc2985ab52e7fc905c406383d3cdb04fd663211ac52130f1e91a53d",
+        "group": "roster",
+        "kind": "refused",
+        "op": null,
+        "verb": "session.renew"
+      },
+      "row_src_admit": {
+        "argv_sha256": "070ae8f78b9eed0ace6cc6fb0fc73f5aec60d1291ab2380bf6657754e09f4058",
+        "group": "roster",
+        "kind": "refused",
+        "op": null,
+        "verb": "src.admit"
+      },
+      "row_src_candidate": {
+        "argv_sha256": "9fc7e4f45584397fbceb84e880c15ffce05eb8a001f2a50b2de679a674dc85d0",
+        "group": "roster",
+        "kind": "refused",
+        "op": "register",
+        "verb": "src.candidate"
+      },
+      "row_src_compare": {
+        "argv_sha256": "44a0dc032287a8646bc956285c83204c4ff15b9c8ac7ec390d58e686959716f3",
+        "group": "roster",
+        "kind": "unserved",
+        "op": null,
+        "verb": "src.compare"
+      },
+      "row_src_interpret": {
+        "argv_sha256": "1210ffb68c30827cf4552a266b0acf797f779906a909ca71267bacd5dc0163d4",
+        "group": "roster",
+        "kind": "refused",
+        "op": null,
+        "verb": "src.interpret"
+      },
+      "row_src_poll": {
+        "argv_sha256": "a0f1b5530de80fc07cc4791d2075437d2f21b16d9ce9e3db5ecfa3a2db440673",
+        "group": "roster",
+        "kind": "refused",
+        "op": null,
+        "verb": "src.poll"
+      },
+      "row_src_query": {
+        "argv_sha256": "3921be32f80eecade6c82b3750016690a527716408bdc039d6bad525b334bfe5",
+        "group": "roster",
+        "kind": "unserved",
+        "op": null,
+        "verb": "src.query"
+      },
+      "row_src_register": {
+        "argv_sha256": "e4e86b52f0dd83b560dca07f0ae6d9717fab4abbc2dd0a1b7303831531a70cc9",
+        "group": "roster",
+        "kind": "refused",
+        "op": null,
+        "verb": "src.register"
+      },
+      "row_study_run": {
+        "argv_sha256": "e1712759c00a81aa4c274ecb035f7f089b41093bb44bce0516ec83af99c21e8f",
+        "group": "roster",
+        "kind": "refused",
+        "op": null,
+        "verb": "study.run"
+      },
+      "row_study_select": {
+        "argv_sha256": "af59944374b2e8b962d707774120e862a09c14dd11f4f1bfefb4d420ab769a8f",
+        "group": "roster",
+        "kind": "refused",
+        "op": null,
+        "verb": "study.select"
+      },
+      "row_tfe_propose": {
+        "argv_sha256": "fe3b989bd066498a482421d1e12c03cb50314df62413d6b5b600d2367abbf3e5",
+        "group": "roster",
+        "kind": "refused",
+        "op": null,
+        "verb": "tfe.propose"
+      },
+      "row_world_close": {
+        "argv_sha256": "8ecb642db5fa1b8cfda814967979a4de43975d64280039e5a8ddccbf9e237280",
+        "group": "roster",
+        "kind": "refused",
+        "op": null,
+        "verb": "world.close"
+      },
+      "row_world_list": {
+        "argv_sha256": "cccabdc13191542db61049f0ddae30286baa5a686d2ad15cc5af7a595146dc7b",
+        "group": "roster",
+        "kind": "unserved",
+        "op": null,
+        "verb": "world.list"
+      },
+      "row_world_new": {
+        "argv_sha256": "6fe26cab209afca1f3464de000b83560a9ec1ee73f7cf375bae1a98da38f10a8",
+        "group": "roster",
+        "kind": "refused",
+        "op": null,
+        "verb": "world.new"
+      },
+      "row_world_restore": {
+        "argv_sha256": "ad676b88db29411574e8809a0ff44ba0fb5a35bd6a69adf27ed9c21427779cb8",
+        "group": "roster",
+        "kind": "refused",
+        "op": null,
+        "verb": "world.restore"
+      },
+      "row_world_show": {
+        "argv_sha256": "3a154948b11a13f2ef5f655d8dcefe1a1f97df650136f4b206d8538b0feb70c3",
+        "group": "roster",
+        "kind": "unserved",
+        "op": null,
+        "verb": "world.show"
+      },
+      "row_world_snapshot": {
+        "argv_sha256": "50a81cb7e29d15513d2a03bca4edbed6731145adce60380f4d09269b3049fe7f",
+        "group": "roster",
+        "kind": "refused",
+        "op": null,
+        "verb": "world.snapshot"
+      },
+      "string_met_bare": {
+        "argv_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "group": "string_met",
+        "kind": "bare",
+        "op": null,
+        "verb": null
+      },
+      "string_met_doctor": {
+        "argv_sha256": "3e93591fecd79dd2b131872a3755d32be87e6c9258861c44f41a2e3e528a6885",
+        "group": "string_met",
+        "kind": "doctor",
+        "op": null,
+        "verb": null
+      },
+      "string_met_invalid": {
+        "argv_sha256": "8e3fad85e02bc2c22f69798eeb397ad137ca0cfe0b6511d1edf95ac74c691806",
+        "group": "string_met",
+        "kind": "usage",
+        "op": null,
+        "verb": null
+      },
+      "string_met_next": {
+        "argv_sha256": "ca5f0a3d6ed927a4abe0e5bb225fb763bd85b44755c8cc3fd239801e3fdf5559",
+        "group": "string_met",
+        "kind": "next",
+        "op": null,
+        "verb": null
+      },
+      "string_met_plan": {
+        "argv_sha256": "6137141ffad254a434bee50d7a3d91b15dcc7627b63b16edc6517c0f774356f7",
+        "group": "string_met",
+        "kind": "plan",
+        "op": null,
+        "verb": null
+      },
+      "truncated_bare": {
+        "argv_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "group": "truncated",
+        "kind": "bare",
+        "op": null,
+        "verb": null
+      },
+      "truncated_doctor": {
+        "argv_sha256": "3e93591fecd79dd2b131872a3755d32be87e6c9258861c44f41a2e3e528a6885",
+        "group": "truncated",
+        "kind": "doctor",
+        "op": null,
+        "verb": null
+      },
+      "truncated_invalid": {
+        "argv_sha256": "0ed6b6597fae5c8d63160f504587a2b1b8230398a663930b9a3219e5f81d953c",
+        "group": "truncated",
+        "kind": "usage",
+        "op": null,
+        "verb": null
+      },
+      "truncated_next": {
+        "argv_sha256": "ca5f0a3d6ed927a4abe0e5bb225fb763bd85b44755c8cc3fd239801e3fdf5559",
+        "group": "truncated",
+        "kind": "next",
+        "op": null,
+        "verb": null
+      },
+      "truncated_plan": {
+        "argv_sha256": "6137141ffad254a434bee50d7a3d91b15dcc7627b63b16edc6517c0f774356f7",
+        "group": "truncated",
+        "kind": "plan",
+        "op": null,
+        "verb": null
+      }
+    },
+    "variants": [
+      "missing",
+      "empty",
+      "all_met",
+      "required_unmet",
+      "optional_unmet",
+      "empty_uses",
+      "string_met",
+      "truncated",
+      "duplicate",
+      "foreign",
+      "ledger_advanced"
+    ]
+  },
+  "steps": [
+    {
+      "step": "prepare_missing",
+      "kind": "artifact_step",
+      "required": true,
+      "stateful": false,
+      "object": "prepare_missing.json",
+      "predicate": "ok == true"
+    },
+    {
+      "step": "missing_bare",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.triage/1\" && effect.execution_authorized == false",
+      "expected_exit": 0
+    },
+    {
+      "step": "missing_doctor",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.doctor/1\" && effect.execution_authorized == false",
+      "expected_exit": 4
+    },
+    {
+      "step": "missing_plan",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.doctor.plan/1\" && effect.execution_authorized == false",
+      "expected_exit": 0
+    },
+    {
+      "step": "missing_next",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.next/1\" && effect.execution_authorized == false",
+      "expected_exit": 0
+    },
+    {
+      "step": "missing_invalid",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.usage/1\" && effect.execution_authorized == false && data.error == \"bad_input\"",
+      "expected_exit": 2
+    },
+    {
+      "step": "audit_missing",
+      "kind": "artifact_step",
+      "required": true,
+      "stateful": false,
+      "object": "audit_missing.json",
+      "predicate": "ok == true"
+    },
+    {
+      "step": "prepare_empty",
+      "kind": "artifact_step",
+      "required": true,
+      "stateful": false,
+      "object": "prepare_empty.json",
+      "predicate": "ok == true"
+    },
+    {
+      "step": "empty_bare",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.triage/1\" && effect.execution_authorized == false",
+      "expected_exit": 0
+    },
+    {
+      "step": "empty_doctor",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.doctor/1\" && effect.execution_authorized == false",
+      "expected_exit": 4
+    },
+    {
+      "step": "empty_plan",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.doctor.plan/1\" && effect.execution_authorized == false",
+      "expected_exit": 0
+    },
+    {
+      "step": "empty_next",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.next/1\" && effect.execution_authorized == false",
+      "expected_exit": 0
+    },
+    {
+      "step": "empty_invalid",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.usage/1\" && effect.execution_authorized == false && data.error == \"bad_input\"",
+      "expected_exit": 2
+    },
+    {
+      "step": "audit_empty",
+      "kind": "artifact_step",
+      "required": true,
+      "stateful": false,
+      "object": "audit_empty.json",
+      "predicate": "ok == true"
+    },
+    {
+      "step": "prepare_all_met",
+      "kind": "artifact_step",
+      "required": true,
+      "stateful": false,
+      "object": "prepare_all_met.json",
+      "predicate": "ok == true"
+    },
+    {
+      "step": "all_met_bare",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.triage/1\" && effect.execution_authorized == false",
+      "expected_exit": 0
+    },
+    {
+      "step": "all_met_doctor",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.doctor/1\" && effect.execution_authorized == false",
+      "expected_exit": 4
+    },
+    {
+      "step": "all_met_plan",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.doctor.plan/1\" && effect.execution_authorized == false",
+      "expected_exit": 0
+    },
+    {
+      "step": "all_met_next",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.next/1\" && effect.execution_authorized == false",
+      "expected_exit": 0
+    },
+    {
+      "step": "all_met_invalid",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.usage/1\" && effect.execution_authorized == false && data.error == \"bad_input\"",
+      "expected_exit": 2
+    },
+    {
+      "step": "audit_all_met",
+      "kind": "artifact_step",
+      "required": true,
+      "stateful": false,
+      "object": "audit_all_met.json",
+      "predicate": "ok == true"
+    },
+    {
+      "step": "prepare_required_unmet",
+      "kind": "artifact_step",
+      "required": true,
+      "stateful": false,
+      "object": "prepare_required_unmet.json",
+      "predicate": "ok == true"
+    },
+    {
+      "step": "required_unmet_bare",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.triage/1\" && effect.execution_authorized == false",
+      "expected_exit": 0
+    },
+    {
+      "step": "required_unmet_doctor",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.doctor/1\" && effect.execution_authorized == false",
+      "expected_exit": 4
+    },
+    {
+      "step": "required_unmet_plan",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.doctor.plan/1\" && effect.execution_authorized == false",
+      "expected_exit": 0
+    },
+    {
+      "step": "required_unmet_next",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.next/1\" && effect.execution_authorized == false",
+      "expected_exit": 0
+    },
+    {
+      "step": "required_unmet_invalid",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.usage/1\" && effect.execution_authorized == false && data.error == \"bad_input\"",
+      "expected_exit": 2
+    },
+    {
+      "step": "audit_required_unmet",
+      "kind": "artifact_step",
+      "required": true,
+      "stateful": false,
+      "object": "audit_required_unmet.json",
+      "predicate": "ok == true"
+    },
+    {
+      "step": "prepare_optional_unmet",
+      "kind": "artifact_step",
+      "required": true,
+      "stateful": false,
+      "object": "prepare_optional_unmet.json",
+      "predicate": "ok == true"
+    },
+    {
+      "step": "optional_unmet_bare",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.triage/1\" && effect.execution_authorized == false",
+      "expected_exit": 0
+    },
+    {
+      "step": "optional_unmet_doctor",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.doctor/1\" && effect.execution_authorized == false",
+      "expected_exit": 4
+    },
+    {
+      "step": "optional_unmet_plan",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.doctor.plan/1\" && effect.execution_authorized == false",
+      "expected_exit": 0
+    },
+    {
+      "step": "optional_unmet_next",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.next/1\" && effect.execution_authorized == false",
+      "expected_exit": 0
+    },
+    {
+      "step": "optional_unmet_invalid",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.usage/1\" && effect.execution_authorized == false && data.error == \"bad_input\"",
+      "expected_exit": 2
+    },
+    {
+      "step": "audit_optional_unmet",
+      "kind": "artifact_step",
+      "required": true,
+      "stateful": false,
+      "object": "audit_optional_unmet.json",
+      "predicate": "ok == true"
+    },
+    {
+      "step": "prepare_empty_uses",
+      "kind": "artifact_step",
+      "required": true,
+      "stateful": false,
+      "object": "prepare_empty_uses.json",
+      "predicate": "ok == true"
+    },
+    {
+      "step": "empty_uses_bare",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.triage/1\" && effect.execution_authorized == false",
+      "expected_exit": 0
+    },
+    {
+      "step": "empty_uses_doctor",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.doctor/1\" && effect.execution_authorized == false",
+      "expected_exit": 4
+    },
+    {
+      "step": "empty_uses_plan",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.doctor.plan/1\" && effect.execution_authorized == false",
+      "expected_exit": 0
+    },
+    {
+      "step": "empty_uses_next",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.next/1\" && effect.execution_authorized == false",
+      "expected_exit": 0
+    },
+    {
+      "step": "empty_uses_invalid",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.usage/1\" && effect.execution_authorized == false && data.error == \"bad_input\"",
+      "expected_exit": 2
+    },
+    {
+      "step": "audit_empty_uses",
+      "kind": "artifact_step",
+      "required": true,
+      "stateful": false,
+      "object": "audit_empty_uses.json",
+      "predicate": "ok == true"
+    },
+    {
+      "step": "prepare_string_met",
+      "kind": "artifact_step",
+      "required": true,
+      "stateful": false,
+      "object": "prepare_string_met.json",
+      "predicate": "ok == true"
+    },
+    {
+      "step": "string_met_bare",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.triage/1\" && effect.execution_authorized == false",
+      "expected_exit": 0
+    },
+    {
+      "step": "string_met_doctor",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.doctor/1\" && effect.execution_authorized == false",
+      "expected_exit": 4
+    },
+    {
+      "step": "string_met_plan",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.doctor.plan/1\" && effect.execution_authorized == false",
+      "expected_exit": 0
+    },
+    {
+      "step": "string_met_next",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.next/1\" && effect.execution_authorized == false",
+      "expected_exit": 0
+    },
+    {
+      "step": "string_met_invalid",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.usage/1\" && effect.execution_authorized == false && data.error == \"bad_input\"",
+      "expected_exit": 2
+    },
+    {
+      "step": "audit_string_met",
+      "kind": "artifact_step",
+      "required": true,
+      "stateful": false,
+      "object": "audit_string_met.json",
+      "predicate": "ok == true"
+    },
+    {
+      "step": "prepare_truncated",
+      "kind": "artifact_step",
+      "required": true,
+      "stateful": false,
+      "object": "prepare_truncated.json",
+      "predicate": "ok == true"
+    },
+    {
+      "step": "truncated_bare",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.triage/1\" && effect.execution_authorized == false",
+      "expected_exit": 0
+    },
+    {
+      "step": "truncated_doctor",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.doctor/1\" && effect.execution_authorized == false",
+      "expected_exit": 4
+    },
+    {
+      "step": "truncated_plan",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.doctor.plan/1\" && effect.execution_authorized == false",
+      "expected_exit": 0
+    },
+    {
+      "step": "truncated_next",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.next/1\" && effect.execution_authorized == false",
+      "expected_exit": 0
+    },
+    {
+      "step": "truncated_invalid",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.usage/1\" && effect.execution_authorized == false && data.error == \"bad_input\"",
+      "expected_exit": 2
+    },
+    {
+      "step": "audit_truncated",
+      "kind": "artifact_step",
+      "required": true,
+      "stateful": false,
+      "object": "audit_truncated.json",
+      "predicate": "ok == true"
+    },
+    {
+      "step": "prepare_duplicate",
+      "kind": "artifact_step",
+      "required": true,
+      "stateful": false,
+      "object": "prepare_duplicate.json",
+      "predicate": "ok == true"
+    },
+    {
+      "step": "duplicate_bare",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.triage/1\" && effect.execution_authorized == false",
+      "expected_exit": 0
+    },
+    {
+      "step": "duplicate_doctor",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.doctor/1\" && effect.execution_authorized == false",
+      "expected_exit": 4
+    },
+    {
+      "step": "duplicate_plan",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.doctor.plan/1\" && effect.execution_authorized == false",
+      "expected_exit": 0
+    },
+    {
+      "step": "duplicate_next",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.next/1\" && effect.execution_authorized == false",
+      "expected_exit": 0
+    },
+    {
+      "step": "duplicate_invalid",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.usage/1\" && effect.execution_authorized == false && data.error == \"bad_input\"",
+      "expected_exit": 2
+    },
+    {
+      "step": "audit_duplicate",
+      "kind": "artifact_step",
+      "required": true,
+      "stateful": false,
+      "object": "audit_duplicate.json",
+      "predicate": "ok == true"
+    },
+    {
+      "step": "prepare_foreign",
+      "kind": "artifact_step",
+      "required": true,
+      "stateful": false,
+      "object": "prepare_foreign.json",
+      "predicate": "ok == true"
+    },
+    {
+      "step": "foreign_bare",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.triage/1\" && effect.execution_authorized == false",
+      "expected_exit": 0
+    },
+    {
+      "step": "foreign_doctor",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.doctor/1\" && effect.execution_authorized == false",
+      "expected_exit": 4
+    },
+    {
+      "step": "foreign_plan",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.doctor.plan/1\" && effect.execution_authorized == false",
+      "expected_exit": 0
+    },
+    {
+      "step": "foreign_next",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.next/1\" && effect.execution_authorized == false",
+      "expected_exit": 0
+    },
+    {
+      "step": "foreign_invalid",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.usage/1\" && effect.execution_authorized == false && data.error == \"bad_input\"",
+      "expected_exit": 2
+    },
+    {
+      "step": "audit_foreign",
+      "kind": "artifact_step",
+      "required": true,
+      "stateful": false,
+      "object": "audit_foreign.json",
+      "predicate": "ok == true"
+    },
+    {
+      "step": "prepare_ledger_advanced",
+      "kind": "artifact_step",
+      "required": true,
+      "stateful": false,
+      "object": "prepare_ledger_advanced.json",
+      "predicate": "ok == true"
+    },
+    {
+      "step": "ledger_advanced_bare",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.triage/1\" && effect.execution_authorized == false",
+      "expected_exit": 0
+    },
+    {
+      "step": "ledger_advanced_doctor",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.doctor/1\" && effect.execution_authorized == false",
+      "expected_exit": 4
+    },
+    {
+      "step": "ledger_advanced_plan",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.doctor.plan/1\" && effect.execution_authorized == false",
+      "expected_exit": 0
+    },
+    {
+      "step": "ledger_advanced_next",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.next/1\" && effect.execution_authorized == false",
+      "expected_exit": 0
+    },
+    {
+      "step": "ledger_advanced_invalid",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.usage/1\" && effect.execution_authorized == false && data.error == \"bad_input\"",
+      "expected_exit": 2
+    },
+    {
+      "step": "audit_ledger_advanced",
+      "kind": "artifact_step",
+      "required": true,
+      "stateful": false,
+      "object": "audit_ledger_advanced.json",
+      "predicate": "ok == true"
+    },
+    {
+      "step": "prepare_operations",
+      "kind": "artifact_step",
+      "required": true,
+      "stateful": false,
+      "object": "prepare_operations.json",
+      "predicate": "ok == true"
+    },
+    {
+      "step": "rights_schema",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.robot.schema/1\" && effect.execution_authorized == false",
+      "expected_exit": 0
+    },
+    {
+      "step": "rights_help",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.help/1\" && effect.execution_authorized == false",
+      "expected_exit": 0
+    },
+    {
+      "step": "rights_unknown",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.usage/1\" && effect.execution_authorized == false && data.error == \"bad_input\"",
+      "expected_exit": 2
+    },
+    {
+      "step": "rights_missing",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.usage/1\" && effect.execution_authorized == false && data.error == \"bad_input\"",
+      "expected_exit": 2
+    },
+    {
+      "step": "rights_extra",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.usage/1\" && effect.execution_authorized == false && data.error == \"bad_input\"",
+      "expected_exit": 2
+    },
+    {
+      "step": "rights_typo",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.usage/1\" && effect.execution_authorized == false && data.error == \"bad_input\"",
+      "expected_exit": 2
+    },
+    {
+      "step": "rights_op_flag",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.usage/1\" && effect.execution_authorized == false && data.error == \"bad_input\"",
+      "expected_exit": 2
+    },
+    {
+      "step": "rights_r1_value",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.net.rights/1\" && effect.execution_authorized == false && data.served == false && data.result == null",
+      "expected_exit": 0
+    },
+    {
+      "step": "rights_r1_consumed",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.usage/1\" && effect.execution_authorized == false && data.error == \"bad_input\"",
+      "expected_exit": 2
+    },
+    {
+      "step": "rights_r1_absent",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.usage/1\" && effect.execution_authorized == false && data.error == \"bad_input\"",
+      "expected_exit": 2
+    },
+    {
+      "step": "rights_r1_repeat",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.usage/1\" && effect.execution_authorized == false && data.error == \"bad_flag\"",
+      "expected_exit": 2
+    },
+    {
+      "step": "rights_parity",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.net.rights/1\" && effect.execution_authorized == false && data.served == false && data.result == null",
+      "expected_exit": 0
+    },
+    {
+      "step": "candidate_schema",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.robot.schema/1\" && effect.execution_authorized == false",
+      "expected_exit": 0
+    },
+    {
+      "step": "candidate_help",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.help/1\" && effect.execution_authorized == false",
+      "expected_exit": 0
+    },
+    {
+      "step": "candidate_unknown",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.usage/1\" && effect.execution_authorized == false && data.error == \"bad_input\"",
+      "expected_exit": 2
+    },
+    {
+      "step": "candidate_missing",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.usage/1\" && effect.execution_authorized == false && data.error == \"bad_input\"",
+      "expected_exit": 2
+    },
+    {
+      "step": "candidate_extra",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.usage/1\" && effect.execution_authorized == false && data.error == \"bad_input\"",
+      "expected_exit": 2
+    },
+    {
+      "step": "candidate_typo",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.usage/1\" && effect.execution_authorized == false && data.error == \"bad_input\"",
+      "expected_exit": 2
+    },
+    {
+      "step": "candidate_op_flag",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.usage/1\" && effect.execution_authorized == false && data.error == \"bad_input\"",
+      "expected_exit": 2
+    },
+    {
+      "step": "candidate_candidate_value",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.src.candidate/1\" && effect.execution_authorized == false",
+      "expected_exit": 4,
+      "expected_refusal": "RC-612"
+    },
+    {
+      "step": "candidate_candidate_consumed",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.usage/1\" && effect.execution_authorized == false && data.error == \"bad_input\"",
+      "expected_exit": 2
+    },
+    {
+      "step": "candidate_candidate_absent",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.usage/1\" && effect.execution_authorized == false && data.error == \"bad_input\"",
+      "expected_exit": 2
+    },
+    {
+      "step": "candidate_candidate_repeat",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.usage/1\" && effect.execution_authorized == false && data.error == \"bad_flag\"",
+      "expected_exit": 2
+    },
+    {
+      "step": "candidate_scope_value",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.src.candidate/1\" && effect.execution_authorized == false",
+      "expected_exit": 4,
+      "expected_refusal": "RC-612"
+    },
+    {
+      "step": "candidate_scope_consumed",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.usage/1\" && effect.execution_authorized == false && data.error == \"bad_input\"",
+      "expected_exit": 2
+    },
+    {
+      "step": "candidate_scope_absent",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.usage/1\" && effect.execution_authorized == false && data.error == \"bad_input\"",
+      "expected_exit": 2
+    },
+    {
+      "step": "candidate_scope_repeat",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.usage/1\" && effect.execution_authorized == false && data.error == \"bad_flag\"",
+      "expected_exit": 2
+    },
+    {
+      "step": "candidate_acquire",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.src.candidate/1\" && effect.execution_authorized == false",
+      "expected_exit": 4,
+      "expected_refusal": "RC-612"
+    },
+    {
+      "step": "candidate_interpret",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.src.candidate/1\" && effect.execution_authorized == false",
+      "expected_exit": 4,
+      "expected_refusal": "RC-612"
+    },
+    {
+      "step": "candidate_compare",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.src.candidate/1\" && effect.execution_authorized == false",
+      "expected_exit": 4,
+      "expected_refusal": "RC-612"
+    },
+    {
+      "step": "candidate_admit",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.src.candidate/1\" && effect.execution_authorized == false",
+      "expected_exit": 4,
+      "expected_refusal": "RC-612"
+    },
+    {
+      "step": "atlas_schema",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.robot.schema/1\" && effect.execution_authorized == false",
+      "expected_exit": 0
+    },
+    {
+      "step": "atlas_help",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.help/1\" && effect.execution_authorized == false",
+      "expected_exit": 0
+    },
+    {
+      "step": "atlas_unknown",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.usage/1\" && effect.execution_authorized == false && data.error == \"bad_input\"",
+      "expected_exit": 2
+    },
+    {
+      "step": "atlas_missing",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.usage/1\" && effect.execution_authorized == false && data.error == \"bad_input\"",
+      "expected_exit": 2
+    },
+    {
+      "step": "atlas_extra",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.usage/1\" && effect.execution_authorized == false && data.error == \"bad_input\"",
+      "expected_exit": 2
+    },
+    {
+      "step": "atlas_typo",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.usage/1\" && effect.execution_authorized == false && data.error == \"bad_input\"",
+      "expected_exit": 2
+    },
+    {
+      "step": "atlas_op_flag",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.usage/1\" && effect.execution_authorized == false && data.error == \"bad_input\"",
+      "expected_exit": 2
+    },
+    {
+      "step": "atlas_at_value",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.decide.atlas/1\" && effect.execution_authorized == false && data.served == false && data.result == null",
+      "expected_exit": 0
+    },
+    {
+      "step": "atlas_at_consumed",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.usage/1\" && effect.execution_authorized == false && data.error == \"bad_input\"",
+      "expected_exit": 2
+    },
+    {
+      "step": "atlas_at_absent",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.usage/1\" && effect.execution_authorized == false && data.error == \"bad_input\"",
+      "expected_exit": 2
+    },
+    {
+      "step": "atlas_at_repeat",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.usage/1\" && effect.execution_authorized == false && data.error == \"bad_flag\"",
+      "expected_exit": 2
+    },
+    {
+      "step": "hint_net_milepost",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.usage/1\" && effect.execution_authorized == false && data.error == \"consolidated_spelling\"",
+      "expected_exit": 2
+    },
+    {
+      "step": "hint_src_promote",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.usage/1\" && effect.execution_authorized == false && data.error == \"consolidated_spelling\"",
+      "expected_exit": 2
+    },
+    {
+      "step": "hint_src_candidates",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.usage/1\" && effect.execution_authorized == false && data.error == \"consolidated_spelling\"",
+      "expected_exit": 2
+    },
+    {
+      "step": "hint_src_candidate_admit",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.usage/1\" && effect.execution_authorized == false && data.error == \"consolidated_spelling\"",
+      "expected_exit": 2
+    },
+    {
+      "step": "hint_decide_atlas_inspect",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.usage/1\" && effect.execution_authorized == false && data.error == \"consolidated_spelling\"",
+      "expected_exit": 2
+    },
+    {
+      "step": "empty_key",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.usage/1\" && effect.execution_authorized == false && data.error == \"bad_input\"",
+      "expected_exit": 2
+    },
+    {
+      "step": "release_reserved",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.release.approve/1\" && effect.execution_authorized == false",
+      "expected_exit": 7,
+      "expected_refusal": "RC-312"
+    },
+    {
+      "step": "no_daemon",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.decide.commit/1\" && effect.execution_authorized == false",
+      "expected_exit": 4,
+      "expected_refusal": "RC-612"
+    },
+    {
+      "step": "audit_operations",
+      "kind": "artifact_step",
+      "required": true,
+      "stateful": false,
+      "object": "audit_operations.json",
+      "predicate": "ok == true"
+    },
+    {
+      "step": "prepare_roster",
+      "kind": "artifact_step",
+      "required": true,
+      "stateful": false,
+      "object": "prepare_roster.json",
+      "predicate": "ok == true"
+    },
+    {
+      "step": "row_world_new",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.world.new/1\" && effect.execution_authorized == false",
+      "expected_exit": 4,
+      "expected_refusal": "RC-612"
+    },
+    {
+      "step": "row_world_list",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.world.list/1\" && effect.execution_authorized == false && data.served == false && data.result == null",
+      "expected_exit": 0
+    },
+    {
+      "step": "row_world_show",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.world.show/1\" && effect.execution_authorized == false && data.served == false && data.result == null",
+      "expected_exit": 0
+    },
+    {
+      "step": "row_world_snapshot",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.world.snapshot/1\" && effect.execution_authorized == false",
+      "expected_exit": 4,
+      "expected_refusal": "RC-612"
+    },
+    {
+      "step": "row_world_restore",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.world.restore/1\" && effect.execution_authorized == false",
+      "expected_exit": 4,
+      "expected_refusal": "RC-612"
+    },
+    {
+      "step": "row_world_close",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.world.close/1\" && effect.execution_authorized == false",
+      "expected_exit": 4,
+      "expected_refusal": "RC-612"
+    },
+    {
+      "step": "row_desk_list",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.desk.list/1\" && effect.execution_authorized == false && data.served == false && data.result == null",
+      "expected_exit": 0
+    },
+    {
+      "step": "row_desk_subscribe",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.desk.subscribe/1\" && effect.execution_authorized == false && data.served == false && data.result == null",
+      "expected_exit": 0
+    },
+    {
+      "step": "row_desk_pending",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.desk.pending/1\" && effect.execution_authorized == false && data.served == false && data.result == null",
+      "expected_exit": 0
+    },
+    {
+      "step": "row_desk_show",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.desk.show/1\" && effect.execution_authorized == false && data.served == false && data.result == null",
+      "expected_exit": 0
+    },
+    {
+      "step": "row_desk_watch",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.desk.watch/1\" && effect.execution_authorized == false && data.served == false && data.result == null",
+      "expected_exit": 0
+    },
+    {
+      "step": "row_decide_propose",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.decide.propose/1\" && effect.execution_authorized == false",
+      "expected_exit": 4,
+      "expected_refusal": "RC-612"
+    },
+    {
+      "step": "row_decide_commit",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.decide.commit/1\" && effect.execution_authorized == false",
+      "expected_exit": 4,
+      "expected_refusal": "RC-612"
+    },
+    {
+      "step": "row_decide_preview",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.decide.preview/1\" && effect.execution_authorized == false && data.served == false && data.result == null",
+      "expected_exit": 0
+    },
+    {
+      "step": "row_decide_defer",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.decide.defer/1\" && effect.execution_authorized == false",
+      "expected_exit": 4,
+      "expected_refusal": "RC-612"
+    },
+    {
+      "step": "row_decide_explain",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.decide.explain/1\" && effect.execution_authorized == false && data.served == false && data.result == null",
+      "expected_exit": 0
+    },
+    {
+      "step": "row_observe_query",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.observe.query/1\" && effect.execution_authorized == false && data.served == false && data.result == null",
+      "expected_exit": 0
+    },
+    {
+      "step": "row_observe_reports",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.observe.reports/1\" && effect.execution_authorized == false && data.served == false && data.result == null",
+      "expected_exit": 0
+    },
+    {
+      "step": "row_observe_kpi",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.observe.kpi/1\" && effect.execution_authorized == false && data.served == false && data.result == null",
+      "expected_exit": 0
+    },
+    {
+      "step": "row_observe_books",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.observe.books/1\" && effect.execution_authorized == false && data.served == false && data.result == null",
+      "expected_exit": 0
+    },
+    {
+      "step": "row_run_step",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.run.step/1\" && effect.execution_authorized == false",
+      "expected_exit": 4,
+      "expected_refusal": "RC-612"
+    },
+    {
+      "step": "row_run_until",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.run.until/1\" && effect.execution_authorized == false",
+      "expected_exit": 4,
+      "expected_refusal": "RC-612"
+    },
+    {
+      "step": "row_run_batch",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.run.batch/1\" && effect.execution_authorized == false",
+      "expected_exit": 4,
+      "expected_refusal": "RC-612"
+    },
+    {
+      "step": "row_run_status",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.run.status/1\" && effect.execution_authorized == false && data.served == false && data.result == null",
+      "expected_exit": 0
+    },
+    {
+      "step": "row_run_cancel",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.run.cancel/1\" && effect.execution_authorized == false",
+      "expected_exit": 4,
+      "expected_refusal": "RC-612"
+    },
+    {
+      "step": "row_eval_scorecard",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.eval.scorecard/1\" && effect.execution_authorized == false && data.served == false && data.result == null",
+      "expected_exit": 0
+    },
+    {
+      "step": "row_eval_detect",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.eval.detect/1\" && effect.execution_authorized == false && data.served == false && data.result == null",
+      "expected_exit": 0
+    },
+    {
+      "step": "row_eval_audit_task",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.eval.audittask/1\" && effect.execution_authorized == false && data.served == false && data.result == null",
+      "expected_exit": 0
+    },
+    {
+      "step": "row_eval_compare",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.eval.compare/1\" && effect.execution_authorized == false && data.served == false && data.result == null",
+      "expected_exit": 0
+    },
+    {
+      "step": "row_eval_qualify",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.eval.qualify/1\" && effect.execution_authorized == false",
+      "expected_exit": 4,
+      "expected_refusal": "RC-612"
+    },
+    {
+      "step": "row_eval_ledger",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.eval.ledger/1\" && effect.execution_authorized == false && data.served == false && data.result == null",
+      "expected_exit": 0
+    },
+    {
+      "step": "row_eval_preanalyze",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.eval.preanalyze/1\" && effect.execution_authorized == false && data.served == false && data.result == null",
+      "expected_exit": 0
+    },
+    {
+      "step": "row_org_memo",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.org.memo/1\" && effect.execution_authorized == false",
+      "expected_exit": 4,
+      "expected_refusal": "RC-612"
+    },
+    {
+      "step": "row_org_budget",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.org.budget/1\" && effect.execution_authorized == false && data.served == false && data.result == null",
+      "expected_exit": 0
+    },
+    {
+      "step": "row_org_trace",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.org.trace/1\" && effect.execution_authorized == false && data.served == false && data.result == null",
+      "expected_exit": 0
+    },
+    {
+      "step": "row_op_status",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.op.status/1\" && effect.execution_authorized == false && data.served == false && data.result == null",
+      "expected_exit": 0
+    },
+    {
+      "step": "row_claim_get",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.claim.get/1\" && effect.execution_authorized == false && data.served == false && data.result == null",
+      "expected_exit": 0
+    },
+    {
+      "step": "row_effect_prepare",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.effect.prepare/1\" && effect.execution_authorized == false",
+      "expected_exit": 4,
+      "expected_refusal": "RC-612"
+    },
+    {
+      "step": "row_effect_status",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.effect.status/1\" && effect.execution_authorized == false && data.served == false && data.result == null",
+      "expected_exit": 0
+    },
+    {
+      "step": "row_effect_list",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.effect.list/1\" && effect.execution_authorized == false && data.served == false && data.result == null",
+      "expected_exit": 0
+    },
+    {
+      "step": "row_release_approve",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.release.approve/1\" && effect.execution_authorized == false",
+      "expected_exit": 7,
+      "expected_refusal": "RC-312"
+    },
+    {
+      "step": "row_release_reject",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.release.reject/1\" && effect.execution_authorized == false",
+      "expected_exit": 7,
+      "expected_refusal": "RC-312"
+    },
+    {
+      "step": "row_release_list",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.release.list/1\" && effect.execution_authorized == false",
+      "expected_exit": 7,
+      "expected_refusal": "RC-312"
+    },
+    {
+      "step": "row_authority_mint",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.authority.mint/1\" && effect.execution_authorized == false",
+      "expected_exit": 7,
+      "expected_refusal": "RC-312"
+    },
+    {
+      "step": "row_delegation_grant",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.delegation.grant/1\" && effect.execution_authorized == false",
+      "expected_exit": 7,
+      "expected_refusal": "RC-312"
+    },
+    {
+      "step": "row_delegation_revoke",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.delegation.revoke/1\" && effect.execution_authorized == false",
+      "expected_exit": 7,
+      "expected_refusal": "RC-312"
+    },
+    {
+      "step": "row_delegation_kill",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.delegation.kill/1\" && effect.execution_authorized == false",
+      "expected_exit": 7,
+      "expected_refusal": "RC-312"
+    },
+    {
+      "step": "row_card_build",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.card.build/1\" && effect.execution_authorized == false && data.served == false && data.result == null",
+      "expected_exit": 0
+    },
+    {
+      "step": "row_card_voi",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.card.voi/1\" && effect.execution_authorized == false && data.served == false && data.result == null",
+      "expected_exit": 0
+    },
+    {
+      "step": "row_card_retro",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.card.retro/1\" && effect.execution_authorized == false && data.served == false && data.result == null",
+      "expected_exit": 0
+    },
+    {
+      "step": "row_econ_cost",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.econ.cost/1\" && effect.execution_authorized == false && data.served == false && data.result == null",
+      "expected_exit": 0
+    },
+    {
+      "step": "row_econ_quote",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.econ.quote/1\" && effect.execution_authorized == false && data.served == false && data.result == null",
+      "expected_exit": 0
+    },
+    {
+      "step": "row_econ_reconcile",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.econ.reconcile/1\" && effect.execution_authorized == false && data.served == false && data.result == null",
+      "expected_exit": 0
+    },
+    {
+      "step": "row_econ_prospect",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.econ.prospect/1\" && effect.execution_authorized == false && data.served == false && data.result == null",
+      "expected_exit": 0
+    },
+    {
+      "step": "row_econ_window",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.econ.window/1\" && effect.execution_authorized == false && data.served == false && data.result == null",
+      "expected_exit": 0
+    },
+    {
+      "step": "row_demand_fit",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.demand.fit/1\" && effect.execution_authorized == false",
+      "expected_exit": 4,
+      "expected_refusal": "RC-612"
+    },
+    {
+      "step": "row_ledger_project",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.ledger.project/1\" && effect.execution_authorized == false && data.served == false && data.result == null",
+      "expected_exit": 0
+    },
+    {
+      "step": "row_ledger_certify",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.ledger.certify/1\" && effect.execution_authorized == false",
+      "expected_exit": 4,
+      "expected_refusal": "RC-612"
+    },
+    {
+      "step": "row_kpi_price_list",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.kpi.pricelist/1\" && effect.execution_authorized == false && data.served == false && data.result == null",
+      "expected_exit": 0
+    },
+    {
+      "step": "row_regime_show",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.regime.show/1\" && effect.execution_authorized == false && data.served == false && data.result == null",
+      "expected_exit": 0
+    },
+    {
+      "step": "row_regime_audit",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.regime.audit/1\" && effect.execution_authorized == false && data.served == false && data.result == null",
+      "expected_exit": 0
+    },
+    {
+      "step": "row_regime_branch",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.regime.branch/1\" && effect.execution_authorized == false",
+      "expected_exit": 4,
+      "expected_refusal": "RC-612"
+    },
+    {
+      "step": "row_regime_resolve",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.regime.resolve/1\" && effect.execution_authorized == false && data.served == false && data.result == null",
+      "expected_exit": 0
+    },
+    {
+      "step": "row_net_project",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.net.project/1\" && effect.execution_authorized == false && data.served == false && data.result == null",
+      "expected_exit": 0
+    },
+    {
+      "step": "row_net_replay",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.net.replay/1\" && effect.execution_authorized == false && data.served == false && data.result == null",
+      "expected_exit": 0
+    },
+    {
+      "step": "row_net_coverage",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.net.coverage/1\" && effect.execution_authorized == false && data.served == false && data.result == null",
+      "expected_exit": 0
+    },
+    {
+      "step": "row_net_rights",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.net.rights/1\" && effect.execution_authorized == false && data.served == false && data.result == null",
+      "expected_exit": 0
+    },
+    {
+      "step": "row_net_rail_profile",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.net.railprofile/1\" && effect.execution_authorized == false && data.served == false && data.result == null",
+      "expected_exit": 0
+    },
+    {
+      "step": "row_net_query",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.net.query/1\" && effect.execution_authorized == false && data.served == false && data.result == null",
+      "expected_exit": 0
+    },
+    {
+      "step": "row_net_census",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.net.census/1\" && effect.execution_authorized == false && data.served == false && data.result == null",
+      "expected_exit": 0
+    },
+    {
+      "step": "row_src_register",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.src.register/1\" && effect.execution_authorized == false",
+      "expected_exit": 4,
+      "expected_refusal": "RC-612"
+    },
+    {
+      "step": "row_src_poll",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.src.poll/1\" && effect.execution_authorized == false",
+      "expected_exit": 4,
+      "expected_refusal": "RC-612"
+    },
+    {
+      "step": "row_src_interpret",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.src.interpret/1\" && effect.execution_authorized == false",
+      "expected_exit": 4,
+      "expected_refusal": "RC-612"
+    },
+    {
+      "step": "row_src_compare",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.src.compare/1\" && effect.execution_authorized == false && data.served == false && data.result == null",
+      "expected_exit": 0
+    },
+    {
+      "step": "row_src_admit",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.src.admit/1\" && effect.execution_authorized == false",
+      "expected_exit": 4,
+      "expected_refusal": "RC-612"
+    },
+    {
+      "step": "row_src_query",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.src.query/1\" && effect.execution_authorized == false && data.served == false && data.result == null",
+      "expected_exit": 0
+    },
+    {
+      "step": "row_src_candidate",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.src.candidate/1\" && effect.execution_authorized == false",
+      "expected_exit": 4,
+      "expected_refusal": "RC-612"
+    },
+    {
+      "step": "row_infer_run",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.infer.run/1\" && effect.execution_authorized == false",
+      "expected_exit": 4,
+      "expected_refusal": "RC-612"
+    },
+    {
+      "step": "row_infer_query",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.infer.query/1\" && effect.execution_authorized == false && data.served == false && data.result == null",
+      "expected_exit": 0
+    },
+    {
+      "step": "row_infer_fit",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.infer.fit/1\" && effect.execution_authorized == false",
+      "expected_exit": 4,
+      "expected_refusal": "RC-612"
+    },
+    {
+      "step": "row_infer_export",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.infer.export/1\" && effect.execution_authorized == false && data.served == false && data.result == null",
+      "expected_exit": 0
+    },
+    {
+      "step": "row_recipe_run",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.recipe.run/1\" && effect.execution_authorized == false",
+      "expected_exit": 4,
+      "expected_refusal": "RC-612"
+    },
+    {
+      "step": "row_decide_atlas",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.decide.atlas/1\" && effect.execution_authorized == false && data.served == false && data.result == null",
+      "expected_exit": 0
+    },
+    {
+      "step": "row_study_run",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.study.run/1\" && effect.execution_authorized == false",
+      "expected_exit": 4,
+      "expected_refusal": "RC-612"
+    },
+    {
+      "step": "row_study_select",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.study.select/1\" && effect.execution_authorized == false",
+      "expected_exit": 4,
+      "expected_refusal": "RC-612"
+    },
+    {
+      "step": "row_ns11_build",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.nseleven.build/1\" && effect.execution_authorized == false",
+      "expected_exit": 4,
+      "expected_refusal": "RC-612"
+    },
+    {
+      "step": "row_ns11_replay",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.nseleven.replay/1\" && effect.execution_authorized == false && data.served == false && data.result == null",
+      "expected_exit": 0
+    },
+    {
+      "step": "row_ns11_substitute",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.nseleven.substitute/1\" && effect.execution_authorized == false",
+      "expected_exit": 4,
+      "expected_refusal": "RC-612"
+    },
+    {
+      "step": "row_ns11_render",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.nseleven.render/1\" && effect.execution_authorized == false && data.served == false && data.result == null",
+      "expected_exit": 0
+    },
+    {
+      "step": "row_ns11_inspect",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.nseleven.inspect/1\" && effect.execution_authorized == false && data.served == false && data.result == null",
+      "expected_exit": 0
+    },
+    {
+      "step": "row_label_naip",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.label.naip/1\" && effect.execution_authorized == false",
+      "expected_exit": 4,
+      "expected_refusal": "RC-612"
+    },
+    {
+      "step": "row_label_read",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.label.read/1\" && effect.execution_authorized == false && data.served == false && data.result == null",
+      "expected_exit": 0
+    },
+    {
+      "step": "row_tfe_propose",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.tfe.propose/1\" && effect.execution_authorized == false",
+      "expected_exit": 4,
+      "expected_refusal": "RC-612"
+    },
+    {
+      "step": "row_session_renew",
+      "kind": "cab_step",
+      "required": true,
+      "stateful": false,
+      "predicate": "event == \"frr.session.renew/1\" && effect.execution_authorized == false",
+      "expected_exit": 4,
+      "expected_refusal": "RC-612"
+    },
+    {
+      "step": "audit_roster",
+      "kind": "artifact_step",
+      "required": true,
+      "stateful": false,
+      "object": "audit_roster.json",
+      "predicate": "ok == true"
+    }
+  ]
+}
