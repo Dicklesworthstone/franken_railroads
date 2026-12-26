@@ -15,9 +15,10 @@
 # planted edit of one; their sha256s are in the plan's breakdown.
 #
 # Steps (denominator 7, bead BD-0064):
-#   1. doctor_missing        `frr doctor` with no licence_positions.toml: exit 4, the missing file named; the
-#                            matrix still passes
-#   2. doctor_unknown        `frr doctor` whose first `undecided` row reads `maybe`: exit 4, that row named
+#   1. doctor_missing        `frr doctor` with no licence_positions.toml: exit 4 with RC-618 (environment
+#                            check failed), the missing file named; the matrix still passes
+#   2. doctor_unknown        `frr doctor` whose first `undecided` row reads `maybe`: exit 4 with RC-618,
+#                            that row named
 #   3. doctor_present        `frr doctor` over the committed bytes of both files: exit 0; licence_positions,
 #                            provider_lanes and policy_matrix_seed pass; no environment failure
 #   4. registry_committed    registry-check-committed.json over the committed bytes of both files: zero
@@ -100,8 +101,10 @@ P5='len(violations) == 2 && violations[0].rule == "licence_positions_unique_scop
 P6="cases_total == 9 && mismatches == 0 && refused_bytes_sent == 0 && fixture_sha256 == \"$RESOLUTION_SHA256\""
 P7='len(committed.violations) == 0 && len(planted.violations) == 1 && planted.violations[0].rule == "registry/owner-decisions" && len(planted.od_violations) == 1 && planted.od_violations[0] == "OD-07"'
 
-cab() { # step expected_exit predicate
-  printf '{ "step": "%s", "kind": "cab_step", "required": true, "expected_exit": %s, "predicate": %s }' "$1" "$2" "$(_json "$3")"
+cab() { # step expected_exit expected_refusal|- predicate
+  local r=""
+  [ "$3" != "-" ] && r=", \"expected_refusal\": \"$3\""
+  printf '{ "step": "%s", "kind": "cab_step", "required": true, "expected_exit": %s%s, "predicate": %s }' "$1" "$2" "$r" "$(_json "$4")"
 }
 art() { # step object predicate
   printf '{ "step": "%s", "kind": "artifact_step", "required": true, "object": "%s", "predicate": %s }' "$1" "$2" "$(_json "$3")"
@@ -112,9 +115,9 @@ e2e_plan --spec - <<JSON
   "bead": "BD-0064",
   "breakdown": { "licence_sha256": "$LSHA", "matrix_sha256": "$MSHA", "resolution_sha256": "$RESOLUTION_SHA256", "unknown_row": $UNKNOWN_ROW, "plant": "${E2E_PLANT:-none}" },
   "steps": [
-    $(cab doctor_missing 4 "$P2"),
-    $(cab doctor_unknown 4 "$P3"),
-    $(cab doctor_present 0 "$P1"),
+    $(cab doctor_missing 4 RC-618 "$P2"),
+    $(cab doctor_unknown 4 RC-618 "$P3"),
+    $(cab doctor_present 0 - "$P1"),
     $(art registry_committed registry-check-committed.json "$P4"),
     $(art registry_planted registry-check-planted.json "$P5"),
     $(art resolution_fixtures resolution-fixtures.json "$P6"),
