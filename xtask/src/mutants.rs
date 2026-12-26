@@ -680,6 +680,66 @@ fn test_target(cmd: &mut Command, test: &str) {
     }
 }
 
+/// Most libtest `failures:` blocks echoed for one red baseline.
+const BASELINE_DETAIL_BLOCKS: usize = 8;
+/// Trailing lines echoed per block (the panic message is at the end of a test's captured output).
+const BASELINE_DETAIL_TAIL: usize = 30;
+
+/// Lane-log lines saying why a baseline is not green. Every mutant of a red baseline is reported
+/// only as `InvalidRun` with reason `baseline`, and the baseline's own output is otherwise lost with
+/// the runner (nightly 9861135: five groups red on both ISAs with no cause on record). The lines name
+/// each failing test, then the tail of each libtest `---- <test> stdout ----` block, or the tail of
+/// stderr when there is no `failures:` section (a build error or a missing required test).
+pub fn baseline_failure_lines(
+    package: &str,
+    test: &str,
+    why: &str,
+    failed: &[String],
+    stdout: &str,
+    stderr: &str,
+) -> Vec<String> {
+    let mut lines = vec![format!(
+        "[mutants] baseline {package}/{test} not green: {why}"
+    )];
+    lines.extend(
+        failed
+            .iter()
+            .map(|name| format!("[mutants]   failed: {name}")),
+    );
+    let out: Vec<&str> = stdout.lines().collect();
+    let first = out.iter().position(|l| l.trim() == "failures:");
+    let last = out.iter().rposition(|l| l.trim() == "failures:");
+    if let (Some(start), Some(end)) = (first, last)
+        && end > start
+    {
+        let mut blocks: Vec<Vec<&str>> = Vec::new();
+        for &line in &out[start + 1..end] {
+            if line.starts_with("---- ") {
+                blocks.push(vec![line]);
+            } else if let Some(block) = blocks.last_mut() {
+                block.push(line);
+            }
+        }
+        for block in blocks.iter().take(BASELINE_DETAIL_BLOCKS) {
+            let (head, body) = block.split_at(1);
+            lines.push(format!("[mutants]   | {}", head[0]));
+            let tail = &body[body.len().saturating_sub(BASELINE_DETAIL_TAIL)..];
+            lines.extend(tail.iter().map(|l| format!("[mutants]   | {l}")));
+        }
+    } else {
+        let err: Vec<&str> = stderr
+            .lines()
+            .filter(|l| {
+                let t = l.trim_start();
+                !(t.starts_with("Compiling ") || t.starts_with("Downloaded "))
+            })
+            .collect();
+        let tail = &err[err.len().saturating_sub(BASELINE_DETAIL_TAIL)..];
+        lines.extend(tail.iter().map(|l| format!("[mutants]   | {l}")));
+    }
+    lines
+}
+
 fn run_baseline(
     repo: &Path,
     package: &str,
@@ -737,6 +797,11 @@ fn run_baseline(
     } else {
         Some("baseline did not report 0 failed".to_owned())
     };
+    if let Some(why) = &reason {
+        for line in baseline_failure_lines(package, test, why, &parsed.failed, &stdout, &stderr) {
+            eprintln!("{line}");
+        }
+    }
 
     BaselineReport {
         package: package.to_owned(),

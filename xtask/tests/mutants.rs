@@ -113,6 +113,60 @@ fn mutants_registry_complete() {
     );
 }
 
+/// A red baseline names its failing tests and echoes each panic message to the lane log; a build
+/// failure echoes stderr without the `Compiling` noise. Nightly 9861135 had five red baselines on
+/// both ISAs whose cause was never printed.
+#[test]
+fn mutants_baseline_failure_lines_show_the_panic() {
+    let stdout = "\nrunning 2 tests\ntest a_ok ... ok\ntest b_red ... FAILED\n\nfailures:\n\n\
+---- b_red stdout ----\nchecking b against the committed plan\n\n\
+thread 'b_red' panicked at crates/x/tests/y.rs:9:5:\nassertion `left == right` failed: plan-check exit\n  \
+left: Some(1)\n right: Some(0)\n\n\nfailures:\n    b_red\n\n\
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s\n\n";
+    let failed = vec!["b_red".to_owned()];
+    let lines = mutants::baseline_failure_lines(
+        "frr-x",
+        "y",
+        "baseline exited Some(101)",
+        &failed,
+        stdout,
+        "   Compiling frr-x v0.1.0\nerror: test failed, to rerun pass `-p frr-x --test y`\n",
+    );
+    eprintln!("red-test baseline lines: {lines:#?}");
+    assert_eq!(
+        lines[0],
+        "[mutants] baseline frr-x/y not green: baseline exited Some(101)"
+    );
+    assert_eq!(lines[1], "[mutants]   failed: b_red");
+    assert!(lines.contains(&"[mutants]   | ---- b_red stdout ----".to_owned()));
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.ends_with("panicked at crates/x/tests/y.rs:9:5:"))
+    );
+    assert!(lines.contains(&"[mutants]   |   left: Some(1)".to_owned()));
+    assert!(
+        !lines.iter().any(|l| l.contains("test result:")),
+        "the closing summary is not part of any failure block"
+    );
+
+    let build = mutants::baseline_failure_lines(
+        "frr-x",
+        "y",
+        "no test result",
+        &[],
+        "",
+        "   Compiling frr-x v0.1.0\nerror[E0425]: cannot find value `z` in this scope\nerror: could not compile `frr-x`\n",
+    );
+    eprintln!("build-failure baseline lines: {build:#?}");
+    assert!(
+        build.contains(
+            &"[mutants]   | error[E0425]: cannot find value `z` in this scope".to_owned()
+        )
+    );
+    assert!(!build.iter().any(|l| l.contains("Compiling")));
+}
+
 #[test]
 fn library_mutants_validate_wiring_and_qualified_kills() {
     let repo = repo_root();
