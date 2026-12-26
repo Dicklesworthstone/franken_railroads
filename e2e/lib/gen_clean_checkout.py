@@ -65,7 +65,10 @@ def export():
     # net-schema. Neither package is an external adapter (OR2-01, OR3-05).
     head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
     manifest = subprocess.check_output(["git", "show", f"{head}:Cargo.toml"], cwd=ROOT, text=True)
-    members = [p for p in tomllib.loads(manifest)["workspace"]["members"] if p not in ABSENT]
+    # Cab now runs src.interpret. Its manifest would force Cargo to load the
+    # deliberately absent parser crate even when only building frr-gen.
+    members = [p for p in tomllib.loads(manifest)["workspace"]["members"]
+               if p not in ABSENT and p != "crates/frr-cli"]
     manifest, changed = re.subn(r"(?m)^members\s*=\s*\[[^]]*\]", "members = " + json.dumps(members), manifest)
     if changed != 1:
         raise ValueError("expected one workspace members list")
