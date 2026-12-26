@@ -5,7 +5,23 @@ use frr_kernel::{
     EntityKey, EventKey, KernelFault, Phase, Tick,
     frontier::{OriginCounter, assign_child},
 };
-use std::collections::BTreeMap;
+use std::{
+    collections::BTreeMap,
+    sync::{Mutex, MutexGuard},
+};
+
+// One test at a time. In a debug build a parallel neighbour (the 5.9M-event continental
+// day above all) adds memory-bandwidth noise to the per-event base cost, which then swamps
+// the 1 µs potency signal: aarch64 lane 7a5e431 and two spike mutant runs in nightly
+// 9861135 failed spin_handler_potency that way. A poisoned lock is taken over, so one
+// failing test never fails the others (mutant kill sets stay exact).
+static SERIAL: Mutex<()> = Mutex::new(());
+
+fn serial() -> MutexGuard<'static, ()> {
+    SERIAL
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
 
 fn train(i: u64) -> EntityKey {
     EntityKey::new_checked(EntityKindRegistry::built_in().unwrap().kind(2).unwrap(), i).unwrap()
@@ -42,6 +58,7 @@ fn popped(rows: &[(EventKey, u32)]) -> Vec<(EventKey, u32)> {
 
 #[test]
 fn spike_key_order() {
+    let _serial = serial();
     for seed in 0..32 {
         let mut rows = entries(seed);
         let actual = popped(&rows);
@@ -62,6 +79,7 @@ fn spike_key_order() {
 
 #[test]
 fn spike_insertion_rule() {
+    let _serial = serial();
     let origin = train(2);
     let mut counter = OriginCounter::from_next(origin, 1);
     let k = EventKey {
@@ -104,6 +122,7 @@ fn spike_insertion_rule() {
 
 #[test]
 fn spike_heap_matches_btree() {
+    let _serial = serial();
     for seed in 0..1000 {
         let rows = entries(seed);
         let reference = rows.iter().copied().collect::<BTreeMap<_, _>>();
@@ -119,6 +138,7 @@ fn spike_heap_matches_btree() {
 
 #[test]
 fn workload_digest_stable() {
+    let _serial = serial();
     // Independent b3sum over the v1 wire cards, including every parameter.
     for (name, expected) in [
         (
@@ -146,6 +166,7 @@ fn workload_digest_stable() {
 
 #[test]
 fn workload_event_count_continental() {
+    let _serial = serial();
     let day = Card::new("continental", SEED).unwrap().generate().unwrap();
     eprintln!(
         "continental actual count {} phases {:?}",
@@ -159,6 +180,7 @@ fn workload_event_count_continental() {
 
 #[test]
 fn spin_handler_potency() {
+    let _serial = serial();
     let evidence = calibrate().unwrap();
     eprintln!("matched spin minus null in ps/event {evidence}");
     assert_eq!(evidence["pairs"].as_array().unwrap().len(), 9);
@@ -168,6 +190,7 @@ fn spin_handler_potency() {
 
 #[test]
 fn variant_equivalence() {
+    let _serial = serial();
     let card = Card::new("subdivision", SEED).unwrap();
     let reference = admitted(card, Variant::Queue).unwrap();
     assert_eq!(reference.output.events, 3800);
