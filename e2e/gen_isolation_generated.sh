@@ -17,8 +17,9 @@ case "${E2E_PLANT:-}" in
     unequal_twin_bytes) compare=unequal_twin_bytes ;;
     *) echo "unknown generated isolation plant" >&2; exit 4 ;;
 esac
-e2e_plan --spec - <<'JSON'
-{
+# Keep the reader live while feeding the plan. Under pipe pressure on
+# macOS Bash can block writing a large here-document before exec.
+e2e_plan --spec - < <(printf '%s\n' '{
   "bead": "BD-0329",
   "breakdown": {
     "family": "Generated",
@@ -86,8 +87,7 @@ e2e_plan --spec - <<'JSON'
       ]
     }
   ]
-}
-JSON
+}')
 
 measure() {
     local step="$1" trial="$2" binary="${3:-$driver}"
