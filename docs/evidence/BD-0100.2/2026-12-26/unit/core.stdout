@@ -1,0 +1,43 @@
+
+running 6 tests
+test entity_id_generation ... ok
+test entity_key_pack_roundtrip ... ok
+test kind_registry_load ... ok
+test refusal_basis_field_shapes ... ok
+test shared_reference_shapes ... ok
+test stable_identity_retains_all_serial_bits_across_slot_reuse ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 15 tests
+test cross_isa_bytes ... ok
+test equal_values_distinct_addresses ... ok
+test lift_header_matches_registry ... ok
+test no_ambient_inputs ... ok
+test packing_high_half_toggles ... ok
+test packing_known_answer ... ok
+test permutation_extra_draw_and_slot_reuse_leave_common_draws_unchanged ... ok
+test philox_random123_kat ... ok
+test quantile_admission_refuses_malformed_laws_knots_and_content ... ok
+test quantile_extreme_signed_endpoints_and_plateaus ... ok
+test quantile_known_answers ... ok
+test range_refusals ... ok
+test registry_admission_and_pinned_profile ... ok
+test registry_rejects_duplicate_addresses_and_semantic_mappings ... ok
+test same_labels_allow_distinct_entity_kinds_and_ordinal_laws ... ok
+
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.25s
+
+
+running 8 tests
+test block_track_cutoff_inside_interval ... ok
+test block_track_rejects_empty_interval ... ok
+test border_events_keep_car_rosters_and_shipment_revisions ... ok
+test border_values_have_pinned_bytes ... ok
+test border_values_refuse_unknown_tags ... ok
+test repair_only_keeps_custody_fields ... ok
+test round_trip_additions ... ok
+test variant_order_golden ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s

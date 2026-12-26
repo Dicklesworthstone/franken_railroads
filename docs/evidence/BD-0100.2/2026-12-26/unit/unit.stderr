@@ -1,0 +1,60 @@
+both duplicate orders refused, distinct track order preserves grant 11
+exact retries, overlapping offers, moved cars and simultaneous ownership of one run checked
+wrong track, wrong grant, duplicate reservation and ambiguous assignments refused atomically
+train 6 remains on approach with clearance hold, even though both receiving tracks fit
+train 1 exact fit. Train 2 short by 120000 mm, including on a bad committed grant
+phase 4/6, stale revision and absent car facts leave the grant and snapshot intact
+grant 404 consumed once on receiving 2. A-to-B cars [22,21], 35500 mm. No move on offer.
+block 12 carried by clause, replacement 14 needed its own tested scope, four actual cut moves and two tests
+reorder invalidated release, old pass and carryover. Verified actual re-test and separate admitted exception.
+BDX-0011: 6 single owners across 569 files. Rejected BrakeReadiness: crates/frr-yard/src/brake.rs:36, crates/frr-kernel/src/duplicate_readiness.rs:1
+
+old pass cannot cover a later failure. Qualified successful re-test restored eligibility.
+no ready receipt from an absent, empty or merely scheduled test
+compliance changed no occupancy. Train Sheet departure 90 s later alone earned connection and closed visits.
+3 cars at A, one batch agrees with 3 placements on order, dwell, unserved demand and paid work
+7 cars at A, one batch agrees with 7 placements on order, dwell, unserved demand and paid work
+32 cars at A, one batch agrees with 32 placements on order, dwell, unserved demand and paid work
+33 cars at A, one batch agrees with 33 placements on order, dwell, unserved demand and paid work
+127 cars at A, one batch agrees with 127 placements on order, dwell, unserved demand and paid work
+128 cars at A, one batch agrees with 128 placements on order, dwell, unserved demand and paid work
+129 cars at A, one batch agrees with 129 placements on order, dwell, unserved demand and paid work
+exact window boundary uses the new Classify assignment. Concurrent Assemble row ignored.
+concurrent pull freed 20000 mm, new revision used it without a false overflow
+hump per-car service and B-end order repeat exactly through a 14 s intervention
+car 2 is still on the receiving track. A pull by the opposite lead cannot reach it.
+overflow retained on named track with cause Unassigned and one move
+overflow retained on named track with cause InsufficientLength(TrackId(3)) and one move
+one mm short vs reserved overflow distinguished without consuming the push
+reserved overflow cause requires a live reservation at commitment
+09:55 placement and pull, close 10:00, 10:05 second car missed. No fabricated departure.
+one SortStart, one SortDone on fx-flat-1, exact 2-car 1-cut cell
+committed at 09:55, unavailable 09:57–10:02, second completion at 10:10, overlap charged only once
+superseded suffix paid no work and released no new claim. Completed prefix survived replacement.
+unissued future step, forged revision, substituted assignment and early commit rejected
+car 41 visit 2: 0 waiting + 900000 inbound, depart=Tick(899980)
+car 41 visit 2: 1 waiting + 900000 inbound, depart=Tick(899981)
+car 41 visit 2: 599999 waiting + 900000 inbound, depart=Tick(1499979)
+car 41 visit 2: 1200000 waiting + 900000 inbound, depart=Tick(2099980)
+kept first departure, cutoff, standard and missed opportunity. 4 min crew + 3 min power excess.
+67.5 s unserved and held before a new service opportunity became available
+late booking retained the sorting key and accrued 5321 ms held before the first plan
+no partial write or cancellation on invalid stage boundaries
+performing job JobToken { job: JobId(1), revision: 0, step: 0 } owns both securement actions and 45 s extra billed time once
+all 25 events have distinct payload tags 0..=24, in §17.4 order, phase 5
+inspection credit requires the issued booking and original physical order
+repeat and retimed visit 7: (DrawKey { world: 1311768467294899695, stream: StreamId(1497956354), entity: EntityKey(144115188075855911), ordinal: 7 }, 1094624). Next visit: (DrawKey { world: 1311768467294899695, stream: StreamId(1497956354), entity: EntityKey(144115188075855911), ordinal: 8 }, 1070629)
+one inspector, both service intervals 900000 ms. Second train waited 899993 ms. Restore and redelivery checked.
+off, one, three, off: FIFO [EntityKey(144115188075855880), EntityKey(144115188075855876), EntityKey(144115188075855877), EntityKey(144115188075855873)], staffed slots finish before leaving
+overflow, early completion, wrong train, never-issued revision and step refused
+one committed close, empty duplicate, no early close
+old version's closure cannot shut a reissued occurrence
+one millimeter drift refused at all three boundaries, no duplicate admission while in transit
+lead 1 owns the conflict during the active push. Seven millimeters of excess refused.
+one live departure track at planning, in transit and after assembly
+single end took two moves and 20 min. Opposite lead took one move and 10 min.
+order, insertion end, destination and claim loss all fail before a move can be credited
+reversing only the EventKey order at the cutoff reverses the outcome
+fx-flat-1 digest Blake3(4805134fe43f49ab8059948216e50ecaefceaf2c63f0d838538c3ab3de714263), 12 tracks, 1 leads, synthetic and unrated
+fx-hump-1 digest Blake3(41fd5bbb2ecc2d4b530f28122cc06cd6d720549b9f92afa246908be078ff57fd), 46 tracks, 3 leads, synthetic and unrated
+10 malformed fixture documents and a cell permutation rejected

@@ -1,0 +1,221 @@
+{
+  "bead": "BD-0100.2",
+  "kind": "unit_tests",
+  "date": "2026-12-26",
+  "commit": "e631403e6155662c855e924954a1203b62713260",
+  "lane": "x86_64-linux",
+  "runner": null,
+  "run_dir_digest": null,
+  "summary": {
+    "suite": "frr-yard",
+    "passed": 48,
+    "failed": 0,
+    "ignored": 0,
+    "filtered": 0,
+    "named_cases": 20,
+    "start": "2026-12-26T21:46:26Z",
+    "end": "2026-12-26T21:46:43Z",
+    "exit_codes": {
+      "toolchain": 0,
+      "python": 0,
+      "unit": 0,
+      "syntax": 0,
+      "lint": 0,
+      "core": 0,
+      "lint_core": 0,
+      "brake": 0,
+      "keys": 0
+    }
+  },
+  "tests": [
+    {
+      "name": "classify::tests::subcut_commits_at_first_relevant_point",
+      "verdict": "pass"
+    },
+    {
+      "name": "classify::tests::subcut_trace_not_backdated",
+      "verdict": "pass"
+    },
+    {
+      "name": "classify::tests::subcut_fast_path",
+      "verdict": "pass"
+    },
+    {
+      "name": "classify::tests::only_committed_cars_pullable",
+      "verdict": "pass"
+    },
+    {
+      "name": "classify::tests::token_superseded_revision",
+      "verdict": "pass"
+    },
+    {
+      "name": "classify::tests::token_unissued",
+      "verdict": "pass"
+    },
+    {
+      "name": "classify::tests::classify_to_dated_assignment",
+      "verdict": "pass"
+    },
+    {
+      "name": "classify::tests::overflow_with_rule_and_cause",
+      "verdict": "pass"
+    },
+    {
+      "name": "pull::tests::ordered_access_buried_cut",
+      "verdict": "pass"
+    },
+    {
+      "name": "pull::tests::ordered_access_rechecked_at_start",
+      "verdict": "pass"
+    },
+    {
+      "name": "pull::tests::boarding_closed_superseded_no_effect",
+      "verdict": "pass"
+    },
+    {
+      "name": "pull::tests::boarding_closed_once",
+      "verdict": "pass"
+    },
+    {
+      "name": "brake::tests::brake_block_swap",
+      "verdict": "pass"
+    },
+    {
+      "name": "brake::tests::brake_reorder_requires_test",
+      "verdict": "pass"
+    },
+    {
+      "name": "brake::tests::generic_air_test_cannot_ready",
+      "verdict": "pass"
+    },
+    {
+      "name": "brake::tests::readiness_not_pressure",
+      "verdict": "pass"
+    },
+    {
+      "name": "dwell::tests::dwell_structural_then_excess",
+      "verdict": "pass"
+    },
+    {
+      "name": "dwell::tests::dwell_unserved_demand",
+      "verdict": "pass"
+    },
+    {
+      "name": "dwell::tests::securement_charged_to_job",
+      "verdict": "pass"
+    },
+    {
+      "name": "brake::tests::brake_types_single_declaration",
+      "verdict": "pass"
+    }
+  ],
+  "command": "rch exec --require-remote --source-content-receipt -- cargo test --locked --target x86_64-unknown-linux-gnu -p frr-yard --lib -- --nocapture --test-threads=1",
+  "source": {
+    "schema": "rch.source_content_receipt.v1",
+    "worker_id": "trj",
+    "build_id": "30170088586846327",
+    "command_sha256": "72203f6ab58ced44048456a12895746ca009d388efca17f68f6e72ebfde42992",
+    "command_exit_code": 0,
+    "root_count": 1,
+    "receipt_root": "1c321f2de385a5d3ce684412d0423372217b0f1cea912ab11fb02854706ea329",
+    "count": 2778,
+    "content_root": "8031ffbb9334016e8a110f507825580eb4edefcaded08713156a44db91c880ac",
+    "missing": [],
+    "n_missing": 0
+  },
+  "artifacts": [
+    {
+      "path": "docs/evidence/BD-0100.2/2026-12-26/unit/unit.stdout",
+      "sha256": "sha256:e791c4c7019b13c59e19c43ad5ef7ee857bb22807b3c40f41a40aac90d81ed01"
+    },
+    {
+      "path": "docs/evidence/BD-0100.2/2026-12-26/unit/unit.stderr",
+      "sha256": "sha256:f4e83f1112df396ebda32e15d7b099c7c38832efa4ba8c9bd20bac39add32922"
+    },
+    {
+      "path": "docs/evidence/BD-0100.2/2026-12-26/unit/core.stdout",
+      "sha256": "sha256:e41963c18e3740f9bbef43a828a543c13e66a2826bf69f5d906b4aec562ea2c2"
+    },
+    {
+      "path": "docs/evidence/BD-0100.2/2026-12-26/unit/brake.stdout",
+      "sha256": "sha256:0de39e450cb0c9722a29d5cd26a6d2daf4b3798d2fcb770ea6e4f117f6e241d4"
+    },
+    {
+      "path": "docs/evidence/BD-0100.2/2026-12-26/unit/keys.stdout",
+      "sha256": "sha256:375b6138f5f80dcc1ca1169652a47631b6e166bcfaa4516bc2c5c853c21a8626"
+    },
+    {
+      "path": "docs/evidence/BD-0100.2/2026-12-26/unit/toolchain.stdout",
+      "sha256": "sha256:be69adad9137eaa0bdac1dd07e2fe286b1831fc8bad193ea27806ca0c7c8e7c6"
+    }
+  ],
+  "streams": [
+    {
+      "name": "toolchain",
+      "exit": 0,
+      "stdout": "sha256:be69adad9137eaa0bdac1dd07e2fe286b1831fc8bad193ea27806ca0c7c8e7c6",
+      "stderr": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "python",
+      "exit": 0,
+      "stdout": "sha256:2d45f5c1fc339af9f3cdc0d4aa966ece9e94e45dd6c892216534b3c9fb8ace2f",
+      "stderr": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "unit",
+      "exit": 0,
+      "stdout": "sha256:568ed726be1590f92971f10a72b1935615c400b72604ccef492e12d6088d46d3",
+      "stderr": "sha256:f4e83f1112df396ebda32e15d7b099c7c38832efa4ba8c9bd20bac39add32922"
+    },
+    {
+      "name": "syntax",
+      "exit": 0,
+      "stdout": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr": "sha256:bbdec1e7c2e49fd4be5bbe17dcb630b443ba7ba70c1ae9058efc660a4eb8db48"
+    },
+    {
+      "name": "lint",
+      "exit": 0,
+      "stdout": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr": "sha256:f93d6c791233b6f667a6ecc8d61c3bfc03355aea57e7ec06acbdcd138d910883"
+    },
+    {
+      "name": "core",
+      "exit": 0,
+      "stdout": "sha256:c05559cfea0be0c971e3478ddfaab5a25235c7326a985e2e6fe80bcf8a6ba766",
+      "stderr": "sha256:f526cd22425fdf17e4fd176ed81e46d86f0880b7b148c9b15d2bbc77833a88d2"
+    },
+    {
+      "name": "lint_core",
+      "exit": 0,
+      "stdout": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr": "sha256:c5b8a42fc5b98c19276751d2f14bdc76f9e3cb37a543b04e8e3bf86fdc48a5a7"
+    },
+    {
+      "name": "brake",
+      "exit": 0,
+      "stdout": "sha256:0de39e450cb0c9722a29d5cd26a6d2daf4b3798d2fcb770ea6e4f117f6e241d4",
+      "stderr": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "keys",
+      "exit": 0,
+      "stdout": "sha256:375b6138f5f80dcc1ca1169652a47631b6e166bcfaa4516bc2c5c853c21a8626",
+      "stderr": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  ],
+  "scope": "Synthetic yard fixtures on one remote host. The kernel and the independent yard battery have separate verification.",
+  "stream_framing": [
+    {
+      "path": "docs/evidence/BD-0100.2/2026-12-26/unit/unit.stdout",
+      "source_sha256": "sha256:568ed726be1590f92971f10a72b1935615c400b72604ccef492e12d6088d46d3",
+      "restore": "Append one LF to reconstruct the original libtest stream."
+    },
+    {
+      "path": "docs/evidence/BD-0100.2/2026-12-26/unit/core.stdout",
+      "source_sha256": "sha256:c05559cfea0be0c971e3478ddfaab5a25235c7326a985e2e6fe80bcf8a6ba766",
+      "restore": "Append one LF to reconstruct the original libtest stream."
+    }
+  ]
+}
