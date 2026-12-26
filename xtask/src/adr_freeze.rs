@@ -30,7 +30,8 @@ fn digest(text: &str) -> String {
 }
 
 fn section<'a>(adr: &'a str, title: &str) -> Result<&'a str, String> {
-    let mut parts = adr.split(&format!("\n## {title}\n"));
+    let delimiter = format!("\n## {title}\n");
+    let mut parts = adr.split(delimiter.as_str());
     parts.next();
     match (parts.next(), parts.next()) {
         (Some(body), None) => Ok(body.split("\n## ").next().unwrap_or_default().trim()),
