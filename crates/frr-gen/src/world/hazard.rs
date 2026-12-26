@@ -1,5 +1,15 @@
 //! Evaluation-only storage. Base intensity is variant zero. Its digest is
 //! taken before derived columns are added, avoiding a circular commitment.
+mod compile;
+mod rate;
+#[cfg(test)]
+mod tests;
+
+pub use compile::{
+    HAZARD_COMPILER, HazardDirection, HazardDomain, HazardLaw, HazardTerm, LatentCondition,
+    hazard_compiler_digest,
+};
+
 use super::*;
 use frr_core::key::{BinId, CovariateId, ExposureKindId, VariantId};
 
@@ -98,6 +108,8 @@ pub struct HazardSourceCard {
     theta: Vec<(CovariateId, Coef)>,
     bins: CovariateBinning,
     q: Vec<(BinId, VariantId, FixedPointRate)>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    law: Option<compile::SourceRule>,
 }
 
 impl HazardSourceCard {
@@ -120,6 +132,7 @@ impl HazardSourceCard {
             theta,
             bins,
             q,
+            law: None,
         };
         source.validate()?;
         Ok(source)
@@ -205,14 +218,28 @@ pub struct HazardCard {
     hyperprior: HazardHyperpriorId,
     sources: Vec<HazardSourceCard>,
     variants: Vec<HazardVariantCard>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    compilation: Option<compile::CompilerBinding>,
 }
 
 impl HazardCard {
+    /// Reproduce the v1 storage format for earlier seals. This constructor
+    /// has no compiler or verified scoring law. Use `compile` for new scores.
     pub fn new(
+        family: TruthFamilyId,
+        hyperprior: HazardHyperpriorId,
+        sources: Vec<HazardSourceCard>,
+        rules: Vec<(VariantId, String)>,
+    ) -> Result<Self, WorldError> {
+        Self::assemble(family, hyperprior, sources, rules, None)
+    }
+
+    fn assemble(
         family: TruthFamilyId,
         hyperprior: HazardHyperpriorId,
         mut sources: Vec<HazardSourceCard>,
         mut rules: Vec<(VariantId, String)>,
+        compilation: Option<compile::CompilerBinding>,
     ) -> Result<Self, WorldError> {
         sources.sort_by_key(|s| (s.kind, s.exposure));
         rules.sort_by_key(|v| v.0);
@@ -226,6 +253,13 @@ impl HazardCard {
                 .any(|v| v.0.get() == 0 || v.1.trim().is_empty())
         {
             return Err(invalid("missing or ambiguous source or variant"));
+        }
+        match &compilation {
+            Some(binding) => binding.verify(&sources, &rules)?,
+            None if sources.iter().any(|s| s.law.is_some()) => {
+                return Err(invalid("missing hazard compiler binding"));
+            }
+            None => {}
         }
         let mut base_rows = sources.clone();
         for s in &mut base_rows {
@@ -242,17 +276,18 @@ impl HazardCard {
             }
             s.q.retain(|v| v.1.get() == 0);
         }
-        let base = HazardCardCommitment(root(
-            "frr.hazard.base/v1",
-            (&family, hyperprior, &base_rows),
-        )?);
+        let base = HazardCardCommitment(match &compilation {
+            Some(binding) => root("frr.hazard.base/v2", (&family, hyperprior, binding, &base_rows))?,
+            None => root("frr.hazard.base/v1", (&family, hyperprior, &base_rows))?,
+        });
         let mut variants = Vec::new();
         for (variant, rule) in rules {
             let column: Vec<_> = sources
                 .iter()
                 .map(|s| s.q.iter().filter(|v| v.1 == variant).collect::<Vec<_>>())
                 .collect();
-            let digest = root("frr.hazard.variant/v1", (base, variant, &rule, column))?;
+            let domain = if compilation.is_some() { "frr.hazard.variant/v2" } else { "frr.hazard.variant/v1" };
+            let digest = root(domain, (base, variant, &rule, column))?;
             variants.push(HazardVariantCard {
                 variant,
                 base,
@@ -265,6 +300,7 @@ impl HazardCard {
             hyperprior,
             sources,
             variants,
+            compilation,
         })
     }
 
@@ -275,14 +311,18 @@ impl HazardCard {
         &self.variants
     }
 
+    fn schema(&self) -> &'static str {
+        if self.compilation.is_some() { "frr.hazard/v2" } else { "frr.hazard/v1" }
+    }
+
     pub fn canonical_bytes(&self) -> Result<Vec<u8>, WorldError> {
-        serde_json::to_vec(&("frr.hazard/v1", self)).map_err(|_| invalid("hazard encoding"))
+        serde_json::to_vec(&(self.schema(), self)).map_err(|_| invalid("hazard encoding"))
     }
 
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, WorldError> {
         let (schema, card): (&str, Self) =
             serde_json::from_slice(bytes).map_err(|_| invalid("hazard decoding"))?;
-        if schema != "frr.hazard/v1" || card.canonical_bytes()? != bytes {
+        if schema != card.schema() || card.canonical_bytes()? != bytes {
             return Err(invalid("noncanonical hazard bytes"));
         }
         card.commitment()?;
@@ -295,11 +335,12 @@ impl HazardCard {
             .iter()
             .map(|v| (v.variant, v.rule.clone()))
             .collect();
-        let rebuilt = Self::new(
+        let rebuilt = Self::assemble(
             self.family.clone(),
             self.hyperprior,
             self.sources.clone(),
             rules,
+            self.compilation.clone(),
         )?;
         let bytes = self.canonical_bytes()?;
         if rebuilt.canonical_bytes()? != bytes {
