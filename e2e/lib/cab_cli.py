@@ -19,9 +19,11 @@ Reads `<run_dir>/steps/<step>/envelope.json` (stdout) and `stderr.diag` (stderr)
 """
 
 import hashlib
+import io
 import json
 import os
 import re
+import stat
 import subprocess
 import sys
 from pathlib import Path
@@ -69,6 +71,40 @@ def reject_nonfinite(_):
 
 def decode_json(text):
     return json.loads(text, object_pairs_hook=unique_fields, parse_constant=reject_nonfinite)
+
+
+def read_exact(stream, size):
+    """A short read or a file that grew during capture cannot prove completeness."""
+    raw = read_diagnostic(stream, size)
+    if len(raw) != size:
+        raise ValueError("capture length changed")
+    return bytes(raw)
+
+
+def regular_bytes(path, limit):
+    """Bound regular files before opening, and recheck the actual descriptor."""
+    before = path.lstat()
+    if not stat.S_ISREG(before.st_mode) or before.st_size > limit:
+        raise ValueError("irregular or oversized capture")
+
+    def open_file(name, flags):
+        return os.open(name, flags | os.O_NOFOLLOW | os.O_NONBLOCK)
+
+    with open(path, "rb", opener=open_file) as stream:
+        current = os.fstat(stream.fileno())
+        if not os.path.samestat(before, current) or before.st_size != current.st_size:
+            raise ValueError("capture replaced")
+        raw = read_exact(stream, current.st_size)
+        if os.fstat(stream.fileno()).st_size != len(raw):
+            raise ValueError("capture length changed")
+        return raw
+
+
+def metadata(run, name, evidence):
+    raw = regular_bytes(run / name, MAX_ENVELOPE_BYTES)
+    if evidence is not None:
+        evidence[name] = raw
+    return raw.decode("utf-8")
 
 
 def read_envelope(stream):
@@ -245,9 +281,9 @@ def diagnostic_total(state, plan, records, producer):
     return total - producer.stat().st_size
 
 
-def verify_stderr(run, plan, records, observed, size):
+def verify_stderr(run, plan, records, observed, size, evidence=None):
     try:
-        state = decode_json((run / "runner_state.json").read_text(encoding="utf-8"))
+        state = decode_json(metadata(run, "runner_state.json", evidence))
         if not isinstance(state, dict):
             raise ValueError("invalid runner state")
         verified = 0
@@ -299,21 +335,25 @@ def capture_errors(plan, records, captures):
     return errors
 
 
-def envelopes(run_dir, state_dir, out):
-    run = Path(run_dir)
-    captures = {
-        (p.name, name) for p in (run / "steps").iterdir() for name in CAPTURE_FILES
-        if not p.is_symlink() and (p / name).is_file() and not (p / name).is_symlink()
-    }
+def audit(run, state_dir, evidence=None, byte_limit=None):
+    """P15 for both the producer and replay. Retain observations only on request."""
+    captures = set()
     try:
-        plan = decode_json((run / "plan.json").read_text(encoding="utf-8"))
-        records = [decode_json(x) for x in (run / "log.jsonl").read_text(encoding="utf-8").split("\n")
-                   if x.strip()]
+        folders = run / "steps"
+        if run.is_symlink() or folders.is_symlink():
+            raise ValueError("linked capture root")
+        captures = {
+            (p.name, name) for p in folders.iterdir() for name in CAPTURE_FILES
+            if not p.is_symlink() and not (p / name).is_symlink() and (p / name).is_file()
+        }
+        plan = decode_json(metadata(run, "plan.json", evidence))
+        records = [decode_json(x) for x in metadata(run, "log.jsonl", evidence).split("\n") if x.strip()]
         errors = capture_errors(plan, records, captures)
         byte_budget = plan["budget"]["byte_budget"]
-        if type(byte_budget) is not int or not 0 <= byte_budget < 2**64:
+        if (type(byte_budget) is not int or not 0 <= byte_budget < 2**64
+                or (byte_limit is not None and byte_budget > byte_limit)):
             raise ValueError("invalid run budget")
-    except (KeyError, TypeError, ValueError, RecursionError, OSError):
+    except (AttributeError, KeyError, TypeError, ValueError, RecursionError, OSError):
         errors = ["invalid Cab plan or log"]
         plan, records, byte_budget = {}, [], 0
     by_step = {r["step"]: r for r in records
@@ -325,16 +365,23 @@ def envelopes(run_dir, state_dir, out):
     # alongside them so one omitted or malformed record cannot shift the rest.
     payload = bytearray()
     names = []
+    observed = {}
+    refusals = {}
     for s in steps:
         try:
-            with (s / "envelope.json").open("rb") as stream:
-                env, raw = read_envelope(stream)
+            raw = regular_bytes(s / "envelope.json", MAX_ENVELOPE_BYTES)
+            env, raw = read_envelope(io.BytesIO(raw))
         except (ValueError, RecursionError, OSError):
             bad += 1
             errors.append(f"invalid {s.name}/envelope.json")
         else:
             payload.extend(raw)
             names.append(s.name)
+            refusal = env.get("refusal")
+            if isinstance(refusal, dict):
+                code = refusal.get("code")
+                if isinstance(code, str) and re.fullmatch("RC-[0-9]{3}", code):
+                    refusals[s.name] = code
             if s.name in by_step and not command_matches(s.name, env, by_step[s.name]):
                 errors.append(f"mismatched Cab capture: {s.name}")
             flags_true += sum(1 for f in FLAGS if env["flags"].get(f) is not False)
@@ -346,24 +393,23 @@ def envelopes(run_dir, state_dir, out):
         if (step, "stderr.diag") not in captures:
             continue
         try:
-            with (run / "steps" / step / "stderr.diag").open("rb") as stream:
-                raw = read_diagnostic(stream, byte_budget - diag_size)
-            if len(raw) > byte_budget - diag_size:
-                errors.append(f"diagnostic budget exceeded: {step}")
-                continue
+            raw = regular_bytes(run / "steps" / step / "stderr.diag", byte_budget - diag_size)
             diag_size += len(raw)
             diagnostics[step] = "sha256:" + hashlib.sha256(raw).hexdigest()
             # Split raw bytes before decoding. Unicode separators in a JSON
             # string must not obscure the enclosing event.
             stderr_env += count_stderr_envelopes(line.decode("utf-8", errors="replace")
                                                  for line in raw.splitlines())
-        except (OSError, OverflowError, RecursionError):
+        except (OSError, OverflowError, RecursionError, ValueError):
             errors.append(f"unreadable {step}/stderr.diag")
-    verified_stderr, failures = verify_stderr(run, plan, records, diagnostics, diag_size)
+    verified_stderr, failures = verify_stderr(run, plan, records, diagnostics, diag_size, evidence)
     errors.extend(failures)
     if names:
         try:
-            verified, failures = verify_digests(names, by_step, capture_digests(payload))
+            values = capture_digests(payload)
+            verified, failures = verify_digests(names, by_step, values)
+            if len(names) == len(values):
+                observed = dict(zip(names, values))
             errors.extend(failures)
         except (OSError, subprocess.CalledProcessError, ValueError):
             errors.append("Cab digest computation failed")
@@ -380,6 +426,14 @@ def envelopes(run_dir, state_dir, out):
         "help_digest_equal": digests.get("help") is not None and digests.get("help") == digests.get("verbs"),
         "apply_executed": Path(state_dir).exists(),
     }
+    if evidence is not None:
+        evidence.update(rows=by_step, stdout=observed, stderr=diagnostics, refusals=refusals,
+                        captures=captures, stdout_bytes=len(payload), stderr_bytes=diag_size)
+    return obj
+
+
+def envelopes(run_dir, state_dir, out):
+    obj = audit(Path(run_dir), state_dir)
     Path(out).write_text(json.dumps(obj, sort_keys=True) + "\n")
 
 

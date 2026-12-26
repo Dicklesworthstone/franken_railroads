@@ -77,7 +77,7 @@ unset FRR_ROBOT
 
 NVERBS=$(grep -c '^\[\[verb\]\]' "$E2E_REPO/registries/verbs.toml")
 NDECIDE=$(grep -c '^cluster = "decide"' "$E2E_REPO/registries/verbs.toml")
-BIN_SHA=$(python3 -I -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$FRR" 2>/dev/null || echo missing)
+BIN_SHA=$(python3 -I -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$FRR" || echo missing)
 HOST="$(uname -s) $(uname -m)"
 ZEROS=$(printf '0%.0s' $(seq 1 64))
 REFUSAL7="RC-612"
@@ -102,32 +102,31 @@ P15='envelopes == 14 && verified_digests == 14 && verified_stderr == 14 && len(c
 cab() { # step expected_exit expected_refusal|- predicate
   local r=""
   [ "$3" != "-" ] && r=", \"expected_refusal\": \"$3\""
-  printf '{ "step": "%s", "kind": "cab_step", "required": true, "expected_exit": %s%s, "predicate": %s }' "$1" "$2" "$r" "$(_json "$4")"
+  printf '{ "step": "%s", "kind": "cab_step", "required": true, "expected_exit": %s%s, "predicate": %s },\n' "$1" "$2" "$r" "$(_json "$4")"
 }
 
-e2e_plan --spec - <<JSON
-{
-  "bead": "BD-0053",
-  "breakdown": { "host": "$HOST", "frr_sha256": "$BIN_SHA", "registry_verbs": $NVERBS, "plant": "${E2E_PLANT:-none}" },
-  "steps": [
-    $(cab runner_setup 0 - "$P1"),
-    $(cab verbs 0 - "$P2"),
-    $(cab verbs_decide 0 - "$P3"),
-    $(cab help 0 - "$P4"),
-    $(cab verb_help 0 - "$P5"),
-    $(cab robot_docs_budget 0 - "$P6"),
-    $(cab mutating_refused 4 "$REFUSAL7" "$P7"),
-    $(cab release_approve 7 RC-312 'len(warnings) == 1'),
-    $(cab authority_mint 7 RC-312 'len(warnings) == 1'),
-    $(cab unknown_verb 2 - "$P10"),
-    $(cab consolidated 2 - "$P11"),
-    $(cab doctor 4 RC-618 "$P12"),
-    $(cab doctor_plan 0 - "$P13"),
-    $(cab doctor_apply_other 6 RC-632 "$P14"),
-    { "step": "envelopes", "kind": "artifact_step", "required": true, "object": "envelopes.json", "predicate": $(_json "$P15") }
-  ]
+# Feed the expanded plan while the runner reads. A large here-document
+# can fill the pipe before Bash starts the reader on macOS.
+cab_plan() {
+  printf '{"bead":"BD-0053","breakdown":{"host":"%s","frr_sha256":"%s","registry_verbs":%s,"plant":"%s"},"steps":[\n' \
+    "$HOST" "$BIN_SHA" "$NVERBS" "${E2E_PLANT:-none}"
+  cab runner_setup 0 - "$P1"
+  cab verbs 0 - "$P2"
+  cab verbs_decide 0 - "$P3"
+  cab help 0 - "$P4"
+  cab verb_help 0 - "$P5"
+  cab robot_docs_budget 0 - "$P6"
+  cab mutating_refused 4 "$REFUSAL7" "$P7"
+  cab release_approve 7 RC-312 'len(warnings) == 1'
+  cab authority_mint 7 RC-312 'len(warnings) == 1'
+  cab unknown_verb 2 - "$P10"
+  cab consolidated 2 - "$P11"
+  cab doctor 4 RC-618 "$P12"
+  cab doctor_plan 0 - "$P13"
+  cab doctor_apply_other 6 RC-632 "$P14"
+  printf '{"step":"envelopes","kind":"artifact_step","required":true,"object":"envelopes.json","predicate":%s}]}\n' "$(_json "$P15")"
 }
-JSON
+e2e_plan --spec - < <(cab_plan)
 
 e2e_cab_step runner_setup -- "$FRR" --version
 e2e_cab_step verbs -- "$FRR" verbs

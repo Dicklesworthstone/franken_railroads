@@ -473,6 +473,42 @@ fn runner_capture_write_fault() {
 }
 
 #[test]
+fn fault_propagation() {
+    let dir = fresh_run_dir("diagnostic_persistence");
+    let spec = self_test_spec(
+        "test_diagnostic_persistence",
+        vec![
+            cab_planned("refusal", 4, Some("RC-617"), None),
+            cab_planned("later", 0, None, None),
+        ],
+    );
+    assert_eq!(init_plan(&dir, spec, None, None).exit_code, EXIT_OK);
+    fs::create_dir_all(dir.join("steps/refusal/stderr.diag")).unwrap();
+    let refusal = run_cab_step(&dir, "refusal", &[stub_frr_str(), "check-refusal".into()]);
+    assert_eq!(refusal.exit_code, EXIT_FAULT, "{}", refusal.stderr);
+    let later = run_cab_step(&dir, "later", &[stub_frr_str(), "flags".into()]);
+    assert_eq!(later.exit_code, EXIT_UNMET, "{}", later.stderr);
+    assert!(!dir.join("steps/later").exists());
+    assert_capture_fault(&dir, "refusal", "stderr.diag");
+    let records = read_jsonl_values(&dir);
+    for (key, expected) in [("denominator", 2), ("failed", 1), ("skipped", 0)] {
+        assert_eq!(records[2][key], expected);
+    }
+    let pack = dir.join("crash_pack");
+    let read = |file: &str| -> Value {
+        serde_json::from_slice(&fs::read(pack.join(file)).unwrap()).unwrap()
+    };
+    let plan = fs::read(dir.join("plan.json")).unwrap();
+    let bundle = read("bundle.json");
+    assert_eq!(fs::read(pack.join("plan.json")).unwrap(), plan);
+    assert_eq!(read("failing_record.json"), records[0]);
+    assert_eq!(bundle["failing_step"], "refusal");
+    assert_eq!(bundle["run_id"], records[0]["run_id"]);
+    assert_eq!(bundle["plan_digest"], Digest::blake3_bytes(&plan).as_str());
+    eprintln!("output fault retained the plan and failing record, zero passes, one unexecuted");
+}
+
+#[test]
 fn runner_producer_diag_fault() {
     let dir = fresh_run_dir("producer_capture");
     let spec = self_test_spec(
@@ -728,6 +764,29 @@ fn runner_cab_digest_audit() {
         .output()
         .expect("run the Cab audit with python3");
     assert!(result.status.success(), "{result:?}");
+    let replay = Command::new("python3")
+        .arg("-IB")
+        .arg(e2e.join("lib/test_cab_replay.py"))
+        .env("CAB_AUDIT_SCRATCH", &dir)
+        .env("FRR_HARNESS_BIN", harness_bin())
+        .output()
+        .expect("run Cab replay unit cases with python3");
+    let output = String::from_utf8_lossy(&replay.stderr);
+    eprintln!("{output}");
+    assert!(replay.status.success(), "{replay:?}");
+    for name in [
+        "test_exact_capture_digest",
+        "test_swapped_captures",
+        "test_refusal_capture",
+        "test_existing_digest_binding",
+    ] {
+        assert!(
+            output
+                .lines()
+                .any(|line| line.starts_with(name) && line.ends_with("... ok")),
+            "native Cab replay case did not pass: {name}"
+        );
+    }
     let shell = fs::read_to_string(e2e.join("m0_cab_cli.sh")).unwrap();
     let p15 = shell
         .lines()
