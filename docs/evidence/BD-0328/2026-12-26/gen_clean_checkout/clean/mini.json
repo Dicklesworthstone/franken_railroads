@@ -1,0 +1,39 @@
+{
+  "built": true,
+  "card": "gen:shortline-mini/v1",
+  "claims": [],
+  "failed_generation_count": 0,
+  "failures": [],
+  "lineage": {
+    "grammar": "9f5bc00d87de0c36ecc6c443b1cf9966b8f2d89c005ebf81be5bd4d6aee14c0e",
+    "kind": "Generated",
+    "parameters": "a276f64f2bc43ad4754131677df0797c0052d398a4f7e0d3c84dcd33e16c36ba"
+  },
+  "reality": "synthetic",
+  "resampling_rule": "b278b0dc9d01a616aac930b59e04a6cc3223e197ab02e9fada3f3881c529e43b",
+  "schema_version": 1,
+  "seed": 42,
+  "table_digests": {
+    "assets": "77a2b0e725f3b9191cd669d929e7ba6124518c0de5213e9ba9efe6a97963ccdb",
+    "boards": "8b3f5f0f9683aaa954be5119bed4468a316358177b164adcdfc795b9251d5df4",
+    "consists_and_schedule": "b133dacb832eff8038ec31131c0aea888408b947784f137864d67be4578a58f1",
+    "demand_draw": "f763d3cdc0836a080d614bfb1cfffa9fa87124dcec55fe90e7635c409bb66d54",
+    "disruptions": "f97030c6fb597d0579db94736f387f397ea66a30a4c1eeb5f2e0f1b94ff07a2b",
+    "employees": "946daf2c30c1eb38f07c7d1dad64a48532d99f0630f3d7111d72f9142a2a98e0",
+    "firm_types": "87476ee92b30847d281018e1bb35225e45f1ae3251ba17b8b5350bed4fbbea05",
+    "graph": "17a50224da415cbac6afa306609d37fb928bc97860b740696324a64c63ab237d",
+    "hidden_condition": "71674ceb153016fd6ab9ccae54557580a969a25d5888f7526cb5884389a7019a",
+    "infra": "0778812298d5bea1bb85fecc1ef97187baf90baf153cc69f5153610d0bf4f46c",
+    "initial_cash": "2b86e536f82151b0bd6eafa2aa9d45e452682c435ca84fcbd6b7af2f4cd99311",
+    "layout": "187ad1f09e9acb08a2bcdda50fb6f5b480a5b7cb7837c9b999d5a595f5d9f9fb",
+    "orders": "e46f9b925dd2169a7f31968950ce9c4de7f96fd84b9c184d255c4488ec6d0e79",
+    "private": "5c0f531b0c67cb18436c4aa2e4d8d9fa45818d3b948110a7be888e435ecff1ad",
+    "resources": "e341237fdf08285e2625793a916b74895ce61953351b4bc50fe4344382c17554",
+    "rights": "8cd4626fbd47f96990c4a03258cf9a7b3dbab4e4e50d843158425223469121ea",
+    "services": "4cd7d4861641774bc3f77087a80adfce779e173ba9ea12eacbd10631d121b337",
+    "sites": "17f46d7ac7f3873ba7eea73d8ed63d5ea09b29b045b90220763af51818b75ec5",
+    "yard": "4805134fe43f49ab8059948216e50ecaefceaf2c63f0d838538c3ab3de714263"
+  },
+  "world_commitment": "fb5e24372881563215e679edb02026232501170cb3d1d67b27aa9e8aa71f8ca6",
+  "yard_digest": "4805134fe43f49ab8059948216e50ecaefceaf2c63f0d838538c3ab3de714263"
+}

@@ -1,0 +1,1 @@
+{"checked":["ban/generated-topology-imports"],"findings":[{"detail":"src/lib.rs:362: forbidden Rust path frr_net","from":"frr-gen","rule":"ban/generated-topology-imports","to":"frr-net"}],"package":"frr-gen","scope":"source-imports"}

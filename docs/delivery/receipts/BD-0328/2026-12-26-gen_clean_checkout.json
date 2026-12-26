@@ -1,0 +1,378 @@
+{
+  "bead": "BD-0328",
+  "kind": "e2e",
+  "date": "2026-12-26",
+  "commit": "d4e1d975d59f4b13c0c296ef9ba40695f3be27d1",
+  "lane": "aarch64-macos",
+  "runner": "e2e/lib/runner.sh",
+  "run_dir_digest": "sha256:c8ef5a8f82df00ca7dbb9d29bd27d03a6450341dfcbcaefd7f3357a251a009cb",
+  "summary": {
+    "tag": "summary",
+    "ts_utc": "2026-12-26T16:44:40.579Z",
+    "run_id": "clean",
+    "script": "gen_clean_checkout",
+    "denominator": 7,
+    "passed": 7,
+    "failed": 0,
+    "skipped": 0,
+    "unexecuted": 0,
+    "first_failing": null,
+    "run_manifest": "run_manifest.json",
+    "bead": "BD-0328",
+    "replay_refs": [],
+    "faults": 0,
+    "runner": "frr-harness-e2e/1",
+    "budget": {
+      "byte_budget": 1048576,
+      "bytes_used": 7054,
+      "summary_reserve_bytes": 4096,
+      "interruption_reserve_bytes": 4096,
+      "sampled_bytes_admitted": 60,
+      "truncated": false
+    }
+  },
+  "tests": [
+    {
+      "name": "clean_checkout_builds",
+      "verdict": "pass"
+    },
+    {
+      "name": "planted_adapter_import_fails",
+      "verdict": "pass"
+    },
+    {
+      "name": "public_claim_refused_in_clean_checkout",
+      "verdict": "pass"
+    },
+    {
+      "name": "closure_rule_34",
+      "verdict": "pass"
+    },
+    {
+      "name": "schemas_versioned_keys_stable",
+      "verdict": "pass"
+    },
+    {
+      "name": "no_runtime_types_named",
+      "verdict": "pass"
+    },
+    {
+      "name": "generated::tests::fictitious_no_real_adjacency",
+      "verdict": "pass"
+    },
+    {
+      "name": "generated::tests::real_fragment_mutant_refused",
+      "verdict": "pass"
+    },
+    {
+      "name": "generated::tests::no_projection_receipt_in_lineage",
+      "verdict": "pass"
+    },
+    {
+      "name": "generated::tests::routability_checked",
+      "verdict": "pass"
+    },
+    {
+      "name": "seed_potency",
+      "verdict": "pass"
+    },
+    {
+      "name": "deterministic_cross_isa",
+      "verdict": "pass"
+    },
+    {
+      "name": "generated::tests::infra_provenance_header",
+      "verdict": "pass"
+    }
+  ],
+  "command": "bash e2e/gen_clean_checkout.sh",
+  "source": {
+    "schema": "rch.source_content_receipt.v1",
+    "worker_id": "mac-mini-max",
+    "build_id": "30170088586844988",
+    "command_sha256": "4a00a645393f1e450c80ac8cc4e3c7e463fd2e873b9f55da8ad1f3b97e4328f0",
+    "command_exit_code": 0,
+    "root_count": 1,
+    "receipt_root": "4172600b584a1105aa2f5fac1e19dc595ade4e75351085b9eb1b4e91b334060f",
+    "count": 2599,
+    "content_root": "2a17b1f471c7c62a854863048b7a323595308e61e92c404c5d1df476f82bda6d",
+    "missing": [],
+    "n_missing": 0
+  },
+  "clean": {
+    "run": "clean",
+    "script": "gen_clean_checkout",
+    "plant": null,
+    "exit": 0,
+    "first_failing": null,
+    "log": "sha256:c8ef5a8f82df00ca7dbb9d29bd27d03a6450341dfcbcaefd7f3357a251a009cb",
+    "plan": "sha256:3498291d6adf591170b55deb4684743266513a7b2f801c47f4db0b69ad970675",
+    "validation": "sha256:f4d4b0e9703d72501d2803699b9fd5de22a06cdf5f4a7cde3ff9ec34a4e0e98f",
+    "counts": {
+      "denominator": 7,
+      "passed": 7,
+      "failed": 0,
+      "unexecuted": 0,
+      "skipped": 0,
+      "faults": 0
+    }
+  },
+  "negative_runs": [
+    {
+      "run": "requires_snapshot",
+      "script": "gen_clean_checkout",
+      "plant": "requires_snapshot",
+      "exit": 2,
+      "first_failing": "build_mini",
+      "log": "sha256:10bd05bb1f2d8baebdc2516ceff18336f69ba19f09236386786285c42e6d6b71",
+      "plan": "sha256:434e58e488e7a77068c20dbe3f247733db977c5b3cde6ae2bfc942fb1ce09668",
+      "validation": "sha256:9d7c837f59d55858bc0d30c951df2315bd877c3f6e0e36395278b31cf3972b93",
+      "counts": {
+        "denominator": 7,
+        "passed": 1,
+        "failed": 1,
+        "unexecuted": 5,
+        "skipped": 0,
+        "faults": 0
+      },
+      "crash_pack": "sha256:f17a6c5d840f0df0959a98f60ac05c248bf54003e70990f6d004bd6a7110d236",
+      "failed_object": "sha256:1429e0ab2a915f45a94e5504f748e2b8f23248d2a5233893a74b348a9bd78969",
+      "child_exit": 1
+    },
+    {
+      "run": "pass_ingest",
+      "script": "gen_clean_checkout",
+      "plant": "pass_ingest",
+      "exit": 2,
+      "first_failing": "plant_ingest_import",
+      "log": "sha256:3f7a75d8080cd5077c8e691ec6f30814ae60757a5c38937de334c297fc8cd51c",
+      "plan": "sha256:d2d720427bc058c9e028bcb0c56a1ba5cb0f8aee3949d826bb8628692177039b",
+      "validation": "sha256:e0a847d56ed39ef583edc0722bc7f24b6f3e4f4462baba9b3d90c321755a8f96",
+      "counts": {
+        "denominator": 7,
+        "passed": 3,
+        "failed": 1,
+        "unexecuted": 3,
+        "skipped": 0,
+        "faults": 0
+      },
+      "crash_pack": "sha256:534fb7db23cc74252087098eef58b257d6c4df46de33ebf0a321c6742328305c",
+      "failed_object": "sha256:d9ee20ee298bb9e71b5369506d6b79f4c8f3b8daabb48d3802b6d0801673f585",
+      "child_exit": 0
+    },
+    {
+      "run": "pass_net",
+      "script": "gen_clean_checkout",
+      "plant": "pass_net",
+      "exit": 2,
+      "first_failing": "plant_net_import",
+      "log": "sha256:1faf996c142d9f7cf19545437867faf38f23ea8e20eaabfbe9864c827436875e",
+      "plan": "sha256:b31733a1390aee2f26f9c72ea91a7818209ce231b9294d3484fd1e067179b875",
+      "validation": "sha256:b02ce10b6469e1fe13ea2d0a045469805f9f3639bd052946e7ac65b3b8031473",
+      "counts": {
+        "denominator": 7,
+        "passed": 4,
+        "failed": 1,
+        "unexecuted": 2,
+        "skipped": 0,
+        "faults": 0
+      },
+      "crash_pack": "sha256:971bb1a24fe7853684d71526158fa466b24deae150f476a731ddb4211646073c",
+      "failed_object": "sha256:94ceddc9577a832a0674805ac46b81430acf5b2f674f185fe44dc581ec281e9f",
+      "child_exit": 0
+    },
+    {
+      "run": "unrefused_claim",
+      "script": "gen_clean_checkout",
+      "plant": "unrefused_claim",
+      "exit": 2,
+      "first_failing": "public_claim_refused",
+      "log": "sha256:279755792cad6dc7d05b06debaf88cf89a1f60bf47f157a74523489ec68c4711",
+      "plan": "sha256:e75e2b2824d8b31faf93e03b20358d80bdb466b560298a52e474a50b25d4d0d6",
+      "validation": "sha256:bc66baa362ae9a8b0a0f3d880fa8d6cf28b02fdf53fe8f6bd60ba1406c306017",
+      "counts": {
+        "denominator": 7,
+        "passed": 5,
+        "failed": 1,
+        "unexecuted": 1,
+        "skipped": 0,
+        "faults": 0
+      },
+      "crash_pack": "sha256:9f078533e0f8c5bac66159b8c8671fad9cde4f3f2eb353e036818a3837106ade",
+      "failed_object": "sha256:bca21897d9348dd3250a0e18eccc3fdbb6b31049e6a58f6fbc751ce72e48ca3d",
+      "child_exit": 0
+    }
+  ],
+  "worlds": [
+    "fb5e24372881563215e679edb02026232501170cb3d1d67b27aa9e8aa71f8ca6",
+    "793cdb856f44d0d2f4ba302a3a43112c8b1610772074349ab30bd2e86e2e554e"
+  ],
+  "cross_isa": [
+    {
+      "card": "gen:shortline-mini/v1",
+      "bytes": 2025,
+      "sha256": "sha256:ca6b58edc01d55e6b72e804a7d23dce95387491cefc6bbd9ef7d68f65d2ca34f"
+    },
+    {
+      "card": "gen:shortline/v1",
+      "bytes": 2433,
+      "sha256": "sha256:10649057af74dfadf3d4bde5a2436e2e17cbf95ce439bd430859a166859bb173"
+    }
+  ],
+  "linux": {
+    "schema": "rch.source_content_receipt.v1",
+    "worker_id": "vmi1153651",
+    "build_id": "30170088586845034",
+    "command_sha256": "34663b786fa195877a20a58d54e8558b0edef5c925741e31be93243a6b4017f7",
+    "command_exit_code": 0,
+    "root_count": 1,
+    "receipt_root": "50c81a19d53648c405d2d9a74553e13c964faa2d67f206bce2e87b1972947f54",
+    "count": 2599,
+    "content_root": "39cf26b8f550ae9458d38bd3ae03549b5ef923770b207ea6796124b5d0794d34",
+    "missing": [],
+    "n_missing": 0
+  },
+  "linux_cases": [
+    "deterministic_cross_isa",
+    "schemas_versioned_keys_stable",
+    "seed_potency",
+    "clean_checkout_builds",
+    "closure_rule_34",
+    "family_agnostic_closure",
+    "no_runtime_types_named",
+    "planted_adapter_import_fails",
+    "public_claim_refused_in_clean_checkout"
+  ],
+  "artifacts": [
+    {
+      "path": "docs/evidence/BD-0328/2026-12-26/gen_clean_checkout/clean/log.jsonl",
+      "sha256": "sha256:c8ef5a8f82df00ca7dbb9d29bd27d03a6450341dfcbcaefd7f3357a251a009cb"
+    },
+    {
+      "path": "docs/evidence/BD-0328/2026-12-26/gen_clean_checkout/clean/plan.json",
+      "sha256": "sha256:3498291d6adf591170b55deb4684743266513a7b2f801c47f4db0b69ad970675"
+    },
+    {
+      "path": "docs/evidence/BD-0328/2026-12-26/gen_clean_checkout/clean/run_manifest.json",
+      "sha256": "sha256:4c2e736e710707ac1486e3d2ea5c95042968c5ffa38edabdc9c7dd24d13bb53c"
+    },
+    {
+      "path": "docs/evidence/BD-0328/2026-12-26/gen_clean_checkout/clean/validate_log.json",
+      "sha256": "sha256:f4d4b0e9703d72501d2803699b9fd5de22a06cdf5f4a7cde3ff9ec34a4e0e98f"
+    },
+    {
+      "path": "docs/evidence/BD-0328/2026-12-26/gen_clean_checkout/requires_snapshot/log.jsonl",
+      "sha256": "sha256:10bd05bb1f2d8baebdc2516ceff18336f69ba19f09236386786285c42e6d6b71"
+    },
+    {
+      "path": "docs/evidence/BD-0328/2026-12-26/gen_clean_checkout/requires_snapshot/crash_pack/bundle.json",
+      "sha256": "sha256:f17a6c5d840f0df0959a98f60ac05c248bf54003e70990f6d004bd6a7110d236"
+    },
+    {
+      "path": "docs/evidence/BD-0328/2026-12-26/gen_clean_checkout/pass_ingest/log.jsonl",
+      "sha256": "sha256:3f7a75d8080cd5077c8e691ec6f30814ae60757a5c38937de334c297fc8cd51c"
+    },
+    {
+      "path": "docs/evidence/BD-0328/2026-12-26/gen_clean_checkout/pass_ingest/crash_pack/bundle.json",
+      "sha256": "sha256:534fb7db23cc74252087098eef58b257d6c4df46de33ebf0a321c6742328305c"
+    },
+    {
+      "path": "docs/evidence/BD-0328/2026-12-26/gen_clean_checkout/pass_net/log.jsonl",
+      "sha256": "sha256:1faf996c142d9f7cf19545437867faf38f23ea8e20eaabfbe9864c827436875e"
+    },
+    {
+      "path": "docs/evidence/BD-0328/2026-12-26/gen_clean_checkout/pass_net/crash_pack/bundle.json",
+      "sha256": "sha256:971bb1a24fe7853684d71526158fa466b24deae150f476a731ddb4211646073c"
+    },
+    {
+      "path": "docs/evidence/BD-0328/2026-12-26/gen_clean_checkout/unrefused_claim/log.jsonl",
+      "sha256": "sha256:279755792cad6dc7d05b06debaf88cf89a1f60bf47f157a74523489ec68c4711"
+    },
+    {
+      "path": "docs/evidence/BD-0328/2026-12-26/gen_clean_checkout/unrefused_claim/crash_pack/bundle.json",
+      "sha256": "sha256:9f078533e0f8c5bac66159b8c8671fad9cde4f3f2eb353e036818a3837106ade"
+    },
+    {
+      "path": "docs/evidence/BD-0328/2026-12-26/gen_clean_checkout/clean/no_adapters.json",
+      "sha256": "sha256:3020b4bb427c530f9a79eb1dc8982ad81cf20c07574283c1cf5a21a4960662cd"
+    },
+    {
+      "path": "docs/evidence/BD-0328/2026-12-26/gen_clean_checkout/clean/build_mini.json",
+      "sha256": "sha256:f16a152609572662d3be2871df9adc831a00dd8da19584096f0e5c00f1867f23"
+    },
+    {
+      "path": "docs/evidence/BD-0328/2026-12-26/gen_clean_checkout/clean/build_shortline.json",
+      "sha256": "sha256:ea6f51285ef12378233d28414139ac12e226e4eb014b9b41de8d1ed6b510f05d"
+    },
+    {
+      "path": "docs/evidence/BD-0328/2026-12-26/gen_clean_checkout/clean/plant_ingest_import.json",
+      "sha256": "sha256:a4b853be35c8d76157ad428ffa7f52f583fe9d4eec413b49f82adc7753691559"
+    },
+    {
+      "path": "docs/evidence/BD-0328/2026-12-26/gen_clean_checkout/clean/plant_net_import.json",
+      "sha256": "sha256:c8b58a1bf6ce06a0a5492f8e20702febfc0d150a675d8d2189d784985f35b66d"
+    },
+    {
+      "path": "docs/evidence/BD-0328/2026-12-26/gen_clean_checkout/clean/public_claim_refused.json",
+      "sha256": "sha256:ad49d659fb355b16fab53e9f3f8c392d0a48d8962b31c438315952e7850a0086"
+    },
+    {
+      "path": "docs/evidence/BD-0328/2026-12-26/gen_clean_checkout/clean/closure_rule_34.json",
+      "sha256": "sha256:e6ea837ba26d3ec626b83c2a532594ed519ddfff2a837e5dabd85e7e395bf08c"
+    },
+    {
+      "path": "docs/evidence/BD-0328/2026-12-26/gen_clean_checkout/clean/control.json",
+      "sha256": "sha256:6ac88551e9b1edc8e3c5e129fffaa8a717e23d29f8063e763a8c988facd2f283"
+    },
+    {
+      "path": "docs/evidence/BD-0328/2026-12-26/gen_clean_checkout/clean/mini.json",
+      "sha256": "sha256:c3ce8c38880a44c3c864419aa02cfcd1258690414ddd1f98e1eb87b91a34c005"
+    },
+    {
+      "path": "docs/evidence/BD-0328/2026-12-26/gen_clean_checkout/clean/shortline.json",
+      "sha256": "sha256:5d4132f847b177afc8d6da75d71fb332c1c72da7880c20a63ac9bb614b74e496"
+    },
+    {
+      "path": "docs/evidence/BD-0328/2026-12-26/gen_clean_checkout/clean/frr-ingest.json",
+      "sha256": "sha256:f8cb40794f9754d9bc2ebb419d2b1834ea90afbc60a1b51452e7c38e405cca2e"
+    },
+    {
+      "path": "docs/evidence/BD-0328/2026-12-26/gen_clean_checkout/clean/frr-net.json",
+      "sha256": "sha256:1975df75bae98c98eda1956a7da50eeeb1dd6687ad6e8e6400ef83f44877531b"
+    },
+    {
+      "path": "docs/evidence/BD-0328/2026-12-26/gen_clean_checkout/clean/claim.json",
+      "sha256": "sha256:ca15e7ea2a23e206006626ea2e80fe2ded928c0dff86df24754515a7486776a1"
+    },
+    {
+      "path": "docs/evidence/BD-0328/2026-12-26/gen_clean_checkout/clean/rule34.jsonl",
+      "sha256": "sha256:fee0f740e003694a4a7871333040d448c1dcdf21f36602bad9891f42b5491afd"
+    },
+    {
+      "path": "docs/evidence/BD-0328/2026-12-26/gen_clean_checkout/baseline.stdout",
+      "sha256": "sha256:702f9d5b919fca05c18fe0f634ec3777be26306e2801a8364a60160fb8bdd594"
+    },
+    {
+      "path": "docs/evidence/BD-0328/2026-12-26/gen_clean_checkout/generator.stdout",
+      "sha256": "sha256:6bb9b9208ec85d44227d2da04b870aa36d228c6e43b36b16587190366d521490"
+    }
+  ],
+  "setup": "Export from the pinned Git revision using python3 e2e/lib/gen_clean_checkout.py export. Build the locked harness and xtask in this workspace. The seven steps run in the exported tree.",
+  "selectors": [
+    "xtask --test gen_world",
+    "frr-gen --lib generated::tests::",
+    "frr-gen --test generated_world"
+  ],
+  "stream_framing": [
+    {
+      "path": "docs/evidence/BD-0328/2026-12-26/gen_clean_checkout/baseline.stdout",
+      "source_sha256": "sha256:c2172903eec8dff7c7ade1624f45389c28fdd5cebca336b0b44d2912fab1272b",
+      "restore": "Append one LF to reconstruct the original libtest stream."
+    },
+    {
+      "path": "docs/evidence/BD-0328/2026-12-26/gen_clean_checkout/generator.stdout",
+      "source_sha256": "sha256:9e68d5dc147d9781ea1197c9471e0a6bab6bb033552cae3d664fea34ce709dc3",
+      "restore": "Append one LF to reconstruct the original libtest stream."
+    }
+  ]
+}

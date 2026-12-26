@@ -1,0 +1,1 @@
+{"edge": true, "findings": [{"detail": "src/lib.rs:362: forbidden Rust path frr_ingest", "from": "frr-gen", "rule": "ban/generated-topology-imports", "to": "frr-ingest"}], "imports_checked": true, "report_sha256": "f8cb40794f9754d9bc2ebb419d2b1834ea90afbc60a1b51452e7c38e405cca2e", "synthetic": true, "target": "frr-ingest"}

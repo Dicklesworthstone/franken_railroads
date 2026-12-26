@@ -1,0 +1,10 @@
+{
+  "bead": "BD-0328",
+  "failing_step": "plant_net_import",
+  "plan_digest": "blake3:221688d2764585e3da97bae0afc3e59427703fc5125b12f46129ea887a79a319",
+  "plant": "pass_net",
+  "run_id": "pass_net",
+  "schema_version": 1,
+  "script": "gen_clean_checkout",
+  "step_artifacts_dir": "steps/plant_net_import"
+}

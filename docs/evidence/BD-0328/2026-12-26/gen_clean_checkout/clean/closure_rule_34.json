@@ -1,0 +1,1 @@
+{"checked": true, "closure": 103, "entries": [{"build_paths": [], "package": "frr-gen", "passed": true, "root": "BD-0328", "selection": "default", "workspace_closure": ["frr-claim", "frr-core", "frr-gen", "frr-net-schema"]}], "forbidden_found": 0, "report_sha256": "fee0f740e003694a4a7871333040d448c1dcdf21f36602bad9891f42b5491afd", "synthetic": true}

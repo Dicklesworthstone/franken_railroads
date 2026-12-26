@@ -1,0 +1,53 @@
+{
+  "built": true,
+  "card": "gen:shortline/v1",
+  "claims": [],
+  "failed_generation_count": 2,
+  "failures": [
+    {
+      "attempt": 0,
+      "cause": "route/outside-operating-permission"
+    },
+    {
+      "attempt": 1,
+      "cause": "route/outside-operating-permission"
+    }
+  ],
+  "lineage": {
+    "grammar": "9f5bc00d87de0c36ecc6c443b1cf9966b8f2d89c005ebf81be5bd4d6aee14c0e",
+    "kind": "Generated",
+    "parameters": "8ff66143c80b25ad0143a98d1694e8d1a1405ccf5d9a74f76c8d42f414c80a51"
+  },
+  "physical_cards": {
+    "davis:sl1-synthetic/v1": "2649df19aa826891fbb32a59627be0a0f5afcd921e9d8511cec3e5774b6d9d43",
+    "profile:sl1-synthetic/v1": "2cf8e166bbece929cf68b87c75ca3570bce0010a39f32279a200e0732ed429fa",
+    "tedb:sl1-synthetic/v1": "d0edf3ed79df8625d9a44eb2f4f83e15bfd8d1532e8b4255c583f84b80122780"
+  },
+  "reality": "synthetic",
+  "resampling_rule": "b278b0dc9d01a616aac930b59e04a6cc3223e197ab02e9fada3f3881c529e43b",
+  "schema_version": 1,
+  "seed": 42,
+  "table_digests": {
+    "assets": "3ce30a7716e1edf87e3b2a16b9eb71e705920de893aecd81528d3d184f8188ad",
+    "boards": "d5367c0ce34c77691b30684ef56a898937786160ec732623a2de33bede47accb",
+    "consists_and_schedule": "899adb74d389649a6e041ae90583f72711aacd0d1a75ca21d5c840e0b89b254d",
+    "demand_draw": "fef144b5aa7a03b1a31e0b8f75382b33dd4904d7932f059e4e0d6382f21bbaff",
+    "disruptions": "7a7af7ed71be9b8e2fb77979b4191ccad85d042cf097564e5642030e6a48627c",
+    "employees": "6858dc8eae8e1f05e455464997176b14e839ac7db22864b9aca2be23d3d4ef3d",
+    "firm_types": "21fa8b1626c1ca47d6c7a163a8231d13f9b4b1c974509b850701e059510e9919",
+    "graph": "817feff72291478ea738e3f8581991008f8e672ed88919ada3cf9072bb291abf",
+    "hidden_condition": "a6c614889f0d660274f91e9bf50314a7234877fa71fc68b5949abce66ca3502f",
+    "infra": "efeb77c6e8ca3faf4b8eaacf81032e5d643880b50b6e932bcd23b99ebab3a3d1",
+    "initial_cash": "2b86e536f82151b0bd6eafa2aa9d45e452682c435ca84fcbd6b7af2f4cd99311",
+    "layout": "3b33d677f834a00cfcdee0f6af8e13ccb2bbd93d5b8b2cf65fa35c526650cb49",
+    "orders": "131cbe316a7111a8798bad4e34855983dc8e37ad2704c3e2714af99e3151e57b",
+    "private": "104b29a8a0f2cd25605435cddc26c06801c9281e56489836825c200805004ff6",
+    "resources": "3c90c935c6173127cb4c5d7c869edb3265a503095e4b816fe8e1ffb825274114",
+    "rights": "e275dacebac664e2696e8e63c4fdd8716038e147ea77c28e81db25320cb70504",
+    "services": "c58614f02f0808bc5134814aafc6f00544ea632895e52b1bfb5ae3c9eb30fa97",
+    "sites": "6f0f9b74d62f8fa72fb26b5fe928b8eb2830371ecb60dfe899df473169d3340e",
+    "yard": "4805134fe43f49ab8059948216e50ecaefceaf2c63f0d838538c3ab3de714263"
+  },
+  "world_commitment": "793cdb856f44d0d2f4ba302a3a43112c8b1610772074349ab30bd2e86e2e554e",
+  "yard_digest": "4805134fe43f49ab8059948216e50ecaefceaf2c63f0d838538c3ab3de714263"
+}

@@ -1,0 +1,1 @@
+{"edge": true, "findings": [{"detail": "src/lib.rs:362: forbidden Rust path frr_net", "from": "frr-gen", "rule": "ban/generated-topology-imports", "to": "frr-net"}], "imports_checked": true, "report_sha256": "1975df75bae98c98eda1956a7da50eeeb1dd6687ad6e8e6400ef83f44877531b", "synthetic": true, "target": "frr-net"}

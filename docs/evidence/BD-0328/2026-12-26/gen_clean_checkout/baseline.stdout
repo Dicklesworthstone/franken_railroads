@@ -1,0 +1,10 @@
+
+running 6 tests
+test clean_checkout_builds ... ok
+test closure_rule_34 ... ok
+test family_agnostic_closure ... ok
+test no_runtime_types_named ... ok
+test planted_adapter_import_fails ... ok
+test public_claim_refused_in_clean_checkout ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 34.01s

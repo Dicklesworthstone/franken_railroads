@@ -1,0 +1,10 @@
+{
+  "bead": "BD-0328",
+  "failing_step": "plant_ingest_import",
+  "plan_digest": "blake3:0d6b2d2f52c6b3c893ffe2688dc5a0bf992245167f2892cbf20bf43eedc7bd38",
+  "plant": "pass_ingest",
+  "run_id": "pass_ingest",
+  "schema_version": 1,
+  "script": "gen_clean_checkout",
+  "step_artifacts_dir": "steps/plant_ingest_import"
+}

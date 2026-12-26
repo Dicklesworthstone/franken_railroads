@@ -1,0 +1,322 @@
+{
+  "verdict": {
+    "verdict": "Valid",
+    "met": true,
+    "unmet_required": []
+  },
+  "records": [
+    {
+      "tag": "artifact_step",
+      "ts_utc": "2026-12-26T16:44:29.312Z",
+      "run_id": "clean",
+      "script": "gen_clean_checkout",
+      "step": "no_adapters",
+      "object": "no_adapters.json",
+      "digest": "sha256:3020b4bb427c530f9a79eb1dc8982ad81cf20c07574283c1cf5a21a4960662cd",
+      "verdict": "pass",
+      "duration_ms": 2058,
+      "alloc": {
+        "cores": 14,
+        "load1": 28.77
+      },
+      "predicate": "child_exit == 0 && synthetic == true && clean == true && len(present) == 0 && imports_checked == true && len(findings) == 0",
+      "child_exit": 0,
+      "verb": null,
+      "argv_digest": null,
+      "world_digest": null,
+      "artifact_digest": null,
+      "input_digest": null,
+      "output_digest": null,
+      "exit_code": null,
+      "refusal_code": null,
+      "flags": null,
+      "claim_type": null,
+      "reality": null,
+      "checked": [
+        "archive",
+        "snapshots",
+        "sources",
+        "registries/archive",
+        "crates/frr-net",
+        "crates/frr-archive",
+        "crates/frr-ingest",
+        "crates/frr-infer"
+      ],
+      "findings": [],
+      "imports_checked": true,
+      "present": [],
+      "report_sha256": "6ac88551e9b1edc8e3c5e129fffaa8a717e23d29f8063e763a8c988facd2f283"
+    },
+    {
+      "tag": "artifact_step",
+      "ts_utc": "2026-12-26T16:44:29.581Z",
+      "run_id": "clean",
+      "script": "gen_clean_checkout",
+      "step": "build_mini",
+      "object": "build_mini.json",
+      "digest": "sha256:f16a152609572662d3be2871df9adc831a00dd8da19584096f0e5c00f1867f23",
+      "verdict": "pass",
+      "duration_ms": 256,
+      "alloc": {
+        "cores": 14,
+        "load1": 28.77
+      },
+      "predicate": "child_exit == 0 && synthetic == true && valid == true && card == \"gen:shortline-mini/v1\" && lineage.kind == \"Generated\" && len(world) == 64 && tables == 19",
+      "child_exit": 0,
+      "verb": null,
+      "argv_digest": null,
+      "world_digest": null,
+      "artifact_digest": null,
+      "input_digest": null,
+      "output_digest": null,
+      "exit_code": null,
+      "refusal_code": null,
+      "flags": null,
+      "claim_type": null,
+      "reality": null,
+      "card": "gen:shortline-mini/v1",
+      "failures": [],
+      "lineage": {
+        "grammar": "9f5bc00d87de0c36ecc6c443b1cf9966b8f2d89c005ebf81be5bd4d6aee14c0e",
+        "kind": "Generated",
+        "parameters": "a276f64f2bc43ad4754131677df0797c0052d398a4f7e0d3c84dcd33e16c36ba"
+      },
+      "report_sha256": "c3ce8c38880a44c3c864419aa02cfcd1258690414ddd1f98e1eb87b91a34c005",
+      "tables": 19,
+      "world": "fb5e24372881563215e679edb02026232501170cb3d1d67b27aa9e8aa71f8ca6"
+    },
+    {
+      "tag": "artifact_step",
+      "ts_utc": "2026-12-26T16:44:30.618Z",
+      "run_id": "clean",
+      "script": "gen_clean_checkout",
+      "step": "build_shortline",
+      "object": "build_shortline.json",
+      "digest": "sha256:ea6f51285ef12378233d28414139ac12e226e4eb014b9b41de8d1ed6b510f05d",
+      "verdict": "pass",
+      "duration_ms": 1017,
+      "alloc": {
+        "cores": 14,
+        "load1": 28.77
+      },
+      "predicate": "child_exit == 0 && synthetic == true && valid == true && card == \"gen:shortline/v1\" && lineage.kind == \"Generated\" && len(world) == 64 && tables == 19",
+      "child_exit": 0,
+      "verb": null,
+      "argv_digest": null,
+      "world_digest": null,
+      "artifact_digest": null,
+      "input_digest": null,
+      "output_digest": null,
+      "exit_code": null,
+      "refusal_code": null,
+      "flags": null,
+      "claim_type": null,
+      "reality": null,
+      "card": "gen:shortline/v1",
+      "failures": [
+        {
+          "attempt": 0,
+          "cause": "route/outside-operating-permission"
+        },
+        {
+          "attempt": 1,
+          "cause": "route/outside-operating-permission"
+        }
+      ],
+      "lineage": {
+        "grammar": "9f5bc00d87de0c36ecc6c443b1cf9966b8f2d89c005ebf81be5bd4d6aee14c0e",
+        "kind": "Generated",
+        "parameters": "8ff66143c80b25ad0143a98d1694e8d1a1405ccf5d9a74f76c8d42f414c80a51"
+      },
+      "report_sha256": "5d4132f847b177afc8d6da75d71fb332c1c72da7880c20a63ac9bb614b74e496",
+      "tables": 19,
+      "world": "793cdb856f44d0d2f4ba302a3a43112c8b1610772074349ab30bd2e86e2e554e"
+    },
+    {
+      "tag": "artifact_step",
+      "ts_utc": "2026-12-26T16:44:30.790Z",
+      "run_id": "clean",
+      "script": "gen_clean_checkout",
+      "step": "plant_ingest_import",
+      "object": "plant_ingest_import.json",
+      "digest": "sha256:a4b853be35c8d76157ad428ffa7f52f583fe9d4eec413b49f82adc7753691559",
+      "verdict": "pass",
+      "duration_ms": 157,
+      "alloc": {
+        "cores": 14,
+        "load1": 28.77
+      },
+      "predicate": "child_exit == 3 && synthetic == true && imports_checked == true && edge == true && target == \"frr-ingest\" && len(findings) == 1",
+      "child_exit": 3,
+      "verb": null,
+      "argv_digest": null,
+      "world_digest": null,
+      "artifact_digest": null,
+      "input_digest": null,
+      "output_digest": null,
+      "exit_code": null,
+      "refusal_code": null,
+      "flags": null,
+      "claim_type": null,
+      "reality": null,
+      "findings": [
+        {
+          "detail": "src/lib.rs:362: forbidden Rust path frr_ingest",
+          "from": "frr-gen",
+          "rule": "ban/generated-topology-imports",
+          "to": "frr-ingest"
+        }
+      ],
+      "report_sha256": "f8cb40794f9754d9bc2ebb419d2b1834ea90afbc60a1b51452e7c38e405cca2e",
+      "target": "frr-ingest"
+    },
+    {
+      "tag": "artifact_step",
+      "ts_utc": "2026-12-26T16:44:30.980Z",
+      "run_id": "clean",
+      "script": "gen_clean_checkout",
+      "step": "plant_net_import",
+      "object": "plant_net_import.json",
+      "digest": "sha256:c8b58a1bf6ce06a0a5492f8e20702febfc0d150a675d8d2189d784985f35b66d",
+      "verdict": "pass",
+      "duration_ms": 174,
+      "alloc": {
+        "cores": 14,
+        "load1": 28.77
+      },
+      "predicate": "child_exit == 3 && synthetic == true && imports_checked == true && edge == true && target == \"frr-net\" && len(findings) == 1",
+      "child_exit": 3,
+      "verb": null,
+      "argv_digest": null,
+      "world_digest": null,
+      "artifact_digest": null,
+      "input_digest": null,
+      "output_digest": null,
+      "exit_code": null,
+      "refusal_code": null,
+      "flags": null,
+      "claim_type": null,
+      "reality": null,
+      "findings": [
+        {
+          "detail": "src/lib.rs:362: forbidden Rust path frr_net",
+          "from": "frr-gen",
+          "rule": "ban/generated-topology-imports",
+          "to": "frr-net"
+        }
+      ],
+      "report_sha256": "1975df75bae98c98eda1956a7da50eeeb1dd6687ad6e8e6400ef83f44877531b",
+      "target": "frr-net"
+    },
+    {
+      "tag": "artifact_step",
+      "ts_utc": "2026-12-26T16:44:31.251Z",
+      "run_id": "clean",
+      "script": "gen_clean_checkout",
+      "step": "public_claim_refused",
+      "object": "public_claim_refused.json",
+      "digest": "sha256:ad49d659fb355b16fab53e9f3f8c392d0a48d8962b31c438315952e7850a0086",
+      "verdict": "pass",
+      "duration_ms": 258,
+      "alloc": {
+        "cores": 14,
+        "load1": 28.77
+      },
+      "predicate": "child_exit == 1 && synthetic == true && valid == true && refusal.reason == \"missing_adapter_receipt\" && refusal.claim == \"public-network\" && len(claims) == 0",
+      "child_exit": 1,
+      "verb": null,
+      "argv_digest": null,
+      "world_digest": null,
+      "artifact_digest": null,
+      "input_digest": null,
+      "output_digest": null,
+      "exit_code": null,
+      "refusal_code": null,
+      "flags": null,
+      "claim_type": null,
+      "reality": null,
+      "claims": [],
+      "refusal": {
+        "claim": "public-network",
+        "reason": "missing_adapter_receipt"
+      },
+      "report_sha256": "ca15e7ea2a23e206006626ea2e80fe2ded928c0dff86df24754515a7486776a1",
+      "world": "fb5e24372881563215e679edb02026232501170cb3d1d67b27aa9e8aa71f8ca6"
+    },
+    {
+      "tag": "artifact_step",
+      "ts_utc": "2026-12-26T16:44:40.558Z",
+      "run_id": "clean",
+      "script": "gen_clean_checkout",
+      "step": "closure_rule_34",
+      "object": "closure_rule_34.json",
+      "digest": "sha256:e6ea837ba26d3ec626b83c2a532594ed519ddfff2a837e5dabd85e7e395bf08c",
+      "verdict": "pass",
+      "duration_ms": 9292,
+      "alloc": {
+        "cores": 14,
+        "load1": 29.94
+      },
+      "predicate": "child_exit == 0 && synthetic == true && checked == true && forbidden_found == 0 && closure == 103",
+      "child_exit": 0,
+      "verb": null,
+      "argv_digest": null,
+      "world_digest": null,
+      "artifact_digest": null,
+      "input_digest": null,
+      "output_digest": null,
+      "exit_code": null,
+      "refusal_code": null,
+      "flags": null,
+      "claim_type": null,
+      "reality": null,
+      "closure": 103,
+      "entries": [
+        {
+          "build_paths": [],
+          "package": "frr-gen",
+          "passed": true,
+          "root": "BD-0328",
+          "selection": "default",
+          "workspace_closure": [
+            "frr-claim",
+            "frr-core",
+            "frr-gen",
+            "frr-net-schema"
+          ]
+        }
+      ],
+      "forbidden_found": 0,
+      "report_sha256": "fee0f740e003694a4a7871333040d448c1dcdf21f36602bad9891f42b5491afd"
+    },
+    {
+      "tag": "summary",
+      "ts_utc": "2026-12-26T16:44:40.579Z",
+      "run_id": "clean",
+      "script": "gen_clean_checkout",
+      "denominator": 7,
+      "passed": 7,
+      "failed": 0,
+      "skipped": 0,
+      "unexecuted": 0,
+      "first_failing": null,
+      "run_manifest": "run_manifest.json",
+      "bead": "BD-0328",
+      "replay_refs": [],
+      "faults": 0,
+      "runner": "frr-harness-e2e/1",
+      "budget": {
+        "byte_budget": 1048576,
+        "bytes_used": 7054,
+        "summary_reserve_bytes": 4096,
+        "interruption_reserve_bytes": 4096,
+        "sampled_bytes_admitted": 60,
+        "truncated": false
+      }
+    }
+  ],
+  "plan_bead": "BD-0328",
+  "plan_self_test": false,
+  "plan_plant": null,
+  "exit_code": 0
+}

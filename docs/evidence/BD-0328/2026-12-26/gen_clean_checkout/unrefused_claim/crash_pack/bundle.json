@@ -1,0 +1,10 @@
+{
+  "bead": "BD-0328",
+  "failing_step": "public_claim_refused",
+  "plan_digest": "blake3:4fc52c04718f029848852951a018a82e2a328f9ae004a15921326ef48e822cde",
+  "plant": "unrefused_claim",
+  "run_id": "unrefused_claim",
+  "schema_version": 1,
+  "script": "gen_clean_checkout",
+  "step_artifacts_dir": "steps/public_claim_refused"
+}

@@ -1,0 +1,123 @@
+{
+  "run_id": "clean",
+  "script": "gen_clean_checkout",
+  "bead": "BD-0328",
+  "runner": "frr-harness-e2e/1",
+  "self_test": false,
+  "budget": {
+    "byte_budget": 1048576,
+    "bytes_used": 0,
+    "summary_reserve_bytes": 4096,
+    "interruption_reserve_bytes": 4096,
+    "sampled_bytes_admitted": 0,
+    "truncated": false
+  },
+  "breakdown": {
+    "family": "Generated",
+    "seed": 42,
+    "setup": "Check the clean source and plant two imports in independent copies in no_adapters."
+  },
+  "steps": [
+    {
+      "step": "no_adapters",
+      "kind": "artifact_step",
+      "required": true,
+      "stateful": false,
+      "object": "no_adapters.json",
+      "predicate": "child_exit == 0 && synthetic == true && clean == true && len(present) == 0 && imports_checked == true && len(findings) == 0",
+      "record": [
+        "checked",
+        "present",
+        "imports_checked",
+        "findings",
+        "report_sha256"
+      ]
+    },
+    {
+      "step": "build_mini",
+      "kind": "artifact_step",
+      "required": true,
+      "stateful": false,
+      "object": "build_mini.json",
+      "predicate": "child_exit == 0 && synthetic == true && valid == true && card == \"gen:shortline-mini/v1\" && lineage.kind == \"Generated\" && len(world) == 64 && tables == 19",
+      "record": [
+        "card",
+        "lineage",
+        "world",
+        "tables",
+        "failures",
+        "report_sha256"
+      ]
+    },
+    {
+      "step": "build_shortline",
+      "kind": "artifact_step",
+      "required": true,
+      "stateful": false,
+      "object": "build_shortline.json",
+      "predicate": "child_exit == 0 && synthetic == true && valid == true && card == \"gen:shortline/v1\" && lineage.kind == \"Generated\" && len(world) == 64 && tables == 19",
+      "record": [
+        "card",
+        "lineage",
+        "world",
+        "tables",
+        "failures",
+        "report_sha256"
+      ]
+    },
+    {
+      "step": "plant_ingest_import",
+      "kind": "artifact_step",
+      "required": true,
+      "stateful": false,
+      "object": "plant_ingest_import.json",
+      "predicate": "child_exit == 3 && synthetic == true && imports_checked == true && edge == true && target == \"frr-ingest\" && len(findings) == 1",
+      "record": [
+        "target",
+        "findings",
+        "report_sha256"
+      ]
+    },
+    {
+      "step": "plant_net_import",
+      "kind": "artifact_step",
+      "required": true,
+      "stateful": false,
+      "object": "plant_net_import.json",
+      "predicate": "child_exit == 3 && synthetic == true && imports_checked == true && edge == true && target == \"frr-net\" && len(findings) == 1",
+      "record": [
+        "target",
+        "findings",
+        "report_sha256"
+      ]
+    },
+    {
+      "step": "public_claim_refused",
+      "kind": "artifact_step",
+      "required": true,
+      "stateful": false,
+      "object": "public_claim_refused.json",
+      "predicate": "child_exit == 1 && synthetic == true && valid == true && refusal.reason == \"missing_adapter_receipt\" && refusal.claim == \"public-network\" && len(claims) == 0",
+      "record": [
+        "world",
+        "refusal",
+        "claims",
+        "report_sha256"
+      ]
+    },
+    {
+      "step": "closure_rule_34",
+      "kind": "artifact_step",
+      "required": true,
+      "stateful": false,
+      "object": "closure_rule_34.json",
+      "predicate": "child_exit == 0 && synthetic == true && checked == true && forbidden_found == 0 && closure == 103",
+      "record": [
+        "entries",
+        "closure",
+        "forbidden_found",
+        "report_sha256"
+      ]
+    }
+  ]
+}

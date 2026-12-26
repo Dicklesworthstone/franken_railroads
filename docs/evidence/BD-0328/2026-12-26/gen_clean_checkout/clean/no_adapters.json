@@ -1,0 +1,1 @@
+{"checked": ["archive", "snapshots", "sources", "registries/archive", "crates/frr-net", "crates/frr-archive", "crates/frr-ingest", "crates/frr-infer"], "clean": true, "findings": [], "imports_checked": true, "present": [], "report_sha256": "6ac88551e9b1edc8e3c5e129fffaa8a717e23d29f8063e763a8c988facd2f283", "synthetic": true}

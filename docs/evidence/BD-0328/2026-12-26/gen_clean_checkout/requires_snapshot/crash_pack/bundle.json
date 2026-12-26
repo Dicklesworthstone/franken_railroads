@@ -1,0 +1,10 @@
+{
+  "bead": "BD-0328",
+  "failing_step": "build_mini",
+  "plan_digest": "blake3:3c092ea43712d40a608068131561655375453da8d7b8fbfcc920c26c55404334",
+  "plant": "requires_snapshot",
+  "run_id": "requires_snapshot",
+  "schema_version": 1,
+  "script": "gen_clean_checkout",
+  "step_artifacts_dir": "steps/build_mini"
+}
