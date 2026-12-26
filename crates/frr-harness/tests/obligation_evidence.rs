@@ -16,6 +16,9 @@ use std::{
     },
 };
 
+#[path = "../examples/obligation_evidence/rejections.rs"]
+mod rejections;
+
 #[path = "obligation_evidence/runtime.rs"]
 mod runtime;
 
@@ -340,6 +343,12 @@ fn write_cases(po: &str, plant: &str) -> PathBuf {
                 package
             };
             let suite = rule["test"].as_str().unwrap();
+            // Corrupt only case 13 in the DR replay. Case 14 stays a control.
+            let defect = if po == PO && id.as_str() != "mut-dr-13-midpoint" {
+                ""
+            } else {
+                defect
+            };
             let owner = match (defect, suite) {
                 ("swap-producer", "reduce") => "BD-0023.2",
                 ("swap-producer", "forecast_admit") => "BD-0022.2",
@@ -363,6 +372,9 @@ fn write_cases(po: &str, plant: &str) -> PathBuf {
             names.extend(kills.iter().map(|k| k.as_str().unwrap()));
             mutations.push(json!({"id":id,"package":package,"test":suite,"bead":owner,"kills":kills,"failed":kills,
                 "activation":if defect=="inactive"{0}else{1},"exit_code":101,"verdict":if defect=="survived"{"Survived"}else{"Killed"},"reason":null}));
+            if defect == "swapped" {
+                mutations.last_mut().unwrap()["failed"] = json!(["case14_compile_fail"]);
+            }
         }
         if rt {
             // Lib filters identify mutation baselines. The acceptance
@@ -479,7 +491,15 @@ fn write_cases(po: &str, plant: &str) -> PathBuf {
             for name in &names {
                 tests.push(json!({"name":format!("{suite}::{name}"),"verdict":"pass"}));
                 list.push_str(&format!("{name}: test\n"));
-                stdout.push_str(&format!("test {name} ... ok\n"));
+                let result = if defect == "edited-output"
+                    && suite == "typed_eq"
+                    && *name == "case14_control"
+                {
+                    "FAILED"
+                } else {
+                    "ok"
+                };
+                stdout.push_str(&format!("test {name} ... {result}\n"));
             }
             stdout.push_str(&format!("\ntest result: ok. {} passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s\n\n",names.len()));
             for (name, data) in [("list", list), ("stdout", stdout)] {
@@ -503,6 +523,7 @@ fn write_cases(po: &str, plant: &str) -> PathBuf {
         match defect {
             "wrong-po" => body["summary"]["po"] = json!("PO-DET-7"),
             "wrong-test" => body["tests"][0]["name"] = json!("typed_eq::other"),
+            "miscount" => body["summary"]["attempted"] = json!(n - 1),
             "zero" => body["summary"]["selected"] = json!(0),
             "skip" => body["tests"][0]["verdict"] = json!("skip"),
             "crash" => body["artifacts"][1]["exit_code"] = json!(101),
@@ -535,6 +556,9 @@ fn write_cases(po: &str, plant: &str) -> PathBuf {
     }
     fs::write(dir.join(INDEX), chain).unwrap();
     let mut live = advance(&pending, po, &paths);
+    if plant == "second" {
+        live = advance(&live, "PO-DET-7", &paths);
+    }
     if plant == "guarantee" {
         let at = live.find("id = \"PO-DET-8\"").unwrap();
         live = format!(
@@ -609,6 +633,32 @@ fn proof_counts_coverage() {
         ("inactive", "mutant"),
     ] {
         reject(plant, reason);
+    }
+}
+
+#[test]
+fn replay_rejects_each_plant_for_its_exact_cause() {
+    let control = check(&write_fixture(""));
+    assert!(control.valid(), "{:?}", control.errors);
+    assert_eq!(control.results[PO], "substantiated");
+    let path = "docs/delivery/receipts/BD-0344/2026-12-19-x86_64-linux.json";
+    for (plant, cause) in rejections::REJECTIONS {
+        let result = check(&write_fixture(plant));
+        let target = if plant == "second" { "PO-DET-7" } else { PO };
+        let mut expected = control.results.clone();
+        expected.insert(target.into(), format!("{path}: {cause}"));
+        assert!(!result.valid(), "{plant} survived");
+        assert_eq!((result.invalid, result.stale), (1, 0), "{plant}");
+        assert_eq!(
+            result.errors,
+            [format!("{target}: {path}: {cause}")],
+            "{plant}"
+        );
+        assert_eq!(
+            result.results, expected,
+            "{plant} changed unrelated verdicts"
+        );
+        eprintln!("{plant} rejected by {}", result.errors[0]);
     }
 }
 

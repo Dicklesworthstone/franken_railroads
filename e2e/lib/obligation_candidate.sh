@@ -38,7 +38,19 @@ case "$1" in
     export FRR_PROOF_BIN="$CARGO_TARGET_DIR/debug/examples/obligation_evidence"
     export FRR_HARNESS_BIN="$CARGO_TARGET_DIR/debug/frr-harness"
     args=("$GITHUB_SHA" "$batch" "$out/linux/inputs.json" "${LINUX_SHA:?}" "$out/macos/inputs.json" "${MACOS_SHA:?}")
-    bash e2e/m0_obligation_evidence.sh "${args[@]}"
+    bash e2e/m0_obligation_evidence.sh "${args[@]}" || {
+      rc=$?
+      # Show the driver's first mismatch in the job, even when the runner
+      # captured stderr. Keep the full inputs and run pack in the artifact.
+      for step in controls transition negatives; do
+        report="target/e2e/m0_obligation_evidence/$batch/$step.json"
+        if test -f "$report"; then
+          jq -ac --arg step "$step" 'select(.first_mismatch != null) | {step:$step,first_mismatch}' "$report" >&2 ||
+            printf 'Unreadable report at %s\n' "$report" >&2
+        fi
+      done
+      exit "$rc"
+    }
     # An unrelated parent must fail before the transition. The runner
     # retains the pack and both unexecuted steps.
     rc=0

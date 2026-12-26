@@ -1,6 +1,8 @@
 //! Resolve each counterexample in a fresh directory. Keep the tested
 //! bytes apart from the altered copies and compare every verdict by ID.
 use super::*;
+#[path = "rejections.rs"]
+mod rejections;
 use frr_harness::{
     fixtures::{VerificationReport, default_fixtures_root, verify_permanent_fixtures},
     obligations::{
@@ -60,7 +62,7 @@ impl<'a> Batch<'a> {
         })
     }
 
-    fn receipt(&self, root: &Path, lane: &Lane, plant: &str) -> Result<(String, Vec<u8>)> {
+    fn receipt_date(lane: &Lane) -> Result<String> {
         let log = lane.text("log.jsonl")?;
         let first: Value = serde_json::from_str(log.lines().next().ok_or("empty log")?)?;
         let date = first["ts_utc"]
@@ -71,6 +73,11 @@ impl<'a> Batch<'a> {
             date.bytes().all(|b| b.is_ascii_digit() || b == b'-'),
             "invalid run date",
         )?;
+        Ok(date.to_owned())
+    }
+
+    fn receipt(&self, root: &Path, lane: &Lane, plant: &str) -> Result<(String, Vec<u8>)> {
+        let date = Self::receipt_date(lane)?;
         let mut tests = vec![];
         let mut artifacts = vec![];
         let mut attach = |key: &str, role: String, bytes: &[u8]| -> Result<()> {
@@ -242,27 +249,9 @@ pub(super) fn exercise(dir: &Path, lanes: &[Lane; 2], negative: bool) -> Result<
     )?;
     let mut checks = vec![];
     if negative {
-        for (name, expected) in [
-            (
-                "survived",
-                "inactive, invalid or surviving mutant mut-dr-13-midpoint",
-            ),
-            (
-                "inactive",
-                "inactive, invalid or surviving mutant mut-dr-13-midpoint",
-            ),
-            (
-                "swapped",
-                "inactive, invalid or surviving mutant mut-dr-13-midpoint",
-            ),
-            ("miscount", "test selection, outcomes or counts differ"),
-            ("wrong-po", "wrong PO or scope"),
-            (
-                "edited-output",
-                "invalid selection or incomplete run for typed_eq",
-            ),
-            ("second", "wrong PO or scope"),
-        ] {
+        let date = Batch::receipt_date(&lanes[0])?;
+        let path = format!("{RECEIPTS}/{date}-{}.json", lanes[0].host);
+        for (name, expected) in rejections::REJECTIONS {
             let report = batch.run(dir, name)?;
             let (po, control) = if name == "second" {
                 (OTHER, &live)
@@ -275,8 +264,8 @@ pub(super) fn exercise(dir: &Path, lanes: &[Lane; 2], negative: bool) -> Result<
             require(
                 !report.valid()
                     && report.invalid == 1
-                    && report.errors.len() == 1
-                    && observed.contains(expected)
+                    && report.errors == [format!("{po}: {path}: {expected}")]
+                    && observed == &format!("{path}: {expected}")
                     && report.results == actual,
                 &format!(
                     "{name}: expected only {po} rejected for {expected}, got {:?}",
