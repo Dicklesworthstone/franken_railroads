@@ -1,0 +1,75 @@
+{
+  "basis": "Retain the count period, the half-open tier, the provincial aggregate and the Mexican operator OD, including uncertain corridor matches.",
+  "facts": [
+    {
+      "support": "corridor",
+      "corridor": 5,
+      "from": 20120401,
+      "to": 20130401,
+      "trains": 898,
+      "ambiguous": false
+    },
+    {
+      "support": "tier",
+      "corridor": 5,
+      "as_of": 20130101,
+      "lower": 5,
+      "upper_exclusive": 10,
+      "ambiguous": true
+    },
+    {
+      "support": "canada",
+      "province": 35,
+      "from": 20210101,
+      "to": 20210201,
+      "tonnes": 1027,
+      "ambiguous": false
+    },
+    {
+      "support": "mexico",
+      "operator": 4,
+      "origin": 8,
+      "destination": 19,
+      "from": 20220101,
+      "to": 20230101,
+      "tonnes": 431,
+      "ambiguous": true
+    }
+  ],
+  "expected": [
+    {
+      "support": "corridor",
+      "corridor": 5,
+      "from": 20120401,
+      "to": 20130401,
+      "trains": 898,
+      "ambiguous": false
+    },
+    {
+      "support": "tier",
+      "corridor": 5,
+      "as_of": 20130101,
+      "lower": 5,
+      "upper_exclusive": 10,
+      "ambiguous": true
+    },
+    {
+      "support": "canada",
+      "province": 35,
+      "from": 20210101,
+      "to": 20210201,
+      "tonnes": 1027,
+      "ambiguous": false
+    },
+    {
+      "support": "mexico",
+      "operator": 4,
+      "origin": 8,
+      "destination": 19,
+      "from": 20220101,
+      "to": 20230101,
+      "tonnes": 431,
+      "ambiguous": true
+    }
+  ]
+}

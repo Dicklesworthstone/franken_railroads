@@ -1,0 +1,51 @@
+{
+  "basis": "Only the first county has a label. The 2023 segment revision is newer than its layer. Certain label error moves both categories by one.",
+  "facts": [
+    {
+      "kind": "county",
+      "county": 19013,
+      "vintage": 20221231,
+      "omission_ppm": 0,
+      "label_error_ppm": 1000000,
+      "osm_complete": true
+    },
+    {
+      "kind": "segment",
+      "segment": 1,
+      "county": 19013,
+      "as_of": 20211201,
+      "track_class": 4,
+      "control": 1
+    },
+    {
+      "kind": "segment",
+      "segment": 1,
+      "county": 19013,
+      "as_of": 20230101,
+      "track_class": 6,
+      "control": 3
+    },
+    {
+      "kind": "segment",
+      "segment": 2,
+      "county": 19015,
+      "as_of": 20211201,
+      "track_class": 4,
+      "control": 2
+    }
+  ],
+  "expected": [
+    {
+      "county": 19013,
+      "vintage": 20221231,
+      "osm_complete": true
+    },
+    {
+      "county": 19013,
+      "segment": 1,
+      "vintage": 20221231,
+      "track_class": 5,
+      "control": 2
+    }
+  ]
+}

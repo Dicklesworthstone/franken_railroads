@@ -1,0 +1,189 @@
+{
+  "basis": "Separate tracks at crossing 88. The combined record pools 7 + 11 = 18 and retains the primary timetable, track and signal fields. PTC-only secondary, primary under a continuation with a truthful Yes.",
+  "facts": [
+    {
+      "id": 1,
+      "crossing": 88,
+      "reporter": 4,
+      "filed_ms": 100,
+      "filing": {
+        "event": "report",
+        "year": 2024,
+        "operators": [
+          4
+        ],
+        "tracks": 1,
+        "flows": [
+          {
+            "movement": "through_day",
+            "count": 7,
+            "passenger": 0,
+            "timetable_mph": 20
+          }
+        ],
+        "weekly": false,
+        "seasonal": false,
+        "typical_mph": [
+          10,
+          15
+        ],
+        "warning_activation": false,
+        "equipment": {
+          "signal": true,
+          "ptc": true,
+          "continuation": true,
+          "ptc_yes_ppm": 0,
+          "filing_error_ppm": 0
+        }
+      }
+    },
+    {
+      "id": 2,
+      "crossing": 88,
+      "reporter": 7,
+      "filed_ms": 200,
+      "filing": {
+        "event": "report",
+        "year": 2024,
+        "operators": [
+          7
+        ],
+        "tracks": 1,
+        "flows": [
+          {
+            "movement": "through_day",
+            "count": 11,
+            "passenger": 0,
+            "timetable_mph": 65
+          }
+        ],
+        "weekly": false,
+        "seasonal": false,
+        "typical_mph": [
+          10,
+          15
+        ],
+        "warning_activation": false,
+        "equipment": {
+          "signal": false,
+          "ptc": true,
+          "continuation": false,
+          "ptc_yes_ppm": 0,
+          "filing_error_ppm": 0
+        }
+      }
+    },
+    {
+      "id": 3,
+      "crossing": 88,
+      "reporter": 4,
+      "filed_ms": 300,
+      "filing": {
+        "event": "combine",
+        "primary": 1,
+        "components": [
+          1,
+          2
+        ]
+      }
+    }
+  ],
+  "expected": [
+    {
+      "id": 1,
+      "crossing": 88,
+      "reporter": 4,
+      "filed_ms": 100,
+      "current": true,
+      "event": "report",
+      "batch": null,
+      "combined": false,
+      "operators": [
+        4
+      ],
+      "tracks": 1,
+      "daily": {
+        "through_day": 7,
+        "through_night": 0,
+        "switching": 0,
+        "transit": 0,
+        "passenger": 0,
+        "total": 7
+      },
+      "weekly": null,
+      "seasonal": false,
+      "count_year": 2024,
+      "highest_timetable_mph": 20,
+      "typical_mph": [
+        10,
+        15
+      ],
+      "warning_activation": false,
+      "tracksignaled": true
+    },
+    {
+      "id": 2,
+      "crossing": 88,
+      "reporter": 7,
+      "filed_ms": 200,
+      "current": true,
+      "event": "report",
+      "batch": null,
+      "combined": false,
+      "operators": [
+        7
+      ],
+      "tracks": 1,
+      "daily": {
+        "through_day": 11,
+        "through_night": 0,
+        "switching": 0,
+        "transit": 0,
+        "passenger": 0,
+        "total": 11
+      },
+      "weekly": null,
+      "seasonal": false,
+      "count_year": 2024,
+      "highest_timetable_mph": 65,
+      "typical_mph": [
+        10,
+        15
+      ],
+      "warning_activation": false,
+      "tracksignaled": false
+    },
+    {
+      "id": 3,
+      "crossing": 88,
+      "reporter": 4,
+      "filed_ms": 300,
+      "current": true,
+      "event": "combined",
+      "batch": null,
+      "combined": true,
+      "operators": [
+        4
+      ],
+      "tracks": 1,
+      "daily": {
+        "through_day": 18,
+        "through_night": 0,
+        "switching": 0,
+        "transit": 0,
+        "passenger": 0,
+        "total": 18
+      },
+      "weekly": null,
+      "seasonal": false,
+      "count_year": 2024,
+      "highest_timetable_mph": 20,
+      "typical_mph": [
+        10,
+        15
+      ],
+      "warning_activation": false,
+      "tracksignaled": true
+    }
+  ]
+}

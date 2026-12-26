@@ -1,0 +1,55 @@
+{
+  "basis": "A deliberately omitted true feature stays visible in the audit. A planted spurious map feature at the absent site has a negative audit label.",
+  "facts": [
+    {
+      "kind": "law",
+      "region": 2,
+      "feature": 1,
+      "omission_ppm": 1000000,
+      "position_mm": 0,
+      "false_positive_ppm": 1000000,
+      "visibility_ppm": 1000000
+    },
+    {
+      "kind": "site",
+      "site": 17,
+      "region": 2,
+      "feature": 1,
+      "position_mm": 95,
+      "present": true,
+      "unobstructed": true
+    },
+    {
+      "kind": "site",
+      "site": 18,
+      "region": 2,
+      "feature": 1,
+      "position_mm": 105,
+      "present": false,
+      "unobstructed": true
+    }
+  ],
+  "expected": [
+    {
+      "layer": "audit",
+      "site": 17,
+      "region": 2,
+      "feature": 1,
+      "present": true
+    },
+    {
+      "layer": "map",
+      "site": 18,
+      "region": 2,
+      "feature": 1,
+      "position_mm": 105
+    },
+    {
+      "layer": "audit",
+      "site": 18,
+      "region": 2,
+      "feature": 1,
+      "present": false
+    }
+  ]
+}

@@ -6,6 +6,7 @@ mod audit;
 mod episode;
 mod facts;
 mod joint;
+pub mod operators;
 mod profile;
 
 pub use crate::world::{

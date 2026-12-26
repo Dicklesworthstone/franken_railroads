@@ -1,0 +1,56 @@
+{
+  "basis": "Two freight miles, one switching mile and half a mile of other service across three provenance labels form one Class I system-month.",
+  "facts": [
+    {
+      "system": 4,
+      "class_i": true,
+      "month": 202603,
+      "hq_county": 17031,
+      "movement": "freight",
+      "mm": 3218688,
+      "employee_minutes": 40
+    },
+    {
+      "system": 4,
+      "class_i": true,
+      "month": 202603,
+      "hq_county": 19013,
+      "movement": "yard_switching",
+      "mm": 1609344,
+      "employee_minutes": 25
+    },
+    {
+      "system": 4,
+      "class_i": true,
+      "month": 202603,
+      "hq_county": 17019,
+      "movement": "other",
+      "mm": 804672,
+      "employee_minutes": 15
+    },
+    {
+      "system": 4,
+      "class_i": false,
+      "month": 202603,
+      "hq_county": 38017,
+      "movement": "freight",
+      "mm": 1609344,
+      "employee_minutes": 120
+    }
+  ],
+  "expected": [
+    {
+      "system": 4,
+      "month": 202603,
+      "hq_labels": [
+        17019,
+        17031,
+        19013
+      ],
+      "freight_miles_x1000": 2000,
+      "yard_miles_x1000": 1000,
+      "other_miles_x1000": 500,
+      "employee_minutes": 80
+    }
+  ]
+}

@@ -1,0 +1,63 @@
+{
+  "basis": "Cut 80000100 is the first eligible instant of the second public version. Two FCS contributions share a carrier, period and commodity.",
+  "facts": [
+    {
+      "kind": "public",
+      "carrier": 4,
+      "tariff": 10,
+      "from_ms": 0,
+      "until_ms": 80000100,
+      "cents": 5000,
+      "surcharge_cents": 300
+    },
+    {
+      "kind": "public",
+      "carrier": 4,
+      "tariff": 10,
+      "from_ms": 80000100,
+      "until_ms": 82000000,
+      "cents": 6000,
+      "surcharge_cents": 150
+    },
+    {
+      "kind": "negotiated",
+      "contract": {
+        "customer": 883931,
+        "cents": 4600
+      }
+    },
+    {
+      "kind": "fcs",
+      "carrier": 4,
+      "period": 202501,
+      "commodity": 11,
+      "tons": 9,
+      "receipts_cents": 600
+    },
+    {
+      "kind": "fcs",
+      "carrier": 4,
+      "period": 202501,
+      "commodity": 11,
+      "tons": 3,
+      "receipts_cents": 150
+    }
+  ],
+  "expected": [
+    {
+      "carrier": 4,
+      "tariff": 10,
+      "from_ms": 80000100,
+      "until_ms": 82000000,
+      "cents": 6000,
+      "surcharge_cents": 150
+    },
+    {
+      "carrier": 4,
+      "period": 202501,
+      "commodity": 11,
+      "tons": 12,
+      "receipts_cents": 750
+    }
+  ]
+}

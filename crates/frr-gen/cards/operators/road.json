@@ -1,0 +1,136 @@
+{
+  "basis": "Three road miles across two states. The second main contributes a track mile only. Two half-mile passing/crossover stretches aggregate to one mile. Include held equipment and operator freight gallons only.",
+  "facts": [
+    {
+      "kind": "track",
+      "reporter": 4,
+      "operator": 4,
+      "state": 17,
+      "class": 1,
+      "joint": false,
+      "track": "road",
+      "mm": 1609344
+    },
+    {
+      "kind": "track",
+      "reporter": 4,
+      "operator": 4,
+      "state": 19,
+      "class": 1,
+      "joint": false,
+      "track": "road",
+      "mm": 3218688
+    },
+    {
+      "kind": "track",
+      "reporter": 4,
+      "operator": 4,
+      "state": 19,
+      "class": 1,
+      "joint": false,
+      "track": "second_main",
+      "mm": 1609344
+    },
+    {
+      "kind": "track",
+      "reporter": 4,
+      "operator": 4,
+      "state": 19,
+      "class": 1,
+      "joint": false,
+      "track": "passing",
+      "mm": 804672
+    },
+    {
+      "kind": "track",
+      "reporter": 4,
+      "operator": 4,
+      "state": 19,
+      "class": 1,
+      "joint": false,
+      "track": "crossover",
+      "mm": 804672
+    },
+    {
+      "kind": "track",
+      "reporter": 4,
+      "operator": 7,
+      "state": 19,
+      "class": 1,
+      "joint": false,
+      "track": "yard_switching",
+      "mm": 1609344
+    },
+    {
+      "kind": "equipment",
+      "reporter": 4,
+      "held_by": 4,
+      "category": 5,
+      "count": 17
+    },
+    {
+      "kind": "equipment",
+      "reporter": 4,
+      "held_by": 7,
+      "category": 5,
+      "count": 12
+    },
+    {
+      "kind": "fuel",
+      "reporter": 4,
+      "consumed_by": 4,
+      "freight": true,
+      "gallons": 400
+    },
+    {
+      "kind": "fuel",
+      "reporter": 4,
+      "consumed_by": 4,
+      "freight": false,
+      "gallons": 200
+    }
+  ],
+  "expected": [
+    {
+      "schedule": 700,
+      "reporter": 4,
+      "class": 1,
+      "joint": false,
+      "miles_x1000": [
+        3000,
+        1000,
+        0,
+        1000,
+        0,
+        0
+      ]
+    },
+    {
+      "schedule": 702,
+      "reporter": 4,
+      "class": 1,
+      "joint": false,
+      "state": 17,
+      "road_miles_x1000": 1000
+    },
+    {
+      "schedule": 702,
+      "reporter": 4,
+      "class": 1,
+      "joint": false,
+      "state": 19,
+      "road_miles_x1000": 2000
+    },
+    {
+      "schedule": 710,
+      "reporter": 4,
+      "category": 5,
+      "count": 17
+    },
+    {
+      "schedule": 750,
+      "reporter": 4,
+      "freight_gallons": 400
+    }
+  ]
+}

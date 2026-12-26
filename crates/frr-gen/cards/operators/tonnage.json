@@ -1,0 +1,97 @@
+{
+  "basis": "One track-mile. Each 907184740 kg is a million short tons. Two consecutive B years move C to B. Twenty passenger millions also enter F. A second, host-maintained mile adds one freight million to 755 only.",
+  "facts": [
+    {
+      "kind": "track",
+      "reporter": 4,
+      "year": 2025,
+      "segment": 1,
+      "track": {
+        "class": 1,
+        "maintained_by": 4,
+        "track_mm": 1609344,
+        "usage": "line",
+        "carried": "C",
+        "prior": {
+          "year": 2024,
+          "kg_per_mm": 5443108440
+        },
+        "passenger_service": true
+      }
+    },
+    {
+      "kind": "movement",
+      "reporter": 4,
+      "year": 2025,
+      "segment": 1,
+      "operator": 4,
+      "mm": 1609344,
+      "locomotive_kg": 907184740,
+      "trailing_kg": 4535923700,
+      "passenger_kg": 18143694800,
+      "nonrevenue_kg": 0
+    },
+    {
+      "kind": "track",
+      "reporter": 4,
+      "year": 2025,
+      "segment": 2,
+      "track": {
+        "class": 5,
+        "maintained_by": 7,
+        "track_mm": 1609344,
+        "usage": "line",
+        "carried": null,
+        "prior": null,
+        "passenger_service": false
+      }
+    },
+    {
+      "kind": "movement",
+      "reporter": 4,
+      "year": 2025,
+      "segment": 2,
+      "operator": 4,
+      "mm": 1609344,
+      "locomotive_kg": 0,
+      "trailing_kg": 907184740,
+      "passenger_kg": 0,
+      "nonrevenue_kg": 0
+    }
+  ],
+  "expected": [
+    {
+      "schedule": 720,
+      "reporter": 4,
+      "year": 2025,
+      "category": "B",
+      "history_unsupported": false,
+      "track_miles_x1000": 1000,
+      "million_gtm_per_track_mile_x1000": 6000
+    },
+    {
+      "schedule": 720,
+      "reporter": 4,
+      "year": 2025,
+      "category": "F",
+      "history_unsupported": false,
+      "track_miles_x1000": 1000,
+      "million_gtm_per_track_mile_x1000": 20000
+    },
+    {
+      "schedule": 755,
+      "reporter": 4,
+      "year": 2025,
+      "freight_locomotive_kgtm": 1000,
+      "freight_trailing_kgtm": 6000,
+      "passenger_kgtm": 20000,
+      "nonrevenue_kgtm": 0,
+      "line104_kgtm": 27000
+    }
+  ],
+  "bnsf_2025_kgtm": {
+    "sum_of_four_class_products": 1119874460,
+    "line104": 1119892875,
+    "displayed_total_product": 1465062780
+  }
+}

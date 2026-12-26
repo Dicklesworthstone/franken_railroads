@@ -1,0 +1,123 @@
+{
+  "basis": "100 miles in three hours. System dwell is (10 + 20 + 20) / 3 hours. Two visits rank terminal 9 ahead of terminal 8. Exclude the run-through and the yard move.",
+  "facts": [
+    {
+      "kind": "week",
+      "reporter": "UP",
+      "publisher_label": 20191211,
+      "days": 127,
+      "revision": 1
+    },
+    {
+      "kind": "train",
+      "day": 0,
+      "train_type": 1,
+      "mm": 64373760,
+      "millis": 7200000,
+      "line_haul": true
+    },
+    {
+      "kind": "train",
+      "day": 0,
+      "train_type": 2,
+      "mm": 96560640,
+      "millis": 3600000,
+      "line_haul": true
+    },
+    {
+      "kind": "train",
+      "day": 0,
+      "train_type": 1,
+      "mm": 1609344,
+      "millis": 4800000,
+      "line_haul": false
+    },
+    {
+      "kind": "visit",
+      "day": 0,
+      "terminal": 8,
+      "start": "train_arrival",
+      "end": "train_departure",
+      "start_ms": 0,
+      "end_ms": 36000000,
+      "run_through": false,
+      "stored": false,
+      "bad_order": false,
+      "maintenance": false
+    },
+    {
+      "kind": "visit",
+      "day": 0,
+      "terminal": 9,
+      "start": "train_arrival",
+      "end": "train_departure",
+      "start_ms": 0,
+      "end_ms": 72000000,
+      "run_through": false,
+      "stored": false,
+      "bad_order": false,
+      "maintenance": false
+    },
+    {
+      "kind": "visit",
+      "day": 0,
+      "terminal": 9,
+      "start": "customer_release",
+      "end": "constructive_placement",
+      "start_ms": 0,
+      "end_ms": 72000000,
+      "run_through": false,
+      "stored": false,
+      "bad_order": false,
+      "maintenance": false
+    },
+    {
+      "kind": "visit",
+      "day": 0,
+      "terminal": 8,
+      "start": "train_arrival",
+      "end": "train_departure",
+      "start_ms": 0,
+      "end_ms": 900000,
+      "run_through": true,
+      "stored": false,
+      "bad_order": false,
+      "maintenance": false
+    }
+  ],
+  "expected": [
+    {
+      "reporter": "UP",
+      "publisher_label": 20191211,
+      "method": "UP-2019-12-02",
+      "days": 127,
+      "partial": false,
+      "revision": 1,
+      "release_cut_ms": 80000100
+    },
+    {
+      "train_type": null,
+      "mph_x1000": 33333
+    },
+    {
+      "train_type": 1,
+      "mph_x1000": 20000
+    },
+    {
+      "train_type": 2,
+      "mph_x1000": 60000
+    },
+    {
+      "terminal": null,
+      "hours_x1000": 16667
+    },
+    {
+      "terminal": 9,
+      "hours_x1000": 20000
+    },
+    {
+      "terminal": 8,
+      "hours_x1000": 10000
+    }
+  ]
+}

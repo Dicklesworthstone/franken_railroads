@@ -1,0 +1,58 @@
+{
+  "basis": "The selected joint incident spans two track miles over one route mile. Two obliged carriers reciprocally identify the other report. The third has no duty in this fixture.",
+  "facts": [
+    {
+      "incident": 8,
+      "exposure": 4,
+      "hazard_ppm": 250000,
+      "point_mm": 503001,
+      "gross_ton_miles": 200,
+      "track_mm": 3218688,
+      "route_mm": 1609344,
+      "position_error_mm": 0,
+      "density_error_ppm": 0,
+      "reporters": [
+        {
+          "carrier": 4,
+          "report_id": 17,
+          "obliged": true,
+          "basis": "track"
+        },
+        {
+          "carrier": 7,
+          "report_id": 18,
+          "obliged": true,
+          "basis": "route"
+        },
+        {
+          "carrier": 9,
+          "report_id": 19,
+          "obliged": false,
+          "basis": "route"
+        }
+      ]
+    }
+  ],
+  "expected": [
+    {
+      "carrier": 4,
+      "report_id": 17,
+      "references": [
+        18
+      ],
+      "point_mm": 503001,
+      "basis": "track",
+      "tons_per_mile": 100
+    },
+    {
+      "carrier": 7,
+      "report_id": 18,
+      "references": [
+        17
+      ],
+      "point_mm": 503001,
+      "basis": "route",
+      "tons_per_mile": 200
+    }
+  ]
+}

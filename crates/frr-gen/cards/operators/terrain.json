@@ -1,0 +1,72 @@
+{
+  "basis": "The pinned Shortline knots put the rail at 48 m along the bridge. The underlying surface descends to 28 m at midspan. The exposed points all have ground classification.",
+  "facts": [
+    {
+      "surface": {
+        "source": "shortline"
+      },
+      "samples_mm": [
+        10000000,
+        10100000,
+        10200000,
+        10300000
+      ],
+      "resolution_mm": 100,
+      "vertical_error_mm": 0
+    }
+  ],
+  "expected": [
+    {
+      "s_mm": 10000000,
+      "vertical_datum": "shortline-synthetic/v1",
+      "resolution_mm": 100,
+      "vertical_error_mm": 0,
+      "dem_mm": 48000,
+      "lidar": [
+        {
+          "class": "ground",
+          "z_mm": 48000
+        }
+      ]
+    },
+    {
+      "s_mm": 10100000,
+      "vertical_datum": "shortline-synthetic/v1",
+      "resolution_mm": 100,
+      "vertical_error_mm": 0,
+      "dem_mm": 38000,
+      "lidar": [
+        {
+          "class": "ground",
+          "z_mm": 38000
+        }
+      ]
+    },
+    {
+      "s_mm": 10200000,
+      "vertical_datum": "shortline-synthetic/v1",
+      "resolution_mm": 100,
+      "vertical_error_mm": 0,
+      "dem_mm": 28000,
+      "lidar": [
+        {
+          "class": "ground",
+          "z_mm": 28000
+        }
+      ]
+    },
+    {
+      "s_mm": 10300000,
+      "vertical_datum": "shortline-synthetic/v1",
+      "resolution_mm": 100,
+      "vertical_error_mm": 0,
+      "dem_mm": 38000,
+      "lidar": [
+        {
+          "class": "ground",
+          "z_mm": 38000
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,115 @@
+{
+  "basis": "First link apportions 30 exposure units per Class I carrier, one third in county 1. Carrier 1 also has 30 units in county 2. The branch is 25% in county 1. County 1 gets 10, 30, 40 and 10 gallons, county 2 gets 50, 60, 80 and 30.",
+  "facts": [
+    {
+      "kind": "fuel",
+      "carrier": 1,
+      "class": 1,
+      "inventory_year": 2023,
+      "activity_year": 2020,
+      "gallons": 60,
+      "mg_per_gallon": 10
+    },
+    {
+      "kind": "fuel",
+      "carrier": 2,
+      "class": 1,
+      "inventory_year": 2023,
+      "activity_year": 2020,
+      "gallons": 90,
+      "mg_per_gallon": 20
+    },
+    {
+      "kind": "fuel",
+      "carrier": 3,
+      "class": 1,
+      "inventory_year": 2023,
+      "activity_year": 2020,
+      "gallons": 120,
+      "mg_per_gallon": 30
+    },
+    {
+      "kind": "fuel",
+      "carrier": 4,
+      "class": 3,
+      "inventory_year": 2023,
+      "activity_year": 2020,
+      "gallons": 40,
+      "mg_per_gallon": 40
+    },
+    {
+      "kind": "link",
+      "link": 1,
+      "year": 2020,
+      "carriers": [
+        1,
+        2,
+        3
+      ],
+      "exposure": 90,
+      "length_mm": 300,
+      "clips": [
+        {
+          "county": 1,
+          "mm": 100
+        },
+        {
+          "county": 2,
+          "mm": 200
+        }
+      ]
+    },
+    {
+      "kind": "link",
+      "link": 2,
+      "year": 2020,
+      "carriers": [
+        1
+      ],
+      "exposure": 30,
+      "length_mm": 100,
+      "clips": [
+        {
+          "county": 2,
+          "mm": 100
+        }
+      ]
+    },
+    {
+      "kind": "link",
+      "link": 3,
+      "year": 2020,
+      "carriers": [
+        4
+      ],
+      "exposure": 3,
+      "length_mm": 100,
+      "clips": [
+        {
+          "county": 1,
+          "mm": 25
+        },
+        {
+          "county": 2,
+          "mm": 75
+        }
+      ]
+    }
+  ],
+  "expected": [
+    {
+      "county": 1,
+      "inventory_year": 2023,
+      "activity_year": 2020,
+      "gallons_x1000": 90000,
+      "emissions_mg": 2300
+    },
+    {
+      "county": 2,
+      "inventory_year": 2023,
+      "activity_year": 2020,
+      "gallons_x1000": 220000,
+      "emissions_mg": 5300
+    }
+  ]
+}

@@ -1,0 +1,203 @@
+[
+  {
+    "series": "puws",
+    "source": "SRC-US-061",
+    "citation": "STB Public Use Waybill Sample, 2024. §14.4 E088, R5 255–258.",
+    "input": "shipment.realized",
+    "support": "System",
+    "period": {
+      "Annual": {
+        "fiscal_close": [
+          12,
+          31
+        ]
+      }
+    },
+    "publication": "Annual release after the shipment cut. Private terms remain sealed.",
+    "transform": "Pool car counts and cents by bill. In waybill order take every second bill from the first for 1–4 cars and all larger bills. Expand by two or one. Show state, two-digit STCC and whole USD 1000 bands.",
+    "masking": true,
+    "parity_case": "puws_masking_fixture",
+    "fixture_sha256": "572c53742e8becc4b12d0bd068a98e7db99140b49ba5c141b7338a4e7d701692"
+  },
+  {
+    "series": "road",
+    "source": "SRC-US-032",
+    "citation": "STB R-1 (2025), schedules 700, 702, 710 and 750. §11.11 E087.",
+    "input": "road.annual",
+    "support": "System",
+    "period": {
+      "Annual": {
+        "fiscal_close": [
+          12,
+          31
+        ]
+      }
+    },
+    "publication": "Fiscal close, revised schedules use a new cut.",
+    "transform": "700 operating mileage by class and joint status in road, second main, other main, passing/crossover/turnout, way and yard order. 702 road only by state. 710 held equipment and 750 operator freight gallons. Miles to thousandths.",
+    "masking": false,
+    "parity_case": "r1_700_no_siding_inventory",
+    "fixture_sha256": "5a493254d84ceb3504953fef69bd4530d4249fd83d13ee7c425822d4b1d7e224"
+  },
+  {
+    "series": "tonnage",
+    "source": "SRC-US-032",
+    "citation": "STB R-1. BNSF 2025 SRC-US-094 printed pp. 73, 75 and 80. §14.4 r5.",
+    "input": "track.traffic",
+    "support": "System",
+    "period": {
+      "Annual": {
+        "fiscal_close": [
+          12,
+          31
+        ]
+      }
+    },
+    "publication": "Maintain category and previous density at each fiscal close. Leave unresolved history unclassified.",
+    "transform": "720 maintained classes 1–4. Reclassify at the second consecutive year in a new A–D bin with thresholds 20, 5 and 1 million GTM per track-mile. E switching, F passenger overlay. 755 operator by type in thousand GTM. Round after exact aggregation.",
+    "masking": false,
+    "parity_case": "r1_720_755_bnsf_residual",
+    "fixture_sha256": "1024a96d753fa197105f616def3cd903bdeb8280f16ab11aada9f4fa19b79631"
+  },
+  {
+    "series": "service",
+    "source": "SRC-US-041",
+    "citation": "49 CFR §1250.2(a)(1)–(2), 2025 edition. UP segment in fixtures/gauge/recipes/up-ep724-dwell/segment.toml.",
+    "input": "service.events",
+    "support": "System",
+    "period": {
+      "Weekly": {
+        "week_ends": 4
+      }
+    },
+    "publication": "Friday end, Monday is day zero. The calendar pins a separate cut for each partial or restated week.",
+    "transform": "Divide eligible line-haul miles by hours. Rank ten terminals by cars processed. Use all eligible visits for system dwell. UP label 2019-12-11 onward uses UP-2019-12-02. Earlier method unresolved. End-week assignment and precision are discovery rules.",
+    "masking": false,
+    "parity_case": "ep724_system_mean_16_2_3",
+    "fixture_sha256": "6e8248e1ae726a71b8576fc50f9ec349a0f574e6a03a2ffe16cf1aec3f020b0f"
+  },
+  {
+    "series": "train_miles",
+    "source": "SRC-US-028",
+    "citation": "FRA Form 55, §11.11 E085, ERR-2, CF-09 and MF-6.",
+    "input": "monthly.activity",
+    "support": "SystemMonth",
+    "period": "Monthly",
+    "publication": "Monthly export with corrections at separate cuts.",
+    "transform": "Class I freight, yard and other movement miles separately, employee minutes summed. HQ county labels are provenance only.",
+    "masking": false,
+    "parity_case": "form55_county_label_no_spatial_use",
+    "fixture_sha256": "bdfe9e3773375479927e5d1e73240ac18eabc375366b4de405df91c9bb8edd53"
+  },
+  {
+    "series": "tariffs",
+    "source": "SRC-US-095",
+    "citation": "RJC 100.2 and SRC-US-062 Freight Commodity Statistics. §14.4 B5 37–39, 478–489 and R5 260–265.",
+    "input": "published.terms",
+    "support": "System",
+    "period": "Irregular",
+    "publication": "Only terms effective at the release cut, start inclusive and expiry exclusive.",
+    "transform": "Sum FCS within carrier, period and commodity. Exclude private contracts and retain public surcharges.",
+    "masking": true,
+    "parity_case": "tariff_fcs_effective_at_cut",
+    "fixture_sha256": "fff8b5cf291b48ab3174df8dd779dcd5761a77e0adbde446bb2c64cd3a703390"
+  },
+  {
+    "series": "crossings",
+    "source": "SRC-US-021",
+    "citation": "FRA Form 71, SRC-US-022 history and SRC-US-024. July 2016 guide, Part I 21–22, Part II 1–6 and Appendix C.",
+    "input": "crossing.filing",
+    "support": "Point",
+    "period": "Irregular",
+    "publication": "Retain historical components, verification, block copies and restamps. Combine explicit filed versions only.",
+    "transform": "II.1 counts day and night through, switching and transit. Passenger overlaps. II.1.E weekly below one per day. II.2 reported year. II.3 timetable and typical, II.5 activation, II.6 signal response from equipment, PTC and error, independent of speed.",
+    "masking": false,
+    "parity_case": "form71_combined_18",
+    "fixture_sha256": "4b5753e431c21a2277c52c4afcd515cf89f13bbbfe386cae4dc2bd14c493883c"
+  },
+  {
+    "series": "incidents",
+    "source": "SRC-US-026",
+    "citation": "FRA Form 54 and §14.4 joint filing example under 49 CFR §225.23(c).",
+    "input": "incident.exposure",
+    "support": "Point",
+    "period": "Irregular",
+    "publication": "At each incident filing cut, using the declared reporter roster.",
+    "transform": "Selection probability is exposure times unit hazard capped at one. Draw separate bounded point and density errors by report and preserve the track or route basis. One linked ID per obliged carrier.",
+    "masking": false,
+    "parity_case": "form54_joint_operation_two_reports",
+    "fixture_sha256": "1e4b571d0d0d7d16a41c4162ddd5bc7821b1bb7d4bcdf35a48af7dc87afb35eb"
+  },
+  {
+    "series": "emissions",
+    "source": "SRC-US-069",
+    "citation": "EPA 2023 NEI rail methodology. §14.4 B4 294–305, C-B4-02.",
+    "input": "county.activity",
+    "support": "County",
+    "period": {
+      "Annual": {
+        "fiscal_close": [
+          12,
+          31
+        ]
+      }
+    },
+    "publication": "Earlier activity vintage and inventory-year fuel must remain separate.",
+    "transform": "Split exposure evenly among Class I carriers. Clip to county length, normalize per carrier and multiply by its gallons and factor. Class II and III weights use length. Output milligallons and mg.",
+    "masking": false,
+    "parity_case": "nei_even_split_class_i",
+    "fixture_sha256": "636c5f345d6ec9c3ccc584d7ef9f19659058ba28968870ccc627256c440e4a79"
+  },
+  {
+    "series": "terrain",
+    "source": "SRC-US-019",
+    "citation": "USGS 3DEP bare earth and lidar. §12.7, §14.4 and cards/profile-sl1-v1.toml.",
+    "input": "survey.profile",
+    "support": "Segment",
+    "period": "Irregular",
+    "publication": "Apply each survey at its declared release.",
+    "transform": "Linear terrain interpolation beneath bridges and above tunnels. Retain ambiguous culverts. Quantize heights half even at survey resolution with declared vertical offset and datum, omitting structural rail points.",
+    "masking": false,
+    "parity_case": "dem_bridge_deck_removed",
+    "fixture_sha256": "2b99382ae0ed0b925de6faffb535e093764c2eaf2747e8b4c34645c99cf7f1c6"
+  },
+  {
+    "series": "mapping",
+    "source": "SRC-OSM-001",
+    "citation": "OSM rail features and SRC-US-020 NAIP-style audit. §14.4 B4 882–891, CF-04. No real OSM features in this fixture.",
+    "input": "map.opportunity",
+    "support": "Segment",
+    "period": "Irregular",
+    "publication": "Snapshot and independent audit at the authorized vintage.",
+    "transform": "Region × type omission and bounded position law. False positives drawn on absent opportunities. Audit uses its own visibility channel and obstruction mask.",
+    "masking": false,
+    "parity_case": "osm_thinning_declared",
+    "fixture_sha256": "1a8d74c2809e149fb7c45b804fce942f702ed1ad5bf0988a1f418cfeafca1a72"
+  },
+  {
+    "series": "state_gis",
+    "source": "SRC-US-016",
+    "citation": "Iowa DOT rail lines and §13.6 labelled-region analogue, §14.4 B4 959–969.",
+    "input": "state.layer",
+    "support": "County",
+    "period": "Irregular",
+    "publication": "Use the most recent segment effective by the seeded county vintage.",
+    "transform": "Only seeded counties receive a completeness label. Omit with declared probability and displace erroneous class and control categories by one modulo 10 or 5.",
+    "masking": false,
+    "parity_case": "dot_gis_seeded_counties_only",
+    "fixture_sha256": "9f904c0f863ecf0a0fb23464ddd0d0d819617bac756dca67f80476239f076f60"
+  },
+  {
+    "series": "anchors",
+    "source": "SRC-US-071",
+    "citation": "Base-period STB docket counts, interval tiers, SRC-CA-005 Canadian and SRC-MX-003 Mexican aggregate analogues. §14.4 E089–095.",
+    "input": "dated.anchor",
+    "support": "Segment",
+    "period": "Irregular",
+    "publication": "Each anchor retains its dated support. Period ends are exclusive.",
+    "transform": "Keep corridor counts, tier limits, provincial and operator OD tonnes at their original supports. Preserve match ambiguity.",
+    "masking": false,
+    "parity_case": "anchors_own_support",
+    "fixture_sha256": "fc477f8eb737ef5e25659ef0aa71eb8742993bacca443e318bff56c715d002e2"
+  }
+]
