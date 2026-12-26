@@ -28,8 +28,8 @@ pub(super) struct Piece {
 impl Calendar<'_> {
     pub(super) fn check(self, regime: &HosRegime) -> Result<(), ProjectionError> {
         let pin = self.local.digest();
-        if self.epoch.calendar_rules() != pin ||
-            !match regime.calendar.zone {
+        if self.epoch.calendar_rules() != pin
+            || !match regime.calendar.zone {
                 CalendarZone::Fixed(id) => id == TzRef(pin),
                 CalendarZone::DutyStart => true,
                 CalendarZone::Unresolved(_) => false,
@@ -37,7 +37,9 @@ impl Calendar<'_> {
         {
             return Err(ProjectionError::Calendar);
         }
-        self.rules.rules_for(self.local).map_err(|_| ProjectionError::Calendar)?;
+        self.rules
+            .rules_for(self.local)
+            .map_err(|_| ProjectionError::Calendar)?;
         Ok(())
     }
 
@@ -55,13 +57,18 @@ impl Calendar<'_> {
             let at = self.epoch.at(tick).map_err(|_| err)?;
             let label = self.rules.local_at(at, self.local).map_err(|_| err)?;
             let date = label.date();
-            let month = Month { year: date.year(), month: date.month() };
+            let month = Month {
+                year: date.year(),
+                month: date.month(),
+            };
             let next = match (date.year(), date.month(), date.day()) {
                 (2009, 10, 1..=15) => CivilDate::new(2009, 10, 16),
                 (y, 12, _) => CivilDate::new(y.checked_add(1).ok_or(err)?, 1, 1),
                 (y, m, _) => CivilDate::new(y, m + 1, 1),
-            }.map_err(|_| err)?;
-            let delta = i128::from(next.days_since_unix_epoch() - date.days_since_unix_epoch()) * DAY
+            }
+            .map_err(|_| err)?;
+            let delta = i128::from(next.days_since_unix_epoch() - date.days_since_unix_epoch())
+                * DAY
                 - i128::from(label.time().millis_since_midnight());
             let transitions = zone.transitions();
             let first = transitions.partition_point(|t| t.at <= at);
@@ -71,7 +78,12 @@ impl Calendar<'_> {
             if until <= start {
                 return Err(err);
             }
-            pieces.push(Piece { from: start, to: until, month, date });
+            pieces.push(Piece {
+                from: start,
+                to: until,
+                month,
+                date,
+            });
             start = until;
         }
         Ok(pieces)

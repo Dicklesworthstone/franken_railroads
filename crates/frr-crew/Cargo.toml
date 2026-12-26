@@ -11,6 +11,10 @@ publish = false
 [package.metadata.frr]
 determinism = "D0"
 
+[features]
+mut-crew-securement-as-limbo = []
+mut-crew-per-employee-counter = []
+
 [dependencies]
 frr-core.workspace = true
 frr-regime.workspace = true

@@ -1,6 +1,44 @@
-//! Forward projection for the finite synthetic duty profile. Handover,
-//! securement, carrier interruptions and deadhead to an assignment count as
-//! duty. Waiting and deadhead toward release count as neither duty nor rest.
+//! Forward projection of one employee's factual journal. The independent
+//! verifier consumes the same schema and cannot use this classifier.
+//!
+//! Group activity by actual releases, split charges on the pinned civil
+//! calendar, and keep each threshold in integer milliseconds. The finite
+//! synthetic timetable used by existing freight plans follows below.
+mod calendar;
+mod classify;
+mod history;
+mod limits;
+mod rest;
+mod rolling;
+
+pub use calendar::{Calendar, Month};
+pub use classify::{Cause, Context, Facilities, Territory, project, try_project};
+pub use history::{Balance, DeclaredStart, Opening};
+pub use limits::{Account, Discretion, MonthKey, Monthly, Projection, evaluate};
+pub use rest::{Report, TourSummary};
+pub use rolling::Rolling;
+
+#[cfg(test)]
+mod tests;
+
+const HOUR: i128 = 3_600_000;
+const DAY: i128 = 24 * HOUR;
+
+/// A malformed journal never yields a partially usable set of counters.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ProjectionError {
+    Empty,
+    Employee,
+    Interval(usize),
+    Release(usize),
+    InvalidClause(crate::hos::ClauseId),
+    AmbiguousRule,
+    History,
+    Calendar,
+    UnsupportedRegime,
+    AmbiguousEvidence,
+}
+
 use crate::hos::synthetic::*;
 use frr_core::{key::EntityKindRegistry, time::Tick};
 

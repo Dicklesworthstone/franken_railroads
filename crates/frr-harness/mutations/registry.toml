@@ -2123,3 +2123,17 @@ package = "frr-authz"
 test = "truth_table"
 kills = ["ec5_payload_rc307_every_rung", "named_vectors_independent"]
 bead = "BD-0124"
+
+[[mutant]]
+id = "mut-crew-securement-as-limbo"
+package = "frr-crew"
+test = "lib:project::tests"
+kills = ["project::tests::securement_is_duty"]
+bead = "BD-0092.2"
+
+[[mutant]]
+id = "mut-crew-per-employee-counter"
+package = "frr-crew"
+test = "lib:project::tests"
+kills = ["project::tests::per_carrier_276"]
+bead = "BD-0092.2"
