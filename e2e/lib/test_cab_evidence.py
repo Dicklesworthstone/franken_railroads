@@ -36,6 +36,8 @@ class CabEvidence(unittest.TestCase):
         row = {"id": "milestone.M0.exit_uses", "class": "gate", "status": "fail",
                "current": False, "optional_unmet": []}
         env = envelope(c, dict(checks=[row]))
+        # Bare doctor's failing environment check carries RC-618 (frr-98u.4 owner ruling).
+        env["refusal"] = dict(code="RC-618", exit=4)
         env["next_actions"] = [action("doctor-plan", "frr doctor plan"),
                                action("exit-eval", "frr-harness exit-eval M0 --verify")]
 

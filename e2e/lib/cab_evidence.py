@@ -59,7 +59,7 @@ PLANTS = {
 CANARY = "synthetic-45-do-not-echo"
 DIAGNOSTIC = "frr: no frrd at M0; running read-only (mutating verbs are refused with RC-612)"
 OUTCOMES = {"unserved": (0, None), "refused": (4, "RC-612"), "release": (7, "RC-312"),
-            "usage": (2, None), "doctor": (4, None)}
+            "usage": (2, None), "doctor": (4, "RC-618")}
 ARTIFACT = "ok == true"
 
 
