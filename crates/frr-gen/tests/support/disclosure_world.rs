@@ -106,6 +106,7 @@ struct Mini {
     spec: WorldSpec,
     inputs: GenerationInputs,
     hazard: HazardCard,
+    private_shippers: Digest,
     seen: RefCell<Option<WorldStreams>>,
 }
 
@@ -146,6 +147,7 @@ impl Mini {
                 fitted: Some(d(5)),
             },
             hazard: card,
+            private_shippers: d(13),
             seen: RefCell::new(None),
         }
     }
@@ -246,7 +248,7 @@ impl TruthFamily for Mini {
                 },
                 shippers: ShipperPopulation {
                     sites: d(12),
-                    private: d(13),
+                    private: self.private_shippers,
                 },
                 assets: AssetAndConditionState {
                     assets: d(14),

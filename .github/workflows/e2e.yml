@@ -74,6 +74,12 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           rch exec -- cargo build --locked -p xtask -p frr-harness -p frr-cli -p frr-archive -p frr-bench --features frr-bench/native-store --bins
           rch exec -- cargo build --locked -p frr-gen --example shortline_meet
+          rch exec -- cargo build --locked -p xtask --example e2e_truth_mirror --features plant-truth-accessor
+          plant="$RUNNER_TEMP/e2e_truth_mirror_plant"
+          test ! -e "$plant"
+          cp -n "$CARGO_TARGET_DIR/debug/examples/e2e_truth_mirror" "$plant"
+          printf 'FRR_TRUTH_PLANT_BIN=%s\n' "$plant" >> "$GITHUB_ENV"
+          rch exec -- cargo build --locked -p xtask --example e2e_truth_mirror
           rch exec -- cargo build --release --locked -p xtask -p frr-harness -p frr-bench --bins
           # Several scripts drive integration-test binaries (core_fixtures,
           # amount_result, timescale, ...) and find them under the target dir.
@@ -87,6 +93,17 @@ jobs:
           ' "$RUNNER_TEMP/rt2-build.jsonl")"
           test -x "$rt2"
           printf 'FRR_RT2_BIN=%s\n' "$rt2" >> "$GITHUB_ENV"
+      - name: Verify the actor cannot read a private shipper under a clean seal
+        shell: bash
+        run: |
+          set -euo pipefail
+          rc=0
+          E2E_RUN_ID=plant-truth E2E_PLANT=truth_accessor bash e2e/gen_truth_mirror.sh || rc=$?
+          test "$rc" = 2
+          dir=target/e2e/gen_truth_mirror/plant-truth
+          jq -es 'last | .bead == "BD-0065" and .denominator == 6 and .passed == 2 and
+            .first_failing == "actor_truth_fetch" and .failed == 1 and .unexecuted == 3' "$dir/log.jsonl"
+          jq -e '.authorization_refused and .plant_active and .truth_obtained' "$dir/actor_truth_fetch.json"
       - name: Check native durability receipts and crash-cut controls
         shell: bash
         run: |

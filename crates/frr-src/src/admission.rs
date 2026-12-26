@@ -348,6 +348,8 @@ impl ReadGate {
 pub enum MemberRole {
     NarnLines,
     NarnNodes,
+    /// Monthly system totals. County labels are provenance only.
+    Form55TrainMiles,
 }
 
 /// One coordinated, immutable read of several admitted members.

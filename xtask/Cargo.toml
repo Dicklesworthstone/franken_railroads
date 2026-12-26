@@ -33,6 +33,8 @@ syn.workspace = true
 toml.workspace = true
 
 [features]
+# BD-0065. Exercise the actual private accessor on the actor's sealed handle.
+plant-truth-accessor = ["frr-gen/mut-seal-truth-accessor"]
 # BD-0058. Spike purity controls for target edges, hash order and nested state.
 mut-kernel-native-only = []
 mut-kernel-hashset-allowed = []
