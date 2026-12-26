@@ -20,6 +20,9 @@ pub struct ParseRefusal {
 pub trait Parser {
     type Row: CanonicalRow;
 
+    /// The source this adapter implements, independent of any offered snapshot.
+    fn source(&self) -> crate::SrcId;
+
     fn version(&self) -> ParserVersion;
 
     fn parse(

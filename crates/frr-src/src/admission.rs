@@ -85,7 +85,10 @@ impl SyntheticImport {
         parser: &P,
         mut parts: AdmissionParts,
     ) -> Result<(AdmissionReceipt, Interpretation), ImportError> {
-        if report.origin() != self.expected || report.schema() != &self.schema {
+        if report.origin() != self.expected
+            || report.schema() != &self.schema
+            || parser.source() != self.schema.source
+        {
             return Err(ImportError::WrongScope);
         }
         let bytes = report.payload();
@@ -101,6 +104,9 @@ impl SyntheticImport {
         let table = parser
             .parse(snapshot, &ReportBlob(raw, bytes))
             .map_err(ImportError::Parse)?;
+        if !table.verify() {
+            return Err(ImportError::WrongInterpretation);
+        }
         let interpretation = Interpretation {
             snapshot: snapshot.id(),
             parser: parser.version(),

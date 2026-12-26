@@ -145,6 +145,10 @@ struct Csv(u8);
 impl Parser for Csv {
     type Row = Line;
 
+    fn source(&self) -> SrcId {
+        src()
+    }
+
     fn version(&self) -> ParserVersion {
         ParserVersion(h(self.0))
     }
@@ -182,6 +186,7 @@ impl Parser for Csv {
 #[test]
 fn interpretation_on_reparse() {
     let snap = Snapshot::seal(manifest(TEN, BYTES));
+    assert_eq!(Csv(1).source(), snap.manifest().source);
     let before = snap.clone();
     let blobs = MemBlobs(BTreeMap::from([(
         BlobRef::for_bytes(BYTES),

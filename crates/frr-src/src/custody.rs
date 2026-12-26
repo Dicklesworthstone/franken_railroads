@@ -387,12 +387,20 @@ pub struct CanonicalTable<R> {
 
 impl<R: CanonicalRow> CanonicalTable<R> {
     pub fn new(rows: Vec<R>) -> Self {
-        let pairs: Vec<(Vec<u8>, ContentHash)> =
-            rows.iter().map(|r| (r.key(), r.row_hash())).collect();
         Self {
-            digest: table_digest(&pairs),
+            digest: Self::digest_of(&rows),
             rows,
         }
+    }
+
+    fn digest_of(rows: &[R]) -> TableDigest {
+        let pairs: Vec<_> = rows.iter().map(|r| (r.key(), r.row_hash())).collect();
+        table_digest(&pairs)
+    }
+
+    /// Check the binding again at an adapter boundary. Both fields are public.
+    pub fn verify(&self) -> bool {
+        self.digest == Self::digest_of(&self.rows)
     }
 }
 
