@@ -37,11 +37,21 @@ impl Index {
         coordinates_e4: &[[i32; 2]],
         filing_keys: &[String],
     ) -> Result<(), WorldError> {
-        for edge in &network.links {
-            let (a, b) = (edge.from.get(), edge.to.get());
+        // Screen the canonical graph that downstream readers receive. A
+        // second index of track details cannot substitute for its incidence.
+        let edges = network.graph.edges();
+        for &(_, from, to) in edges {
+            let (a, b) = (from.get(), to.get());
             if self.contains("adjacency", &format!("{}/{}", a.min(b), a.max(b))) {
                 return Err(invalid("real adjacency in generated topology"));
             }
+        }
+        if edges.iter().copied().ne(network
+            .links
+            .iter()
+            .map(|edge| (edge.id, edge.from, edge.to)))
+        {
+            return Err(invalid("generated graph and track endpoints disagree"));
         }
         for [lon, lat] in coordinates_e4 {
             if self.contains("coordinate", &format!("{lon}/{lat}")) {

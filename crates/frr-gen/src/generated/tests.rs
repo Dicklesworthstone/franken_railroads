@@ -50,14 +50,36 @@ fn real_fragment_mutant_refused() {
     }
     for (a, b) in [(348741, 348746), (348746, 348741)] {
         let mut altered = net.clone();
-        altered.links[0].from = AnchorId::new(a);
-        altered.links[0].to = AnchorId::new(b);
+        let (from, to) = (AnchorId::new(a), AnchorId::new(b));
+        let mut anchors = net.graph.anchors().to_vec();
+        anchors.extend([from, to]);
+        let mut edges = net.graph.edges().to_vec();
+        edges[0] = (net.links[0].id, from, to);
+        altered.graph = frr_net_schema::Graph::new(
+            net.graph.level(),
+            anchors,
+            edges,
+            net.graph.spans().to_vec(),
+        )
+        .unwrap();
+        // Even a stale set of track details cannot hide the graph fragment.
+        assert_eq!(
+            screen(&altered, &[]),
+            Err(invalid("real adjacency in generated topology"))
+        );
+        altered.links[0].from = from;
+        altered.links[0].to = to;
         for points in [&coord[..], &[]] {
             assert_eq!(
                 screen(&altered, points),
                 Err(invalid("real adjacency in generated topology"))
             );
         }
+        altered.graph = net.graph.clone();
+        assert_eq!(
+            screen(&altered, &[]),
+            Err(invalid("generated graph and track endpoints disagree"))
+        );
     }
     assert!(
         index

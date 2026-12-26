@@ -232,6 +232,17 @@ fn closure_rule_34() {
             .any(|r| r == "BD-0328")
     );
     assert_eq!(rule["crates"]["workspace_checked"], true);
+    let entries = rule["crates"]["present_checked"].as_array().unwrap();
+    let root = entries
+        .iter()
+        .find(|e| e["root"] == "BD-0328" && e["package"] == "frr-gen")
+        .expect("absent packages are reported, never counted as passing");
+    assert_eq!(root["passed"], true);
+    let closure = root["workspace_closure"].as_array().unwrap();
+    assert!(closure.iter().any(|p| p == "frr-net-schema"));
+    for forbidden in ["frr-net", "frr-ingest", "frr-infer", "frr-src"] {
+        assert!(closure.iter().all(|p| p != forbidden), "{root}");
+    }
 }
 
 #[derive(Default)]
@@ -251,7 +262,7 @@ impl<'ast> Visit<'ast> for RuntimeNames {
 
 #[test]
 fn no_runtime_types_named() {
-    for path in ["world.rs", "generated/tables.rs"] {
+    for path in ["world.rs", "generated.rs", "generated/tables.rs"] {
         let code = fs::read_to_string(repo().join("crates/frr-gen/src").join(path)).unwrap();
         let mut scanner = RuntimeNames::default();
         scanner.visit_file(&syn::parse_file(&code).unwrap());
