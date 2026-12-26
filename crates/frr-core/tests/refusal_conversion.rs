@@ -76,9 +76,11 @@ fn expected_conversion_rows() -> Vec<(u16, RcFamily, ExitCode, RetryClass)> {
     rows
 }
 
-/// Rows added after BDX-0010 by an owner ruling, neither seeded by BD-0014 nor converted here:
-/// RC-618 "environment check failed" (BD-0055, frr-98u.4), actor- and caller-disclosed.
-const OWNER_RULING_ROWS: &[u16] = &[618];
+/// Rows added after BDX-0010 by an owner ruling, neither seeded by BD-0014 nor converted here.
+/// Both are actor- and caller-disclosed:
+/// - RC-275 "committed snapshot cannot be interpreted" (BD-0032.1, frr-880.1.1)
+/// - RC-618 "environment check failed" (BD-0055, frr-98u.4)
+const OWNER_RULING_ROWS: &[u16] = &[275, 618];
 
 /// The 75 BD-0014 seeded actor-facing codes prior to BDX-0010.
 const BD0014_ACTOR_CODES: &[u16] = &[
@@ -525,7 +527,10 @@ fn actor_list_excludes_private() {
             expected_actor.insert(c);
         }
     }
-    assert!(actor_set.contains(&618), "RC-618 is actor-disclosed");
+    assert!(
+        OWNER_RULING_ROWS.iter().all(|c| actor_set.contains(c)),
+        "RC-275 and RC-618 are actor-disclosed"
+    );
     assert!(
         !actor_set.contains(&543),
         "RC-543 internal fault is bug_report-only like RC-522..524"
