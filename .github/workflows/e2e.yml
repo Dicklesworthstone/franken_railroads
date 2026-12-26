@@ -250,7 +250,11 @@ jobs:
             limit=900
             # m1_bundle_bench took 1284 s in run 51705542183; it measures a benchmark.
             [ "$name" = m1_bundle_bench ] && limit=1800
-            timeout "$limit" bash "$path" > "$RUNNER_TEMP/e2e-logs/$name.log" 2>&1
+            # BD-0057: the launcher owns affinity. The kernel spike refuses an
+            # unnamed allocation (usage exit 2 in run 51900619120), so pin it.
+            pin=()
+            [ "$name" = kernel_spike_throughput ] && pin=(env BENCH_ALLOCATION=cores=3 taskset -c 3)
+            timeout "$limit" "${pin[@]}" bash "$path" > "$RUNNER_TEMP/e2e-logs/$name.log" 2>&1
             rc=$?
             secs=$(( $(date +%s) - start ))
             printf '%s\t%s\t%s\n' "$name" "$rc" "$secs" >> "$summary"
@@ -316,7 +320,10 @@ jobs:
               if [ "$name" = m0_gate_kern1 ]; then
                 gate_env=("E2E_RUN_ID=plant-$plant")
               fi
-              env "${gate_env[@]}" E2E_PLANT="$plant" timeout 900 bash "e2e/$name.sh" > "$RUNNER_TEMP/e2e-logs/$name.plant-$plant.log" 2>&1
+              pin=()
+              [ "$name" = kernel_spike_throughput ] && pin=(taskset -c 3)
+              [ "$name" = kernel_spike_throughput ] && gate_env+=("BENCH_ALLOCATION=cores=3")
+              env "${gate_env[@]}" E2E_PLANT="$plant" timeout 900 "${pin[@]}" bash "e2e/$name.sh" > "$RUNNER_TEMP/e2e-logs/$name.plant-$plant.log" 2>&1
               rc=$?
               echo "| $name | $plant | $rc |" >> "$GITHUB_STEP_SUMMARY"
               echo "[e2e-plant] $name $plant exit=$rc free=${free_mib}M"
