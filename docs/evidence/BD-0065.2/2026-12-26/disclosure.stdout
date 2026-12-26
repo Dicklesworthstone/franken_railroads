@@ -1,0 +1,68 @@
+running 12 tests
+test batch_incremental_parity ... ok
+test budget_exceeded_refuses ... ok
+test disclosure_names_operator ... ok
+test frame_metering_scales_with_operators_and_failed_frames_are_atomic ... ok
+test joint_check_flags_permutation ... ok
+test mask_audit_joins_releases_tariff_dates_and_read_sets ... ok
+test other_arm_prefix_fails ... ok
+test prefix_binds_each_event_and_batch_binds_row_boundaries ... ok
+test public_delayed_oracle_and_frozen_evidence ... ok
+test render_from_future_event_fails ... ok
+test unpinned_and_out_of_scope ... ok
+test unverified_semantics_discovery_only ... ok
+
+successes:
+
+---- batch_incremental_parity stdout ----
+Restatement after move-only restart matches batch totals, 22/3 then 20/2. Prior release frozen and out-of-scope 400 excluded.
+
+---- budget_exceeded_refuses stdout ----
+Failed materialization charged with no issued payload. A restart cannot reset the cap.
+
+---- disclosure_names_operator stdout ----
+Operator identity required both when decoding a batch contract and when registering the operator.
+
+---- frame_metering_scales_with_operators_and_failed_frames_are_atomic stdout ----
+Rejected frame left no partial update. 1 and 199 observations required the same 6 meter calls; 30% passes, 31% breaches, unknown denominator refused.
+
+---- joint_check_flags_permutation stdout ----
+Across two clusters 4/4 vs 0/4 became 0/4 vs 4/4. All eight choices changed, two ineligible and two missing stayed fixed.
+
+---- mask_audit_joins_releases_tariff_dates_and_read_sets stdout ----
+Both releases were 2-anonymous in isolation. Stable-ID join reduced to one, tariff expiry and replayed approval refused. Read-set attribution retained.
+
+---- other_arm_prefix_fails stdout ----
+Same world, two arms. Foreign evaluator, substituted prefix, delivery and changed-arm restart refused.
+
+---- prefix_binds_each_event_and_batch_binds_row_boundaries stdout ----
+Clock, order, key, instant, schema, scope, read set, bytes and row boundaries are bound.
+
+---- public_delayed_oracle_and_frozen_evidence stdout ----
+Evidence cut, delayed actor, publication clock, privileged oracle and recipient scope checked on a shared world.
+
+---- render_from_future_event_fails stdout ----
+Future event at and beyond exclusive cut refused atomically. Retried prefix contained only the committed row.
+
+---- unpinned_and_out_of_scope stdout ----
+Unpinned and unregistered refused. Sole registered interval rendered at most once.
+
+---- unverified_semantics_discovery_only stdout ----
+Mask disclosure is labelled, missing and incorrect filing controls cannot qualify, independent known answer matched.
+
+
+successes:
+    batch_incremental_parity
+    budget_exceeded_refuses
+    disclosure_names_operator
+    frame_metering_scales_with_operators_and_failed_frames_are_atomic
+    joint_check_flags_permutation
+    mask_audit_joins_releases_tariff_dates_and_read_sets
+    other_arm_prefix_fails
+    prefix_binds_each_event_and_batch_binds_row_boundaries
+    public_delayed_oracle_and_frozen_evidence
+    render_from_future_event_fails
+    unpinned_and_out_of_scope
+    unverified_semantics_discovery_only
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s

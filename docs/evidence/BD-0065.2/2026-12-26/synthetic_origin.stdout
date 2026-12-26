@@ -1,0 +1,22 @@
+running 2 tests
+test cadence_cost_reported ... ok
+test waybill::synthetic_origin_absorbing ... ok
+
+successes:
+
+---- cadence_cost_reported stdout ----
+operator 0101010101010101010101010101010101010101010101010101010101010101 0.002521416 core-seconds, 1024 rows, 8184 bytes
+operator 0202020202020202020202020202020202020202020202020202020202020202 0.002291417 core-seconds, 1024 rows, 8184 bytes
+operator 0303030303030303030303030303030303030303030303030303030303030303 0.002262959 core-seconds, 1024 rows, 8184 bytes
+MIRROR_CPU_PROFILE {"world":"05856aec32a7bfeacdbd5c4c80d7cfc5dbb234301a3b975901155c3bfd1e7213","arm":"0101010101010101010101010101010101010101010101010101010101010101","run_namespace":"2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c","operators":{"0101010101010101010101010101010101010101010101010101010101010101":{"accumulator_ns":1238457,"materialization_ns":1282959,"events":1024,"reports":1,"rows":1024,"bytes":8184},"0202020202020202020202020202020202020202020202020202020202020202":{"accumulator_ns":1231917,"materialization_ns":1059500,"events":1024,"reports":1,"rows":1024,"bytes":8184},"0303030303030303030303030303030303030303030303030303030303030303":{"accumulator_ns":1217667,"materialization_ns":1045292,"events":1024,"reports":1,"rows":1024,"bytes":8184}},"mirror_core_ns":9223584,"episode_core_ns":11198041,"budget_exhausted":false}
+KILL-GEN-2 diagnostic 9223584/11198041 on a mirror-heavy fixture. This is not the registered episode workload.
+
+---- waybill::synthetic_origin_absorbing stdout ----
+Same source bytes, table and interpretation. Different admission ids. Real CAS advanced, synthetic CAS, Calibrate, Validate and Monitor refused with RC-254.
+
+
+successes:
+    cadence_cost_reported
+    waybill::synthetic_origin_absorbing
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s

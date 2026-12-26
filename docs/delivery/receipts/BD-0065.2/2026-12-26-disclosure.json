@@ -1,0 +1,130 @@
+{
+  "bead": "BD-0065.2",
+  "kind": "unit_tests",
+  "date": "2026-12-26",
+  "commit": "262f0f1ffe7970405d02eb55203231aa64108a8d",
+  "lane": "aarch64-macos",
+  "runner": null,
+  "run_dir_digest": null,
+  "summary": {
+    "profile": "debug",
+    "episode_profile": {
+      "world": "05856aec32a7bfeacdbd5c4c80d7cfc5dbb234301a3b975901155c3bfd1e7213",
+      "arm": "0101010101010101010101010101010101010101010101010101010101010101",
+      "run_namespace": "2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c",
+      "operators": {
+        "0101010101010101010101010101010101010101010101010101010101010101": {
+          "accumulator_ns": 1238457,
+          "materialization_ns": 1282959,
+          "events": 1024,
+          "reports": 1,
+          "rows": 1024,
+          "bytes": 8184
+        },
+        "0202020202020202020202020202020202020202020202020202020202020202": {
+          "accumulator_ns": 1231917,
+          "materialization_ns": 1059500,
+          "events": 1024,
+          "reports": 1,
+          "rows": 1024,
+          "bytes": 8184
+        },
+        "0303030303030303030303030303030303030303030303030303030303030303": {
+          "accumulator_ns": 1217667,
+          "materialization_ns": 1045292,
+          "events": 1024,
+          "reports": 1,
+          "rows": 1024,
+          "bytes": 8184
+        }
+      },
+      "mirror_core_ns": 9223584,
+      "episode_core_ns": 11198041,
+      "budget_exhausted": false
+    },
+    "measurement": "Shortline cadence diagnostic with three 1,024-row operators, outside the KILL-GEN-2 registered workload",
+    "meter": "thread CPU nanoseconds",
+    "mirror_share": {
+      "numerator_ns": 9223584,
+      "denominator_ns": 11198041
+    }
+  },
+  "tests": [
+    {
+      "name": "disclosure::batch_incremental_parity",
+      "verdict": "pass"
+    },
+    {
+      "name": "disclosure::budget_exceeded_refuses",
+      "verdict": "pass"
+    },
+    {
+      "name": "disclosure::disclosure_names_operator",
+      "verdict": "pass"
+    },
+    {
+      "name": "disclosure::frame_metering_scales_with_operators_and_failed_frames_are_atomic",
+      "verdict": "pass"
+    },
+    {
+      "name": "disclosure::joint_check_flags_permutation",
+      "verdict": "pass"
+    },
+    {
+      "name": "disclosure::mask_audit_joins_releases_tariff_dates_and_read_sets",
+      "verdict": "pass"
+    },
+    {
+      "name": "disclosure::other_arm_prefix_fails",
+      "verdict": "pass"
+    },
+    {
+      "name": "disclosure::prefix_binds_each_event_and_batch_binds_row_boundaries",
+      "verdict": "pass"
+    },
+    {
+      "name": "disclosure::public_delayed_oracle_and_frozen_evidence",
+      "verdict": "pass"
+    },
+    {
+      "name": "disclosure::render_from_future_event_fails",
+      "verdict": "pass"
+    },
+    {
+      "name": "disclosure::unpinned_and_out_of_scope",
+      "verdict": "pass"
+    },
+    {
+      "name": "disclosure::unverified_semantics_discovery_only",
+      "verdict": "pass"
+    },
+    {
+      "name": "synthetic_origin::cadence_cost_reported",
+      "verdict": "pass"
+    },
+    {
+      "name": "synthetic_origin::waybill::synthetic_origin_absorbing",
+      "verdict": "pass"
+    }
+  ],
+  "artifacts": [
+    {
+      "role": "disclosure.stdout",
+      "path": "docs/evidence/BD-0065.2/2026-12-26/disclosure.stdout",
+      "sha256": "sha256:b91465f0e16f1de027b93afe9223d1dfbaac386cfed1469f34b2ebac257d2082",
+      "exit_code": 0
+    },
+    {
+      "role": "synthetic_origin.stdout",
+      "path": "docs/evidence/BD-0065.2/2026-12-26/synthetic_origin.stdout",
+      "sha256": "sha256:4488084e9dc9ebb279fa3a3fbdbdaf93044fccae6548f1f24e703b20dedfba1f",
+      "exit_code": 0
+    }
+  ],
+  "rch": {
+    "worker": "mac-mini-max",
+    "build_id": "30168639152381587",
+    "receipt_root": "9b493020a273a6c4b6a81355e5193d5b1cbe2b9b66848323ad7b0c5541740b3f",
+    "content_root": "f7b26b72ef6288fefe94cae2a0c0bef18ba11af4317ebb8fcf50fc170a842a3b"
+  }
+}
