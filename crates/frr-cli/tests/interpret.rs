@@ -72,7 +72,8 @@ fn interpret_verb_exits() {
     let refusal = &err["refusal"];
     assert_eq!(err["event"], ok["event"]);
     assert_eq!(refusal["code"], "RC-275");
-    assert!(refusal["repair"].is_null());
+    // The Cab carries the registered schema name even when repair is unavailable.
+    assert_eq!(refusal["repair"], "none");
     assert_eq!(err["next_actions"], serde_json::json!([]));
     assert_eq!(refusal["family"], "Evidence");
     assert_eq!(refusal["exit"], 3);
@@ -99,6 +100,8 @@ fn fixture_scope_is_read_only() {
     ] {
         let env = run(&["--snapshot", s, "--parser", p], 3);
         assert_eq!(env["data"]["parse_refusal"]["code"], "RC-275");
+        assert_eq!(env["refusal"]["repair"], "none");
+        assert_eq!(env["next_actions"], serde_json::json!([]));
         assert!(env["data"]["parse_refusal"]["row"].is_null());
     }
     assert_eq!(run(&[], 4)["refusal"]["code"], "RC-612");

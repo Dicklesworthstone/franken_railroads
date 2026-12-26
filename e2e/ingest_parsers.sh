@@ -15,10 +15,12 @@ read_pin() {
 input="$(read_pin input)"
 malformed="$(read_pin malformed)"
 root="$(cat "$base/expected.digest")"
+repair=none
 case "${E2E_PLANT:-}" in
     "") ;;
     wrong_root) root="$(printf '%064d' 0)" ;;
     accepted_malformed) malformed="$input" ;;
+    wrong_repair) repair=repair_available ;;
     *) echo "unknown ingest plant" >&2; exit 4 ;;
 esac
 # Only fixed-format content digests may enter the JSON plan.
@@ -33,7 +35,7 @@ e2e_plan --spec - < <(printf '%s\n' '{
     {"step":"framework.fixture_parser","kind":"cab_step","required":true,"expected_exit":0,
      "predicate":"data.synthetic == true && data.admitted == false && data.interpretation.snapshot == \"'"$input"'\" && data.interpretation.schema.source == \"SRC-US-066\" && data.interpretation.schema.major == 0 && data.interpretation.schema.minor == 1 && len(data.interpretation.parser) == 64 && data.interpretation.canonical == \"'"$root"'\" && len(data.interpretation_id) == 64"},
     {"step":"refusal.malformed_snapshot","kind":"cab_step","required":true,"expected_exit":3,"expected_refusal":"RC-275",
-     "predicate":"refusal.family == \"Evidence\" && refusal.retry.kind == \"never\" && data.parse_refusal.code == \"RC-275\" && data.parse_refusal.row == 2 && data.parse_refusal.detail == \"usd: unit conversion overflow or forbidden rounding\""}
+     "predicate":"refusal.family == \"Evidence\" && refusal.retry.kind == \"never\" && refusal.repair == \"'"$repair"'\" && len(next_actions) == 0 && data.parse_refusal.code == \"RC-275\" && data.parse_refusal.row == 2 && data.parse_refusal.detail == \"usd: unit conversion overflow or forbidden rounding\""}
   ]
 }')
 e2e_cab_step framework.fixture_parser -- "$frr" --robot src interpret --snapshot "$input" --parser fixture.freight.v1
