@@ -388,3 +388,111 @@ fn harn1_record_present_subject_pass_accepted() {
         decision.genuine_pass, decision.expected_red
     );
 }
+
+/// Use a synthetic filing over the actual live report so the CLI test also
+/// runs in source archives. Hosted CI separately replays the original filing
+/// from the original commit without changing a byte of the gate record.
+#[test]
+fn report_verification_binds_both_inventory_digests() {
+    use frr_harness::{
+        criteria::{CRITERIA_TOML, sha256_hex},
+        harn1::run_cli_args,
+    };
+    let temp =
+        Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("harn1-inputs-{}", std::process::id()));
+    fs::create_dir_all(&temp).unwrap();
+    let path = |name: &str| temp.join(name).display().to_string();
+    let original = load_filed_record();
+    let mut filing: toml::Table =
+        toml::from_str(original.split("+++").nth(1).expect("record front matter")).unwrap();
+    let mut report = live_week1_report().clone();
+    let inventory = CriterionInventory::load_builtin().unwrap();
+    let criteria = path("input.toml");
+    fs::write(&criteria, CRITERIA_TOML).unwrap();
+    for row in filing["measured"].as_array_mut().unwrap() {
+        let count = match row["name"].as_str().unwrap() {
+            "GenuinePass" => report.genuine_pass_count,
+            "ExpectedRed" => report.expected_red_count,
+            "Defect" => report.defect_count,
+            _ => continue,
+        };
+        row["value"] = toml::Value::String(count.to_string());
+    }
+    // Change the input without changing its semantics. Neither binding
+    // alone suffices even when the lane digest, counts and verdict agree.
+    let altered = format!("{CRITERIA_TOML}\n");
+    let alternate = sha256_hex(altered.as_bytes());
+    let file_digest = inventory.digest_sha256();
+    let lane = match report.host_lane.lane_id.as_str() {
+        "x86_64-linux" => "x86_64_linux_sha256",
+        "aarch64-macos" => "aarch64_macos_sha256",
+        _ => {
+            // This is a CLI fixture on a non-reference host.
+            report.host_lane.lane_id = "x86_64-linux".into();
+            "x86_64_linux_sha256"
+        }
+    };
+    let mut args = vec![
+        "verify-report".to_string(),
+        "--report".into(),
+        path("report.json"),
+        "--record".into(),
+        path("fixture.md"),
+        "--out".into(),
+        path("result.json"),
+        "--criteria".into(),
+        criteria.clone(),
+    ];
+    for (case, input_hash, report_hash, bytes, expected) in [
+        ("exact", file_digest, file_digest, CRITERIA_TOML, true),
+        (
+            "tampered file",
+            file_digest,
+            file_digest,
+            altered.as_str(),
+            false,
+        ),
+        (
+            "report differs",
+            file_digest,
+            alternate.as_str(),
+            CRITERIA_TOML,
+            false,
+        ),
+        (
+            "filing differs",
+            alternate.as_str(),
+            file_digest,
+            CRITERIA_TOML,
+            false,
+        ),
+    ] {
+        fs::write(&criteria, bytes).unwrap();
+        report.integrity.criteria_digest_sha256 = report_hash.to_string();
+        let payload = serde_json::to_vec_pretty(&report).unwrap();
+        fs::write(path("report.json"), &payload).unwrap();
+        filing["evidence"][lane] = toml::Value::String(format!("sha256:{}", sha256_hex(&payload)));
+        filing["inputs"].as_array_mut().unwrap()[0] =
+            toml::Value::String(format!("sha256:{input_hash}"));
+        let text = format!("+++\n{}+++\n", toml::to_string(&filing).unwrap());
+        fs::write(path("fixture.md"), text).unwrap();
+        let (rc, _, err) = run_cli_args(&args);
+        assert_eq!(rc, if expected { 0 } else { 2 }, "{case}: {err}");
+        let result: serde_json::Value =
+            serde_json::from_slice(&fs::read(path("result.json")).unwrap()).unwrap();
+        for key in [
+            "digest_matches",
+            "counts_match",
+            "verdict_matches",
+            "lanes_cited_ok",
+        ] {
+            assert_eq!(result[key], true, "{case}: {result}");
+        }
+        assert_eq!(result["criteria_match"], expected, "{case}: {result}");
+        eprintln!("harn1 {case}: criteria_match={expected} rc={rc}");
+    }
+    args.extend(["--criteria".into(), path("input.toml")]);
+    assert_eq!(run_cli_args(&args).0, 2);
+    args.truncate(args.len() - 3);
+    assert_eq!(run_cli_args(&args).0, 2);
+}

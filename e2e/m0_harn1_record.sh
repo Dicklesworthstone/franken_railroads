@@ -16,6 +16,7 @@
 #
 # Inputs:
 #   $1 or W0_WEEK1_REPORT  path to BD-0047.4's week1_report.json (required; missing fails step 1)
+#   W0_WEEK1_CRITERIA      matching criteria.toml from the filed revision (default embedded inventory)
 #   FRR_HARNESS_BIN        default <CARGO_TARGET_DIR or repo/target>/debug/frr-harness
 #   XTASK_BIN              default <CARGO_TARGET_DIR or repo/target>/debug/xtask
 #   H1_RECORD_REL          optional override of record path (default docs/delivery/gates/GATE-HARN-1/2026-12-02-week1-harness.md)
@@ -113,7 +114,7 @@ with open(dst, "w", encoding="utf-8") as f:
     ;;
 esac
 
-P1='report_provided == true && report_parsed == true && digest_matches == true && counts_match == true && verdict_matches == true && lanes_cited_ok == true'
+P1='report_provided == true && report_parsed == true && digest_matches == true && criteria_match == true && counts_match == true && verdict_matches == true && lanes_cited_ok == true'
 P2='gate == "GATE-HARN-1" && check == "week1-harness" && date_ok == true && verdict_ok == true && counts_sum_ok == true && template_ok == true'
 P3='violations == 0'
 P4='consumer == "BD-0012" && gate == "GATE-HARN-1" && required_outcome_pass == true && cites_exact_record == true && use_ok == true'
@@ -124,20 +125,17 @@ w0_plan BD-0293 \
   ledger_check target/ledger-check/report.json "$P3" \
   bd0012_use step4/bd0012_use.json "$P4"
 
+set -- --repo "$W0_REPO" --record "$RECORD_REL" --out step1/run_report.json
 if [ -n "$REPORT_PATH" ]; then
-  w0_artifact_step run_report step1/run_report.json "$P1" -- \
-    "$HARNESS" harn1 verify-report \
-    --repo "$W0_REPO" \
-    --record "$RECORD_REL" \
-    --report "$REPORT_PATH" \
-    --out step1/run_report.json
-else
-  w0_artifact_step run_report step1/run_report.json "$P1" -- \
-    "$HARNESS" harn1 verify-report \
-    --repo "$W0_REPO" \
-    --record "$RECORD_REL" \
-    --out step1/run_report.json
+  set -- "$@" --report "$REPORT_PATH"
 fi
+case "${W0_WEEK1_CRITERIA:-}" in
+  "") ;;
+  /*) set -- "$@" --criteria "$W0_WEEK1_CRITERIA" ;;
+  *)  set -- "$@" --criteria "$CALLER_PWD/$W0_WEEK1_CRITERIA" ;;
+esac
+w0_artifact_step run_report step1/run_report.json "$P1" -- \
+  "$HARNESS" harn1 verify-report "$@"
 
 w0_artifact_step record_fields step2/record_fields.json "$P2" -- \
   "$HARNESS" harn1 verify-record \

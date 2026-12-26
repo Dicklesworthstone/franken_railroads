@@ -4,6 +4,7 @@
 set -euo pipefail
 # shellcheck source=hosted.sh
 source "$(dirname "$0")/hosted.sh"
+runner="$(cd "$(dirname "$0")" && pwd)/week0_validate.py"
 scratch="$(mktemp -d "${RUNNER_TEMP:?}/hosted-test.XXXXXXXX")"
 cd "$scratch"
 export BUILD_SSD="$scratch" W0_SECOND_ROOT="$scratch/second"
@@ -32,3 +33,37 @@ if hosted_unfiled GATE-SUITE-1 fa-money-core; then
   exit 1
 fi
 echo "Hosted prerequisites distinguish missing inputs from partial data and dangling records."
+
+# A synthetic ledger object exercises the hosted matcher. The Week-0
+# runner itself writes and checks every record, including the unrun use.
+mkdir -p e2e/lib
+ln -s "$runner" e2e/lib/week0_validate.py
+dir=target/e2e/m0_harn1_record/plant-undeclared_key
+mkdir -p "$dir/target/ledger-check"
+w0=(python3 -I "$runner")
+E2E_PLANT=undeclared_key "${w0[@]}" plan "$dir" m0_harn1_record BD-0293 \
+  run_report a.json 'ok == true' record_fields b.json 'ok == true' \
+  ledger_check target/ledger-check/report.json 'violations == 0' bd0012_use use.json 'ok == true'
+printf '%s\n' '{"ok":true}' > "$dir/a.json"
+printf '%s\n' '{"ok":true}' > "$dir/b.json"
+"${w0[@]}" step "$dir" run_report a.json 'ok == true' -- true
+"${w0[@]}" step "$dir" record_fields b.json 'ok == true' -- true
+ledger="$dir/target/ledger-check/report.json"
+printf '%s\n' '{"violations":1,"undeclared_keys":1,"details":[{"rule":"ledger/undeclared-key","path":"docs/delivery/gates/GATE-HARN-1/2026-12-02-week1-acceptance.md"}]}' > "$ledger"
+rc=0
+"${w0[@]}" step "$dir" ledger_check target/ledger-check/report.json 'violations == 0' -- bash -c 'exit 3' || rc=$?
+[[ "$rc" == 2 ]]
+rc=0
+"${w0[@]}" finish "$dir" || rc=$?
+hosted_expected_failure m0_harn1_record undeclared_key ledger_check "$rc"
+if hosted_expected_failure m0_harn1_record undeclared_key run_report "$rc" ||
+   hosted_expected_failure m0_harn1_record undeclared_key ledger_check 3; then
+  echo "unrelated step or runner fault accepted" >&2
+  exit 1
+fi
+printf '\n' >> "$ledger"
+if hosted_expected_failure m0_harn1_record undeclared_key ledger_check "$rc"; then
+  echo "substituted ledger artifact accepted" >&2
+  exit 1
+fi
+echo "Week-0 hosted matcher binds the validator result, intended failure and original ledger bytes."

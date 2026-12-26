@@ -52,6 +52,8 @@ hosted_run() (
       [[ -x "$target/debug/xtask" && -x "$target/debug/frr-harness" ]] || exit 3
       set -- "$@" env E2E_OUT_ROOT="$out_root" CARGO_TARGET_DIR="$target" \
         XTASK_BIN="$target/debug/xtask" FRR_HARNESS_BIN="$target/debug/frr-harness" ;;
+    m0_harn1_record)
+      export W0_RUN_ID="${E2E_RUN_ID:-filed}" ;;
     m0_fa_money_core_admission)
       local run_id="${E2E_RUN_ID:-admission}"
       set -- "$@" env E2E_RUN_ID="$run_id"
@@ -94,6 +96,30 @@ hosted_expected_failure() {
   local name="$1" plant="$2" step="$3" rc="$4"
   local dir="target/e2e/$name/plant-$plant"
   [[ "$rc" == 2 ]] || return 1
+  if [[ "$name:$plant" == m0_harn1_record:undeclared_key ]]; then
+    # The Week-0 runner writes log.jsonl. Its validator returns the run
+    # exit even when the log is valid. Reject unrelated ledger failures.
+    local verdict digest validated=0
+    verdict="$(python3 -I e2e/lib/week0_validate.py validate "$dir")" || validated=$?
+    digest="$(sha256sum "$dir/target/ledger-check/report.json")" || return 1
+    [[ "$step" == ledger_check && "$validated" == 2 ]] &&
+    jq -e '.exit == 2 and .verdict == "Valid" and .met == false' <<<"$verdict" &&
+    jq -es --arg digest "sha256:${digest%% *}" '
+      (.[2] | .object == "target/ledger-check/report.json" and .digest == $digest) and
+      (.[-1] | .tag == "summary" and .script == "m0_harn1_record" and .bead == "BD-0293" and
+        .plant == "undeclared_key" and .run_id == "plant-undeclared_key" and
+        .denominator == 4 and .passed == 2 and .failed == 1 and .unexecuted == 1 and
+        .faults == 0 and .skipped == 0 and .first_failing == "ledger_check") and
+      ([.[] | select(.tag == "artifact_step") | [.step,.verdict,.child_exit]] ==
+        [["run_report","pass",0],["record_fields","pass",0],["ledger_check","fail",3],
+         ["bd0012_use","unexecuted",null]])
+    ' "$dir/log.jsonl" &&
+    jq -e '.violations == 1 and .undeclared_keys == 1 and
+      (.details | length == 1) and .details[0].rule == "ledger/undeclared-key" and
+      .details[0].path == "docs/delivery/gates/GATE-HARN-1/2026-12-02-week1-acceptance.md"' \
+      "$dir/target/ledger-check/report.json"
+    return
+  fi
   jq -e --arg name "$name" --arg plant "$plant" --arg step "$step" '
     .exit_code == 2 and .verdict.verdict == "Valid" and .verdict.met == false and
     .plan_plant == $plant and

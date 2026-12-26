@@ -61,6 +61,32 @@ jobs:
           printf '%s\n' "$RUNNER_TEMP/frr-tools" >> "$GITHUB_PATH"
           printf 'BUILD_SSD=%s\nCARGO_TARGET_DIR=%s\n' \
             "$RUNNER_TEMP/frr-build" "$RUNNER_TEMP/frr-build/target" >> "$GITHUB_ENV"
+      # The filing cites the original 1/72 report. The current marker
+      # inventory has since retired the claim-lint marker. Run both the
+      # producer and its input at the cited revision, outside the live tree.
+      - name: Get the filed Week-1 producer
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          ref: 12958ff11020d1b09ecf1b7931c1432d3ab2732d
+          path: .release-staging/week-one
+      - name: Reproduce the GATE-HARN-1 Linux report
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/.release-staging"
+          replay="$(mktemp -d "$RUNNER_TEMP/.release-staging/harn1.XXXXXXXX")"
+          mv -n .release-staging/week-one "$replay/franken_railroads"
+          cd "$replay/franken_railroads"
+          record="$GITHUB_WORKSPACE/docs/delivery/gates/GATE-HARN-1/2026-12-02-week1-harness.md"
+          grep -Fx "commit = \"$(git rev-parse HEAD)\"" "$record"
+          export CARGO_TARGET_DIR="$replay/target"
+          rch exec -- cargo test --locked -p frr-harness --test week1 week1_integrity_lane_green -- --exact
+          report="$CARGO_TARGET_DIR/harness/week1_report.json"
+          criteria="$PWD/crates/frr-harness/data/criteria.toml"
+          test -s "$report"
+          test -s "$criteria"
+          printf 'W0_WEEK1_REPORT=%s\nW0_WEEK1_CRITERIA=%s\n' "$report" "$criteria" >> "$GITHUB_ENV"
       # The Week-0 archive scripts need a second copy on an independent
       # filesystem. /mnt shares a device with RUNNER_TEMP on this image (run
       # 51705542183 refused with "set W0_SECOND_ROOT"), so mount a 512 MiB
@@ -382,6 +408,7 @@ jobs:
               m0_cab_cli) plants="wrong_refusal:mutating_refused" ;;
               m0_cab_capture_replay) plants="omit_refusal:bindings" ;;
               m0_cab_capture_pairs) plants="extra_terminator:pairs" ;;
+              m0_harn1_record) plants="undeclared_key:ledger_check" ;;
               m0_fa_money_core_admission) plants="envelope_mismatch:envelope" ;;
               m1_ballast_battery) plants="lost_obligation:restart-battery surviving_mutant:mutation-pass skip:t-kern-17-dry-run" ;;
               *) plants="$(awk '/case "\$\{E2E_PLANT:-\}" in/{f=1} f && /""\|/{ if (match($0, /""\|[^)]*\)/)) { s=substr($0, RSTART+3, RLENGTH-4); gsub(/\|/, " ", s); print s }; exit }' "e2e/$name.sh")" ;;
