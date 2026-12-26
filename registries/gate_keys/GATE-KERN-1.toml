@@ -1,0 +1,10 @@
+gate = "GATE-KERN-1"
+owner_row = "§15.22 GATE-KERN-1"
+# SHA-256 of the owner row including LF, used as spec in the record.
+# sha256:8073971cf2f337bb7b4f3ce533c9c3bf56fece3388233d06284c0be729e56197
+
+[keys.m0-spike]
+filer = "BD-0059"
+kind = "Performance"
+criterion = "T-KERN-1: ≤ 1 µs/event on the subdivision world and ≤ 2 µs on synthetic continental (≤ 72 min/sim-year)"
+since = "2026-12-26"

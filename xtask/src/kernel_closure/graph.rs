@@ -15,7 +15,7 @@ pub struct Selection {
     pub closure_sha256: String,
 }
 
-fn forbidden(name: &str) -> Option<&'static str> {
+pub(crate) fn forbidden(name: &str) -> Option<&'static str> {
     match name {
         "asupersync" | "frr-runtime" => Some("kernel/runtime"),
         "rand" | "getrandom" | "fastrand" => Some("kernel/random"),

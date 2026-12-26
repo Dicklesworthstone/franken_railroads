@@ -132,6 +132,37 @@ jobs:
       # web_simulator_routes.sh (needs the national edition on an external
       # drive). Every other e2e/*.sh runs, so a new script is picked up
       # without editing this file.
+      - name: Exercise the M0 spike decision on isolated receipts until the first filing
+        shell: bash
+        run: |
+          set -euo pipefail
+          if compgen -G 'docs/delivery/gates/GATE-KERN-1/*-m0-spike.md' >/dev/null ||
+             grep -Fq 'docs/delivery/gates/GATE-KERN-1/' docs/delivery/_index.jsonl; then
+            echo "Checking the actual filing in the script suite"
+            exit 0
+          fi
+          # The normal command must refuse missing evidence. A fixture is
+          # supplied explicitly only after checking that refusal.
+          export XTASK_BIN="$CARGO_TARGET_DIR/debug/xtask"
+          export FRR_HARNESS_BIN="$CARGO_TARGET_DIR/debug/frr-harness"
+          rc=0
+          E2E_RUN_ID=unfiled bash e2e/m0_gate_kern1.sh || rc=$?
+          test "$rc" = 2
+          jq -e '.records[-1] | .first_failing == "replay" and .unexecuted == 6' \
+            target/e2e/m0_gate_kern1/unfiled/validate_log.json
+          rch exec -- cargo test --locked -p xtask --test gate_record --no-run \
+            --message-format=json > "$RUNNER_TEMP/gate-test.jsonl"
+          test_bin="$(jq -Rrs '
+            [split("\n")[] | fromjson? | select(.reason == "compiler-artifact" and
+              .target.name == "gate_record" and .profile.test and .executable) | .executable]
+            | if length == 1 then .[0] else error("expected one gate test executable") end
+          ' "$RUNNER_TEMP/gate-test.jsonl")"
+          "$test_bin" --exact filed_record_checked --nocapture 2>&1 | tee "$RUNNER_TEMP/gate-test.log"
+          scratch="$(sed -n 's/^M0_GATE_KERN1_PLANTED_ROOT=//p' "$RUNNER_TEMP/gate-test.log")"
+          test -n "$scratch"
+          test -d "$scratch"
+          printf 'FRR_KERN1_PLANTED_ROOT=%s\n' "$scratch" >> "$GITHUB_ENV"
+          echo "GATE-KERN-1 is unfiled. The seven-step control uses planted receipts." >> "$GITHUB_STEP_SUMMARY"
       - name: Run the e2e scripts
         shell: bash
         run: |
@@ -224,11 +255,23 @@ jobs:
                 low_disk=1
                 break 2
               fi
-              E2E_PLANT="$plant" timeout 900 bash "e2e/$name.sh" > "$RUNNER_TEMP/e2e-logs/$name.plant-$plant.log" 2>&1
+              gate_env=()
+              if [ "$name" = m0_gate_kern1 ]; then
+                gate_env=("E2E_RUN_ID=plant-$plant")
+              fi
+              env "${gate_env[@]}" E2E_PLANT="$plant" timeout 900 bash "e2e/$name.sh" > "$RUNNER_TEMP/e2e-logs/$name.plant-$plant.log" 2>&1
               rc=$?
               echo "| $name | $plant | $rc |" >> "$GITHUB_STEP_SUMMARY"
               echo "[e2e-plant] $name $plant exit=$rc free=${free_mib}M"
-              if [ "$rc" -eq 0 ]; then
+              if [ "$name" = m0_gate_kern1 ] && [ "$plant" = verdict_flipped ]; then
+                gate_run="target/e2e/m0_gate_kern1/plant-$plant"
+                if [ "$rc" -ne 2 ] ||
+                   ! jq -e '.records[-1] | .first_failing == "replay" and .unexecuted == 6' "$gate_run/validate_log.json" ||
+                   ! jq -e '.record_matches == false and .invalid_evidence == [] and .unresolved_evidence == []' "$gate_run/replay.json"; then
+                  echo "The verdict plant failed to isolate a replay mismatch"
+                  unnoticed=$(( unnoticed + 1 ))
+                fi
+              elif [ "$rc" -eq 0 ]; then
                 unnoticed=$(( unnoticed + 1 ))
                 tail -n 20 "$RUNNER_TEMP/e2e-logs/$name.plant-$plant.log"
               fi

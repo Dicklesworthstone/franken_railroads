@@ -22,6 +22,7 @@ mod distribute_empties;
 mod equipment_route;
 pub mod frankensim_spike;
 mod fulfill_orders;
+pub mod gate_record;
 mod gen_topology;
 pub mod kernel_closure;
 pub mod ledger;
@@ -252,6 +253,12 @@ pub const CHECKS: &[Check] = &[
         run: Some(lifts::check),
     },
     Check {
+        name: "gate-record",
+        owner: "BD-0059",
+        about: "render or check a registered gate decision from indexed CV-7 receipts",
+        run: Some(gate_record::check),
+    },
+    Check {
         name: "registry-check",
         owner: "BD-0003.3",
         about: "registry schemas; `registry-check docs/delivery` checks the gate ledger (BD-0005.1)",
@@ -473,6 +480,7 @@ mod tests {
                 "registry-check"
                     | "check-deps"
                     | "check-kernel-closure"
+                    | "gate-record"
                     | "loc"
                     | "check-det"
                     | "deny"

@@ -1262,6 +1262,17 @@ fn index_path(repo: &Path) -> PathBuf {
 
 const INDEX_REL: &str = "docs/delivery/_index.jsonl";
 
+/// Keep gate consumers on the same index-chain and duplicate checks as
+/// registry-check. A defect in an unrelated record is reported separately.
+pub(crate) fn inspected_index(repo: &Path) -> (Vec<IndexRow>, Vec<Violation>) {
+    let mut cx = Ctx {
+        repo,
+        out: Vec::new(),
+        keys: BTreeMap::new(),
+    };
+    (read_index(repo, &mut cx), cx.out)
+}
+
 fn read_index(repo: &Path, cx: &mut Ctx<'_>) -> Vec<IndexRow> {
     let Ok(text) = fs::read_to_string(index_path(repo)) else {
         return Vec::new();

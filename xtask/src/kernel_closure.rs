@@ -9,6 +9,7 @@ use std::{io::Write, path::Path, process::ExitCode};
 mod graph;
 mod lint;
 mod state;
+pub(crate) use graph::forbidden;
 pub use graph::{Selection, selection};
 use lint::clippy;
 pub use state::float_state;
