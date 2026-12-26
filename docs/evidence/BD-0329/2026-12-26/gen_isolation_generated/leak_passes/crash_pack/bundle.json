@@ -1,0 +1,10 @@
+{
+  "bead": "BD-0329",
+  "failing_step": "report_leak",
+  "plan_digest": "blake3:6d038bd8b87f422aa9dc8b569a5e4854180543790dccfbbb2cafc0533c156197",
+  "plant": "leak_passes",
+  "run_id": "leak_passes",
+  "schema_version": 1,
+  "script": "gen_isolation_generated",
+  "step_artifacts_dir": "steps/report_leak"
+}

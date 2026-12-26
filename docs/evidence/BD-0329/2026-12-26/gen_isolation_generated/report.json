@@ -1,0 +1,47 @@
+{
+  "schema": "frr-mutation-report/1",
+  "commit": "d4e1d975d59f4b13c0c296ef9ba40695f3be27d1",
+  "host": {
+    "os": "macos",
+    "arch": "aarch64"
+  },
+  "baselines": [
+    {
+      "package": "frr-gen",
+      "test": "isolation_generated",
+      "ok": true,
+      "exit_code": 0,
+      "duration_ms": 7603,
+      "reason": null
+    }
+  ],
+  "mutants": [
+    {
+      "id": "mut-answer-key-leak",
+      "package": "frr-gen",
+      "test": "isolation_generated",
+      "bead": "BD-0329",
+      "kills": [
+        "truth_field_in_report_rejected",
+        "answer_key_leak_planted_fails",
+        "wall_location_matrix"
+      ],
+      "failed": [
+        "answer_key_leak_planted_fails",
+        "truth_field_in_report_rejected",
+        "wall_location_matrix"
+      ],
+      "activation": 3,
+      "exit_code": 101,
+      "verdict": "Killed",
+      "reason": null,
+      "duration_ms": 19426
+    }
+  ],
+  "summary": {
+    "registered": 278,
+    "killed": 1,
+    "survived": 0,
+    "invalid_run": 0
+  }
+}

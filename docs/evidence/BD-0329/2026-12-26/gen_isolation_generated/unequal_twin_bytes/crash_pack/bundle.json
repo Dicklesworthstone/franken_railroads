@@ -1,0 +1,10 @@
+{
+  "bead": "BD-0329",
+  "failing_step": "twin_bytes",
+  "plan_digest": "blake3:8d6af29a7844c3b51b42ea551c57f93e52f7e39ee5a9ac5dccfa7a36474d443e",
+  "plant": "unequal_twin_bytes",
+  "run_id": "unequal_twin_bytes",
+  "schema_version": 1,
+  "script": "gen_isolation_generated",
+  "step_artifacts_dir": "steps/twin_bytes"
+}

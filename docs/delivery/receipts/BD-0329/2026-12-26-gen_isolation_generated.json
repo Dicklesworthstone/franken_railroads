@@ -1,0 +1,319 @@
+{
+  "bead": "BD-0329",
+  "kind": "e2e",
+  "date": "2026-12-26",
+  "commit": "d4e1d975d59f4b13c0c296ef9ba40695f3be27d1",
+  "lane": "aarch64-macos",
+  "runner": "e2e/lib/runner.sh",
+  "run_dir_digest": "sha256:9a2917538398a9557df96e829e07c5a8d07301fa1e02f6a20181558fccaf4553",
+  "summary": {
+    "tag": "summary",
+    "ts_utc": "2026-12-26T18:23:09.815Z",
+    "run_id": "clean",
+    "script": "gen_isolation_generated",
+    "denominator": 6,
+    "passed": 6,
+    "failed": 0,
+    "skipped": 0,
+    "unexecuted": 0,
+    "first_failing": null,
+    "run_manifest": "run_manifest.json",
+    "bead": "BD-0329",
+    "replay_refs": [],
+    "faults": 0,
+    "runner": "frr-harness-e2e/1",
+    "budget": {
+      "byte_budget": 1048576,
+      "bytes_used": 7959,
+      "summary_reserve_bytes": 4096,
+      "interruption_reserve_bytes": 4096,
+      "sampled_bytes_admitted": 999,
+      "truncated": false
+    }
+  },
+  "tests": [
+    {
+      "name": "truth_field_in_report_rejected",
+      "verdict": "pass"
+    },
+    {
+      "name": "illicit_truth_fork_rejected",
+      "verdict": "pass"
+    },
+    {
+      "name": "cross_firm_delivery_rejected",
+      "verdict": "pass"
+    },
+    {
+      "name": "twin_ab_bytes_equal",
+      "verdict": "pass"
+    },
+    {
+      "name": "twin_ab_refusal_leak_detected",
+      "verdict": "pass"
+    },
+    {
+      "name": "twin_ab_timestamp_leak_detected",
+      "verdict": "pass"
+    },
+    {
+      "name": "twin_ab_mask_and_reward_leak_detected",
+      "verdict": "pass"
+    },
+    {
+      "name": "wall_location_matrix",
+      "verdict": "pass"
+    },
+    {
+      "name": "privileged_channels_disabled_in_scoring",
+      "verdict": "pass"
+    },
+    {
+      "name": "no_projection_receipt",
+      "verdict": "pass"
+    },
+    {
+      "name": "renamed_real_graph_refused",
+      "verdict": "pass"
+    },
+    {
+      "name": "answer_key_leak_planted_fails",
+      "verdict": "pass"
+    }
+  ],
+  "command": "bash e2e/gen_isolation_generated.sh",
+  "source": {
+    "schema": "rch.source_content_receipt.v1",
+    "worker_id": "mac-mini-max",
+    "build_id": "30170088586845502",
+    "command_sha256": "6369083984e7da231463c616c5bd4d07cc54eb8e58a7b30d99725c91f755a3ad",
+    "command_exit_code": 0,
+    "root_count": 1,
+    "receipt_root": "f0d24a25959ad63bc41064503c43e6081fe1e2e9188fe12f822c3ecc9b06a449",
+    "count": 2661,
+    "content_root": "294d0a1a214d62a4730fbf2742f1eeb15983177a2e0dd0e865fe5372fd7213ed",
+    "missing": [
+      "registries/archive/narn_rows_2026-11-30.toml",
+      "registries/archive/portal_rows_2026-11-30.toml",
+      "registries/archive/week0_inventory.toml",
+      "registries/archive/week0_reenumeration.jsonl"
+    ],
+    "n_missing": 4
+  },
+  "clean": {
+    "run": "clean",
+    "script": "gen_isolation_generated",
+    "plant": null,
+    "exit": 0,
+    "first_failing": null,
+    "log": "sha256:9a2917538398a9557df96e829e07c5a8d07301fa1e02f6a20181558fccaf4553",
+    "plan": "sha256:85e5c5b483f279cc79a4131ddc1cfaaa573f0f25798eaa9281370b109b2b3a94",
+    "validation": "sha256:79aac35a72f51d507f24ddd967ab82480e978d42ae1378a5b25a8addf6d2cc25",
+    "counts": {
+      "denominator": 6,
+      "passed": 6,
+      "failed": 0,
+      "unexecuted": 0,
+      "skipped": 0,
+      "faults": 0
+    }
+  },
+  "negative_runs": [
+    {
+      "run": "leak_passes",
+      "script": "gen_isolation_generated",
+      "plant": "leak_passes",
+      "exit": 2,
+      "first_failing": "report_leak",
+      "log": "sha256:2b7dde7d3946fe6a6b7766983d19aaccb33d40a27bccb440f0d925cbeaebb751",
+      "plan": "sha256:f72eaed213feb87e4b0db2bb7420bdd2d4b82fd618b51ae79b6ac3870836ad29",
+      "validation": "sha256:edf1f6b1879034a6e26aed539bc852c97ccf8a008fa508259ebf20b4a434c2c9",
+      "counts": {
+        "denominator": 6,
+        "passed": 2,
+        "failed": 1,
+        "unexecuted": 3,
+        "skipped": 0,
+        "faults": 0
+      },
+      "crash_pack": "sha256:54954136ceea1b96913d4b71b1d7186592eabfce2627d05c4be1d92a42868d8b",
+      "failed_object": "sha256:2d353e9538e82eb3bf4deb76501afade73f4f740d60bf4d81eb983df8e3a5e61",
+      "child_exit": 0
+    },
+    {
+      "run": "wrong_refusal",
+      "script": "gen_isolation_generated",
+      "plant": "wrong_refusal",
+      "exit": 2,
+      "first_failing": "cross_firm_delivery",
+      "log": "sha256:6ee188fea69e306b0b37402028b7f0f2cca42545e454a8fd21ec76ae9a718bad",
+      "plan": "sha256:c03d4d5e2fcbd40ca1618a2295ee79967d0ff36edda42c4ae2d49696738954ae",
+      "validation": "sha256:7a957ec16c7beb5382bebc4fde7d7eac4068d66f82084fb514511b576a95f045",
+      "counts": {
+        "denominator": 6,
+        "passed": 3,
+        "failed": 1,
+        "unexecuted": 2,
+        "skipped": 0,
+        "faults": 0
+      },
+      "crash_pack": "sha256:387b8a448efa97488c91acb5ed28b6f4953a26ca29e9177c81ac9509873967f1",
+      "failed_object": "sha256:692a56a3ae135dc46afc601a8d81c811ab2daeba87a354b29f4026652cca5f3f",
+      "child_exit": 0
+    },
+    {
+      "run": "unequal_twin_bytes",
+      "script": "gen_isolation_generated",
+      "plant": "unequal_twin_bytes",
+      "exit": 2,
+      "first_failing": "twin_bytes",
+      "log": "sha256:f7a35ea453279b52d52e4b48ed66f3cce2610ecff585f996c4e6e116f6ca306f",
+      "plan": "sha256:ac578bb82677939b59a80d79372857fcea7b897d027042ddd67f2333328e0d27",
+      "validation": "sha256:81d98fda94edad3db7453e00726b53814ea7873bbe0d7006fa222b4e71ddac15",
+      "counts": {
+        "denominator": 6,
+        "passed": 1,
+        "failed": 1,
+        "unexecuted": 4,
+        "skipped": 0,
+        "faults": 0
+      },
+      "crash_pack": "sha256:04612543fb795e90f3969f88f2c2ef622cdc8880f8084f711731eaefd03152be",
+      "failed_object": "sha256:9f945fedaf2ea2003be418e0bdbae9b3377cf1ae1f6a50f1a4c9113dad39879e",
+      "child_exit": 0
+    }
+  ],
+  "twins": [
+    {
+      "generated": true,
+      "hidden_differences": 1,
+      "projections": 0,
+      "unchanged_tables": 18,
+      "worlds": [
+        "a44c95e12dc16252ab99d36f93668e7c5e5ffef087c8b2411f9727958dda8141",
+        "bf07227a8e4d0e4242f7eeff22daa71c3d58623775e4e3057daf30624aba6fd2"
+      ]
+    },
+    {
+      "generated": true,
+      "hidden_differences": 1,
+      "projections": 0,
+      "unchanged_tables": 18,
+      "worlds": [
+        "b9f96d261a1eb7171d1316b7cdf6fc1c8b219ed8a85fb30d98c5d05d14600af5",
+        "9920107632d0567c90f203c1d4c00b88618c132e7189d29b4a3b91644f448ab0"
+      ]
+    }
+  ],
+  "mutant": {
+    "id": "mut-answer-key-leak",
+    "package": "frr-gen",
+    "test": "isolation_generated",
+    "bead": "BD-0329",
+    "kills": [
+      "truth_field_in_report_rejected",
+      "answer_key_leak_planted_fails",
+      "wall_location_matrix"
+    ],
+    "failed": [
+      "answer_key_leak_planted_fails",
+      "truth_field_in_report_rejected",
+      "wall_location_matrix"
+    ],
+    "activation": 3,
+    "exit_code": 101,
+    "verdict": "Killed",
+    "reason": null,
+    "duration_ms": 19426
+  },
+  "artifacts": [
+    {
+      "path": "docs/evidence/BD-0329/2026-12-26/gen_isolation_generated/clean/log.jsonl",
+      "sha256": "sha256:9a2917538398a9557df96e829e07c5a8d07301fa1e02f6a20181558fccaf4553"
+    },
+    {
+      "path": "docs/evidence/BD-0329/2026-12-26/gen_isolation_generated/clean/plan.json",
+      "sha256": "sha256:85e5c5b483f279cc79a4131ddc1cfaaa573f0f25798eaa9281370b109b2b3a94"
+    },
+    {
+      "path": "docs/evidence/BD-0329/2026-12-26/gen_isolation_generated/clean/run_manifest.json",
+      "sha256": "sha256:8477256b6c91fa7e1c6fe9d8f0a1bb9601e9873bf09e1a88b2434c4ca2691a93"
+    },
+    {
+      "path": "docs/evidence/BD-0329/2026-12-26/gen_isolation_generated/clean/validate_log.json",
+      "sha256": "sha256:79aac35a72f51d507f24ddd967ab82480e978d42ae1378a5b25a8addf6d2cc25"
+    },
+    {
+      "path": "docs/evidence/BD-0329/2026-12-26/gen_isolation_generated/leak_passes/log.jsonl",
+      "sha256": "sha256:2b7dde7d3946fe6a6b7766983d19aaccb33d40a27bccb440f0d925cbeaebb751"
+    },
+    {
+      "path": "docs/evidence/BD-0329/2026-12-26/gen_isolation_generated/leak_passes/crash_pack/bundle.json",
+      "sha256": "sha256:54954136ceea1b96913d4b71b1d7186592eabfce2627d05c4be1d92a42868d8b"
+    },
+    {
+      "path": "docs/evidence/BD-0329/2026-12-26/gen_isolation_generated/wrong_refusal/log.jsonl",
+      "sha256": "sha256:6ee188fea69e306b0b37402028b7f0f2cca42545e454a8fd21ec76ae9a718bad"
+    },
+    {
+      "path": "docs/evidence/BD-0329/2026-12-26/gen_isolation_generated/wrong_refusal/crash_pack/bundle.json",
+      "sha256": "sha256:387b8a448efa97488c91acb5ed28b6f4953a26ca29e9177c81ac9509873967f1"
+    },
+    {
+      "path": "docs/evidence/BD-0329/2026-12-26/gen_isolation_generated/unequal_twin_bytes/log.jsonl",
+      "sha256": "sha256:f7a35ea453279b52d52e4b48ed66f3cce2610ecff585f996c4e6e116f6ca306f"
+    },
+    {
+      "path": "docs/evidence/BD-0329/2026-12-26/gen_isolation_generated/unequal_twin_bytes/crash_pack/bundle.json",
+      "sha256": "sha256:04612543fb795e90f3969f88f2c2ef622cdc8880f8084f711731eaefd03152be"
+    },
+    {
+      "path": "docs/evidence/BD-0329/2026-12-26/gen_isolation_generated/clean/twin_pair.json",
+      "sha256": "sha256:ebe84ae0c9c0dcb85b482cb8714194f6f405eeeee6ceddb5f729817cc7e957e6"
+    },
+    {
+      "path": "docs/evidence/BD-0329/2026-12-26/gen_isolation_generated/clean/twin_bytes.json",
+      "sha256": "sha256:f7c2d3ed1b3e735ca95af03a4b5fa94a583c709a8813e6f0c177570e82ed43ca"
+    },
+    {
+      "path": "docs/evidence/BD-0329/2026-12-26/gen_isolation_generated/clean/report_leak.json",
+      "sha256": "sha256:3667cb1a2382b35c9cee7c18ca205ce9aa088c689c97b73319fc25e22781b129"
+    },
+    {
+      "path": "docs/evidence/BD-0329/2026-12-26/gen_isolation_generated/clean/cross_firm_delivery.json",
+      "sha256": "sha256:69c4bbda585eb560d0bc99c935b82a71fb21d25332902db799784dbf00ebe9be"
+    },
+    {
+      "path": "docs/evidence/BD-0329/2026-12-26/gen_isolation_generated/clean/renamed_real_graph.json",
+      "sha256": "sha256:23986045fddcc7e919b9bfdc53f37a931d16a49b41bbe422e30a060aefaad182"
+    },
+    {
+      "path": "docs/evidence/BD-0329/2026-12-26/gen_isolation_generated/clean/wall_locations.json",
+      "sha256": "sha256:938fc18a8610db5fc1da260b8ca62395e956c3a30469a85d571240df59aa5301"
+    },
+    {
+      "path": "docs/evidence/BD-0329/2026-12-26/gen_isolation_generated/full-pair.json",
+      "sha256": "sha256:fbd42332511d068b098c7655d45e77bee7fd461011053b1e9d56c7dc10ee2491"
+    },
+    {
+      "path": "docs/evidence/BD-0329/2026-12-26/gen_isolation_generated/report.json",
+      "sha256": "sha256:ef7ff55f8e9dcfe98272d9ad9b1293cc911e2e6a60d9dae2fbf7247e7fd4ecf4"
+    },
+    {
+      "path": "docs/evidence/BD-0329/2026-12-26/gen_isolation_generated/isolation.stdout",
+      "sha256": "sha256:1c4388415e277ef3a0bcfc40e0ad348bdf4ae162bbd631d0c9a57c8b7f81fa4b"
+    }
+  ],
+  "setup": "The normal e2e_isolation example drove both twins. A separate run with mut-answer-key-leak exercised the report release path.",
+  "selectors": [
+    "frr-gen --test isolation_generated",
+    "xtask mutants --only mut-answer-key-leak"
+  ],
+  "stream_framing": [
+    {
+      "path": "docs/evidence/BD-0329/2026-12-26/gen_isolation_generated/isolation.stdout",
+      "source_sha256": "sha256:602c20db4c710cc2a2f58b3346aa5655a8be558c9fb95a3b6c13aa6ac4e14e9b",
+      "restore": "Append one LF to reconstruct the original libtest stream."
+    }
+  ]
+}
