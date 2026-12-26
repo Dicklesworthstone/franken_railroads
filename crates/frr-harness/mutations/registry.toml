@@ -1053,7 +1053,7 @@ bead = "BDX-0001"
 id = "mut-adr-digest-from-table"
 package = "xtask"
 test = "adr_freeze"
-kills = ["type_digest_matches", "additive_rule_lint"]
+kills = ["type_digest_matches", "additive_rule_lint", "parser_source_contract"]
 bead = "BD-0028"
 
 [[mutant]]
