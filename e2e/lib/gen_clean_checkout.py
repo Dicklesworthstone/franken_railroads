@@ -55,9 +55,42 @@ def subset_lock(text, members):
             (target,) = [j for j in by_name[name]
                          if not version or packages[j]["version"] == version[0]]
             pending.append(target)
+    # An edge from a retained member to an excluded adapter is a defect.
+    # Never hide it by stripping a reachable local package from the lock.
+    missing = {packages[i]["name"] for i in seen
+               if "source" not in packages[i] and packages[i]["name"] not in members}
+    if missing:
+        raise ValueError(f"retained member needs omitted package(s): {sorted(missing)}")
     if len(blocks) != len(packages) or not seen:
         raise ValueError("unsupported Cargo.lock")
     return header + "".join("[[package]]" + blocks[i] for i in sorted(seen))
+
+
+def subset_manifest(text):
+    """Remove only deliberately excluded members and their local declarations."""
+    expected = tomllib.loads(text)
+    workspace = expected["workspace"]
+    # Cab now runs src.interpret, which needs the intentionally absent parser.
+    excluded = {*ABSENT, "crates/frr-cli"}
+    members = [p for p in workspace["members"] if p not in excluded]
+    workspace["members"] = members
+    text, changed = re.subn(r"(?m)^members\s*=\s*\[[^]]*\]", "members = " + json.dumps(members), text)
+    if changed != 1:
+        raise ValueError("expected one workspace members list")
+
+    # RCH resolves local paths in workspace.dependencies before invoking
+    # Cargo, even when no retained member uses that dependency.
+    deps = workspace.get("dependencies", {})
+    for name, spec in list(deps.items()):
+        if isinstance(spec, dict) and spec.get("path") in excluded:
+            line = rf"(?m)^{re.escape(name)}[ \t]*=[^\n]*(?:\n|$)"
+            text, changed = re.subn(line, "", text)
+            if changed != 1:
+                raise ValueError(f"ambiguous workspace dependency {name}")
+            del deps[name]
+    if tomllib.loads(text) != expected:
+        raise ValueError("export changed unrelated Cargo configuration")
+    return text, members
 
 
 def export():
@@ -65,13 +98,7 @@ def export():
     # net-schema. Neither package is an external adapter (OR2-01, OR3-05).
     head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
     manifest = subprocess.check_output(["git", "show", f"{head}:Cargo.toml"], cwd=ROOT, text=True)
-    # Cab now runs src.interpret. Its manifest would force Cargo to load the
-    # deliberately absent parser crate even when only building frr-gen.
-    members = [p for p in tomllib.loads(manifest)["workspace"]["members"]
-               if p not in ABSENT and p != "crates/frr-cli"]
-    manifest, changed = re.subn(r"(?m)^members\s*=\s*\[[^]]*\]", "members = " + json.dumps(members), manifest)
-    if changed != 1:
-        raise ValueError("expected one workspace members list")
+    manifest, members = subset_manifest(manifest)
     dest = fresh() / ROOT.name
     dest.mkdir()
     paths = ["git", "archive", "--format=tar", head, "--", *members,
