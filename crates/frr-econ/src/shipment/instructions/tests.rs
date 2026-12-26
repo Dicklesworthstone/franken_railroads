@@ -313,7 +313,12 @@ fn constructor_rejects_forged_shipment_authority_and_acknowledgements() {
     row.ack.committed_by.oseq = 9;
     changed.push(row);
     let mut row = record;
-    row.order.window = window(20, 61);
+    row.order.suitability = Some(frr_plan::schema::SuitabilityRulesRef(Digest::hash(
+        b"changed rules",
+    )));
+    changed.push(row);
+    let mut row = record;
+    row.order.window = (Tick::new(20), Tick::new(61));
     changed.push(row);
     for forged in changed {
         assert_eq!(

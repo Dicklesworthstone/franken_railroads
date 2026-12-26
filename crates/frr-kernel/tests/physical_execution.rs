@@ -236,6 +236,8 @@ fn fixture() -> Fixture {
             yard: movement.from,
             run: movement.board.run(),
             block: movement.block,
+            service: movement.board.run().service,
+            run_day: movement.board.run_day(),
             board_at_stop: movement.board.stop(),
             cutoff: movement.board.cutoff(movement.block).unwrap(),
             planned_depart: movement.board.departure(),

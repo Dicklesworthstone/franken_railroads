@@ -241,7 +241,12 @@ pub(super) fn check_leg(
     if movement.plan != plan || leg.run.plan != plan.plan || leg.run.version != plan.version {
         return Err(invalid("issuing plan"));
     }
-    if leg.run != movement.board.run() || leg.run != movement.set_out.run() {
+    if leg.run != movement.board.run()
+        || leg.run != movement.set_out.run()
+        || leg.service != leg.run.service
+        || leg.run_day != movement.board.run_day()
+        || leg.run_day != movement.set_out.run_day()
+    {
         return Err(invalid("service occurrence"));
     }
     if leg.board_at_stop != movement.board.stop() || leg.board_at_stop >= movement.set_out.stop() {

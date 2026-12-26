@@ -303,3 +303,63 @@ fn dated_extras_and_annulments_change_only_the_named_operating_run() {
         Err(ExpansionFault::MissingContingency(extra.run))
     );
 }
+
+#[test]
+fn authored_pickups_reach_the_dated_witness_on_the_operating_weekday() {
+    use frr_plan::schema::{self, NodeRef, ServiceKind, StopPlan, StopWork, TrainService, YardId};
+
+    let clock = Calendar::new(4, vec![]);
+    let pickup = stop(0, 2, Some((0, 1)));
+    let block = pickup.pickups[0];
+    let mut train = TrainService {
+        symbol: ServiceSymbol::new(12),
+        kind: ServiceKind::Scheduled,
+        days: 5,
+        route: vec![],
+        stops: vec![
+            StopPlan::new(
+                NodeRef::Yard(YardId::new_checked(3)),
+                None,
+                pickup.departure,
+                vec![StopWork::Inspect, StopWork::PickUp(block)],
+                pickup.cutoffs,
+            )
+            .unwrap(),
+        ],
+        max_length_mm: 850000,
+        max_gross_kg: 8000000,
+        min_hp_per_ton_milli: 750,
+        blocks: vec![],
+        crew_districts: vec![],
+    };
+    let expand = |train| WeeklyService::from_schema(train, 2, AmbiguityRule::Refuse, None);
+    let runs = clock
+        .expand(&[expand(&train).unwrap()], 0, 4 * DAY)
+        .unwrap();
+    assert_eq!(runs.len(), 2);
+    for (occurrence, day) in runs.iter().zip([0_u8, 2]) {
+        let witness = schema::RunOccurrence::from(occurrence);
+        assert_eq!(witness.run.service, train.symbol);
+        assert_eq!(witness.run.date.get(), i32::from(day));
+        assert_eq!(witness.run.section, 2);
+        assert_eq!(witness.calendar, clock.calendar.digest());
+        assert_eq!(witness.local_time_rule, AmbiguityRule::Refuse);
+        assert_eq!(occurrence.stops[0].run_day(), schema::DayIndex(day));
+        assert_eq!(
+            witness.boarding_cutoffs,
+            [(0, block, Tick::new((i64::from(day) + 1) * DAY + HOUR))]
+        );
+    }
+    train.days = 128;
+    assert!(matches!(
+        expand(&train),
+        Err(ExpansionFault::InvalidServiceDays)
+    ));
+    train.days = 1;
+    train.stops[0].boarding_cutoffs.clear();
+    assert_eq!(
+        clock.expand(&[expand(&train).unwrap()], 0, 4 * DAY),
+        Err(ExpansionFault::MissingCutoff { stop: 0, block })
+    );
+    eprintln!("Monday and Wednesday pickups retain operating weekday through civil midnight");
+}

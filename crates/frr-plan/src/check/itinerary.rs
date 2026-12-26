@@ -188,7 +188,12 @@ pub fn check_itinerary(
             .movements
             .get(w.movement)
             .ok_or_else(|| fault(LegFault::MissingMovement))?;
-        if leg.run != movement.board.run() || leg.run != movement.set_out.run() {
+        if leg.run != movement.board.run()
+            || leg.run != movement.set_out.run()
+            || leg.service != leg.run.service
+            || leg.run_day != movement.board.run_day()
+            || leg.run_day != movement.set_out.run_day()
+        {
             return Err(fault(LegFault::WrongOccurrence));
         }
         if movement.plan.plan != leg.run.plan || movement.plan.version != leg.run.version {

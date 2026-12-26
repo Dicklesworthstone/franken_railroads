@@ -290,7 +290,7 @@ impl Context<'_> {
             .values()
             .find(|r| r.order.shipment == request.shipment)
             .ok_or("allocation is missing its shipment")?;
-        if !record.order.window.contains(assignment.loaded_ready)
+        if !record.order.window().contains(assignment.loaded_ready)
             || !record
                 .quote
                 .terms

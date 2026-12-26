@@ -150,7 +150,7 @@ impl Book {
             quote: q.id,
             lane: q.rfq.lane,
             count: order.count,
-            window: order.window,
+            window: order.window(),
         };
         let request_digest = identity("frr-econ/request/v1", (q.carrier, q.rfq.shipper, request));
         let order_digest = identity("frr-econ/order/v1", (order.shipment, request_digest));
@@ -169,10 +169,11 @@ impl Book {
             || order.count > q.rfq.cars
             || order.site != q.rfq.lane.site
             || order.car_type != q.rfq.lane.car_type
-            || order.window.is_empty()
-            || order.window.start < q.terms.service_window.start
-            || order.window.end > q.terms.service_window.end
-            || order.window.end <= shipment.ack.committed_by.t
+            || order.suitability.is_some()
+            || order.window().is_empty()
+            || order.window().start < q.terms.service_window.start
+            || order.window().end > q.terms.service_window.end
+            || order.window().end <= shipment.ack.committed_by.t
             || shipment.ack.committed_by.phase != Phase::Decision
             || !q.terms.order_window.contains(shipment.ack.committed_by.t)
             || shipment.ack.committed_by.t < q.released_ms

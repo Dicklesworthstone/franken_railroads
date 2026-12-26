@@ -318,9 +318,17 @@ fn acknowledgement_binds_quantity_windows_payer_and_origin() {
         Some(BillingFault::InvalidShipment),
         "an uncommitted share of the RFQ cannot expand the acknowledged order"
     );
+    changed = record;
+    changed.order.suitability = Some(frr_plan::schema::SuitabilityRulesRef(Digest::hash(
+        b"unacknowledged",
+    )));
+    assert_eq!(
+        Book::new(changed, &card, &assigned).err(),
+        Some(BillingFault::InvalidShipment)
+    );
     for window in [window(21, 50), window(20, 55)] {
         changed = record;
-        changed.order.window = window;
+        changed.order.window = (window.start, window.end);
         assert_eq!(
             Book::new(changed, &card, &assigned).err(),
             Some(BillingFault::InvalidShipment),

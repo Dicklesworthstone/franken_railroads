@@ -2,7 +2,7 @@ use frr_core::{
     Digest,
     key::{EntityKey, EntityKindRegistry, ShipmentId, ShipperSiteId, YardId},
     money::Currency,
-    time::{Tick, TickInterval},
+    time::Tick,
 };
 use frr_plan::schema::{CarOrder, OrderId};
 use frr_plan_solve::empty::{
@@ -37,7 +37,8 @@ fn demand(id: u8, site: u64, count: u16, end: i64) -> CarOrderDemand {
             shipment: ShipmentId::new_checked(u64::from(id)),
             car_type: 7,
             count,
-            window: TickInterval::new(Tick::new(20), Tick::new(end)).unwrap(),
+            window: (Tick::new(20), Tick::new(end)),
+            suitability: None,
         },
         unfilled_penalty: 1_000,
     }
@@ -262,7 +263,7 @@ fn site_constraints_binding_and_clock_are_checked() {
         Err(LoadingFault::Order(OrderFault::BindingMismatch { .. }))
     ));
     let mut off_grid = demand(1, 11, 2, 29);
-    off_grid.order.window.start = Tick::new(21);
+    off_grid.order.window.0 = Tick::new(21);
     let (bound, allocation) = plan(&[off_grid]);
     assert!(execute(&bound, &allocation, &[], &[]).unwrap().is_empty());
 }

@@ -222,6 +222,8 @@ fn fixture() -> Fixture {
                 yard: m.from,
                 run: m.board.run(),
                 block: m.block,
+                service: m.board.run().service,
+                run_day: m.board.run_day(),
                 board_at_stop: m.board.stop(),
                 cutoff: m.board.cutoff(m.block).unwrap(),
                 planned_depart: m.board.departure(),
@@ -421,6 +423,33 @@ fn terminal_completion_and_carrier_handoff_remain_readiness_lower_bounds() {
         Err(ConnectionError::WrongHandoff),
         "wrong-carrier handoff must not become a time-only constraint"
     );
+}
+
+#[test]
+fn physical_binding_rejects_forged_service_and_operating_day() {
+    let f = fixture();
+    let source = f.complete();
+    bind_connection(&source, f.input()).unwrap();
+    for index in 0..2 {
+        for change_day in [false, true] {
+            let mut trip = f.trip.clone();
+            let leg = &mut trip.legs[index];
+            if change_day {
+                leg.run_day.0 = (leg.run_day.0 + 1) % 7;
+            } else {
+                leg.service = ServiceSymbol::new(leg.service.get() + 1);
+            }
+            assert_eq!(trip.digest(), f.trip.digest());
+            assert!(
+                matches!(
+                    bind_connection(&source, ConnectionInput { trip: &trip, ..f.input() }),
+                    Err(ConnectionError::InvalidTrip { leg, field: "service occurrence" }) if leg == index
+                ),
+                "forged projection reached physical binding: leg {index}, change_day {change_day}"
+            );
+        }
+    }
+    eprintln!("both legs require consistent service labels even at the original trip digest");
 }
 
 #[test]

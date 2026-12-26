@@ -152,6 +152,8 @@ impl Fixture {
                 yard: m.from,
                 run: m.board.run(),
                 block: m.block,
+                service: m.board.run().service,
+                run_day: m.board.run_day(),
                 board_at_stop: 0,
                 cutoff: m.board.cutoff(m.block).unwrap(),
                 planned_depart: m.board.departure(),
@@ -216,6 +218,20 @@ impl Fixture {
 }
 fn failed(index: usize, cause: LegFault) -> Result<ItineraryReceipt, ItineraryFault> {
     Err(ItineraryFault::Leg { index, cause })
+}
+
+#[test]
+fn trip_labels_must_match_the_dated_calendar_witness() {
+    let mut f = Fixture::new(2);
+    f.check().unwrap();
+    let leg = f.trip.legs[0].clone();
+    f.trip.legs[0].service = ServiceSymbol::new(leg.service.get() + 1);
+    assert_eq!(f.check(), failed(0, LegFault::WrongOccurrence));
+    f.trip.legs[0] = leg;
+    let day = &mut f.trip.legs[0].run_day.0;
+    *day = (*day + 1) % 7;
+    assert_eq!(f.check(), failed(0, LegFault::WrongOccurrence));
+    eprintln!("trip: substituted service symbol and operating weekday refused independently");
 }
 
 #[test]

@@ -263,7 +263,7 @@ impl Program {
                     json!({"kind":"order_ack","ack":record.ack,"retry":retry,"quote":record.quote.id,
                         "remaining_cars":book.remaining(record.quote.id),
                         "order":{"site":record.order.site,"car_type":record.order.car_type,"count":record.order.count,
-                                 "window":record.order.window,"shipment":record.order.shipment.get().to_string(),"id":record.order.id.0}})
+                                 "window":record.order.window(),"shipment":record.order.shipment.get().to_string(),"id":record.order.id.0}})
                 }
                 Err(reason) => {
                     json!({"kind":"order_refused","request":o.request,"shipper":o.shipper,"reason":reason})
@@ -325,8 +325,8 @@ impl Program {
                 .ok_or("more loads than ordered cars")?;
             if load.ready_ms < record.ack.committed_by.t
                 || load.ready_ms > load.released_ms
-                || !record.order.window.contains(load.ready_ms)
-                || !record.order.window.contains(load.released_ms)
+                || !record.order.window().contains(load.ready_ms)
+                || !record.order.window().contains(load.released_ms)
                 || load.promised_delivery_ms < load.released_ms
                 || !record
                     .quote

@@ -370,6 +370,8 @@ pub(crate) fn earliest_available_between(
             yard: m.from,
             run: m.board.run(),
             block: m.block,
+            service: m.board.run().service,
+            run_day: m.board.run_day(),
             board_at_stop: m.board.stop(),
             cutoff: node.cutoff,
             planned_depart: m.board.departure(),

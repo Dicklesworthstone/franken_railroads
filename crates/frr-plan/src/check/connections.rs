@@ -20,12 +20,8 @@ pub use schedule::{
 
 const DAY_MS: u32 = 86_400_000;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AmbiguityRule {
-    EarlierInstant,
-    LaterInstant,
-    Refuse,
-}
+pub use crate::schema::AmbiguityRule;
+use crate::schema::DayIndex;
 
 /// Scheduling fields of one stop in the weekly template. The first stop's
 /// departure weekday is the template origin; dated runs may operate on other days.
@@ -50,6 +46,7 @@ pub enum ExpansionFault {
     AfterDeparture { stop: u16, block: BlockId },
     ServiceDayMismatch,
     InvalidHorizon,
+    InvalidServiceDays,
     DuplicateRun(ServiceRun),
     MissingContingency(ServiceRun),
     UnknownChangedRun(ServiceRun),
@@ -60,6 +57,7 @@ pub enum ExpansionFault {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DatedStop {
     run: ServiceRun,
+    run_day: DayIndex,
     stop: u16,
     departure: Tick,
     cutoffs: BTreeMap<BlockId, Tick>,
@@ -67,6 +65,10 @@ pub struct DatedStop {
 impl DatedStop {
     pub fn run(&self) -> ServiceRun {
         self.run
+    }
+    /// Weekday of the service date, independent of a post-midnight departure.
+    pub fn run_day(&self) -> DayIndex {
+        self.run_day
     }
     pub fn stop(&self) -> u16 {
         self.stop
@@ -175,6 +177,7 @@ pub fn expand_pickups(
         }
         dated.push(DatedStop {
             run,
+            run_day: DayIndex::from_service_date(service_date),
             stop,
             departure,
             cutoffs,

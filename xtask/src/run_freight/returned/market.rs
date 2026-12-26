@@ -42,7 +42,7 @@ impl Program {
                 || !promises.insert(order.promise)
                 || record.ack.committed_by.origin != physical::key(6, u64::from(carrier.get()))?
                 || record.ack.committed_by.t >= self.decision_ms
-                || record.order.window.start <= self.decision_ms
+                || record.order.window.0 <= self.decision_ms
                 || record.order.count != 1
             {
                 return Err("return requires unique, observed single-car orders with a later loading window".into());
@@ -69,7 +69,7 @@ impl Program {
                     count: order.count,
                     loading_yard: YardId::new(lane.origin),
                     destination: YardId::new(lane.destination),
-                    window: (order.window.start, order.window.end),
+                    window: order.window,
                     loading_ms: DurationMs::new(self.loading_ms),
                     reported_at: record.ack.committed_by.t,
                 }

@@ -170,7 +170,8 @@ impl Book {
                 shipment,
                 car_type: request.lane.car_type,
                 count: request.count,
-                window: request.window,
+                window: (request.window.start, request.window.end),
+                suitability: None,
             },
             quote: state.quote,
         };

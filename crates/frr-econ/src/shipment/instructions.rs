@@ -229,7 +229,10 @@ impl InstructionBook {
                 return Err(InstructionFault::DuplicateCar(assignment.car));
             }
             if assignment.planned_supply_ms < shipment.ack.committed_by.t
-                || !shipment.order.window.contains(assignment.planned_supply_ms)
+                || !shipment
+                    .order
+                    .window()
+                    .contains(assignment.planned_supply_ms)
             {
                 return Err(InstructionFault::SupplyOutsideWindow(assignment.car));
             }
@@ -331,7 +334,7 @@ impl InstructionBook {
         {
             return Err(InstructionFault::InvalidChronology);
         }
-        let window = self.shipment.order.window;
+        let window = self.shipment.order.window();
         if !window.contains(loading.placed_ms)
             || !window.contains(loading.completed_ms)
             || !window.contains(event.t)
@@ -416,7 +419,7 @@ fn validate_shipment(shipment: ShipmentRecord) -> Result<(), InstructionFault> {
         quote: q.id,
         lane: q.rfq.lane,
         count: order.count,
-        window: order.window,
+        window: order.window(),
     };
     let request_digest = identity("frr-econ/request/v1", (q.carrier, q.rfq.shipper, request));
     let order_digest = identity("frr-econ/order/v1", (order.shipment, request_digest));
@@ -432,10 +435,11 @@ fn validate_shipment(shipment: ShipmentRecord) -> Result<(), InstructionFault> {
         || order.count > q.rfq.cars
         || order.site != q.rfq.lane.site
         || order.car_type != q.rfq.lane.car_type
-        || order.window.is_empty()
-        || order.window.start < q.terms.service_window.start
-        || order.window.end > q.terms.service_window.end
-        || order.window.end <= shipment.ack.committed_by.t
+        || order.suitability.is_some()
+        || order.window().is_empty()
+        || order.window().start < q.terms.service_window.start
+        || order.window().end > q.terms.service_window.end
+        || order.window().end <= shipment.ack.committed_by.t
         || shipment.ack.committed_by.phase != Phase::Decision
         || !q.terms.order_window.contains(shipment.ack.committed_by.t)
         || shipment.ack.committed_by.t < q.released_ms

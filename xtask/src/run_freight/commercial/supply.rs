@@ -320,7 +320,7 @@ impl Supply {
                         job.order.site,
                         job.order.car_type,
                         job.order.count,
-                        job.order.window,
+                        job.order.window(),
                     ),
                     job.car,
                     job.planned,

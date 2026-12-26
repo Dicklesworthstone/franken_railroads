@@ -203,7 +203,13 @@ pub fn bind_orders(
                 actual: order.car_type,
             });
         }
-        if order.count == 0 || order.window.is_empty() {
+        if order.suitability.is_some() {
+            return Err(OrderFault::InvalidOrder {
+                order: order.id,
+                reason: "car-type matching cannot attest a separate suitability rule",
+            });
+        }
+        if order.count == 0 || order.window().is_empty() {
             return Err(OrderFault::InvalidOrder {
                 order: order.id,
                 reason: "empty quantity or window",
@@ -225,10 +231,10 @@ pub fn bind_orders(
             .checked_add(1)
             .ok_or(OrderFault::Overflow)?;
         let width = i128::from(bucket_ms);
-        let start = i128::from(order.window.start.get()) - i128::from(epoch.get());
+        let start = i128::from(order.window().start.get()) - i128::from(epoch.get());
         // Millisecond ticks are discrete: the last allowed tick is end - 1.
         // Widen before subtracting so i64::MIN and long windows stay exact.
-        let end = i128::from(order.window.end.get()) - 1 - i128::from(epoch.get());
+        let end = i128::from(order.window().end.get()) - 1 - i128::from(epoch.get());
         let first = start.div_euclid(width) + i128::from(start.rem_euclid(width) != 0);
         let first = first.max(0);
         let last = end
@@ -259,8 +265,8 @@ pub fn bind_orders(
         bytes.extend(order.shipment.to_bytes());
         bytes.extend(order.car_type.to_be_bytes());
         bytes.extend(order.count.to_be_bytes());
-        bytes.extend(order.window.start.to_bytes());
-        bytes.extend(order.window.end.to_bytes());
+        bytes.extend(order.window().start.to_bytes());
+        bytes.extend(order.window().end.to_bytes());
         bytes.extend(yard.to_bytes());
         bytes.extend(demand.unfilled_penalty.to_be_bytes());
         bound.bindings.insert(
@@ -361,7 +367,7 @@ impl BoundOrders {
                 .filter(|binding| binding.buckets.is_some())
                 .ok_or(OrderFault::UnknownPlannerOrder(id))?;
             let at = self.tick_at(bucket)?;
-            if !binding.order.window.contains(at) {
+            if !binding.order.window().contains(at) {
                 return Err(OrderFault::OutOfWindow {
                     order: binding.order.id,
                     bucket,

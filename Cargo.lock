@@ -889,7 +889,13 @@ dependencies = [
  "frr-assets",
  "frr-claim",
  "frr-core",
+ "frr-crew",
  "frr-net-schema",
+ "serde",
+ "serde_json",
+ "smallvec",
+ "syn 2.0.119",
+ "toml",
 ]
 
 [[package]]

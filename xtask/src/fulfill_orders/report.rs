@@ -34,7 +34,7 @@ pub(super) fn report(
                 "order": s.order.id.0, "shipment": s.order.shipment.get().to_string(),
                 "quote": record.quote.id, "shipper": record.quote.rfq.shipper.get().to_string(),
                 "site": s.order.site.get().to_string(), "yard": s.yard.get(),
-                "car_type": s.order.car_type, "window": s.order.window,
+                "car_type": s.order.car_type, "window": s.order.window(),
                 "requested_cars": s.order.count, "unfilled_cars": s.unfilled,
                 "shortfall_reason": s.reason.map(|reason| match reason {
                     ShortfallReason::NoBucketInHorizon => "no_bucket_in_horizon",

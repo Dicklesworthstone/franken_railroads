@@ -107,12 +107,12 @@ impl SiteQueue {
         let ready = placed
             .checked_add(DurationMs::new(self.site.load_ms))
             .map_err(|_| LoadingFault::Overflow(car))?;
-        if !order.window.contains(ready) {
+        if !order.window().contains(ready) {
             return Err(LoadingFault::OutsideWindow {
                 order: order.id,
                 car,
                 ready,
-                end: order.window.end,
+                end: order.window().end,
             });
         }
         self.releases.push(Reverse((ready, spot)));

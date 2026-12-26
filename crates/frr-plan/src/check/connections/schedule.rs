@@ -11,12 +11,8 @@ use frr_core::{
 };
 use std::collections::BTreeMap;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Contingency {
-    /// Identity of the release condition for this specific service occurrence.
-    pub release: Digest,
-    pub fallback: Option<ServiceRun>,
-}
+pub use crate::schema::Contingency;
+use crate::schema::{StopWork, TrainService};
 
 /// Scheduling fields of one service section. Day bits select operating dates
 /// (Monday = bit zero), even when the first departure follows civil midnight.
@@ -30,6 +26,44 @@ pub struct WeeklyService {
     /// Scheduled services use None. A conditional service must supply the
     /// release and any fallback for every occurrence returned to the caller.
     pub contingencies: Option<BTreeMap<ServiceDate, Contingency>>,
+}
+
+impl WeeklyService {
+    /// Carry the authored pickup work and cutoffs through the existing
+    /// calendar expansion. Each supplied section retains its own contingencies.
+    pub fn from_schema(
+        service: &TrainService,
+        section: u8,
+        local_time_rule: AmbiguityRule,
+        contingencies: Option<BTreeMap<ServiceDate, Contingency>>,
+    ) -> Result<Self, ExpansionFault> {
+        let days =
+            ServiceDays::new(service.days).map_err(|_| ExpansionFault::InvalidServiceDays)?;
+        let stops = service
+            .stops
+            .iter()
+            .map(|stop| PickupStop {
+                departure: stop.depart,
+                pickups: stop
+                    .work
+                    .iter()
+                    .filter_map(|w| match *w {
+                        StopWork::PickUp(block) => Some(block),
+                        _ => None,
+                    })
+                    .collect(),
+                cutoffs: stop.boarding_cutoffs.clone(),
+            })
+            .collect();
+        Ok(Self {
+            symbol: service.symbol,
+            section,
+            days,
+            stops,
+            local_time_rule,
+            contingencies,
+        })
+    }
 }
 
 /// An announced exception to the base weekday roster for one physical train.
@@ -60,6 +94,25 @@ pub struct RunOccurrence {
     pub local_time_rule: AmbiguityRule,
     pub stops: Vec<DatedStop>,
     pub contingent: Option<Contingency>,
+}
+
+impl From<&RunOccurrence> for crate::schema::RunOccurrence {
+    fn from(dated: &RunOccurrence) -> Self {
+        Self {
+            run: dated.run,
+            calendar: dated.calendar,
+            local_time_rule: dated.local_time_rule,
+            boarding_cutoffs: dated
+                .stops
+                .iter()
+                .flat_map(|stop| {
+                    stop.cutoffs()
+                        .map(move |(block, time)| (stop.stop(), block, time))
+                })
+                .collect(),
+            contingent: dated.contingent,
+        }
+    }
 }
 
 /// Return complete occurrences whose interval from the earliest cutoff or

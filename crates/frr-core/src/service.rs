@@ -33,6 +33,20 @@ macro_rules! codec {
             pub fn to_bytes(&self) -> Vec<u8> { wire::to_bytes(self) }
             pub fn from_bytes(bytes: &[u8]) -> Result<Self, ServiceError> { wire::from_bytes(bytes) }
         }
+
+        // Embedding a value in a plan must not create a second wire format
+        // or bypass the checked constructors for times, masks and tables.
+        impl serde::Serialize for $ty {
+            fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+                serde::Serialize::serialize(&self.to_bytes(), s)
+            }
+        }
+        impl<'de> serde::Deserialize<'de> for $ty {
+            fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+                let bytes: Vec<u8> = serde::Deserialize::deserialize(d)?;
+                Self::from_bytes(&bytes).map_err(serde::de::Error::custom)
+            }
+        }
     )+}
 }
 

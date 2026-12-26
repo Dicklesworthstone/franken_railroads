@@ -2,7 +2,7 @@ use frr_core::{
     Digest,
     key::{EntityKey, EntityKindRegistry, ShipmentId, ShipperSiteId, YardId},
     money::Currency,
-    time::{Tick, TickInterval},
+    time::Tick,
 };
 use frr_plan::schema::{CarOrder, OrderId};
 use frr_plan_solve::empty::{
@@ -37,10 +37,8 @@ fn demand(id: u8, shipment: u64, site: u64, start: i64, end: i64, count: u16) ->
             shipment: ShipmentId::new_checked(shipment),
             car_type: 7,
             count,
-            window: TickInterval {
-                start: Tick::new(start),
-                end: Tick::new(end),
-            },
+            window: (Tick::new(start), Tick::new(end)),
+            suitability: None,
         },
         unfilled_penalty: 100,
     }
@@ -220,7 +218,7 @@ fn grid_conversion_matches_direct_half_open_membership_across_negative_epochs() 
                         .filter(|&bucket| {
                             order
                                 .order
-                                .window
+                                .window()
                                 .contains(Tick::new(epoch + i64::from(bucket) * width as i64))
                         })
                         .collect();
@@ -291,7 +289,7 @@ fn retries_cannot_duplicate_or_rewrite_a_commercial_obligation() {
     let mut variants = [order; 4];
     variants[0].order.count += 1;
     variants[1].order.shipment = ShipmentId::new_checked(999);
-    variants[2].order.window.end = Tick::new(32);
+    variants[2].order.window.1 = Tick::new(32);
     variants[3].unfilled_penalty += 1;
     for changed in variants {
         assert!(matches!(
@@ -328,11 +326,14 @@ fn missing_sites_wrong_pools_and_malformed_orders_are_not_supply() {
         bind_orders(&[order], &[sites()[0], collision], 7, Tick::ZERO, &policy),
         Err(OrderFault::ConflictingSite(_))
     ));
-    let mut variants = [order; 4];
+    let mut variants = [order; 5];
     variants[0].order.count = 0;
-    variants[1].order.window.end = variants[1].order.window.start;
-    variants[2].order.window.start = Tick::new(100);
+    variants[1].order.window.1 = variants[1].order.window.0;
+    variants[2].order.window.0 = Tick::new(100);
     variants[3].unfilled_penalty = u64::MAX;
+    variants[4].order.suitability = Some(frr_plan::schema::SuitabilityRulesRef(Digest::hash(
+        b"extra rules",
+    )));
     for invalid in variants {
         assert!(matches!(
             bind_orders(&[invalid], &sites(), 7, Tick::ZERO, &policy),
