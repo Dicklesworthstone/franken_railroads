@@ -48,6 +48,7 @@ pub struct Inputs {
     pub cars: BTreeMap<EntityKey, CarFacts>,
     pub runs: BTreeMap<ServiceRun, ConsistRevision>,
     pub grants: BTreeMap<(EntityKey, TrackId), GrantId>,
+    pub plans: BTreeMap<JobId, LocalWorkPlanRef>,
 }
 impl YardInputs for Inputs {
     fn car(&self, k: EntityKey) -> Option<CarFacts> {
@@ -58,6 +59,9 @@ impl YardInputs for Inputs {
     }
     fn receiving_grant(&self, train: EntityKey, track: TrackId) -> Option<GrantId> {
         self.grants.get(&(train, track)).copied()
+    }
+    fn checked_local_plan(&self, job: JobId) -> Option<LocalWorkPlanRef> {
+        self.plans.get(&job).copied()
     }
 }
 
