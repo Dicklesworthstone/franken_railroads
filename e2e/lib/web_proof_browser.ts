@@ -213,6 +213,23 @@ export async function browserChecks(step: string, proof: Recording, plant: strin
       : mode === "truth" && plant === "changed_checkpoint" ? target("checkpoint", "executed-cut") : null;
     await page.addInitScript(instrument, { target: initial, cache: mode === "load" && plant === "cached_rejection",
       compile: mode === "compile", size: proof.engine.wasm.bytes });
+    if (compact) {
+      // Hold only the wall's observers until the first keyboard-initiated
+      // load finishes. Then let the browser deliver real intersections.
+      await page.addInitScript(() => {
+        const observe = IntersectionObserver.prototype.observe;
+        const held: (() => void)[] = [];
+        IntersectionObserver.prototype.observe = function (node) {
+          if (node.id === "fig-parity") held.push(() => observe.call(this, node));
+          else observe.call(this, node);
+        };
+        (window as any).resumeWallObservers = () => {
+          IntersectionObserver.prototype.observe = observe;
+          for (const resume of held) resume();
+          return held.length;
+        };
+      });
+    }
     await page.goto(origin + "/#parity", { waitUntil: "domcontentloaded" });
     const again = page.locator(wall + " [data-again]");
     await again.focus();
@@ -408,6 +425,7 @@ export async function browserChecks(step: string, proof: Recording, plant: strin
     const p = await open(mode);
     const { page, again } = p;
     const failed = await settled(page);
+    const held = mode === "compact" ? await page.evaluate(() => (window as any).resumeWallObservers()) : 0;
     await p.snap("failure");
     await again.focus();
     const recovered = await retry(page);
@@ -430,12 +448,12 @@ export async function browserChecks(step: string, proof: Recording, plant: strin
     }
     const observed = await status(page);
     check(mode, { failed: "failed", outage: true, fetches: 2, recovered: paired, rerun: paired, generations: [1, 2, 3],
-        navigable: true, usable: true, errors: [] },
+        focusBeforeIntersection: mode === "compact", navigable: true, usable: true, errors: [] },
       { failed: failed.wall, outage: failed.message.includes("503"), fetches: p.fetches(), recovered: totals(recovered),
         rerun: totals(observed), generations: [failed.generation, recovered.generation, last.generation],
-        navigable: Boolean(from && to && from !== to && to === selected && observed.selected === selected),
+        focusBeforeIntersection: held > 0, navigable: Boolean(from && to && from !== to && to === selected && observed.selected === selected),
         usable, errors: p.errors },
-      { assets, from, to, selected, events: [...p.events, "Enter", "Tab", "ArrowRight", "Enter", "Enter"],
+      { assets, from, to, selected, held, events: [...p.events, "Enter", "Tab", "ArrowRight", "Enter", "Enter"],
         result: observed.message, captures: p.captures });
     await page.close();
   }

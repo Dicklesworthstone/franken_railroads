@@ -107,19 +107,28 @@ export function scrub(node: SVGElement | HTMLElement, move: (x: number, y: numbe
 /** Rounds to a fixed number of places with a real minus sign and thousands separators. */
 export const fixed = (n: number, places = 0) => n.toLocaleString("en-US", { minimumFractionDigits: places, maximumFractionDigits: places }).replace("-", "\u2212");
 
-/** Runs once, when the figure is on screen and not merely near it. For work worth waiting to see. */
+/** Run once on visibility or direct keyboard focus, including focus during import. */
 export function whenSeen(node: Element, run: () => void) {
+  if (node.contains(document.activeElement)) return run();
+  let started = false;
+  function start() {
+    if (started) return;
+    started = true;
+    watch.disconnect();
+    node.removeEventListener("focusin", start);
+    run();
+  }
   const watch = new IntersectionObserver(
     (changes) => {
-      if (!changes.some((e) => e.isIntersecting)) return;
-      watch.disconnect();
-      run();
+      if (changes.some((e) => e.isIntersecting)) start();
     },
     { rootMargin: "0px 0px -12% 0px" },
   );
+  node.addEventListener("focusin", start);
   watch.observe(node);
 }
-export async function sha(text: string) {
-  const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+export async function sha(input: string | Uint8Array) {
+  const payload = typeof input === "string" ? new TextEncoder().encode(input) : new Uint8Array(input);
+  const bytes = await crypto.subtle.digest("SHA-256", payload);
   return [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }

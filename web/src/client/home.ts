@@ -37,17 +37,34 @@ async function mount(el: HTMLElement) {
     (el.querySelector(".fig-body") ?? el).append(note);
   }
 }
+// Focus can arrive before the first intersection notification, especially
+// after following a chapter link. Claim the mount before awaiting its import.
+const started = new WeakSet<HTMLElement>();
+function start(el: HTMLElement) {
+  if (started.has(el)) return;
+  started.add(el);
+  near.unobserve(el);
+  void mount(el);
+}
 const near = new IntersectionObserver(
   (entries) => {
     for (const e of entries) {
-      if (!e.isIntersecting) continue;
-      near.unobserve(e.target);
-      void mount(e.target as HTMLElement);
+      if (e.isIntersecting) start(e.target as HTMLElement);
     }
   },
   { rootMargin: "900px 0px" },
 );
-for (const el of document.querySelectorAll<HTMLElement>("[data-fig]")) near.observe(el);
+for (const el of document.querySelectorAll<HTMLElement>("[data-fig]")) {
+  const onFocus = () => {
+    if (el.classList.contains("reveal")) el.classList.add("seen");
+    start(el);
+  };
+  if (el.contains(document.activeElement)) onFocus();
+  else {
+    el.addEventListener("focusin", onFocus, { once: true });
+    near.observe(el);
+  }
+}
 
 const shown = new IntersectionObserver(
   (entries) => {

@@ -8,6 +8,7 @@ import { checkInputs, fingerprint, repo, reviewed, stored, wasmFile } from "../s
 import { attempts, difference, disposition, identify, inputSet, measure, plan, replay, sharedRecording,
   totals, validate, type Comparison, type Observation, type Recording } from "../src/proof-record";
 import { run } from "../src/client/wasi";
+import { sha } from "../src/client/util";
 
 const proof: Recording = JSON.parse(readFileSync(stored, "utf8"));
 const bytes = readFileSync(join(repo, wasmFile));
@@ -26,6 +27,14 @@ async function refuse(name: string, field: string, problem: RegExp, action: () =
   console.info(JSON.stringify({ case: name, expected: problem.source, observed: reason, first_difference: field }));
   expect(reason, `${name}.${field}`).toMatch(problem);
 }
+
+test("comparison_digest_respects_byte_range", async () => {
+  const buffer = Uint8Array.of(42, 0, 0xff, 65, 88);
+  const slice = buffer.subarray(1, 4);
+  checked("comparison_digest", "binary", fingerprint(Uint8Array.of(0, 0xff, 65)).sha256, await sha(slice));
+  checked("comparison_digest", "utf8", fingerprint(new TextEncoder().encode("café")).sha256, await sha("café"));
+  expect(await sha(slice)).not.toEqual(await sha(buffer));
+});
 
 test("coverage_occurrences", async () => {
   const live = reviewed();
