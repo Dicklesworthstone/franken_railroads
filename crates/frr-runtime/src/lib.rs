@@ -16,6 +16,8 @@
 //!   §32.4 [`frr_core::time::witness::ClockReading`]s.
 
 pub mod admission;
+#[cfg(all(test, unix, feature = "native-store"))]
+mod battery;
 pub mod clock;
 pub mod job;
 #[cfg(test)]

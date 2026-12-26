@@ -11,7 +11,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-pub(super) fn child_context() -> Option<(PathBuf, u64)> {
+pub(crate) fn child_context() -> Option<(PathBuf, u64)> {
     let root = env::var_os("FRR_STORE_WRITER_DIR")?;
     let seed = env::var("FRR_STORE_WRITER_SEED").unwrap().parse().unwrap();
     Some((PathBuf::from(root), seed))
@@ -21,14 +21,14 @@ fn ready(root: &Path, cut: &str, seed: u64, pid: u32) -> PathBuf {
     root.join(format!("barrier-{cut}-{seed}-{pid}"))
 }
 
-pub(super) fn barrier(root: &Path, cut: &str, seed: u64) -> ! {
+pub(crate) fn barrier(root: &Path, cut: &str, seed: u64) -> ! {
     File::create_new(ready(root, cut, seed, process::id())).unwrap();
     let mut line = String::new();
     let _ = std::io::stdin().read_line(&mut line);
     panic!("parent disappeared before SIGKILL at {cut}");
 }
 
-pub(super) fn kill_writer(root: &Path, cut: &str, seed: u64, name: &str) -> u32 {
+pub(crate) fn kill_writer(root: &Path, cut: &str, seed: u64, name: &str) -> u32 {
     // libtest prints a second run header even when the writer stops at
     // the barrier. Keep its transcript next to the seed and leave stderr
     // attached. Only the parent may report completed cases to the verifier.

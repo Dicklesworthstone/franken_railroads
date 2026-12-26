@@ -20,9 +20,9 @@ use std::{
 
 // Each entry is a required root, not a maximum that can silently shrink
 // when the DPOR search has no further backtrack points.
-const SEEDS: [u64; 12] = [1, 2, 3, 5, 8, 13, 21, 34, 55, 89, 144, 233];
-const PER_ROOT: usize = 4;
-const MAX_STEPS: u64 = 256;
+pub(crate) const SEEDS: [u64; 12] = [1, 2, 3, 5, 8, 13, 21, 34, 55, 89, 144, 233];
+pub(crate) const PER_ROOT: usize = 4;
+pub(crate) const MAX_STEPS: u64 = 256;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Action {
@@ -79,17 +79,41 @@ impl Trial {
 }
 
 #[derive(Debug, PartialEq, Eq)]
-struct Observation {
-    seed: u64,
+pub(crate) struct Observation {
+    pub(crate) seed: u64,
     fault: Fault,
-    schedule: u64,
-    trace: Digest,
-    verdict: Result<CellCommitRef, &'static str>,
+    pub(crate) schedule: u64,
+    pub(crate) trace: Digest,
+    pub(crate) verdict: Result<CellCommitRef, &'static str>,
+    #[cfg(all(unix, feature = "native-store"))]
+    pub(crate) evidence: serde_json::Value,
+}
+
+#[cfg(all(unix, feature = "native-store"))]
+fn snapshot(trial: &Trial) -> serde_json::Value {
+    let actor = &trial.actor;
+    let key = trial.request.bound().idem_key;
+    let ledger = actor.admission.ledger();
+    let reservation = ledger.lookup(&actor.store, &key);
+    let open = reservation
+        .as_ref()
+        .is_some_and(|r| r.disposition == Disposition::Reserved);
+    serde_json::json!({
+        "heads": [actor.store.head(cell()).digest().to_string()],
+        "idempotency_rows": usize::from(ledger.has_recorded_request(&actor.store, &key))
+            + usize::from(actor.store.lookup(&key).is_some()),
+        "reservations": usize::from(open),
+        "object_reservations": actor.store.active_reservations(cell()).len(),
+        "request_key": key.digest().to_string(),
+        "disposition_seq": reservation.map(|r| r.seq)
+    })
 }
 
 fn run(lab: &mut LabRuntime, fault: Fault, plant: bool) -> Observation {
     let seed = lab.config().seed;
     let mut trial = Trial::new(seed, fault);
+    #[cfg(all(unix, feature = "native-store"))]
+    let before = (snapshot(&trial), trial.actor.admission.metrics());
     if plant {
         // Leak the computed reply to the client while the only durable
         // fact is a reservation. The real mutation still runs afterwards.
@@ -143,12 +167,35 @@ fn run(lab: &mut LabRuntime, fault: Fault, plant: bool) -> Observation {
         } else {
             state.check()
         };
+    #[cfg(all(unix, feature = "native-store"))]
+    let evidence = {
+        let metrics = state.actor.admission.metrics();
+        let class = match state.order.first() {
+            Some(Action::Publish) => "publish_first",
+            Some(Action::Interrupt) => "interrupt_first",
+            None => "missing",
+        };
+        let restarted =
+            fault == Fault::SupervisorRestart && state.order.contains(&Action::Interrupt);
+        let after = snapshot(&state);
+        let settled = after["reservations"] == 0 && after["disposition_seq"] == 1;
+        serde_json::json!({
+            "trace_class":class,
+            "queue":crate::battery::queue(&metrics, before.1.occupancy.interactive),
+            "worker":crate::battery::worker(before.1.occupancy.interactive, metrics.occupancy.interactive),
+            "store":{"before":before.0, "after":after},
+            "restart":{"cut":restarted.then_some("supervisor_restart"),
+                "reopen":if restarted {"memory"} else {"not_requested"}, "obligations_resolved":settled}
+        })
+    };
     let result = Observation {
         seed,
         fault,
         schedule,
         trace,
         verdict,
+        #[cfg(all(unix, feature = "native-store"))]
+        evidence,
     };
     eprintln!("BD-0046.2 schedule {result:?}");
     result
@@ -223,7 +270,7 @@ fn transport(fault: Fault) {
     assert_eq!(sides, BTreeSet::from([false, true]));
 }
 
-fn battery(fault: Fault) {
+pub(crate) fn explore(fault: Fault, mut record: impl FnMut(u64, &Observation, u64, bool)) {
     let mut roots = Vec::new();
     let mut attempts = 0;
     for seed in SEEDS {
@@ -237,6 +284,7 @@ fn battery(fault: Fault) {
         assert_eq!(seen[0].seed, seed);
         roots.push(seen[0].seed);
         for (entry, lab) in seen.iter().zip(&report.runs) {
+            record(seed, entry, lab.steps, lab.violations.is_empty());
             assert_eq!(entry.seed, lab.seed);
             assert!(lab.steps > 0 && lab.steps <= MAX_STEPS, "{entry:?}");
             assert!(
@@ -251,6 +299,10 @@ fn battery(fault: Fault) {
     assert_eq!(roots, SEEDS);
     eprintln!("DPOR {fault:?} roots={roots:?} max_per_root={PER_ROOT}, executed={attempts}");
     transport(fault);
+}
+
+fn battery(fault: Fault) {
+    explore(fault, |_, _, _, _| {});
 }
 
 #[test]

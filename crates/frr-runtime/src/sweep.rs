@@ -1966,7 +1966,7 @@ fn publish<S: SweepStore>(
 mod fault_tests;
 #[cfg(test)]
 #[path = "sweep_tests.rs"]
-mod tests;
+pub(crate) mod tests;
 #[cfg(test)]
 pub(crate) mod fixtures {
     pub(crate) use super::tests::{

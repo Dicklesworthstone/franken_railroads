@@ -169,14 +169,14 @@ pub(crate) fn script(world: &SweepWorld) -> MovementScript {
     }
 }
 
-struct MovementRunner {
+pub(crate) struct MovementRunner {
     scripts: BTreeMap<WorldAddr, MovementScript>,
     snapshots: Mutex<BTreeMap<SnapshotRef, (Vec<u8>, Digest)>>,
     offered: Mutex<BTreeMap<WorldAddr, Vec<u64>>>,
     completed: Mutex<Vec<WorldAddr>>,
     calls: AtomicUsize,
 }
-fn movement_runner(worlds: &[SweepWorld]) -> Arc<MovementRunner> {
+pub(crate) fn movement_runner(worlds: &[SweepWorld]) -> Arc<MovementRunner> {
     Arc::new(MovementRunner {
         scripts: worlds
             .iter()
@@ -189,6 +189,11 @@ fn movement_runner(worlds: &[SweepWorld]) -> Arc<MovementRunner> {
     })
 }
 impl MovementRunner {
+    #[cfg(all(unix, feature = "native-store"))]
+    pub(crate) fn saved(&self, checkpoint: SnapshotRef) -> (Vec<u8>, Digest) {
+        locked(&self.snapshots)[&checkpoint].clone()
+    }
+
     fn expected(&self, address: WorldAddr) -> Digest {
         MovementReplay::new(self.scripts[&address].clone())
             .unwrap()

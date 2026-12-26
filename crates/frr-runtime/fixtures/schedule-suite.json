@@ -1,0 +1,94 @@
+{
+  "schema": "frr.ballast.schedule-suite/1",
+  "slice_cases": ["two_plus_two_plus_one", "two_plus_two_plus_one_with_reconnect", "crash_after_second_grant_replay", "expiry_recovery", "result_buffer_after_retirement", "caller_checkpoint_cannot_spend"],
+  "scenarios": [
+    {
+      "id": "duplicate",
+      "seeds": [1,2,3,5,8,13,21,34,55,89,144,233],
+      "bounds": {
+        "max_schedules_per_seed": 4,
+        "max_steps": 256
+      },
+      "trace_classes": ["publish_first", "interrupt_first"],
+      "crash_cuts": [],
+      "mutations": ["mut-rt3-early-ack", "mut-rt3-stale-head-first", "mut-rt3-key-across-principals"]
+    },
+    {
+      "id": "disconnect",
+      "seeds": [1,2,3,5,8,13,21,34,55,89,144,233],
+      "bounds": {
+        "max_schedules_per_seed": 4,
+        "max_steps": 256
+      },
+      "trace_classes": ["publish_first", "interrupt_first"],
+      "crash_cuts": [],
+      "mutations": ["mut-rt3-early-ack", "mut-rt3-stale-head-first", "mut-rt3-key-across-principals"]
+    },
+    {
+      "id": "cancel",
+      "seeds": [1,2,3,5,8,13,21,34,55,89,144,233],
+      "bounds": {
+        "max_schedules_per_seed": 4,
+        "max_steps": 256
+      },
+      "trace_classes": ["publish_first", "interrupt_first"],
+      "crash_cuts": [],
+      "mutations": ["mut-rt3-early-ack", "mut-rt3-stale-head-first", "mut-rt3-key-across-principals"]
+    },
+    {
+      "id": "reply_loss",
+      "seeds": [1,2,3,5,8,13,21,34,55,89,144,233],
+      "bounds": {
+        "max_schedules_per_seed": 4,
+        "max_steps": 256
+      },
+      "trace_classes": ["publish_first", "interrupt_first"],
+      "crash_cuts": [],
+      "mutations": ["mut-rt3-early-ack", "mut-rt3-stale-head-first", "mut-rt3-key-across-principals"]
+    },
+    {
+      "id": "supervisor_restart",
+      "seeds": [1,2,3,5,8,13,21,34,55,89,144,233],
+      "bounds": {
+        "max_schedules_per_seed": 4,
+        "max_steps": 256
+      },
+      "trace_classes": ["publish_first", "interrupt_first"],
+      "crash_cuts": ["supervisor_restart"],
+      "mutations": ["mut-rt3-early-ack", "mut-rt3-stale-head-first", "mut-rt3-key-across-principals"]
+    },
+    {
+      "id": "slice_yield",
+      "seeds": [2,3],
+      "bounds": {
+        "max_schedules_per_seed": 4,
+        "max_steps": 256
+      },
+      "trace_classes": ["observer_first", "query_first"],
+      "crash_cuts": [],
+      "mutations": ["mut-rt1-per-slice-cap-reset"]
+    },
+    {
+      "id": "reconnect",
+      "seeds": [2,3],
+      "bounds": {
+        "max_schedules_per_seed": 4,
+        "max_steps": 256
+      },
+      "trace_classes": ["observer_first", "query_first"],
+      "crash_cuts": [],
+      "mutations": ["mut-rt1-per-slice-cap-reset"]
+    },
+    {
+      "id": "crash_after_second_grant",
+      "seeds": [2,3],
+      "bounds": {
+        "max_schedules_per_seed": 4,
+        "max_steps": 256
+      },
+      "trace_classes": ["observer_first", "query_first"],
+      "crash_cuts": ["second_grant"],
+      "mutations": ["mut-rt1-per-slice-cap-reset"]
+    }
+  ]
+}

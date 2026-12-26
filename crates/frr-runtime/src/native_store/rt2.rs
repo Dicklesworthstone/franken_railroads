@@ -253,7 +253,7 @@ fn reclaim_races_publish() {
 }
 
 #[cfg(unix)]
-mod process;
+pub(crate) mod process;
 
 #[cfg(test)]
 mod tests;

@@ -384,10 +384,10 @@ impl Backend for NativeBackend {
 }
 
 #[cfg(all(test, unix))]
-mod process;
+pub(crate) mod process;
 #[cfg(all(test, unix))]
 mod restart;
 #[cfg(test)]
-mod rt2;
+pub(crate) mod rt2;
 #[cfg(test)]
 pub(crate) mod tests;

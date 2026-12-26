@@ -17,7 +17,18 @@ fn site(cut: CrashPoint) -> Event {
 }
 
 fn writer(root: PathBuf, cut: CrashPoint, seed: u64) {
+    let submitted = std::time::Instant::now();
     exercise(move || {
+        // This case uses one direct drained dispatch, outside SweepPool.
+        let dispatch = json!({
+            "age_ms": submitted.elapsed().as_millis(),
+            "admitted": usize::from(super::super::admitted().is_ok()),
+        });
+        serde_json::to_writer(
+            File::create_new(root.join("dispatch.json")).unwrap(),
+            &dispatch,
+        )
+        .unwrap();
         let mut store = open(root.clone());
         let prior = store.head(cell());
         assert_ne!(prior, GENESIS_COMMIT_REF);
@@ -46,19 +57,34 @@ fn writer(root: PathBuf, cut: CrashPoint, seed: u64) {
 }
 
 pub(super) fn trial(cut: CrashPoint, seed: u64, missing: bool) -> Value {
+    observed_trial(cut, seed, missing).0
+}
+
+pub(crate) fn observed_trial(cut: CrashPoint, seed: u64, missing: bool) -> (Value, Value) {
     let root = directory();
     let setup = root.clone();
-    let before = exercise(move || {
+    let snapshot = move |store: &NativeStore| {
+        let keys = [write().key, key(seed)];
+        json!({
+            "heads": [store.head(cell()).digest().to_string()],
+            "idempotency_rows": keys.iter().filter(|k| store.lookup(k).is_some()).count(),
+            "reservations": store.active_reservations(cell()).len(),
+            "epoch": store.current_epoch(cell())
+        })
+    };
+    let (before, prior) = exercise(move || {
         let mut store = open(setup);
         let head = store.acquire(cell()).unwrap().0.commit(write()).unwrap();
         assert_eq!(store.head(cell()), head);
-        head
+        (head, snapshot(&store))
     });
     let name = format!(
         "native_store::rt2::process::native_process_kill_{}",
         cut.as_str()
     );
     let pid = kill_writer(&root, cut.as_str(), seed, &name);
+    let dispatch: Value =
+        serde_json::from_reader(File::open(root.join("dispatch.json")).unwrap()).unwrap();
     let bytes = payload(seed);
     let blob = BlobRef::for_bytes(&bytes);
     let published = cut == CrashPoint::Acknowledgement;
@@ -119,13 +145,16 @@ pub(super) fn trial(cut: CrashPoint, seed: u64, missing: bool) -> Value {
         eprintln!(
             "native SIGKILL at {cut:?}, pid={pid}, seed={seed}, {before:?} -> {after:?}, verified={verified}"
         );
-        json!({
+        let report = json!({
             "cut":cut.as_str(), "seed":seed, "pid":pid, "signal":9,
             "anchor_before":before.digest().to_string(), "anchor_after":after.digest().to_string(),
             "expected":expected.digest().to_string(), "head":after,
             "prefix_verified":intact, "disposition_verified":disposition,
             "profile_digest":store.backend().owner.profile().digest(), "verified":verified
-        })
+        });
+        let observation = json!({"dispatch":dispatch,"before":prior,"after":snapshot(&store),
+            "request_key":key(seed).digest().to_string()});
+        (report, observation)
     })
 }
 

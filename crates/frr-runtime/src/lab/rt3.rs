@@ -232,18 +232,28 @@ impl<S: CellRead + Lease + IdemRowStore + BlobStore + ObjectStaging> Actor<S> {
         }
         let proposal = self.write(request);
         let mut writer = self.store.acquire(cell()).unwrap().0;
+        // BD-0081.3's survivor control rebuilds this test-only actor with
+        // the faulty delivery removed. The ordinary mutation must still
+        // activate and fail its registered test in a separate compilation.
         #[cfg(feature = "mut-rt3-early-ack")]
-        if !withhold {
-            eprintln!("MUTANT_ACTIVATED: mut-rt3-early-ack (delivering before the commit)");
-            self.deliver(request);
-        }
+        let early = !withhold && {
+            if option_env!("FRR_BATTERY_NOOP") == Some("mut-rt3-early-ack") {
+                eprintln!("MUTANT_ACTIVATED: mut-rt3-early-ack (compiled no-op control)");
+                false
+            } else {
+                eprintln!("MUTANT_ACTIVATED: mut-rt3-early-ack (delivering before the commit)");
+                self.deliver(request);
+                true
+            }
+        };
+        #[cfg(not(feature = "mut-rt3-early-ack"))]
+        let early = false;
         let head = writer.commit(proposal).unwrap();
         after_commit();
         assert_eq!(self.store.head(cell()), head);
         let mut t = self.active.take().unwrap();
         self.admission.release_ticket(&mut t);
-        #[cfg(not(feature = "mut-rt3-early-ack"))]
-        if !withhold {
+        if !withhold && !early {
             self.deliver(request);
         }
     }
@@ -344,7 +354,7 @@ impl<S: CellRead + Lease + IdemRowStore + BlobStore + ObjectStaging> Actor<S> {
     }
 }
 
-mod schedules;
+pub(crate) mod schedules;
 
 #[cfg(test)]
 mod tests;

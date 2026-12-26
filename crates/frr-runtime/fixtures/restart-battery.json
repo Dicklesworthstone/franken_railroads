@@ -1,0 +1,83 @@
+{
+  "schema": "frr.ballast.restart-battery/1",
+  "repetitions": 2,
+  "scenarios": [
+    {
+      "id": "object_staging",
+      "seeds": [17,44],
+      "bounds": {
+        "max_schedules_per_seed": 1,
+        "max_steps": 1
+      },
+      "trace_classes": ["barrier_sigkill_reopen"],
+      "crash_cuts": ["object_staging"],
+      "mutations": ["mut-rt2-gc-heads-only"]
+    },
+    {
+      "id": "persistence",
+      "seeds": [17,44],
+      "bounds": {
+        "max_schedules_per_seed": 1,
+        "max_steps": 1
+      },
+      "trace_classes": ["barrier_sigkill_reopen"],
+      "crash_cuts": ["persistence"],
+      "mutations": ["mut-rt2-gc-heads-only"]
+    },
+    {
+      "id": "fence_check",
+      "seeds": [17,44],
+      "bounds": {
+        "max_schedules_per_seed": 1,
+        "max_steps": 1
+      },
+      "trace_classes": ["barrier_sigkill_reopen"],
+      "crash_cuts": ["fence_check"],
+      "mutations": ["mut-rt2-gc-heads-only"]
+    },
+    {
+      "id": "metadata_commit",
+      "seeds": [17,44],
+      "bounds": {
+        "max_schedules_per_seed": 1,
+        "max_steps": 1
+      },
+      "trace_classes": ["barrier_sigkill_reopen"],
+      "crash_cuts": ["metadata_commit"],
+      "mutations": ["mut-rt2-gc-heads-only"]
+    },
+    {
+      "id": "acknowledgement",
+      "seeds": [17,44],
+      "bounds": {
+        "max_schedules_per_seed": 1,
+        "max_steps": 1
+      },
+      "trace_classes": ["barrier_sigkill_reopen"],
+      "crash_cuts": ["acknowledgement"],
+      "mutations": ["mut-rt2-gc-heads-only"]
+    },
+    {
+      "id": "mid_slice",
+      "seeds": [17,44],
+      "bounds": {
+        "max_schedules_per_seed": 1,
+        "max_steps": 1
+      },
+      "trace_classes": ["barrier_sigkill_reopen"],
+      "crash_cuts": ["mid_slice"],
+      "mutations": ["mut-rt1-per-slice-cap-reset"]
+    },
+    {
+      "id": "mid_drain",
+      "seeds": [17,44],
+      "bounds": {
+        "max_schedules_per_seed": 1,
+        "max_steps": 1
+      },
+      "trace_classes": ["barrier_sigkill_reopen"],
+      "crash_cuts": ["mid_drain"],
+      "mutations": ["mut-rt1-per-slice-cap-reset"]
+    }
+  ]
+}
