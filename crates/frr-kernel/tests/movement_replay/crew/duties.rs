@@ -5,7 +5,7 @@ use frr_core::{
     service::AssignmentId,
     time::{Tick, TickInterval},
 };
-use frr_crew::hos::{ActivityKind, ActivityRecord, Clause, RollingCap};
+use frr_crew::hos::synthetic::{ActivityKind, ActivityRecord, Clause, RollingCap};
 use frr_kernel::{
     Phase,
     movement::{

@@ -15,7 +15,7 @@ use frr_core::{
     service::{AssignmentId, AssignmentRef},
     time::Tick,
 };
-use frr_crew::hos::ActivityKind;
+use frr_crew::hos::synthetic::ActivityKind;
 use frr_kernel::movement::{
     CrewDistrict, CrewMovementPlan, CrewReleaseTransport, CrewRelief, CrewTransport,
     MovementReplay, MovementScript, MovementStage, TrainCrewAssignment, TrainCrewJob,

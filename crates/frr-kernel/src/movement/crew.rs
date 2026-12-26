@@ -13,7 +13,7 @@ use frr_core::{
     service::AssignmentRef,
 };
 use frr_crew::{
-    hos::{ActivityKind, EmployeeDeadlines, EmployeeRef, HosRegime},
+    hos::synthetic::{ActivityKind, EmployeeDeadlines, EmployeeRef, HosRegime},
     roster::{CallOutcome, CrewJob, Employee, NamedRefusal, Role, Roster},
 };
 use frr_net_schema::AnchorId;

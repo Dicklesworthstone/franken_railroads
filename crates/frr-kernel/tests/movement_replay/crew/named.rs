@@ -6,7 +6,7 @@ use frr_core::{
     time::{Tick, TickInterval},
 };
 use frr_crew::{
-    hos::{ActivityKind, ActivityRecord},
+    hos::synthetic::{ActivityKind, ActivityRecord},
     roster::{Role, RosterRefusal},
 };
 use frr_kernel::movement::{

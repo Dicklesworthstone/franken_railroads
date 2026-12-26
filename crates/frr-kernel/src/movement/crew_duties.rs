@@ -18,7 +18,7 @@ use crate::{
 };
 use frr_core::{ContentHash, service::AssignmentRef};
 use frr_crew::{
-    hos::{ActivityKind, ActivityRecord, DutyHistory, EmployeeRef, StartKind},
+    hos::synthetic::{ActivityKind, ActivityRecord, DutyHistory, EmployeeRef, StartKind},
     roster::Employee,
     verify::{ActualDuty, VerifyReport, verify},
 };

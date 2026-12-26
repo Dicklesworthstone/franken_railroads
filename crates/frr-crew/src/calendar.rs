@@ -4,7 +4,7 @@
 //! calendar checks one proposed time through the existing roster predicate.
 
 use crate::{
-    hos::{EmployeeRef, HosRegime},
+    hos::synthetic::{EmployeeRef, HosRegime},
     roster::{CallOutcome, CrewJob, Employee, NamedRefusal, Role, Roster, RosterError, eligible},
 };
 use frr_core::{service::AssignmentRef, time::Tick};

@@ -254,7 +254,9 @@ mod tests {
     use super::*;
     use frr_core::{key::EntityKindRegistry, time::TickInterval};
     use frr_crew::{
-        hos::{ActivityRecord, DutyHistory, DutyProposal, HistoryBasis, HosRegime, StartKind},
+        hos::synthetic::{
+            ActivityRecord, DutyHistory, DutyProposal, HistoryBasis, HosRegime, StartKind,
+        },
         roster::{Certification, CrewJob, Employee, Role, TerritoryQualification},
     };
 

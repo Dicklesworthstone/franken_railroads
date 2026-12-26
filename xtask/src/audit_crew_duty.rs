@@ -4,7 +4,7 @@ use frr_core::{
     time::Tick,
 };
 use frr_crew::{
-    hos::{ActivityRecord, DutyHistory, HistoryBasis, HosRegime},
+    hos::synthetic::{ActivityRecord, DutyHistory, HistoryBasis, HosRegime},
     verify::{ActualDuty, VerifyReport, verify},
 };
 use serde::{Deserialize, Serialize};

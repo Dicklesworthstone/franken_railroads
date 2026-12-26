@@ -1,7 +1,7 @@
 use super::{guards, relief::relief};
 use crate::key;
 use frr_core::time::{Tick, TickInterval};
-use frr_crew::hos::{ActivityKind, ActivityRecord};
+use frr_crew::hos::synthetic::{ActivityKind, ActivityRecord};
 use frr_kernel::{
     Phase,
     movement::{

@@ -6,7 +6,7 @@ use frr_core::{
     time::{Tick, TickInterval},
 };
 use frr_crew::{
-    hos::{
+    hos::synthetic::{
         ActivityKind, ActivityRecord, DutyFault, DutyHistory, DutyProposal, HistoryBasis,
         HosRegime, StartKind,
     },
@@ -432,7 +432,7 @@ fn invalid_or_duplicate_rules_fail_even_on_an_empty_board() {
 
 #[test]
 fn roster_reports_the_first_breached_profile_inside_the_same_long_work_interval() {
-    use frr_crew::hos::{Clause, RollingCap};
+    use frr_crew::hos::synthetic::{Clause, RollingCap};
     let work = job(1, 0, 0, 90);
     let mut tour = profile();
     tour.id = 1;

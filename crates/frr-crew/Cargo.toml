@@ -1,7 +1,7 @@
 [package]
 name = "frr-crew"
 version = "0.1.0"
-description = "Crew duty horizons and roster admission for authored scenarios"
+description = "Factual crew journals, pinned duty rules, duty horizons and roster admission"
 edition.workspace = true
 rust-version.workspace = true
 license-file.workspace = true
@@ -13,10 +13,13 @@ determinism = "D0"
 
 [dependencies]
 frr-core.workspace = true
+frr-regime.workspace = true
 serde.workspace = true
+serde_json.workspace = true
+smallvec = { workspace = true, features = ["serde"] }
 
 [dev-dependencies]
-serde_json.workspace = true
+syn.workspace = true
 
 [lints]
 workspace = true

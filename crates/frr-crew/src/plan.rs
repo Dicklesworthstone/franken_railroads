@@ -1,6 +1,6 @@
 //! Certified employee duty deadlines for a fully specified synthetic assignment.
 use crate::{
-    hos::*,
+    hos::synthetic::*,
     project::{self, Timeline, time},
 };
 use frr_core::time::Tick;

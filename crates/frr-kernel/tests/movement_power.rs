@@ -514,7 +514,7 @@ fn entry_refusal_rolls_back_staged_power_and_preserves_retryable_frontier() {
 fn crew_plan(script: &MovementScript) -> CrewMovementPlan {
     use frr_core::service::{AssignmentId, AssignmentRef};
     use frr_crew::{
-        hos::{
+        hos::synthetic::{
             ActivityKind, ActivityRecord, DutyHistory, DutyProposal, HistoryBasis, HosRegime,
             StartKind,
         },

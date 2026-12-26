@@ -1,7 +1,7 @@
 use super::{guards, plan, single};
 use crate::key;
 use frr_core::time::Tick;
-use frr_crew::hos::{ActivityKind, ActivityRecord, Clause, RollingCap};
+use frr_crew::hos::synthetic::{ActivityKind, ActivityRecord, Clause, RollingCap};
 use frr_kernel::{
     Phase,
     movement::{CrewMovementPlan, MovementError, MovementReplay, ReplayOptions},

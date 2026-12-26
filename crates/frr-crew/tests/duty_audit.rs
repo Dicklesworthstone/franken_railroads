@@ -5,7 +5,7 @@ use frr_core::{
     time::Tick,
 };
 use frr_crew::{
-    hos::*,
+    hos::synthetic::*,
     plan::deadline,
     verify::{ActualDuty, DutyViolation, verify},
 };

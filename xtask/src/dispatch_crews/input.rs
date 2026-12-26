@@ -6,7 +6,7 @@ use frr_core::{
     time::{Tick, TickInterval},
 };
 use frr_crew::{
-    hos::{
+    hos::synthetic::{
         ActivityKind, ActivityRecord, DutyHistory, DutyProposal, HistoryBasis, HosRegime,
         RollingCap, StartKind,
     },

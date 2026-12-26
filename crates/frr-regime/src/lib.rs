@@ -23,6 +23,7 @@ mod row;
 pub use frr_core::key::LawVersionId;
 pub use frr_core::money::Jurisdiction;
 pub use frr_src::custody::{SnapshotIndex, SourceRef};
+pub use frr_src::types::RegimeId;
 pub use load::{Register, Row, RowId, RowLoadError, load_rows};
 pub use row::{
     DocketAction, DocketActionId, DocketKind, DocketRef, DocketStatus, LawStatus, LawVersion,

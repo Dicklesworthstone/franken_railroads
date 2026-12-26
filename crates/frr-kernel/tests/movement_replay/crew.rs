@@ -6,7 +6,7 @@ use frr_core::{
     time::{Tick, TickInterval},
 };
 use frr_crew::{
-    hos::{
+    hos::synthetic::{
         ActivityKind, ActivityRecord, DutyHistory, DutyProposal, HistoryBasis, HosRegime, StartKind,
     },
     roster::{Certification, CrewJob, Employee, Role, TerritoryQualification},
@@ -211,7 +211,7 @@ fn guarded_checkpoint_restores_all_entries_and_binds_unused_truth() {
 #[test]
 fn named_entry_reports_the_first_proved_limit_across_both_employees() {
     use frr_crew::{
-        hos::{Clause, DutyFault, RollingCap},
+        hos::synthetic::{Clause, DutyFault, RollingCap},
         roster::RosterRefusal,
     };
     // The proposed pair is legal at exactly 50 ms. Earlier actual service is

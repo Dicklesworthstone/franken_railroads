@@ -1,7 +1,7 @@
 //! Forward projection for the finite synthetic duty profile. Handover,
 //! securement, carrier interruptions and deadhead to an assignment count as
 //! duty. Waiting and deadhead toward release count as neither duty nor rest.
-use crate::hos::*;
+use crate::hos::synthetic::*;
 use frr_core::{key::EntityKindRegistry, time::Tick};
 
 pub(crate) fn time(tick: Tick) -> i128 {

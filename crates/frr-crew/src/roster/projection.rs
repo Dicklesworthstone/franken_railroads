@@ -1,6 +1,6 @@
 use super::*;
 use crate::{
-    hos::{ActivityKind, ActivityRecord, Clause, StartKind},
+    hos::synthetic::{ActivityKind, ActivityRecord, Clause, StartKind},
     plan::{advance_history, check_report_rest, deadline},
 };
 

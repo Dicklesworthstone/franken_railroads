@@ -3,7 +3,7 @@
 //! waiting and travel toward final release never create rest.
 use frr_core::time::Tick;
 use frr_crew::{
-    hos::{ActivityKind, ActivityRecord},
+    hos::synthetic::{ActivityKind, ActivityRecord},
     roster::CrewJob,
 };
 use frr_kernel::movement::{

@@ -3,7 +3,7 @@
 
 use super::*;
 use frr_crew::{
-    hos::{DutyHistory, HistoryBasis},
+    hos::synthetic::{DutyHistory, HistoryBasis},
     roster::{Employee, Role, Roster},
 };
 use frr_kernel::movement::CrewDutyJournal;
@@ -322,7 +322,7 @@ mod tests {
     use super::*;
     use crate::run_physical::source;
     use frr_core::{key::YardId, quantity::DurationMs};
-    use frr_crew::{hos::ActivityRecord, roster::CallOutcome};
+    use frr_crew::{hos::synthetic::ActivityRecord, roster::CallOutcome};
     use frr_kernel::movement::ReplayGuards;
 
     fn fixture() -> Value {

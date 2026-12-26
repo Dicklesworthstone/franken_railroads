@@ -1,7 +1,7 @@
 //! Final release follows the outgoing pair, even after its train has departed.
 
 use super::{BoundCrews, CrewTransportEvent, DutyState, EventKey, MovementError, Phase};
-use frr_crew::hos::ActivityKind;
+use frr_crew::hos::synthetic::ActivityKind;
 
 pub(super) fn handed_over(
     duties: &DutyState,

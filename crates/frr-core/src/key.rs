@@ -508,6 +508,12 @@ integer_keys! {
     ExposureKindId(u16), CovariateId(u16), BinId(u32), VariantId(u16),
 }
 
+/// A yard or local job. Shared verbatim between the yard event and crew journal.
+#[repr(transparent)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct JobId(pub u64);
+
 macro_rules! digest_references {
     ($($name:ident),+ $(,)?) => {$(
         #[repr(transparent)]

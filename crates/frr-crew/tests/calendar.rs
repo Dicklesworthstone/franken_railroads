@@ -7,7 +7,7 @@ use frr_core::{
 };
 use frr_crew::{
     calendar::{CalendarError, CrewAssignment, CrewCalendar, SearchBudget},
-    hos::{
+    hos::synthetic::{
         ActivityKind, ActivityRecord, DutyHistory, DutyProposal, HistoryBasis, HosRegime,
         RollingCap, StartKind,
     },

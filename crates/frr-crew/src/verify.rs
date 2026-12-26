@@ -1,7 +1,7 @@
 //! Independent audit of the facts observed for one synthetic assignment.
 //! Reconstructs its tour backwards and integrates rolling-window boundary
 //! events. Only the shared factual schema and authored rule data enter here.
-use crate::hos::*;
+use crate::hos::synthetic::*;
 use frr_core::{key::EntityKindRegistry, time::Tick};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;

@@ -6,7 +6,7 @@ use frr_core::{
     time::Tick,
 };
 use frr_crew::{
-    hos::*,
+    hos::synthetic::*,
     plan::{advance_history, check_report_rest, deadline},
 };
 

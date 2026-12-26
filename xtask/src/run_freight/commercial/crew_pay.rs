@@ -2,7 +2,7 @@
 //! This adapter owns the kernel-to-ledger boundary; money stays out of replay.
 
 use super::*;
-use frr_crew::hos::ActivityKind;
+use frr_crew::hos::synthetic::ActivityKind;
 use frr_kernel::movement::{CrewCoverage, CrewDutyJournal};
 use frr_ledger::crew::{
     ActivityRate, ActualActivity, ActualDuty, CrewPayRate, CrewPricing, PayRounding, price_crew,

@@ -1,7 +1,9 @@
 //! First-out extra board for an authored two-person agreement. Certificates
 //! must cover report in every named jurisdiction, territories the whole duty.
 //! Calls are delivered only after release and required rest.
-use crate::hos::{DutyFault, DutyHistory, DutyProposal, EmployeeDeadlines, EmployeeRef, HosRegime};
+use crate::hos::synthetic::{
+    DutyFault, DutyHistory, DutyProposal, EmployeeDeadlines, EmployeeRef, HosRegime,
+};
 use frr_core::{
     key::RailroadId,
     service::AssignmentRef,

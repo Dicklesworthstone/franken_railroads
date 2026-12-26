@@ -9,7 +9,7 @@ use super::{
 };
 use crate::{EntityKey, EventKey, Tick};
 use frr_core::service::AssignmentRef;
-use frr_crew::hos::ActivityKind;
+use frr_crew::hos::synthetic::ActivityKind;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 

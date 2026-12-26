@@ -6,7 +6,7 @@ use super::{
 };
 use crate::{EntityKey, Tick};
 use frr_core::service::AssignmentRef;
-use frr_crew::hos::ActivityKind;
+use frr_crew::hos::synthetic::ActivityKind;
 use std::collections::BTreeMap;
 
 /// A complete pair's journey from its physical work endpoint to final release.

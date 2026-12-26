@@ -3,7 +3,7 @@
 //! and the ledger only earns a component at its committed final release.
 use crate::run_freight::{CrewPayTerms, price_duties};
 use frr_core::{Digest, time::Tick};
-use frr_crew::hos::ActivityKind;
+use frr_crew::hos::synthetic::ActivityKind;
 use frr_kernel::movement::{CrewDutyAudit, CrewDutyJournal, MovementReplay, MovementReport};
 use frr_ledger::crew::{CrewPayRate, CrewPricing, price_crew};
 use serde::Serialize;

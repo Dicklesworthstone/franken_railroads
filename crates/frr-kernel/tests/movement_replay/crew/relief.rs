@@ -4,7 +4,7 @@ use frr_core::{
     service::{AssignmentId, AssignmentRef},
     time::{Tick, TickInterval},
 };
-use frr_crew::hos::{ActivityKind, ActivityRecord};
+use frr_crew::hos::synthetic::{ActivityKind, ActivityRecord};
 use frr_kernel::{
     Phase,
     movement::{
