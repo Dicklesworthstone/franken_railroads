@@ -1,3 +1,4 @@
+#![cfg(test)]
 //! Consume the original registry runner's exact baseline, activation and
 //! failure evidence. The E2E producer always runs it anew and keeps its
 //! raw streams. Unit tests replay captures, not gate evidence.

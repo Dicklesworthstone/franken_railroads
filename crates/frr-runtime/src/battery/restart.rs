@@ -1,3 +1,4 @@
+#![cfg(test)]
 //! Native kills only target the exact child stopped at this trial's
 //! barrier. The snapshot sidecar belongs to the test observer and is
 //! independently restored. The authoritative grants live in frr-store.

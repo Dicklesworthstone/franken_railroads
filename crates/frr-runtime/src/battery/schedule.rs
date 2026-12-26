@@ -1,3 +1,4 @@
+#![cfg(test)]
 //! DPOR controls real actor operations. For native sweeps it controls
 //! observer and query order while grant two is held at a poll boundary.
 //! It does not control the OS scheduler or enumerate worker instructions.

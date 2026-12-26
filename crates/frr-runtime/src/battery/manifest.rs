@@ -1,3 +1,4 @@
+#![cfg(test)]
 //! Closed, predeclared coverage for BD-0081.3. A misspelling, duplicate,
 //! weaker bound or missing category changes the gate's denominator.
 use super::*;
