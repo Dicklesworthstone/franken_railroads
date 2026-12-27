@@ -14,7 +14,13 @@ use frr_core::{
     lane::LicenceLane,
     quantity::Rational,
     refusal::{self, ExitCode, RefusalCode},
-    time::witness::{CommitAnchor, ReadingStatus, SyncEvidence},
+    time::{
+        Tick,
+        witness::{
+            ClockEvidence, CommitAnchor, DisabledHostClock, ReadingStatus, SyncEvidence,
+            WitnessError,
+        },
+    },
 };
 use std::collections::BTreeSet;
 
@@ -145,12 +151,20 @@ fn case_16_as_of_replay() {
     assert!(inputs(next).contains(&h(44)) && !inputs(next).contains(&h(41)));
 
     let (mut slots, mut clock) = initial.into_parts();
-    slots.inject = Some(Injection::DelayAckUntil(at(s.week.next_origin)));
+    assert!(slots.advance_time(at(s.week.next_origin)));
     clock.sample = Sample::Sim([s.week.next_origin + 1].into());
     let mut expanded = s.reopen(slots.with_resolution(s.service.clone()), clock);
     let later = admit(&s, &mut expanded, next);
     assert_eq!(
         expanded.registration(later.slot).unwrap().acknowledged_at,
+        at(s.week.next_origin)
+    );
+    assert_eq!(
+        expanded
+            .registration(later.slot)
+            .unwrap()
+            .committed_at
+            .first_known_at(),
         at(s.week.next_origin)
     );
     assert_eq!(expanded.eligibility(later), Eligibility::Eligible);
@@ -184,6 +198,48 @@ fn case_16_as_of_replay() {
     );
     assert_eq!(again, forecasts);
     assert_eq!(recomputed, original);
+
+    // Audit the archived observation itself. Neither a current clock nor
+    // another timely arm's evidence may stand in for the original sample.
+    let profile = Script::sim([]).profile();
+    for (f, ms) in forecasts
+        .into_iter()
+        .zip([s.week.start - 2, s.week.start - 1])
+    {
+        let sealed = expanded.registration(f.slot).unwrap();
+        assert_eq!(fresh.registration(f.slot), Some(sealed));
+        let witness = sealed.witness.as_ref().unwrap();
+        assert_eq!(row(&fresh, f).witness.as_ref(), Some(witness));
+        let reading = witness.reading().unwrap();
+        let evidence = ClockEvidence::SimulatedEpoch {
+            tick: Tick::new(ms - EPOCH),
+        };
+        assert_eq!(witness.evidence(), Some(evidence));
+        assert_eq!(
+            (reading.earliest(), reading.latest()),
+            (Some(at(ms)), at(ms))
+        );
+        let playback = |sample: ClockEvidence| {
+            profile.replay_from_evidence(
+                f.anchor,
+                reading.evidence(),
+                &sample.to_bytes(),
+                &DisabledHostClock,
+            )
+        };
+        assert_eq!(playback(evidence).unwrap().to_bytes(), reading.to_bytes());
+        let other = forecasts.into_iter().find(|arm| *arm != f).unwrap();
+        let swapped = row(&fresh, other)
+            .witness
+            .as_ref()
+            .unwrap()
+            .evidence()
+            .unwrap();
+        assert!(matches!(
+            playback(swapped),
+            Err(WitnessError::EvidenceDigestMismatch { .. })
+        ));
+    }
 }
 
 #[test]
@@ -463,6 +519,124 @@ fn case_20_durable_before_witness() {
     assert_eq!(a.into_parts().1.calls.len(), 1);
 }
 
+// Run the winning admit after the other caller has seen an empty slot
+// and built its own prediction. Both appends hit the same MemorySlots.
+// No test code supplies the stale anchor or selects the conflict outcome.
+struct RacingSlots<'a> {
+    scenario: &'a Scenario,
+    slots: Option<MemorySlots<Service>>,
+    winner: ForecastRequest,
+    committed: Option<ForecastRegistration>,
+}
+
+impl SlotAppend for RacingSlots<'_> {
+    fn read_slot(&self, slot: ForecastSlotRef) -> Option<&ForecastRegistration> {
+        self.slots.as_ref().unwrap().read_slot(slot)
+    }
+
+    fn compare_and_append(
+        &mut self,
+        expected: Option<CommitAnchor>,
+        record: SlotRecord,
+    ) -> Result<ForecastRef, SlotFault> {
+        let slots = self.slots.take().unwrap();
+        let s = self.scenario;
+        assert!(expected.is_none() && slots.read_slot(self.winner.slot).is_none());
+        assert_eq!(record.request().slot, self.winner.slot);
+        let crash = slots.inject == Some(Injection::CrashBeforeWitness);
+        let mut first = s.reopen(slots, Script::sim([s.week.start - 1]));
+        let lost = first
+            .admit(self.winner, &s.inputs(self.winner))
+            .unwrap_err();
+        assert!(
+            matches!(lost, ClaimRefusal::PendingRegistryReview { detail, .. } if detail.contains("Durability"))
+        );
+        let (mut slots, clock) = first.into_parts();
+        let entry = slots.read_slot(self.winner.slot).unwrap();
+        assert_eq!(entry.record.request(), &self.winner);
+        assert_eq!(entry.witness.is_none(), crash);
+        assert_eq!(clock.calls.len(), usize::from(!crash));
+        self.committed = Some(entry.clone());
+        assert!(slots.advance_time(at(s.week.start + 1)));
+        let result = slots.compare_and_append(expected, record);
+        self.slots = Some(slots);
+        result
+    }
+
+    fn attach(&mut self, witness: ForecastCommitWitness) -> Result<(), SlotFault> {
+        self.slots.as_mut().unwrap().attach(witness)
+    }
+}
+
+fn race_admissions(s: &Scenario, winner: ForecastRequest, next: ForecastRequest, fault: Injection) {
+    let start = s.week.start;
+    let (slots, clock) = s
+        .open(80, start - 100, Script::sim([start + 1]), Some(fault))
+        .into_parts();
+    let race = RacingSlots {
+        scenario: s,
+        slots: Some(slots),
+        winner,
+        committed: None,
+    };
+    let mut pending = ForecastLedger::new(s.roster.clone(), race, clock.profile(), clock);
+    let result = pending.admit(next, &s.inputs(next));
+    let (race, clock) = pending.into_parts();
+    let original = race.committed.unwrap();
+    let f = original.forecast;
+    let same = winner == next;
+    let crash = fault == Injection::CrashBeforeWitness;
+    if same {
+        assert_eq!(result.unwrap(), f);
+    } else {
+        refused(
+            result.unwrap_err(),
+            "Rewrite under committed identity:",
+            ExitCode::CONFLICT,
+        );
+    }
+    // Only an identical request may supply a missing witness. It cannot
+    // backdate that reading, even if its own preparation started on time.
+    assert_eq!(clock.calls.len(), usize::from(crash && same));
+    let mut retry = s.reopen(race.slots.unwrap(), clock);
+    if !same {
+        assert_eq!(retry.registration(f.slot), Some(&original));
+    }
+    assert_eq!(admit(s, &mut retry, winner), f);
+    let final_entry = retry.registration(f.slot).unwrap();
+    assert_eq!(final_entry.record, original.record);
+    assert_eq!(final_entry.committed_at, original.committed_at);
+    assert_eq!(final_entry.acknowledged_at, original.acknowledged_at);
+    if crash {
+        ineligible(&mut retry, f, Eligibility::Late);
+    } else {
+        assert_eq!(final_entry, &original);
+        let estimate = if winner == s.candidate {
+            s.week.candidate
+        } else {
+            s.week.competing
+        };
+        scored(
+            s,
+            &mut retry,
+            f,
+            i128::from(estimate.abs_diff(s.week.observed)),
+        );
+        assert_eq!(units(row(&retry, f)), (1, 1, 0));
+    }
+    let (slots, clock) = retry.into_parts();
+    assert_eq!(slots.dispositions().len(), 1);
+    if crash {
+        assert_eq!(clock.calls, [(f.anchor, original.acknowledged_at)]);
+    } else {
+        assert!(clock.calls.is_empty());
+    }
+    eprintln!(
+        "slot {:?}, {fault:?}, identical {same}, one committed disposition",
+        f.anchor
+    );
+}
+
 #[test]
 fn case_21_slot_race() {
     let s = Scenario::new();
@@ -522,6 +696,17 @@ fn case_21_slot_race() {
     assert_eq!(clock.calls, [(f.anchor, at(start - 100))]);
     assert_eq!(slots.dispositions().len(), 1);
     assert_eq!(slots.read_slot(r.slot), Some(&winner));
+
+    for fault in [
+        Injection::LoseReplyAfterWitness,
+        Injection::CrashBeforeWitness,
+    ] {
+        for first in [r, s.competing] {
+            for second in [r, s.competing] {
+                race_admissions(&s, first, second, fault);
+            }
+        }
+    }
 }
 
 fn pair(r: &CloseRecord) -> &PairDisposition {

@@ -116,6 +116,57 @@ pub fn expiry() {
 pub fn order() {
     let d = data();
     run(d.report, d.grant, d.reverse, d.reverse_refusals);
+    // Exercise coincident boundaries, both nestings, a one-millisecond
+    // overlap and touching but disjoint windows. Each request visits both
+    // sides of the boundary in both directions, without a ledger change.
+    let [a, b] = d.grant;
+    let mut checked = 0;
+    for report in [
+        d.grant,
+        d.wider,
+        [a + 1, b - 1],
+        [b - 1, b + 1],
+        [b, b + 1],
+        [a - 1, a],
+    ] {
+        let mut case = Case::new();
+        let lo = report[0].max(a);
+        let hi = report[1].min(b);
+        for view in readers() {
+            let req = windows(&mut case, report, d.grant, view);
+            let cache = case.warm.cache().unwrap();
+            let before = (cache.entry_count(), cache.hits());
+            let mut passes = 0_u64;
+            let ticks = (a - 1)..=(b + 1);
+            for t in ticks.clone().rev().chain(ticks) {
+                let result = case.assess(&req.at(t));
+                let expected = if !(report[0]..report[1]).contains(&t) {
+                    608
+                } else if !(a..b).contains(&t) {
+                    302
+                } else {
+                    0
+                };
+                assert_eq!(
+                    result.as_ref().err().map_or(0, |err| err.code.raw()),
+                    expected,
+                    "report {report:?}, grant {:?}, tick {t}",
+                    d.grant
+                );
+                if let Ok(assessment) = result {
+                    let intersection = common_stability_interval(assessment.witnesses()).unwrap();
+                    assert_eq!(intersection.lower(), &Bound::Closed(at(lo)));
+                    assert_eq!(intersection.upper(), &Bound::Open(at(hi)));
+                    passes += 1;
+                }
+                checked += 1;
+            }
+            let cache = case.warm.cache().unwrap();
+            assert_eq!(cache.entry_count() - before.0, usize::from(lo < hi));
+            assert_eq!(cache.hits() - before.1, passes.saturating_sub(1));
+        }
+    }
+    eprintln!("case 11: {checked} current-use comparisons across six report/grant boundaries");
 }
 
 struct Point(Arc<AtomicUsize>);
