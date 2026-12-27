@@ -56,6 +56,16 @@ pub(super) fn render(
     if reviewer == "unreviewed" && (filed.is_some() || opt.write.is_some()) {
         return Ok(None);
     }
+    if rule.gate == super::suite::GATE
+        && let Some(path) = opt.write.or(opt.check)
+    {
+        let rel = format!("docs/delivery/gates/{}/{}-{}.md", rule.gate, date, rule.key);
+        if opt.repo.join(path) != opt.repo.join(rel) {
+            return Err(usage(
+                "storage decision must use the declared gate, date and check path",
+            ));
+        }
+    }
     if let Some(path) = opt.write {
         let name = format!("{date}-{}.md", rule.key);
         if std::path::Path::new(path)
@@ -89,6 +99,14 @@ pub(super) fn render(
         "denominator":{"unit":"measurements","count":d.figures.len(),"dependence_unit":"allocation and workload"},
         "measured":d.measured,
     });
+    if d.verdict == "not-run" {
+        header["verdict"] =
+            json!({"NotRun":{"cause":d.reason.ok_or_else(||fault("missing scope limit"))?}});
+    }
+    if rule.gate == super::suite::GATE && d.host.is_none() {
+        header["measured_by"] = json!("frr-runtime native-store suite");
+        header["denominator"]["dependence_unit"] = json!("store and publication cut");
+    }
     if let Some(host) = &d.host {
         header["host"] = host.clone();
     }

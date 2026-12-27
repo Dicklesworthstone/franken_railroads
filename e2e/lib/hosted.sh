@@ -100,6 +100,35 @@ hosted_bench_summary() {
   ' "$1"
 }
 
+# The control can share a script root with earlier plant-* and unfiled
+# runs. Name it before launch so both the log and the diagnostics come
+# from this invocation. The two fixed names are part of their readers.
+hosted_clean_id() {
+  local name="$1" id
+  case "$name" in
+    m0_fa_money_core_admission) id=admission ;;
+    m0_harn1_record) id=filed ;;
+    *) id="$(date -u +%Y%m%dT%H%M%SZ)-$$" ;;
+  esac
+  if [[ -e "target/e2e/$name/$id" || -L "target/e2e/$name/$id" ]]; then
+    echo "[e2e-ci] $name refusing existing control run $id" >&2
+    return 1
+  fi
+  printf '%s\n' "$id"
+}
+
+hosted_clean_summary() {
+  local name="$1" id="$2" log="target/e2e/$1/$2/log.jsonl" summary digest
+  [[ "$id" != plant-* && "$id" != unfiled && -s "$log" ]] || return 1
+  summary="$(tail -n 1 "$log")" || return 1
+  jq -e --arg name "$name" --arg id "$id" '
+    .tag == "summary" and .script == $name and .run_id == $id and .plant == null
+  ' <<< "$summary" >/dev/null || return 1
+  digest="$(sha256sum < "$log")" || return 1
+  echo "[e2e-ci] $name run=$id log.jsonl sha256=${digest%% *}"
+  echo "[e2e-ci] $name summary $summary"
+}
+
 hosted_run() (
   local name="$1" limit="$2"
   shift 2
@@ -234,6 +263,39 @@ hosted_shortline_artifact() {
   ' "$dir/validate_log.json"
 }
 
+# BD-0081.1. Both perturbations must reach the measurement checker and
+# fail the intended predicate. A missing producer cannot trip this test.
+hosted_store_failure() {
+  local dir="$1" plant="$2" step="$3" passed digest replay
+  case "$plant:$step" in
+    no_host:backlog-bench)
+      passed=0
+      jq -e --slurpfile original "$dir/measurement/receipt.json" '
+        .schema == "frr.bench.backlog/1" and
+        $original[0].host.scheduled_cores > 0 and $original[0].host.load_milli >= 0 and
+        . == ($original[0] | del(.host))' "$dir/$step.json" &&
+      jq -e '.valid == false and .rule == "bench/missing-host"' \
+        "$dir/no-host-validation.json" || return 1 ;;
+    merged_kinds:record-backlog)
+      passed=5
+      replay="$(sha256sum < "$dir/combined-replay.json")" || return 1
+      jq -e --arg sha "sha256:${replay%% *}" --slurpfile decision "$dir/combined-replay.json" '
+        .key == "backlog" and .violations == 1 and .template_violations == 1 and
+        .details[0].path == .merged and (.details[0].detail | contains("CheckKind")) and
+        .replay_sha256 == $sha and $decision[0].verdict == "invalid" and
+        $decision[0].unresolved_evidence == [] and .invalid_evidence == $decision[0].invalid_evidence and
+        .invalid_evidence == [{"path":"backlog","rule":"merged Integrity and Performance evidence"}]
+      ' "$dir/$step.json" || return 1 ;;
+    *) return 1 ;;
+  esac
+  digest="$(sha256sum < "$dir/$step.json")" || return 1
+  jq -e --arg step "$step" --arg sha "sha256:${digest%% *}" --argjson passed "$passed" '
+    (.records[-1] | .bead == "BD-0081.1" and .denominator == 8 and .passed == $passed) and
+    any(.records[]; .tag == "artifact_step" and .step == $step and .child_exit == 0 and
+        .digest == $sha and .verdict == "fail")
+  ' "$dir/validate_log.json"
+}
+
 # Require a valid unmet log for each named control, including evidence that
 # the intended fault, rather than an unrelated error, reached its predicate.
 hosted_expected_failure() {
@@ -280,6 +342,7 @@ hosted_expected_failure() {
   ' "$dir/validate_log.json" || return 1
   case "$name:$plant" in
     regime_register:*) hosted_regime_failure "$dir" "$plant" "$step" ;;
+    m1_gate_suite_3:*) hosted_store_failure "$dir" "$plant" "$step" ;;
     net_schema_purity:forbidden_dep)
       jq -e '.exit_code == 0 and .forbidden_in_closure == ["frr-ingest"] and
         .forbidden_in_dev_deps == []' "$dir/step2_closure_pure.json" ;;

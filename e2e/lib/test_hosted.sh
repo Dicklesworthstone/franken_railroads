@@ -65,6 +65,34 @@ if hosted_unfiled GATE-SUITE-1 fa-money-core; then
 fi
 echo "Hosted prerequisites distinguish missing inputs from partial data and dangling records."
 
+# Reproduce the hosted ordering with stale, unfiled and plant runs
+# alongside the current control. No sibling may supply a missing log.
+for name in m0_store_crash_cuts gen_truth_mirror m1_gate_suite_3; do
+  id="$(hosted_clean_id "$name")"
+  root="target/e2e/$name"
+  for stale in plant-writer_missing unfiled 99991231T235959Z-1; do
+    mkdir -p "$root/$stale"
+    printf '{"tag":"summary","script":"%s","run_id":"%s","failed":1}\n' "$name" "$stale" > "$root/$stale/log.jsonl"
+  done
+  if hosted_clean_summary "$name" "$id"; then exit 1; fi
+  mkdir -p "$root/$id"
+  log="$root/$id/log.jsonl"
+  printf '{"tag":"summary","script":"%s","run_id":"%s","denominator":6,"passed":6,"failed":0}\n' "$name" "$id" > "$log"
+  brief="$(hosted_clean_summary "$name" "$id")"
+  digest="$(sha256sum < "$log")"
+  [[ "$brief" == "[e2e-ci] $name run=$id log.jsonl sha256=${digest%% *}"$'\n'"[e2e-ci] $name summary $(cat "$log")" ]]
+  if hosted_clean_summary "$name" plant-writer_missing || hosted_clean_summary "$name" unfiled; then exit 1; fi
+  for change in '.plant="truth"' '.run_id="other"' '.script="other"' '.tag="interruption"'; do
+    bad="$(jq -c "$change" <<< "${brief##* summary }")"
+    printf '%s\n' "$bad" > "$log"
+    if hosted_clean_summary "$name" "$id"; then exit 1; fi
+  done
+done
+[[ "$(hosted_clean_id m0_harn1_record)" == filed && "$(hosted_clean_id m0_fa_money_core_admission)" == admission ]]
+mkdir -p target/e2e/m0_fa_money_core_admission/admission
+if hosted_clean_id m0_fa_money_core_admission; then exit 1; fi
+echo "Hosted summaries bind the fresh control, ignore earlier runs and reject mismatched records."
+
 # A synthetic ledger object exercises the hosted matcher. The Week-0
 # runner itself writes and checks every record, including the unrun use.
 mkdir -p e2e/lib
@@ -98,6 +126,18 @@ if hosted_expected_failure m0_harn1_record undeclared_key ledger_check "$rc"; th
   exit 1
 fi
 echo "Week-0 hosted matcher binds the validator result, intended failure and original ledger bytes."
+
+# Exercise the actual Week-0 plan and log format alongside that plant.
+id="$(hosted_clean_id m0_harn1_record)"
+control="target/e2e/m0_harn1_record/$id"
+mkdir -p "$control"
+"${w0[@]}" plan "$control" m0_harn1_record BD-0293 run_report a.json 'ok == true'
+printf '%s\n' '{"ok":true}' > "$control/a.json"
+"${w0[@]}" step "$control" run_report a.json 'ok == true' -- true
+"${w0[@]}" finish "$control"
+brief="$(hosted_clean_summary m0_harn1_record "$id")"
+jq -e '.run_id == "filed" and .passed == 1 and .failed == 0' <<< "${brief##* summary }"
+echo "The Week-0 control is selected beside the deliberate failure."
 
 # Minimal paired inputs for the hosted matcher. The native regime runner
 # supplies the actual validated logs in the plant lane.
@@ -192,6 +232,41 @@ for plant in omit_card_citation requires_snapshot; do
   fi
 done
 echo "Shortline citation and snapshot controls bind their measured artifacts."
+
+# Test the hosted matcher separately from the real native runs.
+for plant in no_host merged_kinds; do
+  dir="target/e2e/m1_gate_suite_3/plant-$plant"
+  mkdir -p "$dir/measurement"
+  if [[ "$plant" == no_host ]]; then
+    step=backlog-bench pos=0
+    printf '%s\n' '{"schema":"frr.bench.backlog/1","host":{"scheduled_cores":1,"load_milli":0}}' > "$dir/measurement/receipt.json"
+    jq 'del(.host)' "$dir/measurement/receipt.json" > "$dir/$step.json"
+    printf '%s\n' '{"valid":false,"rule":"bench/missing-host"}' > "$dir/no-host-validation.json"
+  else
+    step=record-backlog pos=5
+    printf '%s\n' '{"verdict":"invalid","unresolved_evidence":[],"invalid_evidence":[{"path":"backlog","rule":"merged Integrity and Performance evidence"}]}' > "$dir/combined-replay.json"
+    replay="$(sha256sum < "$dir/combined-replay.json")"
+    jq --arg sha "sha256:${replay%% *}" '
+      {key:"backlog",violations:1,template_violations:1,merged:"combined.md",
+       details:[{path:"combined.md",detail:"invalid CheckKind"}],replay_sha256:$sha,
+       invalid_evidence:.invalid_evidence}
+    ' "$dir/combined-replay.json" > "$dir/$step.json"
+  fi
+  sha="$(sha256sum < "$dir/$step.json")"
+  jq -n --arg step "$step" --arg plant "$plant" --argjson pos "$pos" --arg digest "sha256:${sha%% *}" '
+    {exit_code:2,verdict:{verdict:"Valid",met:false},plan_plant:$plant,records:[
+      {tag:"artifact_step",step:$step,verdict:"fail",child_exit:0,digest:$digest},
+      {tag:"summary",script:"m1_gate_suite_3",bead:"BD-0081.1",plant:$plant,run_id:("plant-"+$plant),
+       first_failing:$step,denominator:8,passed:$pos,failed:1,faults:0,skipped:0,unexecuted:(7-$pos)}]}
+  ' > "$dir/validate_log.json"
+  hosted_expected_failure m1_gate_suite_3 "$plant" "$step" 2
+  printf '\n' >> "$dir/$step.json"
+  if hosted_expected_failure m1_gate_suite_3 "$plant" "$step" 2; then
+    echo "Suite $plant accepted changed bytes" >&2
+    exit 1
+  fi
+done
+echo "Both native store controls bind the rejected inputs and the failure reason."
 
 # Exercise only the public projection. The paired benchmark runs separately.
 bench_result='{"exit_code":2,"verdict":{"verdict":"Valid","met":false},"records":[{"runs":["private"]},{"tag":"summary","bead":"BDX-0068","script":"m1_bundle_bench","denominator":11,"passed":9,"failed":1,"skipped":0,"faults":0,"unexecuted":1,"first_failing":"measured","extra":"private"}]}'

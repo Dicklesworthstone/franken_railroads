@@ -118,6 +118,7 @@ fn fault_models_reported_separately() {
         "process_failure":process_failure,
         "storage_fault_model":storage_loss()
     });
+    crate::native_store::tests::observe_suite("fault-model", receipt.clone());
     eprintln!("BD-0046.1 models {receipt}");
     #[cfg(unix)]
     {

@@ -112,7 +112,7 @@ fn judge(e: &mut Evidence) -> Decision {
     let mut d = Decision {
         verdict: "fail",
         reason: Some("invalid-evidence"),
-        scope: "T-KERN-1/m0-spike",
+        scope: "T-KERN-1/m0-spike".into(),
         summary: INTRO.into(),
         inputs: throughput::CARDS
             .iter()

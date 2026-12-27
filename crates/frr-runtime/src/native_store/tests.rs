@@ -71,6 +71,42 @@ impl DriverFactory for Factory {
     }
 }
 
+// BD-0081.1. Emit the observations already checked here when collecting
+// the store suite. Each libtest invocation writes its own immutable artifact.
+pub(super) fn observe_suite(name: &str, data: Value) {
+    if let Some(root) = std::env::var_os("FRR_STORE_SUITE_OUT") {
+        let path = PathBuf::from(root).join(format!("{name}.json"));
+        let report = json!({
+            "schema":format!("frr.store.{name}/1"),
+            "driver":crate::DRIVER_VERSION,
+            "os":std::env::consts::OS,"arch":std::env::consts::ARCH,
+            "observation":data,
+        });
+        serde_json::to_writer(File::create_new(path).unwrap(), &report).unwrap();
+    }
+}
+
+// Bind the parity result to the actual profile of every created or reopened
+// compartment, including those opened by injected crash cases.
+#[derive(Default)]
+struct ObservedFactory(std::cell::OnceCell<Value>);
+impl ObservedFactory {
+    fn observe(&self, driver: NativeStore) -> NativeStore {
+        let profile = &driver.backend().owner.profile().0;
+        assert_eq!(self.0.get_or_init(|| profile.clone()), profile);
+        driver
+    }
+}
+impl DriverFactory for ObservedFactory {
+    type Driver = NativeStore;
+    fn create(&self, plan: CrashPlan) -> Self::Driver {
+        self.observe(Factory.create(plan))
+    }
+    fn crash_and_reopen(&self, driver: Self::Driver) -> Self::Driver {
+        self.observe(Factory.crash_and_reopen(driver))
+    }
+}
+
 #[test]
 fn native_suite_binding() {
     // BD-0062. Change one boundary at a time. A direct in-memory run is
@@ -78,7 +114,17 @@ fn native_suite_binding() {
     const SEED: u64 = 44;
     let fallback = suite::memory::run_full(SEED);
     let dispatched = exercise(|| suite::memory::run_full(SEED));
-    let report = exercise(|| suite::run_all(&Factory, &SuitePlan::full(SEED)));
+    let (report, profile) = exercise(|| {
+        let factory = ObservedFactory::default();
+        let results = suite::run_all(&factory, &SuitePlan::full(SEED));
+        (results, factory.0.into_inner().unwrap())
+    });
+    observe_suite(
+        "semantic",
+        json!({
+            "profile":profile,"memory":fallback,"drained_memory":dispatched,"native":report
+        }),
+    );
     let expected: usize = suite::SuiteCase::ALL
         .iter()
         .map(|c| c.applicable_crash_points().len())
@@ -137,6 +183,29 @@ fn reopen() {
             &NativeCompartment::recover(dir).unwrap(),
             CrashPlan::none(0),
         );
+        let after = s.head(cell());
+        let pin = s
+            .pin(cell(), AnchorRef::from_digest(after.digest()))
+            .unwrap();
+        let prefix = pin.prefix();
+        let roots = prefix.reachable_blobs();
+        let intact = roots.iter().all(|b| {
+            pin.read_blob(b)
+                .is_some_and(|bytes| BlobRef::for_bytes(&bytes) == *b)
+        });
+        let prior = prefix.commits.first().map(|c| c.commit_ref());
+        observe_suite(
+            "reopen",
+            json!({
+                "profile":s.backend().owner.profile().0,
+                "before":head.digest().to_string(),"after":after.digest().to_string(),
+                "first":prior.map(|r|r.digest().to_string()),"commits":prefix.commits.len(),
+                "objects":roots.len(),"intact":intact,"retry":s.lookup(&w.key).is_some(),
+                "external":s.read(&b).map(|bytes|BlobRef::for_bytes(&bytes).to_string()),
+            }),
+        );
+        assert!(intact && !roots.is_empty());
+        assert_eq!(prior, Some(head));
         assert_eq!(s.head(cell()), head);
         assert_eq!(s.read(&b).unwrap(), b"freight");
         assert!(s.lookup(&w.key).is_some());

@@ -1163,6 +1163,11 @@ pub fn key_file_problems(stem: &str, text: &str) -> Vec<String> {
             }
         }
     }
+    if stem == crate::gate_record::suite::GATE
+        && let Err((_, why)) = crate::gate_record::suite::check_keys(&t)
+    {
+        p.push(why);
+    }
     p
 }
 

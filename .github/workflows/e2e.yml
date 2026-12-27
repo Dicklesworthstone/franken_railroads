@@ -225,7 +225,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          rch exec -- cargo test --locked -p frr-bench --features native-store --test durability
+          rch exec -- cargo test --locked -p frr-bench --features native-store --test durability --test backlog
           for plant in missing writer_missing skip; do
             rc=0
             E2E_RUN_ID="plant-$plant" E2E_PLANT="$plant" bash e2e/m0_store_crash_cuts.sh || rc=$?
@@ -244,6 +244,35 @@ jobs:
                 jq -es 'last | .passed == 5 and .failed == 0 and .unexecuted == 1' "$log" ;;
             esac
           done
+      - name: Check the stored decisions against native measurements
+        shell: bash
+        run: |
+          set -euo pipefail
+          export XTASK_BIN="$CARGO_TARGET_DIR/debug/xtask"
+          export FRR_BENCH_BIN="$CARGO_TARGET_DIR/debug/frr-bench"
+          export FRR_HARNESS_BIN="$CARGO_TARGET_DIR/debug/frr-harness"
+          source e2e/lib/hosted.sh
+          python3 -IB e2e/lib/test_m1_gate_suite_3.py
+          rch exec -- cargo test --locked -p xtask --test gate_suite
+          if ! hosted_unfiled GATE-SUITE-3 ""; then
+            echo "Checking the actual GATE-SUITE-3 ledger in the script suite"
+            exit 0
+          fi
+          # No scratch fallback if a filing exists or a live measurement
+          # failed. First require the real run to name the absent record.
+          rc=0
+          E2E_RUN_ID=unfiled bash e2e/m1_gate_suite_3.sh || rc=$?
+          test "$rc" = 2
+          dir=target/e2e/m1_gate_suite_3/unfiled
+          jq -e '.verdict.verdict == "Valid" and (.records[-1] | .denominator == 8 and
+            .first_failing == "record-suite-parity" and .passed == 1 and .unexecuted == 6)' \
+            "$dir/validate_log.json"
+          jq -e '.failure == "expected one current suite-parity record, found 0"' \
+            "$dir/record-suite-parity.json"
+          fixture="$RUNNER_TEMP/suite-3"
+          python3 -IB e2e/lib/test_m1_gate_suite_3.py --prepare "$fixture"
+          printf 'FRR_SUITE3_FIXTURE=%s\n' "$fixture" >> "$GITHUB_ENV"
+          echo 'GATE-SUITE-3 is unfiled. Its controls replay real observations in an isolated test ledger.' >> "$GITHUB_STEP_SUMMARY"
       # Excluded: _template.sh (a template); m1_freight_journey.sh and
       # m1_readme_simulations.sh (run by both lane jobs in lanes.yml);
       # web_simulator_routes.sh (needs the national edition on an external
@@ -372,16 +401,19 @@ jobs:
             # unnamed allocation (usage exit 2 in run 51900619120), so pin it.
             pin=()
             [ "$name" = kernel_spike_throughput ] && pin=(env BENCH_ALLOCATION=cores=3 taskset -c 3)
-            hosted_run "$name" "$limit" "${pin[@]}" > "$RUNNER_TEMP/e2e-logs/$name.log" 2>&1
+            run_id="$(hosted_clean_id "$name")" || exit 1
+            run_dir="target/e2e/$name/$run_id"
+            E2E_RUN_ID="$run_id" W0_RUN_ID="$run_id" \
+              hosted_run "$name" "$limit" "${pin[@]}" > "$RUNNER_TEMP/e2e-logs/$name.log" 2>&1
             rc=$?
             secs=$(( $(date +%s) - start ))
             echo "[e2e-ci] $name exit=$rc seconds=$secs free=$(df --output=avail -BM . | tail -n 1 | tr -d ' ')"
-            # The job log is the evidence a closer can read without the artifact: the run id,
-            # the log's digest and its last (summary) record.
-            run_dir="$(find "target/e2e/$name" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | sort | tail -n 1)"
-            if [[ -n "$run_dir" && -s "$run_dir/log.jsonl" ]]; then
-              echo "[e2e-ci] $name run=$(basename "$run_dir") log.jsonl sha256=$(sha256sum < "$run_dir/log.jsonl" | cut -d' ' -f1)"
-              echo "[e2e-ci] $name summary $(tail -n 1 "$run_dir/log.jsonl")"
+            # Some drivers use a private output root. Never search sibling runs for a log.
+            if [[ -e "$run_dir/log.jsonl" || "$name" == m0_store_crash_cuts || "$name" == gen_truth_mirror || "$name" == m1_gate_suite_3 ]]; then
+              if ! hosted_clean_summary "$name" "$run_id"; then
+                echo "[e2e-ci] $name missing or invalid summary for run $run_id" >&2
+                if [[ "$rc" == 0 ]]; then rc=3; fi
+              fi
             fi
             if [[ "$name" == m0_fa_money_core_admission ]] && hosted_unfiled GATE-SUITE-1 fa-money-core; then
               # Check the earlier negative even while the filing is outstanding.
@@ -403,7 +435,6 @@ jobs:
             failed=$(( failed + 1 ))
             tail -n 40 "$RUNNER_TEMP/e2e-logs/$name.log"
             # Print what each failed step's producer said (steps/<id>/*.diag).
-            run_dir="$(find "target/e2e/$name" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | sort | tail -n 1)"
             grep -oE 'step .[^ ]+. (FAILED|runner_fault)' "$RUNNER_TEMP/e2e-logs/$name.log" \
               | sed -E 's/^step .([^ ]+). .*/\1/' | while read -r step; do
               for diag in "$run_dir/steps/$step"/*.diag; do
@@ -452,6 +483,7 @@ jobs:
               m0_harn1_record) plants="undeclared_key:ledger_check" ;;
               m0_fa_money_core_admission) plants="envelope_mismatch:envelope" ;;
               m1_kernel_closure) plants="rule_disabled:planted-tree-1" ;;
+              m1_gate_suite_3) plants="no_host:backlog-bench merged_kinds:record-backlog" ;;
               m1_ballast_battery) plants="lost_obligation:restart-battery surviving_mutant:mutation-pass skip:t-kern-17-dry-run" ;;
               *) plants="$(awk '/case "\$\{E2E_PLANT:-\}" in/{f=1} f && /""\|/{ if (match($0, /""\|[^)]*\)/)) { s=substr($0, RSTART+3, RLENGTH-4); gsub(/\|/, " ", s); print s }; exit }' "e2e/$name.sh")" ;;
             esac
@@ -524,6 +556,9 @@ jobs:
             !target/e2e/net_schema_purity/*/step1_target/**
             !target/e2e/net_schema_purity/*/step3_deps/build/**
             !target/e2e/net_schema_purity/*/step4_deps/build/**
+            ${{ runner.temp }}/suite-3/observations/*.json
+            ${{ runner.temp }}/suite-3/checks/*.json
+            !target/e2e/m1_gate_suite_3/*/measurement/native/**
             !target/e2e/m1_bundle_bench/**
           if-no-files-found: error
 

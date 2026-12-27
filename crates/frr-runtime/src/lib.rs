@@ -15,6 +15,9 @@
 //!   world ticks) and a [`clock::HostRealtimeWitnessAdapter`] producing widened
 //!   §32.4 [`frr_core::time::witness::ClockReading`]s.
 
+/// Version of the linked runtime, recorded by native-store measurements.
+pub const DRIVER_VERSION: &str = env!("CARGO_PKG_VERSION");
+
 pub mod admission;
 #[cfg(all(test, unix, feature = "native-store"))]
 mod battery;

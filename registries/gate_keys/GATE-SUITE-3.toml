@@ -1,0 +1,32 @@
+gate = "GATE-SUITE-3"
+owner_row = "§34.4 GATE-SUITE-3"
+
+[keys.suite-parity]
+filer = "BD-0081.1"
+kind = "Integrity"
+criterion = "Same semantic suite against memory and native drivers"
+since = "2026-12-27"
+
+[keys.crash-cuts]
+filer = "BD-0081.1"
+kind = "Integrity"
+criterion = "crash recovery at every publication cut"
+since = "2026-12-27"
+
+[keys.isolation]
+filer = "BD-0081.1"
+kind = "Integrity"
+criterion = "isolation"
+since = "2026-12-27"
+
+[keys.reopen]
+filer = "BD-0081.1"
+kind = "Integrity"
+criterion = "reopen"
+since = "2026-12-27"
+
+[keys.backlog]
+filer = "BD-0081.1"
+kind = "Performance"
+criterion = "measured backlog under concurrent append and queries"
+since = "2026-12-27"

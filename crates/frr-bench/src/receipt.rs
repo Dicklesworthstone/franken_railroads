@@ -113,6 +113,15 @@ pub fn validate(receipt: &Value) -> Vec<(&'static str, String)> {
             "the receipt carries no host load (load_milli)".to_string(),
         ));
     }
+    if receipt["schema"] == crate::backlog::SCHEMA
+        || receipt.get("intervals_ns").is_some()
+        || receipt["workload"]["name"] == crate::backlog::NAME
+    {
+        if let Err(detail) = crate::backlog::verify(receipt) {
+            out.push(("bench/backlog", detail));
+        }
+        return out;
+    }
     if receipt["schema"] == crate::t_kern_17::SCHEMA
         || receipt.get("manifest_sha256").is_some()
         || receipt.get("strata").is_some()

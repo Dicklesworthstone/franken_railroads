@@ -167,23 +167,39 @@ fn core_count(list: &str) -> Result<u32, String> {
     Ok(count)
 }
 
-fn consistent_allocation(r: &Receipt) -> Result<bool, String> {
-    let applied = r.applied_affinity.as_deref();
+pub(crate) fn consistent_allocation(
+    declared: &str,
+    applied: Option<&str>,
+    pinning: Pinning,
+    scheduled: u32,
+) -> Result<bool, String> {
     let observed = applied.map(core_count).transpose()?;
-    let scheduled = r.host.scheduled_cores;
-    if r.declared_allocation == "unpinned" {
-        return Ok(r.pinning == Pinning::None && observed.is_none_or(|n| n == scheduled));
+    if declared == "unpinned" {
+        return Ok(pinning == Pinning::None && observed.is_none_or(|n| n == scheduled));
     }
-    let list = r
-        .declared_allocation
+    let list = declared
         .strip_prefix("cores=")
         .ok_or("invalid allocation")?;
     Ok(core_count(list)? == scheduled
-        && match r.pinning {
+        && match pinning {
             Pinning::Enforced => applied == Some(list),
             Pinning::Advisory => applied.is_none(),
             Pinning::None => applied != Some(list),
         })
+}
+
+pub(crate) fn valid_native(n: &Value, commits: usize) -> bool {
+    let profile = &n["profile"];
+    profile["schema"] == "frr.native.durability/1"
+        && profile["journal"] == "wal"
+        && profile["synchronous"] == "full"
+        && profile["scope"] == "process reopen only"
+        && profile["power_loss_qualified"] == false
+        && n["profile_digest"] == Digest::hash(profile.to_string().as_bytes()).to_string()
+        && n["image_digest"]
+            .as_str()
+            .is_some_and(|s| s.parse::<Digest>().is_ok())
+        && n["generation"].as_u64().is_some_and(|v| v > commits as u64)
 }
 
 pub(crate) fn verify(value: &Value) -> Result<(), String> {
@@ -195,7 +211,12 @@ pub(crate) fn verify(value: &Value) -> Result<(), String> {
     if samples.len() != SIZES.len() + 1
         || r.host.load_milli != r.load_samples_milli.iter().max().copied()
         || r.host_contended != host::host_contended(r.pinning, r.host.scheduled_cores, &samples)
-        || !consistent_allocation(&r)?
+        || !consistent_allocation(
+            &r.declared_allocation,
+            r.applied_affinity.as_deref(),
+            r.pinning,
+            r.host.scheduled_cores,
+        )?
     {
         return Err("allocation, host contention or load samples disagree".into());
     }
@@ -211,19 +232,7 @@ pub(crate) fn verify(value: &Value) -> Result<(), String> {
                 "invalid {size} byte samples, counters or recovered head"
             ));
         }
-        let n = &c.native;
-        let profile = &n["profile"];
-        if profile["schema"] != "frr.native.durability/1"
-            || profile["journal"] != "wal"
-            || profile["synchronous"] != "full"
-            || profile["scope"] != "process reopen only"
-            || profile["power_loss_qualified"] != false
-            || n["profile_digest"] != Digest::hash(profile.to_string().as_bytes()).to_string()
-            || n["image_digest"]
-                .as_str()
-                .is_none_or(|s| s.parse::<Digest>().is_err())
-            || n["generation"].as_u64().is_none_or(|v| v <= TRIALS as u64)
-        {
+        if !valid_native(&c.native, TRIALS) {
             return Err(format!(
                 "invalid native publication profile for {size} bytes"
             ));

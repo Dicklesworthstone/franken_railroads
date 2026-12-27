@@ -21,6 +21,7 @@ flate2 = "1"
 fsqlite = { git = "https://github.com/Dicklesworthstone/frankensqlite", rev = "b6586d7a50645dbda4e94afb06d4a3a2c789a2ab", version = "=0.5.1", default-features = false, features = ["native"] }
 frr-assets = { path = "crates/frr-assets" }
 frr-authz = { path = "crates/frr-authz" }
+frr-bench = { path = "crates/frr-bench" }
 frr-claim = { path = "crates/frr-claim" }
 frr-core = { path = "crates/frr-core" }
 frr-crew = { path = "crates/frr-crew" }

@@ -13,6 +13,7 @@ use std::{
 mod evidence;
 mod record;
 mod spike;
+pub(crate) mod suite;
 use evidence::Evidence;
 
 const USAGE: &str = "gate-record GATE-ID --key KEY --receipts PATH ... --report OUT.json [--repo ROOT] [--check RECORD | --write RECORD --reviewer NAME] [--date YYYY-MM-DD]";
@@ -36,7 +37,7 @@ struct Decision {
     measured: Vec<Json>,
     inputs: Vec<String>,
     host: Option<Json>,
-    scope: &'static str,
+    scope: String,
     summary: String,
 }
 
@@ -96,6 +97,7 @@ impl<'a> Options<'a> {
         let get = |key: &str| values.get(key).copied();
         let rule = RULES
             .iter()
+            .chain(suite::RULES)
             .find(|r| r.gate == gate && Some(r.key) == get("--key"))
             .ok_or_else(|| usage("unregistered gate or key"))?;
         let (check, write, reviewer, date) = (
@@ -179,7 +181,22 @@ fn run(opt: Options<'_>) -> Result<u8> {
         .check
         .map(|p| fs::read_to_string(opt.repo.join(p)).map_err(fault))
         .transpose()?;
-    let record = record::render(&opt, &since, &evidence, &decision, filed.as_deref())?;
+    let storage = rule.gate == suite::GATE;
+    let invalid = storage && (!evidence.invalid.is_empty() || !evidence.unresolved.is_empty());
+    let record = if invalid {
+        decision.verdict = "invalid";
+        None
+    } else {
+        record::render(&opt, &since, &evidence, &decision, filed.as_deref())?
+    };
+    let kill = if storage && decision.verdict == "fail" {
+        record
+            .as_deref()
+            .map(|text| suite::event(&opt.repo, text))
+            .transpose()?
+    } else {
+        None
+    };
     let mut report = json!({
         "gate":rule.gate, "key":rule.key,"filer":rule.filer,
         "verdict":decision.verdict,"reason":decision.reason,
@@ -192,17 +209,29 @@ fn run(opt: Options<'_>) -> Result<u8> {
             record
                 .as_ref()
                 .is_some_and(|rendered| record::matches(&text, rendered))
+                && kill
+                    .as_ref()
+                    .is_none_or(|(path, expected)| fs::read_to_string(path)
+                        .is_ok_and(|event| record::matches(&event, expected)))
         );
     }
     report.sort_all_objects();
     let mut out = serde_json::to_vec(&report).map_err(fault)?;
     out.push(b'\n');
     save(Path::new(opt.report), &out)?;
-    if !evidence.unresolved.is_empty() {
+    if invalid || !evidence.unresolved.is_empty() {
         return Ok(3);
     }
     if let (Some(path), Some(rendered)) = (opt.write, record) {
-        save(&opt.repo.join(path), rendered.as_bytes())?;
+        let target = opt.repo.join(path);
+        if let Some((event, body)) = kill {
+            if target.try_exists().map_err(fault)? {
+                return Err(fault("store decision is already filed"));
+            }
+            fs::create_dir_all(opt.repo.join("docs/delivery/events")).map_err(fault)?;
+            save(&event, body.as_bytes())?;
+        }
+        save(&target, rendered.as_bytes())?;
     }
     Ok(0)
 }

@@ -2,6 +2,7 @@
 //! - `frr-bench run --workload <name> --allocation <unpinned|cores=<list>> --out <dir> [--diag-budget <bytes>]`
 //!   writes `<dir>/receipt.json` (exit 0; 2 usage; 5 run or I/O failure);
 //! - `--workload t-kern-17` writes a pre-daemon dry run and its pinned `manifest.json` in a new directory.
+//! - `--workload native-backlog` measures concurrent native appends and reads with feature `native-store`.
 //! - `--workload native-durability` requires feature `native-store`. Use a fresh output
 //!   directory to retain the 3 native compartments and the separate publication receipt.
 //! - `frr-bench validate <receipt>` prints `{valid, violations, host_contended, calibration_ok}` (exit 0
@@ -51,16 +52,17 @@ fn run(args: &[String]) -> Result<u8, (u8, String)> {
         )
         .map_err(|e| (5, e.to_string()))?;
         serde_json::to_string_pretty(&run)
-    } else if name == frr_bench::durability::NAME {
+    } else if name == frr_bench::durability::NAME || name == frr_bench::backlog::NAME {
         #[cfg(not(feature = "native-store"))]
-        return Err((
-            2,
-            "native-durability requires the native-store feature".into(),
-        ));
+        return Err((2, format!("{name} requires the native-store feature")));
         #[cfg(feature = "native-store")]
         {
-            let receipt =
-                frr_bench::durability::measure(&cfg.allocation, &out).map_err(|e| (5, e))?;
+            let measure = if name == frr_bench::durability::NAME {
+                frr_bench::durability::measure
+            } else {
+                frr_bench::backlog::measure
+            };
+            let receipt = measure(&cfg.allocation, &out).map_err(|e| (5, e))?;
             serde_json::to_string_pretty(&receipt)
         }
     } else {
