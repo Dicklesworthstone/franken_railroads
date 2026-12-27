@@ -1,0 +1,266 @@
+{
+  "bead": "BD-0023.1",
+  "kind": "unit_tests",
+  "date": "2026-12-25",
+  "commit": "93600c7e55d152d4f1d85fe8e9427d3c77cb6e97",
+  "lane": "aarch64-macos",
+  "runner": null,
+  "run_dir_digest": null,
+  "summary": {
+    "po": "PO-EPI-5",
+    "scope_sha256": "sha256:e6a9bf43027c205fcd6f982c84cdf745b3172a09509c978420e2bee61142fd1a",
+    "fixtures": {},
+    "profile": "debug",
+    "selected": 31,
+    "attempted": 31,
+    "passed": 31,
+    "skipped": 0,
+    "failed": 0
+  },
+  "tests": [
+    {
+      "name": "po_epi_05::authority_only",
+      "verdict": "pass"
+    },
+    {
+      "name": "po_epi_05::derived_floor",
+      "verdict": "pass"
+    },
+    {
+      "name": "po_epi_05::excluded_tag",
+      "verdict": "pass"
+    },
+    {
+      "name": "po_epi_05::generator::worked_roots_bind_scope_and_lineage",
+      "verdict": "pass"
+    },
+    {
+      "name": "po_epi_05::issuance::output_standing_requires_an_independent_receipt",
+      "verdict": "pass"
+    },
+    {
+      "name": "po_epi_05::issuance::recipient_does_not_freshen_a_later_assessment",
+      "verdict": "pass"
+    },
+    {
+      "name": "po_epi_05::issuance::refused_parent_cannot_be_filled_after_a_hop",
+      "verdict": "pass"
+    },
+    {
+      "name": "po_epi_05::issuance::renderer_must_bind_the_claim_it_measured",
+      "verdict": "pass"
+    },
+    {
+      "name": "po_epi_05::issuance::requested_redaction_survives_stale_input",
+      "verdict": "pass"
+    },
+    {
+      "name": "po_epi_05::issuance::role_overlap_includes_slice_itself",
+      "verdict": "pass"
+    },
+    {
+      "name": "po_epi_05::issuance::synthetic_origin_survives_mixed_parent_hops",
+      "verdict": "pass"
+    },
+    {
+      "name": "po_epi_05::ledger_score",
+      "verdict": "pass"
+    },
+    {
+      "name": "po_epi_05::minimal_counterexample_replays_byte_for_byte",
+      "verdict": "pass"
+    },
+    {
+      "name": "po_epi_05::mirror_role",
+      "verdict": "pass"
+    },
+    {
+      "name": "po_epi_05::own_qualification",
+      "verdict": "pass"
+    },
+    {
+      "name": "po_epi_05::properties::fallback_does_not_clear_another_refused_parent",
+      "verdict": "pass"
+    },
+    {
+      "name": "po_epi_05::properties::synthetic_in_the_floor_is_still_synthetic",
+      "verdict": "pass"
+    },
+    {
+      "name": "po_epi_05::publication_bracket",
+      "verdict": "pass"
+    },
+    {
+      "name": "po_epi_05::refused_fill",
+      "verdict": "pass"
+    },
+    {
+      "name": "po_epi_05::render::valid_shape_does_not_authorize_a_different_value",
+      "verdict": "pass"
+    },
+    {
+      "name": "po_epi_05::renderer_sweep",
+      "verdict": "pass"
+    },
+    {
+      "name": "po_epi_05::session_restriction",
+      "verdict": "pass"
+    },
+    {
+      "name": "po_epi_05::sharealike_read",
+      "verdict": "pass"
+    },
+    {
+      "name": "po_epi_05::shared_track",
+      "verdict": "pass"
+    },
+    {
+      "name": "po_epi_05::stale_dependency",
+      "verdict": "pass"
+    },
+    {
+      "name": "po_epi_05::synthetic_origin",
+      "verdict": "pass"
+    },
+    {
+      "name": "po_epi_05::system_month",
+      "verdict": "pass"
+    },
+    {
+      "name": "po_epi_05::weakest_colour",
+      "verdict": "pass"
+    },
+    {
+      "name": "po_epi_05::yc1::parity_and_synthetic_scores_never_qualify_world",
+      "verdict": "pass"
+    },
+    {
+      "name": "po_epi_05::yc1::public_score_cannot_become_partner_evidence",
+      "verdict": "pass"
+    },
+    {
+      "name": "po_epi_05::yc5::seasonal_naive_at_original_delivery",
+      "verdict": "pass"
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "docs/evidence/BD-0023.1/2026-12-25/po_epi_05/list-po_epi_05.txt",
+      "sha256": "sha256:5077df2b1ce18dd358a6daa8f5a667313c2bd9f1c73f94c733b7bf30745265ae",
+      "role": "list:po_epi_05",
+      "exit_code": 0
+    },
+    {
+      "path": "docs/evidence/BD-0023.1/2026-12-25/po_epi_05/mutations.json",
+      "sha256": "sha256:bc44358fe6351dc88af9d8c67c2145dd8677e15fdab1daa305a806c8d5d42067",
+      "role": "mutations",
+      "exit_code": 0
+    },
+    {
+      "path": "docs/evidence/BD-0023.1/2026-12-25/po_epi_05/stdout-po_epi_05.txt",
+      "sha256": "sha256:a77d2fe995bbbeb3b0b3134aacdd946808cbf5941c154c3ea940224df089c229",
+      "role": "stdout:po_epi_05",
+      "exit_code": 0
+    }
+  ],
+  "cases": [
+    {
+      "case": 1,
+      "tests": [
+        "po_epi_05::weakest_colour",
+        "po_epi_05::derived_floor",
+        "po_epi_05::authority_only",
+        "po_epi_05::own_qualification",
+        "po_epi_05::stale_dependency",
+        "po_epi_05::refused_fill",
+        "po_epi_05::session_restriction",
+        "po_epi_05::ledger_score",
+        "po_epi_05::synthetic_origin",
+        "po_epi_05::publication_bracket",
+        "po_epi_05::sharealike_read",
+        "po_epi_05::shared_track",
+        "po_epi_05::system_month",
+        "po_epi_05::excluded_tag",
+        "po_epi_05::mirror_role",
+        "po_epi_05::minimal_counterexample_replays_byte_for_byte"
+      ],
+      "expected": "Every valid closure passes. Each single change triggers its own NL rule. Shrinking and replay reproduce the same counterexample bytes."
+    },
+    {
+      "case": 2,
+      "tests": [
+        "po_epi_05::renderer_sweep"
+      ],
+      "expected": "Faithful output passes. A value for a refusal, lost scope, fresher availability or a redaction leak receives RC-257."
+    },
+    {
+      "case": 3,
+      "tests": [
+        "po_epi_05::yc1::parity_and_synthetic_scores_never_qualify_world",
+        "po_epi_05::yc1::public_score_cannot_become_partner_evidence"
+      ],
+      "expected": "Parity and synthetic scores cannot qualify a world claim. Typed construction and wire decoding reject relabelling public scores as partner reconciliation."
+    },
+    {
+      "case": 4,
+      "tests": [
+        "po_epi_05::yc5::seasonal_naive_at_original_delivery"
+      ],
+      "expected": "A visible prior season is eligible. A mirror, fitted reuse, late delivery or revision of the target is ineligible. A later refit preserves replay at the old origin."
+    }
+  ],
+  "mutation_counts": {
+    "registered": 271,
+    "killed": 16,
+    "survived": 0,
+    "invalid_run": 0
+  },
+  "source": {
+    "schema": "rch.source_content_receipt.v1",
+    "worker_id": "mac-mini-max",
+    "build_id": "30168639152381404",
+    "command_sha256": "3f6c4c9a4741f49ba8ad8d0ca5db48aaf7c903afe504b7dd31ab6dcf274af258",
+    "command_exit_code": 0,
+    "root_count": 1,
+    "receipt_root": "0ef2c004b0956d72524f007637ca3529b3a88dcb07b517f9e99ad98c07ec79f1",
+    "count": 2236,
+    "content_root": "47e083813107bdc669f19afa206dd5368044b963ac87f382ed9e767cb5819353",
+    "missing": [
+      "registries/archive/narn_rows_2026-11-30.toml",
+      "registries/archive/portal_rows_2026-11-30.toml",
+      "registries/archive/week0_inventory.toml",
+      "registries/archive/week0_reenumeration.jsonl"
+    ],
+    "n_missing": 4
+  },
+  "scope": "Synthetic frr-claim inputs at the recorded revision. Both source transfers excluded the four archive files listed above. No live data or release qualification.",
+  "stream_framing": [
+    {
+      "path": "docs/evidence/BD-0023.1/2026-12-25/po_epi_05/stdout-po_epi_05.txt",
+      "source_sha256": "sha256:09d04ca5bf0c3774325650d896d04bc2c6eaeb1d7617c7a8c44e4dfef089cefd",
+      "restore": "Append one LF to reconstruct the original libtest stream."
+    }
+  ],
+  "property_runs": {
+    "generator": "proptest ChaCha",
+    "cases_per_stream": 256,
+    "seeds_hex": {
+      "NL-1": "504f2d4550492d35010000000000000000000000000000000000000000000000",
+      "NL-2": "504f2d4550492d35020000000000000000000000000000000000000000000000",
+      "NL-3": "504f2d4550492d35030000000000000000000000000000000000000000000000",
+      "NL-4": "504f2d4550492d35040000000000000000000000000000000000000000000000",
+      "NL-5": "504f2d4550492d35050000000000000000000000000000000000000000000000",
+      "NL-6": "504f2d4550492d35060000000000000000000000000000000000000000000000",
+      "NL-7": "504f2d4550492d35070000000000000000000000000000000000000000000000",
+      "NL-8": "504f2d4550492d35080000000000000000000000000000000000000000000000",
+      "NL-9": "504f2d4550492d35090000000000000000000000000000000000000000000000",
+      "NL-10": "504f2d4550492d350a0000000000000000000000000000000000000000000000",
+      "NL-11": "504f2d4550492d350b0000000000000000000000000000000000000000000000",
+      "NL-12": "504f2d4550492d350c0000000000000000000000000000000000000000000000",
+      "NL-13": "504f2d4550492d350d0000000000000000000000000000000000000000000000",
+      "NL-14": "504f2d4550492d350e0000000000000000000000000000000000000000000000",
+      "NL-15": "504f2d4550492d350f0000000000000000000000000000000000000000000000",
+      "Render": "504f2d4550492d35110000000000000000000000000000000000000000000000"
+    }
+  }
+}

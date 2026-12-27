@@ -1,0 +1,35 @@
+
+running 31 tests
+test authority_only ... ok
+test derived_floor ... ok
+test excluded_tag ... ok
+test generator::worked_roots_bind_scope_and_lineage ... ok
+test issuance::output_standing_requires_an_independent_receipt ... ok
+test issuance::recipient_does_not_freshen_a_later_assessment ... ok
+test issuance::refused_parent_cannot_be_filled_after_a_hop ... ok
+test issuance::renderer_must_bind_the_claim_it_measured ... ok
+test issuance::requested_redaction_survives_stale_input ... ok
+test issuance::role_overlap_includes_slice_itself ... ok
+test issuance::synthetic_origin_survives_mixed_parent_hops ... ok
+test ledger_score ... ok
+test minimal_counterexample_replays_byte_for_byte ... ok
+test mirror_role ... ok
+test own_qualification ... ok
+test properties::fallback_does_not_clear_another_refused_parent ... ok
+test properties::synthetic_in_the_floor_is_still_synthetic ... ok
+test publication_bracket ... ok
+test refused_fill ... ok
+test render::valid_shape_does_not_authorize_a_different_value ... ok
+test renderer_sweep ... ok
+test session_restriction ... ok
+test sharealike_read ... ok
+test shared_track ... ok
+test stale_dependency ... ok
+test synthetic_origin ... ok
+test system_month ... ok
+test weakest_colour ... ok
+test yc1::parity_and_synthetic_scores_never_qualify_world ... ok
+test yc1::public_score_cannot_become_partner_evidence ... ok
+test yc5::seasonal_naive_at_original_delivery ... ok
+
+test result: ok. 31 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.01s

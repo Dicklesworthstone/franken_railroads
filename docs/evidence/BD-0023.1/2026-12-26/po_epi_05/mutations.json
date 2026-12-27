@@ -1,0 +1,298 @@
+{
+  "schema": "frr-mutation-report/1",
+  "commit": "93600c7e55d152d4f1d85fe8e9427d3c77cb6e97",
+  "host": {
+    "os": "linux",
+    "arch": "x86_64"
+  },
+  "baselines": [
+    {
+      "package": "frr-claim",
+      "test": "po_epi_05",
+      "ok": true,
+      "exit_code": 0,
+      "duration_ms": 6295,
+      "reason": null
+    }
+  ],
+  "mutants": [
+    {
+      "id": "mut-epi05-colour-max",
+      "package": "frr-claim",
+      "test": "po_epi_05",
+      "bead": "BD-0023.1",
+      "kills": [
+        "weakest_colour"
+      ],
+      "failed": [
+        "weakest_colour"
+      ],
+      "activation": 7319,
+      "exit_code": 101,
+      "verdict": "Killed",
+      "reason": null,
+      "duration_ms": 23029
+    },
+    {
+      "id": "mut-epi05-derived-as-measured",
+      "package": "frr-claim",
+      "test": "po_epi_05",
+      "bead": "BD-0023.1",
+      "kills": [
+        "derived_floor"
+      ],
+      "failed": [
+        "derived_floor"
+      ],
+      "activation": 71,
+      "exit_code": 101,
+      "verdict": "Killed",
+      "reason": null,
+      "duration_ms": 22130
+    },
+    {
+      "id": "mut-epi05-attest-raises",
+      "package": "frr-claim",
+      "test": "po_epi_05",
+      "bead": "BD-0023.1",
+      "kills": [
+        "authority_only"
+      ],
+      "failed": [
+        "authority_only"
+      ],
+      "activation": 76,
+      "exit_code": 101,
+      "verdict": "Killed",
+      "reason": null,
+      "duration_ms": 25732
+    },
+    {
+      "id": "mut-epi05-propagate-qualified",
+      "package": "frr-claim",
+      "test": "po_epi_05",
+      "bead": "BD-0023.1",
+      "kills": [
+        "own_qualification"
+      ],
+      "failed": [
+        "own_qualification"
+      ],
+      "activation": 76,
+      "exit_code": 101,
+      "verdict": "Killed",
+      "reason": null,
+      "duration_ms": 25611
+    },
+    {
+      "id": "mut-epi05-drop-stale",
+      "package": "frr-claim",
+      "test": "po_epi_05",
+      "bead": "BD-0023.1",
+      "kills": [
+        "stale_dependency"
+      ],
+      "failed": [
+        "stale_dependency"
+      ],
+      "activation": 77,
+      "exit_code": 101,
+      "verdict": "Killed",
+      "reason": null,
+      "duration_ms": 24187
+    },
+    {
+      "id": "mut-epi05-midpoint-fill",
+      "package": "frr-claim",
+      "test": "po_epi_05",
+      "bead": "BD-0023.1",
+      "kills": [
+        "refused_fill"
+      ],
+      "failed": [
+        "refused_fill"
+      ],
+      "activation": 83,
+      "exit_code": 101,
+      "verdict": "Killed",
+      "reason": null,
+      "duration_ms": 25297
+    },
+    {
+      "id": "mut-epi05-digest-unrestricted",
+      "package": "frr-claim",
+      "test": "po_epi_05",
+      "bead": "BD-0023.1",
+      "kills": [
+        "session_restriction"
+      ],
+      "failed": [
+        "session_restriction"
+      ],
+      "activation": 82,
+      "exit_code": 101,
+      "verdict": "Killed",
+      "reason": null,
+      "duration_ms": 27573
+    },
+    {
+      "id": "mut-epi05-accept-caller-score",
+      "package": "frr-claim",
+      "test": "po_epi_05",
+      "bead": "BD-0023.1",
+      "kills": [
+        "ledger_score"
+      ],
+      "failed": [
+        "ledger_score"
+      ],
+      "activation": 75,
+      "exit_code": 101,
+      "verdict": "Killed",
+      "reason": null,
+      "duration_ms": 29797
+    },
+    {
+      "id": "mut-epi05-mirror-as-reported",
+      "package": "frr-claim",
+      "test": "po_epi_05",
+      "bead": "BD-0023.1",
+      "kills": [
+        "synthetic_origin"
+      ],
+      "failed": [
+        "synthetic_origin"
+      ],
+      "activation": 74,
+      "exit_code": 101,
+      "verdict": "Killed",
+      "reason": null,
+      "duration_ms": 23489
+    },
+    {
+      "id": "mut-epi05-bracket-as-valid",
+      "package": "frr-claim",
+      "test": "po_epi_05",
+      "bead": "BD-0023.1",
+      "kills": [
+        "publication_bracket"
+      ],
+      "failed": [
+        "publication_bracket"
+      ],
+      "activation": 70,
+      "exit_code": 101,
+      "verdict": "Killed",
+      "reason": null,
+      "duration_ms": 22054
+    },
+    {
+      "id": "mut-epi05-sharealike-open",
+      "package": "frr-claim",
+      "test": "po_epi_05",
+      "bead": "BD-0023.1",
+      "kills": [
+        "sharealike_read"
+      ],
+      "failed": [
+        "sharealike_read"
+      ],
+      "activation": 71,
+      "exit_code": 101,
+      "verdict": "Killed",
+      "reason": null,
+      "duration_ms": 23966
+    },
+    {
+      "id": "mut-epi05-shares-unsupported",
+      "package": "frr-claim",
+      "test": "po_epi_05",
+      "bead": "BD-0023.1",
+      "kills": [
+        "shared_track"
+      ],
+      "failed": [
+        "shared_track"
+      ],
+      "activation": 79,
+      "exit_code": 101,
+      "verdict": "Killed",
+      "reason": null,
+      "duration_ms": 23744
+    },
+    {
+      "id": "mut-epi05-hq-county",
+      "package": "frr-claim",
+      "test": "po_epi_05",
+      "bead": "BD-0023.1",
+      "kills": [
+        "system_month"
+      ],
+      "failed": [
+        "system_month"
+      ],
+      "activation": 81,
+      "exit_code": 101,
+      "verdict": "Killed",
+      "reason": null,
+      "duration_ms": 26097
+    },
+    {
+      "id": "mut-epi05-ett-tag",
+      "package": "frr-claim",
+      "test": "po_epi_05",
+      "bead": "BD-0023.1",
+      "kills": [
+        "excluded_tag"
+      ],
+      "failed": [
+        "excluded_tag"
+      ],
+      "activation": 80,
+      "exit_code": 101,
+      "verdict": "Killed",
+      "reason": null,
+      "duration_ms": 26844
+    },
+    {
+      "id": "mut-epi05-mirror-as-validate",
+      "package": "frr-claim",
+      "test": "po_epi_05",
+      "bead": "BD-0023.1",
+      "kills": [
+        "mirror_role"
+      ],
+      "failed": [
+        "mirror_role"
+      ],
+      "activation": 75,
+      "exit_code": 101,
+      "verdict": "Killed",
+      "reason": null,
+      "duration_ms": 28560
+    },
+    {
+      "id": "mut-epi05-render-value-for-refusal",
+      "package": "frr-claim",
+      "test": "po_epi_05",
+      "bead": "BD-0023.1",
+      "kills": [
+        "renderer_sweep"
+      ],
+      "failed": [
+        "renderer_sweep"
+      ],
+      "activation": 76,
+      "exit_code": 101,
+      "verdict": "Killed",
+      "reason": null,
+      "duration_ms": 26630
+    }
+  ],
+  "summary": {
+    "registered": 271,
+    "killed": 16,
+    "survived": 0,
+    "invalid_run": 0
+  }
+}

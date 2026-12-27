@@ -1,0 +1,33 @@
+authority_only: test
+derived_floor: test
+excluded_tag: test
+generator::worked_roots_bind_scope_and_lineage: test
+issuance::output_standing_requires_an_independent_receipt: test
+issuance::recipient_does_not_freshen_a_later_assessment: test
+issuance::refused_parent_cannot_be_filled_after_a_hop: test
+issuance::renderer_must_bind_the_claim_it_measured: test
+issuance::requested_redaction_survives_stale_input: test
+issuance::role_overlap_includes_slice_itself: test
+issuance::synthetic_origin_survives_mixed_parent_hops: test
+ledger_score: test
+minimal_counterexample_replays_byte_for_byte: test
+mirror_role: test
+own_qualification: test
+properties::fallback_does_not_clear_another_refused_parent: test
+properties::synthetic_in_the_floor_is_still_synthetic: test
+publication_bracket: test
+refused_fill: test
+render::valid_shape_does_not_authorize_a_different_value: test
+renderer_sweep: test
+session_restriction: test
+sharealike_read: test
+shared_track: test
+stale_dependency: test
+synthetic_origin: test
+system_month: test
+weakest_colour: test
+yc1::parity_and_synthetic_scores_never_qualify_world: test
+yc1::public_score_cannot_become_partner_evidence: test
+yc5::seasonal_naive_at_original_delivery: test
+
+31 tests, 0 benchmarks
