@@ -45,3 +45,6 @@ pub use frr_core::{
 };
 
 use smallvec::SmallVec;
+
+#[cfg(test)]
+mod tests;

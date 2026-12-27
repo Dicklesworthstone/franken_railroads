@@ -8,13 +8,13 @@ use frr_core::{
     },
 };
 
-fn customer() -> ShipperSiteId {
+pub(crate) fn customer() -> ShipperSiteId {
     ShipperSiteId::new_checked(4)
 }
-fn slot(n: u32) -> ServiceWindowId {
+pub(crate) fn slot(n: u32) -> ServiceWindowId {
     ServiceWindowId::new(n)
 }
-fn plan(id: u64) -> LocalWorkPlanId {
+pub(crate) fn plan(id: u64) -> LocalWorkPlanId {
     LocalWorkPlanId(100 + id)
 }
 fn week(ms: i64) -> WeekTime {
@@ -69,7 +69,7 @@ fn job_and_service(id: u64, max: u16, cap: u64) -> (YardJob, LocalService) {
     (job, service)
 }
 
-fn prepare(
+pub(crate) fn prepare(
     yard: &mut YardState,
     input: &mut Inputs,
     id: u64,
@@ -83,7 +83,7 @@ fn prepare(
         .unwrap()
 }
 
-fn bind(yard: &mut YardState, id: u64, kind: YardEventKind, c: u64, dst: u32, w: u32) {
+pub(crate) fn bind(yard: &mut YardState, id: u64, kind: YardEventKind, c: u64, dst: u32, w: u32) {
     yard.industry_step(plan(id), 3, kind, car(c), (customer(), track(dst)), slot(w))
         .unwrap();
 }
@@ -283,7 +283,7 @@ fn spot_completes_witness_step() {
     );
 }
 
-fn notice(at: i64) -> PlacementNotice {
+pub(crate) fn notice(at: i64) -> PlacementNotice {
     PlacementNotice {
         id: PlacementNoticeId::new(33),
         car: car(1),

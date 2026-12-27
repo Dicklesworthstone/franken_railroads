@@ -514,4 +514,4 @@ pub(crate) fn release(
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

@@ -6,23 +6,23 @@ use frr_core::service::EvidenceId;
 fn carrier(i: u32) -> RailroadId {
     RailroadId::new_checked(i)
 }
-fn id(i: u64) -> HandoffAttemptId {
+pub(crate) fn id(i: u64) -> HandoffAttemptId {
     HandoffAttemptId::new_checked(i)
 }
-fn line(i: u64) -> HandoffLineageId {
+pub(crate) fn line(i: u64) -> HandoffLineageId {
     HandoffLineageId::new_checked(i + 100)
 }
-fn doc(i: u32) -> EvidenceRef {
+pub(crate) fn doc(i: u32) -> EvidenceRef {
     EvidenceRef {
         id: EvidenceId::new(i),
         version: 2,
     }
 }
-fn cutoff() -> Tick {
+pub(crate) fn cutoff() -> Tick {
     Tick::new(LAST + 10_000)
 }
 
-fn prepare(y: &mut YardState, i: u64, on: CustodyOn) -> YardEvent {
+pub(crate) fn prepare(y: &mut YardState, i: u64, on: CustodyOn) -> YardEvent {
     let keys = vec![car(2), car(1)];
     let cut = cut(70 + i);
     let order = y.name_cut(cut, keys).unwrap();
@@ -45,28 +45,28 @@ fn prepare(y: &mut YardState, i: u64, on: CustodyOn) -> YardEvent {
     )
     .unwrap()
 }
-fn ack(i: u64, g: Option<GrantId>) -> YardEvent {
+pub(crate) fn ack(i: u64, g: Option<GrantId>) -> YardEvent {
     YardEvent::InterchangeAcknowledged {
         attempt: id(i),
         reservation: g,
         cutoff: cutoff(),
     }
 }
-fn delivery(i: u64) -> YardEvent {
+pub(crate) fn delivery(i: u64) -> YardEvent {
     YardEvent::InterchangeDelivered {
         cut: cut(70 + i),
         to: carrier(2),
         attempt: id(i),
     }
 }
-fn receipt(i: u64) -> YardEvent {
+pub(crate) fn receipt(i: u64) -> YardEvent {
     YardEvent::InterchangeReceived {
         cut: cut(70 + i),
         from: carrier(1),
         attempt: id(i),
     }
 }
-fn document(i: u64, c: u64, proof: u32) -> YardEvent {
+pub(crate) fn document(i: u64, c: u64, proof: u32) -> YardEvent {
     YardEvent::InterchangeDocumentation {
         attempt: id(i),
         car: car(c),

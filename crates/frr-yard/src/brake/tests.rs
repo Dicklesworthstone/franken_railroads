@@ -3,10 +3,10 @@ use super::*;
 use crate::fixture::test_support::{operations::*, *};
 use frr_core::service::EvidenceId;
 
-fn rule() -> BrakeTestRuleRef {
+pub(crate) fn rule() -> BrakeTestRuleRef {
     BrakeTestRuleRef::new_checked(Blake3::hash(b"synthetic brake clause"))
 }
-fn role() -> QualifiedRoleRef {
+pub(crate) fn role() -> QualifiedRoleRef {
     QualifiedRoleRef::new_checked(Blake3::hash(b"synthetic qualified tester"))
 }
 fn requirement(n: u8, scope: TestedScope) -> BrakeRequirement {
@@ -81,7 +81,7 @@ fn test_job(
     (yard, key)
 }
 
-fn check(
+pub(crate) fn check(
     yard: &mut YardState,
     input: &Inputs,
     t: i64,
@@ -101,7 +101,7 @@ fn check(
     )
 }
 
-fn direct(id: u64) -> Vec<(BrakeRequirement, Discharge)> {
+pub(crate) fn direct(id: u64) -> Vec<(BrakeRequirement, Discharge)> {
     vec![(
         requirement(1, TestedScope::WholeConsist),
         Discharge::ByTest(BrakeTestId(id)),
