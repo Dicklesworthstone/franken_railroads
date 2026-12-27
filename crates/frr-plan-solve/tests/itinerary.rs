@@ -37,23 +37,7 @@ fn car(n: u64) -> EntityKey {
     .unwrap()
 }
 
-fn movement(
-    symbol: u32,
-    version: u32,
-    carrier: u32,
-    from: u32,
-    to: u32,
-    depart: i64,
-    arrive: i64,
-) -> CarryingLeg {
-    let issuer = plan(version);
-    let run = ServiceRun {
-        plan: issuer.plan,
-        version,
-        service: ServiceSymbol::new(symbol),
-        date: ServiceDate::new(0),
-        section: 1,
-    };
+fn clock() -> (CivilDate, PinnedZoneRules, OperatingCalendar, ScenarioEpoch) {
     let date = CivilDate::new(2026, 11, 30).unwrap();
     let zero = date.start_of_day().unwrap();
     let zone = ZoneRulesId::new("Fixture/Freight").unwrap();
@@ -73,6 +57,27 @@ fn movement(
         LocalResolution::RequireOffset,
     );
     let epoch = ScenarioEpoch::new(zero, cal.digest());
+    (date, rules, cal, epoch)
+}
+
+fn movement(
+    symbol: u32,
+    version: u32,
+    carrier: u32,
+    from: u32,
+    to: u32,
+    depart: i64,
+    arrive: i64,
+) -> CarryingLeg {
+    let issuer = plan(version);
+    let run = ServiceRun {
+        plan: issuer.plan,
+        version,
+        service: ServiceSymbol::new(symbol),
+        date: ServiceDate::new(0),
+        section: 1,
+    };
+    let (date, rules, cal, epoch) = clock();
     let block = BlockId::new_checked(symbol);
     let weekly = |m| WeekTime::new(u32::try_from(at(m).get()).unwrap()).unwrap();
     let patterns = [
@@ -505,5 +510,145 @@ fn fleet_replans_over_a_later_train_and_preserves_original_witness_indices() {
         late.bookings
             .iter()
             .all(|d| matches!(d.outcome, BookingOutcome::NoItinerary { .. }))
+    );
+}
+
+#[test]
+fn dated_solver_binds_local_delivery_to_the_published_stop_and_clock() {
+    use frr_core::{
+        ids::AnchorRef,
+        key::ShipperSiteId,
+        rng::{IntQuantileTable, QUANTILE_KNOTS, QuantizerId},
+        service::{AssignmentId, AssignmentRef, ServiceDays},
+    };
+    use frr_plan::{
+        check::{
+            connections::RunCalendar,
+            dated::{CalendarPin, DatedInput, GraphFault, LocalVisit},
+        },
+        schema::{
+            ActivationPolicy, BlockingPlan, EmptyDistributionPolicy, IndustryStop, LocalService,
+            OperatingPlanBody, PowerPlan, TrackId,
+        },
+    };
+    use frr_plan_solve::itinerary::{DatedSearchFault, earliest_dated_itinerary};
+    let (date, rules, cal, epoch) = clock();
+    let clock = CalendarPin {
+        calendar: RunCalendar {
+            service_date_origin: date,
+            epoch,
+            rules: &rules,
+            calendar: &cal,
+        },
+        default_rule: AmbiguityRule::Refuse,
+        sections: &[],
+        changes: &[],
+    };
+    let release = release();
+    let week = |m| WeekTime::new(u32::try_from(at(m).get()).unwrap()).unwrap();
+    let knots = vec![500_i64; QUANTILE_KNOTS].into_boxed_slice();
+    let law = QuantizerId::LINEAR_4097_FLOOR;
+    let hash = IntQuantileTable::content_digest(&knots, law).unwrap();
+    let site = ShipperSiteId::new_checked(19);
+    let symbol = ServiceSymbol::new(4);
+    let body = OperatingPlanBody {
+        id: plan(1).plan,
+        version: 2,
+        valid: (Tick::ZERO, at(1440)),
+        expected_incumbent: plan(1),
+        world: Digest::hash(b"local industry"),
+        activation: ActivationPolicy::AtTick(Tick::ZERO),
+        services: vec![],
+        blocking: BlockingPlan {
+            blocks: vec![],
+            rules: vec![],
+            carried_by: vec![],
+        },
+        standards: vec![],
+        locals: vec![LocalService {
+            home: release.origin,
+            symbol,
+            days: ServiceDays::new(1).unwrap(),
+            on_duty: week(390),
+            max_cars: 3,
+            assignment: AssignmentRef {
+                id: AssignmentId::new(1),
+                version: 1,
+            },
+            stops: vec![IndustryStop {
+                customer: site,
+                tracks: vec![TrackId::new_checked(1)],
+                capacity_mm: 240_000,
+                window: (week(400), week(600)),
+                switch_time: IntQuantileTable::new(knots, law, hash).unwrap(),
+            }],
+        }],
+        power: PowerPlan {
+            cycles: vec![],
+            fueling: vec![],
+            shop: vec![],
+        },
+        crew: None,
+        empty: EmptyDistributionPolicy {
+            pools: vec![],
+            horizon_days: 1,
+            bucket_ms: at(1),
+        },
+    };
+    let service = ServiceRun {
+        plan: body.id,
+        version: body.version,
+        service: symbol,
+        date: ServiceDate::new(0),
+        section: 0,
+    };
+    let mut input = DatedInput {
+        cut: cut(&[], &[]).cut,
+        anchor: AnchorRef::from_digest(Digest::hash(b"industry state")),
+        release,
+        offers: &[],
+        transfers: &[],
+        ready_orders: &[],
+        local: Some(LocalVisit {
+            site,
+            stop: 0,
+            completion: LocalCompletion {
+                service,
+                from: release.origin,
+                to: release.destination,
+                window: (at(400), at(600)),
+                pickup: at(420),
+                delivered: at(570),
+            },
+        }),
+    };
+    let solve = |input: &DatedInput<'_>| {
+        earliest_dated_itinerary(
+            &body,
+            TickInterval::new(Tick::ZERO, at(1440)).unwrap(),
+            &clock,
+            input,
+            at(410),
+            1,
+        )
+    };
+    let result = solve(&input).unwrap();
+    assert!(result.trip.trip.legs.is_empty());
+    assert_eq!(result.trip.trip.planned_delivery, at(570));
+    assert_eq!(result.receipt.checked, result.trip.receipt);
+    assert_eq!(result.receipt.checked.issued_by, body.reference());
+    input.local.as_mut().unwrap().site = ShipperSiteId::new_checked(20);
+    assert_eq!(
+        solve(&input).unwrap_err(),
+        DatedSearchFault::Graph(GraphFault::InvalidLocal)
+    );
+    input.local.as_mut().unwrap().site = site;
+    input.local.as_mut().unwrap().completion.window.1 = at(601);
+    assert_eq!(
+        solve(&input).unwrap_err(),
+        DatedSearchFault::Graph(GraphFault::InvalidLocal)
+    );
+    eprintln!(
+        "dated solver delivered at 09:30 for the declared siding only and rejected the extended window"
     );
 }

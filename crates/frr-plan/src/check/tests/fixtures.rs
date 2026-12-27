@@ -8,9 +8,7 @@ use frr_core::{
 };
 
 pub(super) fn entity(kind: u8, serial: u64) -> EntityKey {
-    use std::sync::OnceLock;
-    static KINDS: OnceLock<EntityKindRegistry> = OnceLock::new();
-    let kinds = KINDS.get_or_init(|| EntityKindRegistry::built_in().unwrap());
+    let kinds = EntityKindRegistry::built_in().unwrap();
     EntityKey::new_checked(kinds.kind(kind).unwrap(), serial).unwrap()
 }
 

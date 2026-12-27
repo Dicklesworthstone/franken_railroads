@@ -604,3 +604,508 @@ fn incomplete_inputs_and_cross_family_findings() {
     assert!(result.violations.iter().all(|v| v.magnitude == 1));
     eprintln!("every additional registry dispatch reaches the static service or resource guard");
 }
+
+mod dated;
+mod rights;
+
+use super::{
+    connections::{ConnectionFault, ExpansionFault},
+    dated::{DatedReceipt, GraphFault, ScheduleFault, rights::Predicate},
+    itinerary::{ItineraryFault, LegFault},
+};
+use dated::{Clock, DAY, MIN, Route, at, block, body, horizon, label, rail};
+use frr_core::time::CalendarFault;
+use frr_net_schema::{EndpointBasis, FacilityId, Restriction, ValidBasis, rights::RightsPredicate};
+
+fn expansion_fault(b: &OperatingPlanBody) -> ScheduleFault {
+    let clock = Clock::new(false);
+    let pin = clock.pin(AmbiguityRule::Refuse);
+    expand_runs(b, horizon(), &pin)
+        .err()
+        .expect("invalid template must fail")
+}
+
+#[test]
+fn expand_missing_pickup_cutoff() {
+    let mut b = body(1);
+    b.services[0].stops[0].boarding_cutoffs.clear();
+    assert_eq!(
+        expansion_fault(&b),
+        ScheduleFault::Expansion(ExpansionFault::MissingCutoff {
+            stop: 0,
+            block: block(0)
+        })
+    );
+    eprintln!("missing pickup row identifies stop zero and block one");
+}
+#[test]
+fn expand_duplicate_pickup_cutoff() {
+    let mut b = body(1);
+    b.services[0].stops[0]
+        .boarding_cutoffs
+        .push((block(0), label(460)));
+    assert_eq!(
+        expansion_fault(&b),
+        ScheduleFault::Expansion(ExpansionFault::DuplicateCutoff {
+            stop: 0,
+            block: block(0)
+        })
+    );
+    eprintln!("two different cutoffs for one pickup are ambiguous");
+}
+#[test]
+fn expand_cutoff_after_departure() {
+    let mut b = body(1);
+    b.services[0].stops[0].boarding_cutoffs[0].1 = week(480 * 60_000 + 1);
+    assert_eq!(
+        expansion_fault(&b),
+        ScheduleFault::Expansion(ExpansionFault::AfterDeparture {
+            stop: 0,
+            block: block(0)
+        })
+    );
+    eprintln!("one millisecond late cannot roll back a week");
+}
+
+#[test]
+fn expand_week_rollover() {
+    let mut b = body(1);
+    let clock = Clock::new(false);
+    let pin = clock.pin(AmbiguityRule::Refuse);
+    let s = &mut b.services[0];
+    s.days = 64;
+    s.stops[0].depart = label(6 * 1440 + 1410);
+    s.stops[0].boarding_cutoffs[0].1 = label(6 * 1440 + 1380);
+    s.stops[1].depart = label(90);
+    let runs = expand_runs(&b, span(7 * DAY, 7 * DAY + 1), &pin).unwrap();
+    assert_eq!(runs.occurrences().len(), 1);
+    let r = &runs.occurrences()[0];
+    let issued = RunOccurrence::from(r);
+    assert_eq!(
+        issued.boarding_cutoffs,
+        [(0, block(0), Tick::new(6 * DAY + 1380 * MIN))]
+    );
+    assert_eq!(r.stops[0].departure(), Tick::new(6 * DAY + 1410 * MIN));
+    assert_eq!(r.stops[1].departure(), Tick::new(7 * DAY + 90 * MIN));
+    assert_eq!(issued.run.date, ServiceDate::new(6));
+    eprintln!("Sunday 23:00 and 23:30 retain Sunday service date into Monday 01:30");
+}
+#[test]
+fn expand_dst_ambiguity() {
+    let mut b = body(1);
+    let clock = Clock::new(true);
+    let s = &mut b.services[0];
+    s.days = 64;
+    s.stops[0].depart = label(6 * 1440 + 180);
+    s.stops[0].boarding_cutoffs[0].1 = label(6 * 1440 + 90);
+    s.stops[1].depart = label(6 * 1440 + 240);
+    let range = span(6 * DAY, 7 * DAY);
+    for (rule, minute) in [
+        (AmbiguityRule::EarlierInstant, 90),
+        (AmbiguityRule::LaterInstant, 150),
+    ] {
+        let pin = clock.pin(rule);
+        let runs = expand_runs(&b, range, &pin).unwrap();
+        let r = &runs.occurrences()[0];
+        assert_eq!(
+            r.stops[0].cutoff(block(0)),
+            Some(Tick::new(6 * DAY + minute * MIN))
+        );
+        assert_eq!(r.calendar, clock.epoch.calendar_rules());
+        assert_eq!(r.local_time_rule, rule);
+    }
+    let pin = clock.pin(AmbiguityRule::Refuse);
+    assert_eq!(
+        expand_runs(&b, range, &pin).err(),
+        Some(ScheduleFault::Expansion(ExpansionFault::Calendar(
+            CalendarFault::AmbiguousLocalTime
+        )))
+    );
+    eprintln!("both occurrences of 01:30 resolved under their own policy, Refuse rejects");
+}
+
+fn walk(c: &Route) -> Result<DatedReceipt, ItineraryFault> {
+    let graph = c.graph().unwrap();
+    check_itinerary(&c.trip, &graph, &c.witnesses)
+}
+fn boarding_error(index: usize, error: ConnectionFault) -> ItineraryFault {
+    ItineraryFault::Leg {
+        index,
+        cause: LegFault::Boarding(error),
+    }
+}
+
+#[test]
+fn connection_0940_refused() {
+    let mut c = Route::new(2);
+    c.arrivals[0] = at(580);
+    // The proposal still claims 09:30. It cannot supply the graph's arrival.
+    assert_eq!(
+        walk(&c),
+        Err(ItineraryFault::Leg {
+            index: 0,
+            cause: LegFault::WrongTimes
+        })
+    );
+    c.trip.legs[0].planned_arrive = at(580);
+    assert_eq!(
+        walk(&c),
+        Err(boarding_error(
+            1,
+            ConnectionFault::Missed {
+                ready: at(595),
+                cutoff: at(590)
+            }
+        ))
+    );
+    c.transfers[0].standard = frr_core::quantity::DurationMs::new(600_000);
+    assert_eq!(c.graph().err(), Some(GraphFault::InvalidTransfer(0)));
+    eprintln!("09:40 + 15 minutes misses 09:50 and shortening the published standard fails");
+}
+#[test]
+fn connection_0930_passes() {
+    let mut c = Route::new(2);
+    assert_eq!(walk(&c).unwrap().runs.len(), 2);
+    c.transfers[0].handoff.as_mut().unwrap().eligible_at = at(591);
+    assert_eq!(
+        walk(&c),
+        Err(boarding_error(
+            1,
+            ConnectionFault::Missed {
+                ready: at(591),
+                cutoff: at(590)
+            }
+        ))
+    );
+    eprintln!("09:30 + 15 passes, later interline release at 09:51 blocks boarding");
+}
+#[test]
+fn connection_equal_tick_witness() {
+    let mut c = Route::new(2);
+    c.arrivals[0] = at(575);
+    c.trip.legs[0].planned_arrive = at(575);
+    let unproven = Err(boarding_error(1, ConnectionFault::UnprovenOrder));
+    assert_eq!(walk(&c), unproven);
+    c.ordered();
+    assert!(walk(&c).is_ok());
+    c.orders[0].ready_event.oseq = 3;
+    assert_eq!(walk(&c), unproven);
+    c.orders[0].ready_event.oseq = 1;
+    c.orders[0].car = entity(3, 19);
+    assert_eq!(walk(&c), unproven);
+    eprintln!("09:50 equality needs strict event order on the same car and boarding");
+}
+#[test]
+fn connection_ready_car_evidence() {
+    let mut c = Route::new(1);
+    c.release.ready = at(471);
+    assert_eq!(
+        walk(&c),
+        Err(boarding_error(
+            0,
+            ConnectionFault::Missed {
+                ready: at(471),
+                cutoff: at(470)
+            }
+        ))
+    );
+    eprintln!("evidenced ready at 07:51 misses the 07:50 pickup");
+}
+
+#[test]
+fn itinerary_substituted_version() {
+    let mut c = Route::new(1);
+    c.trip.plan.digest = Digest::hash(b"replaced plan");
+    assert_eq!(walk(&c), Err(ItineraryFault::WrongPlan));
+    eprintln!("the same plan ID and version cannot stand for a different body");
+}
+#[test]
+fn itinerary_changed_car_or_shipment() {
+    let mut c = Route::new(1);
+    c.trip.car = entity(3, 99);
+    assert_eq!(walk(&c), Err(ItineraryFault::WrongRelease));
+    c.trip.car = c.release.car;
+    c.trip.shipment = ShipmentId::new_checked(123);
+    assert_eq!(walk(&c), Err(ItineraryFault::WrongRelease));
+    eprintln!("release binds car and shipment independently");
+}
+#[test]
+fn itinerary_passed_cutoff() {
+    let mut c = Route::new(1);
+    c.trip.built_at = at(475);
+    assert_eq!(
+        walk(&c),
+        Err(boarding_error(
+            0,
+            ConnectionFault::Missed {
+                ready: at(475),
+                cutoff: at(470)
+            }
+        ))
+    );
+    eprintln!("the fast train still at the platform is already closed");
+}
+#[test]
+fn itinerary_substituted_cutoff() {
+    let mut c = Route::new(2);
+    let graph = c.graph().unwrap();
+    c.trip.legs[1].cutoff = at(600);
+    assert_eq!(
+        check_itinerary(&c.trip, &graph, &c.witnesses),
+        Err(boarding_error(
+            1,
+            ConnectionFault::SubstitutedCutoff { expected: at(590) }
+        ))
+    );
+    c.trip.legs[1].cutoff = at(590);
+    c.trip.legs[1].block = block(0);
+    assert_eq!(
+        check_itinerary(&c.trip, &graph, &c.witnesses),
+        Err(ItineraryFault::Leg {
+            index: 1,
+            cause: LegFault::WrongBlock
+        })
+    );
+    eprintln!("10:00 departure and another block both fail against frozen 09:50");
+}
+
+#[test]
+fn itinerary_empty_legs() {
+    let mut c = Route::new(0);
+    assert_eq!(walk(&c), Err(ItineraryFault::NoLocalService));
+    c.make_local();
+    assert!(walk(&c).unwrap().runs.is_empty());
+    let saved = c.local.unwrap();
+    c.local.as_mut().unwrap().stop = 1;
+    assert_eq!(c.graph().err(), Some(GraphFault::InvalidLocal));
+    c.local = Some(saved);
+    c.local.as_mut().unwrap().completion.window.1 = Tick::new(3_001);
+    assert_eq!(c.graph().err(), Some(GraphFault::InvalidLocal));
+    c.local = Some(saved);
+    c.local.as_mut().unwrap().completion.to = YardId::new(3);
+    assert_eq!(walk(&c), Err(ItineraryFault::WrongDestination));
+    eprintln!(
+        "only declared local pickup and delivery within the resolved industry window can replace train legs"
+    );
+}
+#[test]
+fn itinerary_interline_handoff() {
+    let mut c = Route::new(2);
+    let invalid = Err(ItineraryFault::Leg {
+        index: 1,
+        cause: LegFault::InvalidHandoff,
+    });
+    assert!(walk(&c).is_ok());
+    c.transfers[0].handoff.as_mut().unwrap().to = rail(6);
+    assert_eq!(walk(&c), invalid);
+    c.transfers[0].handoff = None;
+    assert_eq!(walk(&c), invalid);
+    eprintln!("second carrier must match the authorized handoff and both operating rows");
+}
+#[test]
+fn itinerary_earlier_version_leg() {
+    let mut c = Route::new(2);
+    c.retain();
+    let receipt = walk(&c).unwrap();
+    assert_eq!(receipt.runs[0].plan, c.prior.as_ref().unwrap().reference());
+    assert_eq!(receipt.runs[1].plan, c.body.reference());
+    c.witnesses[0].carry = None;
+    assert_eq!(
+        walk(&c),
+        Err(ItineraryFault::Leg {
+            index: 0,
+            cause: LegFault::WrongVersion
+        })
+    );
+    c.carry.as_mut().unwrap().issued_by.digest = Digest::hash(b"forged disposition");
+    assert!(matches!(c.graph(), Err(GraphFault::InvalidCarry(_))));
+    c.carry = None;
+    assert!(matches!(c.graph(), Err(GraphFault::UnknownRun(_))));
+    eprintln!("retained leg requires both indexed disposition and exact earlier body");
+}
+
+#[test]
+fn itinerary_receipt_pins() {
+    let mut c = Route::new(2);
+    let original = walk(&c).unwrap();
+    assert_eq!(original.checked.itinerary, c.trip.digest());
+    assert_eq!(original.checked.issued_by, c.body.reference());
+    assert_eq!(original.checked.input, c.cut);
+    assert_eq!(walk(&c).unwrap(), original);
+    c.trip.revision += 1;
+    assert_ne!(walk(&c).unwrap().digest, original.digest);
+    c.trip.revision -= 1;
+    c.cut = dated::cut(2);
+    assert_ne!(walk(&c).unwrap().digest, original.digest);
+    c.cut = dated::cut(1);
+    c.body.services[0].max_length_mm += 1;
+    c.trip.plan = c.body.reference();
+    let revised = walk(&c).unwrap();
+    assert_eq!(
+        revised.checked.issued_by.version,
+        original.checked.issued_by.version
+    );
+    assert_ne!(
+        revised.checked.issued_by.digest,
+        original.checked.issued_by.digest
+    );
+    assert_ne!(revised.digest, original.digest);
+    c.rights[0].traversals[0].power.key = entity(7, 9);
+    assert_ne!(walk(&c).unwrap().digest, revised.digest);
+    eprintln!("trip, cut, full issuer and operating resource proof change receipt independently");
+}
+
+#[test]
+fn itinerary_linear_time() {
+    for n in [10, 100, 1_000] {
+        let c = Route::new(n);
+        let graph = c.graph().unwrap();
+        let result = check_itinerary(&c.trip, &graph, &c.witnesses).unwrap();
+        assert_eq!(result.legs_visited, n as usize);
+        assert_eq!(result.runs.len(), n as usize);
+        assert_eq!(
+            result.runs.last().unwrap().run,
+            c.trip.legs.last().unwrap().run
+        );
+        eprintln!(
+            "prepared graph, {n} legs, {} indexed proof visits",
+            result.legs_visited
+        );
+    }
+}
+
+#[test]
+fn rights_instruments() {
+    for (host, id) in [(false, 1_u32), (true, 7)] {
+        let mut c = rights::instrument(host);
+        let graph = c.graph().unwrap();
+        let [debit] = graph.admission(0).unwrap().debits.as_slice() else {
+            panic!("one span, one debit")
+        };
+        assert_eq!(debit.carrier, rail(id));
+        assert_eq!(
+            debit.crew.resource,
+            ResourceRef::Employee(entity(8, u64::from(id)))
+        );
+        assert_eq!(
+            debit.power.resource,
+            ResourceRef::Power(entity(7, u64::from(id)))
+        );
+        assert_eq!(debit.crew.by, ClaimSource::Occurrence(c.trip.legs[0].run));
+        assert_eq!(debit.power.by, debit.crew.by);
+        c.rights[0].traversals[0].power.operator = rail(99);
+        rights::expect(&c, Predicate::Assignment);
+    }
+    let mut c = rights::instrument(false);
+    rights::pickup(&mut c);
+    rights::expect(&c, Predicate::Access(RightsPredicate::LocalScope));
+    let mut c = rights::instrument(true);
+    rights::expire(&mut c, -1);
+    rights::expect(&c, Predicate::Coverage(frr_claim::Membership::Inactive));
+    assert!(matches!(c.graph(), Err(GraphFault::Rights(_))));
+    eprintln!(
+        "trackage debits tenant 1, haulage debits host 7, overhead pickup and pre-entry expiry refused"
+    );
+}
+
+#[test]
+fn rights_at_traversal_tick() {
+    let mut c = rights::instrument(false);
+    rights::expire(&mut c, 0);
+    rights::expect(&c, Predicate::Coverage(frr_claim::Membership::Inactive));
+    rights::expire(&mut c, 1);
+    assert!(rights::check(&c).is_ok());
+    c.rights[0].traversals[0].window.end = Tick::new(at(480).get() + 2);
+    rights::expect(&c, Predicate::Coverage(frr_claim::Membership::Inactive));
+    c.rights[0].traversals[0].validity.end_basis = ValidBasis::Unknown;
+    rights::expect(&c, Predicate::EndBasis);
+    let mut c = rights::instrument(false);
+    c.rights[0].traversals[0].validity.start_basis = ValidBasis::Unknown;
+    rights::expect(&c, Predicate::StartBasis);
+    c.rights[0].traversals[0].traffic = "coal".into();
+    rights::expect(&c, Predicate::Access(RightsPredicate::Traffic));
+    eprintln!(
+        "the complete half-open traversal must have two evidenced bounds and the right traffic class"
+    );
+}
+
+#[test]
+fn rights_endpoint_relation() {
+    let mut c = rights::instrument(false);
+    rights::local_industry(&mut c);
+    assert!(rights::check(&c).is_ok());
+    c.rights[0].traversals[0].restrictions = vec![Restriction::LocalServiceOnly {
+        industries: std::collections::BTreeSet::from([FacilityId::new(90)]),
+    }];
+    rights::expect(&c, Predicate::Access(RightsPredicate::LocalScope));
+    let mut c = rights::instrument(true);
+    let (a, b) = (c.rights[0].origin.point, c.rights[0].destination.point);
+    let relation = |origin, destination| Restriction::EndpointRelation {
+        basis: EndpointBasis::OperatingLeg,
+        origin,
+        destination,
+    };
+    c.rights[0].traversals[0].restrictions = vec![relation(a, b)];
+    assert!(rights::check(&c).is_ok());
+    c.rights[0].traversals[0].restrictions = vec![relation(b, a)];
+    rights::expect(
+        &c,
+        Predicate::Access(RightsPredicate::EndpointRelation(
+            EndpointBasis::OperatingLeg,
+        )),
+    );
+    c.rights[0].origin.stop = NodeRef::Yard(YardId::new(5));
+    rights::expect(&c, Predicate::Access(RightsPredicate::LegEndpoints));
+    eprintln!(
+        "industry and ordered endpoint tests use the service's own stop and facility mapping"
+    );
+}
+
+#[test]
+fn contingent_run_carried() {
+    let mut c = Route::new(2);
+    let evidence = c.contingent();
+    let a = walk(&c).unwrap();
+    assert_eq!(a.runs[0].contingent, Some(evidence));
+    assert_eq!(a.runs[1].contingent, None);
+    let mut changed = evidence;
+    changed.fallback = None;
+    c.sections[0]
+        .contingencies
+        .as_mut()
+        .unwrap()
+        .insert(ServiceDate::new(0), changed);
+    let b = walk(&c).unwrap();
+    assert_eq!(a.checked, b.checked);
+    assert_ne!(a.digest, b.digest);
+    eprintln!(
+        "release and fallback travel with the checked run, a changed fallback changes the proof"
+    );
+}
+
+#[test]
+fn rights_completed_before_delivery_and_bound_to_the_same_route() {
+    let mut c = Route::new(1);
+    let run = c.rights[0].run;
+    let arrival = c.arrivals[0];
+    c.rights[0].traversals[0].window.end = Tick::new(arrival.get() + 1);
+    assert_eq!(c.graph().err(), Some(GraphFault::InvalidTiming(run)));
+    c.rights[0].traversals[0].window.end = arrival;
+    let issued = walk(&c).unwrap();
+    c.rights[0].traversals[0]
+        .restrictions
+        .push(Restriction::Direction {
+            with_increasing_s: true,
+        });
+    let restricted = walk(&c).unwrap();
+    assert_eq!(issued.checked, restricted.checked);
+    assert_ne!(issued.runs[0].authority, restricted.runs[0].authority);
+    assert_ne!(issued.digest, restricted.digest);
+    c.rights[0].traversals[0].restrictions = vec![Restriction::Direction {
+        with_increasing_s: false,
+    }];
+    rights::expect(&c, Predicate::Access(RightsPredicate::Direction));
+    eprintln!(
+        "delivery at span clearance passes, one millisecond early fails, a changed operating condition changes the receipt"
+    );
+}

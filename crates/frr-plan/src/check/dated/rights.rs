@@ -108,6 +108,26 @@ pub struct RunAdmission {
 }
 
 impl RunRights {
+    /// A leg digest identifies the issued permission. These are the
+    /// independently checked route mappings and additional conditions.
+    pub(super) fn scope_digest(&self) -> Digest {
+        let mut bytes = b"frr.plan.operating-scope/v1\0".to_vec();
+        bytes.push(u8::from(self.shipment.is_some()));
+        let freight = self.shipment.into_iter().flat_map(|(a, b)| [a, b]);
+        for p in [self.origin, self.destination].into_iter().chain(freight) {
+            bytes.extend(serde_json::to_vec(&p.stop).expect("service endpoint"));
+            bytes.extend(p.facility.to_bytes());
+            bytes.extend(p.point.canonical_bytes());
+        }
+        bytes.extend(serde_json::to_vec(&self.stop_positions).expect("stop positions"));
+        for t in &self.traversals {
+            bytes.extend(t.segment.to_bytes());
+            bytes.extend((t.position as u64).to_be_bytes());
+            bytes.extend(Restriction::scope_digest(&t.restrictions).to_bytes());
+        }
+        Digest::hash(&bytes)
+    }
+
     fn fault(&self, i: usize, predicate: Predicate) -> Finding {
         let step = self.traversals.get(i);
         Finding {

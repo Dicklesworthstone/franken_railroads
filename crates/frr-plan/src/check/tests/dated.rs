@@ -200,6 +200,7 @@ pub(super) struct Route {
     pub transfers: Vec<Transfer>,
     pub orders: Vec<SameTickOrder>,
     pub trip: TripPlan,
+    pub arrivals: Vec<Tick>,
     pub witnesses: Vec<LegWitness>,
     pub sections: Vec<Section>,
     pub local: Option<LocalVisit>,
@@ -223,6 +224,7 @@ impl Route {
         };
         let mut rights = vec![];
         let mut legs = vec![];
+        let mut arrivals = vec![];
         let mut witnesses = vec![];
         let mut transfers = vec![];
         for i in 0..n {
@@ -240,6 +242,7 @@ impl Route {
             let interchange = InterchangeId::new_checked(90);
             let handoff = (n == 2 && i == 0).then_some(interchange);
             rights.push(super::rights::trace(&clock, &b, k, carrier));
+            arrivals.push(arrival);
             legs.push(TripLeg {
                 yard: yard(i),
                 block: block(i),
@@ -291,6 +294,7 @@ impl Route {
             transfers,
             orders: vec![],
             trip,
+            arrivals,
             witnesses,
             sections: vec![],
             local: None,
@@ -334,7 +338,7 @@ impl Route {
                     board: 0,
                     set_out: 1,
                     block: block(u32::try_from(i).unwrap()),
-                    arrival: self.trip.legs[i].planned_arrive,
+                    arrival: self.arrivals[i],
                 }
             })
             .collect();

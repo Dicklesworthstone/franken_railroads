@@ -463,6 +463,14 @@ pub enum Restriction {
 }
 
 impl Restriction {
+    /// Bind the ordered restrictions evaluated for a traversal, using the
+    /// same encoding as their parent right, including the endpoint basis.
+    pub fn scope_digest(restrictions: &[Self]) -> ContentHash {
+        let mut bytes = b"frr.net.right-restrictions.v1\0".to_vec();
+        wire::put_vec(&mut bytes, restrictions, Self::write);
+        ContentHash::hash(&bytes)
+    }
+
     pub(crate) fn write(&self, out: &mut Vec<u8>) {
         match self {
             Self::TrafficClass { allowed } => {
