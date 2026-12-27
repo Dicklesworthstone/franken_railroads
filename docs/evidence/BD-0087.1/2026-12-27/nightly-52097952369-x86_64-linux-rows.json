@@ -1,0 +1,132 @@
+{
+  "job_id": 161091915778,
+  "artifact_id": 17975056350,
+  "zip_sha256": "sha256:7883129d0c4f85315c32b2eb0b392338f23298ccc4ce52c8448a32088f644f1e",
+  "report_sha256": "sha256:66d6b6c4cb79d6c3ec147531c0e8cad1043c910bf9852deba2388683a156cfa3",
+  "conclusion": "failure",
+  "report": "mutation-x86_64-linux.json",
+  "schema": "frr-mutation-report/1",
+  "summary": {
+    "registered": 302,
+    "killed": 291,
+    "survived": 0,
+    "invalid_run": 11
+  },
+  "host": {
+    "os": "linux",
+    "arch": "x86_64"
+  },
+  "commit": "339bc6b1343fe52741c4b0ce435539c0785c2d11",
+  "baselines": [
+    {
+      "package": "frr-regime",
+      "test": "rows",
+      "ok": true,
+      "exit_code": 0,
+      "duration_ms": 2202,
+      "reason": null
+    }
+  ],
+  "mutants": [
+    {
+      "id": "mut-operative-reads-docket",
+      "package": "frr-regime",
+      "test": "rows",
+      "bead": "BD-0087.1",
+      "kills": [
+        "part_1144_operative",
+        "docket_never_changes_operative"
+      ],
+      "failed": [
+        "docket_never_changes_operative",
+        "part_1144_operative"
+      ],
+      "activation": 2,
+      "exit_code": 101,
+      "verdict": "Killed",
+      "reason": null,
+      "duration_ms": 2252
+    },
+    {
+      "id": "mut-interim-not-operative",
+      "package": "frr-regime",
+      "test": "rows",
+      "bead": "BD-0087.1",
+      "kills": [
+        "docket_never_changes_operative"
+      ],
+      "failed": [
+        "docket_never_changes_operative"
+      ],
+      "activation": 1,
+      "exit_code": 101,
+      "verdict": "Killed",
+      "reason": null,
+      "duration_ms": 2192
+    },
+    {
+      "id": "mut-ignore-valid-window",
+      "package": "frr-regime",
+      "test": "rows",
+      "bead": "BD-0087.1",
+      "kills": [
+        "docket_never_changes_operative",
+        "stay_is_successor",
+        "outside_valid_window"
+      ],
+      "failed": [
+        "docket_never_changes_operative",
+        "outside_valid_window",
+        "stay_is_successor"
+      ],
+      "activation": 3,
+      "exit_code": 101,
+      "verdict": "Killed",
+      "reason": null,
+      "duration_ms": 2200
+    },
+    {
+      "id": "mut-stay-edits-in-place",
+      "package": "frr-regime",
+      "test": "rows",
+      "bead": "BD-0087.1",
+      "kills": [
+        "stay_is_successor"
+      ],
+      "failed": [
+        "stay_is_successor"
+      ],
+      "activation": 2,
+      "exit_code": 101,
+      "verdict": "Killed",
+      "reason": null,
+      "duration_ms": 2259
+    },
+    {
+      "id": "mut-loader-warns-not-refuses",
+      "package": "frr-regime",
+      "test": "rows",
+      "bead": "BD-0087.1",
+      "kills": [
+        "unresolved_snapshot_refused"
+      ],
+      "failed": [
+        "unresolved_snapshot_refused"
+      ],
+      "activation": 1,
+      "exit_code": 101,
+      "verdict": "Killed",
+      "reason": null,
+      "duration_ms": 2288
+    }
+  ],
+  "lines": [
+    "2026-12-27T11:17:43.0831561Z 339bc6b1343fe52741c4b0ce435539c0785c2d11",
+    "2026-12-27T12:01:40.1336379Z [mutants] mut-operative-reads-docket: Killed (failed=[\"docket_never_changes_operative\", \"part_1144_operative\"], activation=2)",
+    "2026-12-27T12:01:42.3267293Z [mutants] mut-interim-not-operative: Killed (failed=[\"docket_never_changes_operative\"], activation=1)",
+    "2026-12-27T12:01:44.5275468Z [mutants] mut-ignore-valid-window: Killed (failed=[\"docket_never_changes_operative\", \"outside_valid_window\", \"stay_is_successor\"], activation=3)",
+    "2026-12-27T12:01:46.7869431Z [mutants] mut-stay-edits-in-place: Killed (failed=[\"stay_is_successor\"], activation=2)",
+    "2026-12-27T12:01:49.0760208Z [mutants] mut-loader-warns-not-refuses: Killed (failed=[\"unresolved_snapshot_refused\"], activation=1)",
+    "2026-12-27T12:12:19.2697526Z mutants: 302 registered, 291 killed, 0 survived, 11 invalid_run (exit 3)"
+  ]
+}

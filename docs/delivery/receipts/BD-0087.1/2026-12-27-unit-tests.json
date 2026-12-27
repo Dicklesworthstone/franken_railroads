@@ -1,0 +1,206 @@
+{
+  "bead": "BD-0087.1",
+  "kind": "unit_tests",
+  "date": "2026-12-27",
+  "commit": "339bc6b1343fe52741c4b0ce435539c0785c2d11",
+  "lane": "x86_64-linux",
+  "runner": null,
+  "run_dir_digest": null,
+  "summary": {
+    "selected": 10,
+    "passed": 10,
+    "failed": 0,
+    "additional_passes": [
+      "premise_survives_signoff"
+    ],
+    "target": "frr-regime/tests/rows.rs",
+    "ci": {
+      "run_id": 52089295201,
+      "job_id": 161064016730,
+      "conclusion": "cancelled",
+      "command": "cargo test --workspace --locked --no-fail-fast"
+    },
+    "mutation_lane": {
+      "run_id": 52097952369,
+      "command": "cargo run -p xtask --locked -- mutants",
+      "mutants": {
+        "mut-operative-reads-docket": {
+          "kills": [
+            "part_1144_operative",
+            "docket_never_changes_operative"
+          ],
+          "lanes": {
+            "aarch64-macos": {
+              "verdict": "Killed",
+              "activation": 2,
+              "failed": [
+                "docket_never_changes_operative",
+                "part_1144_operative"
+              ]
+            },
+            "x86_64-linux": {
+              "verdict": "Killed",
+              "activation": 2,
+              "failed": [
+                "docket_never_changes_operative",
+                "part_1144_operative"
+              ]
+            }
+          }
+        },
+        "mut-interim-not-operative": {
+          "kills": [
+            "docket_never_changes_operative"
+          ],
+          "lanes": {
+            "aarch64-macos": {
+              "verdict": "Killed",
+              "activation": 1,
+              "failed": [
+                "docket_never_changes_operative"
+              ]
+            },
+            "x86_64-linux": {
+              "verdict": "Killed",
+              "activation": 1,
+              "failed": [
+                "docket_never_changes_operative"
+              ]
+            }
+          }
+        },
+        "mut-ignore-valid-window": {
+          "kills": [
+            "docket_never_changes_operative",
+            "stay_is_successor",
+            "outside_valid_window"
+          ],
+          "lanes": {
+            "aarch64-macos": {
+              "verdict": "Killed",
+              "activation": 3,
+              "failed": [
+                "docket_never_changes_operative",
+                "outside_valid_window",
+                "stay_is_successor"
+              ]
+            },
+            "x86_64-linux": {
+              "verdict": "Killed",
+              "activation": 3,
+              "failed": [
+                "docket_never_changes_operative",
+                "outside_valid_window",
+                "stay_is_successor"
+              ]
+            }
+          }
+        },
+        "mut-stay-edits-in-place": {
+          "kills": [
+            "stay_is_successor"
+          ],
+          "lanes": {
+            "aarch64-macos": {
+              "verdict": "Killed",
+              "activation": 2,
+              "failed": [
+                "stay_is_successor"
+              ]
+            },
+            "x86_64-linux": {
+              "verdict": "Killed",
+              "activation": 2,
+              "failed": [
+                "stay_is_successor"
+              ]
+            }
+          }
+        },
+        "mut-loader-warns-not-refuses": {
+          "kills": [
+            "unresolved_snapshot_refused"
+          ],
+          "lanes": {
+            "aarch64-macos": {
+              "verdict": "Killed",
+              "activation": 1,
+              "failed": [
+                "unresolved_snapshot_refused"
+              ]
+            },
+            "x86_64-linux": {
+              "verdict": "Killed",
+              "activation": 1,
+              "failed": [
+                "unresolved_snapshot_refused"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "scope": [
+      "The Linux job printed the complete 11-test rows result before cancellation. The first ten are required by BD-0087.1.",
+      "Both nightly jobs ran the whole rows target unfiltered and reported a passing baseline. The ARM result is a target baseline. Individual test lines come from Linux.",
+      "Each archive digest was checked against GitHub. The attached extracts contain the one baseline and all five rows mutants per platform, cross-checked against the registry and the job logs.",
+      "Each full mutation job exited 3 with eleven invalid runs outside this target. This receipt covers only rows."
+    ]
+  },
+  "tests": [
+    {
+      "name": "frr-regime/tests/rows.rs::part_1144_operative",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-regime/tests/rows.rs::part_1145_not_operative",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-regime/tests/rows.rs::docket_never_changes_operative",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-regime/tests/rows.rs::stay_is_successor",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-regime/tests/rows.rs::not_yet_effective",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-regime/tests/rows.rs::expired_and_repealed_boundaries",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-regime/tests/rows.rs::outside_valid_window",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-regime/tests/rows.rs::unresolved_snapshot_refused",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-regime/tests/rows.rs::limits_field_present",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-regime/tests/rows.rs::canonical_encoding_deterministic",
+      "verdict": "pass"
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "docs/evidence/BD-0087.1/2026-12-27/ci-52089295201-rows.txt",
+      "sha256": "sha256:95739fa313ab94a4733e3c002034aead81f47a15401cd9c3cc106c44f0cab212"
+    },
+    {
+      "path": "docs/evidence/BD-0087.1/2026-12-27/nightly-52097952369-aarch64-macos-rows.json",
+      "sha256": "sha256:755d626990596b8272a73d5f487e9c2b6c29386260c556521d304017c9e29cc8"
+    },
+    {
+      "path": "docs/evidence/BD-0087.1/2026-12-27/nightly-52097952369-x86_64-linux-rows.json",
+      "sha256": "sha256:c3e6f77c4281b8408a32b71d8d29cf8c05d3fae7ef37eaaef6bc7817600c5c7c"
+    }
+  ]
+}

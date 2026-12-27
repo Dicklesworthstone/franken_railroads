@@ -1,0 +1,14 @@
+2026-12-27T09:43:15.4811617Z 339bc6b1343fe52741c4b0ce435539c0785c2d11
+2026-12-27T10:08:09.4187171Z running 11 tests
+2026-12-27T10:08:09.4222196Z test expired_and_repealed_boundaries ... ok
+2026-12-27T10:08:09.4223443Z test not_yet_effective ... ok
+2026-12-27T10:08:09.4224800Z test outside_valid_window ... ok
+2026-12-27T10:08:09.4253464Z test part_1144_operative ... ok
+2026-12-27T10:08:09.4254020Z test canonical_encoding_deterministic ... ok
+2026-12-27T10:08:09.4254577Z test part_1145_not_operative ... ok
+2026-12-27T10:08:09.4255078Z test premise_survives_signoff ... ok
+2026-12-27T10:08:09.4255574Z test stay_is_successor ... ok
+2026-12-27T10:08:09.4256044Z test limits_field_present ... ok
+2026-12-27T10:08:09.4256523Z test unresolved_snapshot_refused ... ok
+2026-12-27T10:08:09.4637889Z test docket_never_changes_operative ... ok
+2026-12-27T10:08:09.4639874Z test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
