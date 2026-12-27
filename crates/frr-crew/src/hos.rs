@@ -5,6 +5,7 @@
 //! rows establish whether the clause operates.
 
 mod assignments;
+mod calls;
 mod ids;
 mod journal;
 mod roster;
@@ -14,6 +15,7 @@ mod wire;
 mod world;
 
 pub use assignments::*;
+pub use calls::*;
 pub use ids::*;
 pub use journal::*;
 pub use roster::*;

@@ -3,7 +3,7 @@
 use super::{guards, plan, single};
 use crate::key;
 use frr_core::key::RailroadId;
-use frr_crew::roster::{Role, RosterRefusal};
+use frr_crew::roster::{BoardRefusal, Role};
 use frr_kernel::movement::{
     CrewMovementPlan, MovementError, MovementReplay, MovementScript, ReplayOptions,
     TrainCrewAssignment,
@@ -67,7 +67,7 @@ fn physical_operator_selects_its_authorized_board_and_rejects_wrong_named_member
         script.clone(), ReplayOptions::default(), guards(crew.clone()), vec![wrong_names],
     ), Err(MovementError::CrewProposal {
         member: Some((Role::Engineer, employee)),
-        reason: RosterRefusal::OperatingCarrier { carrier, .. }, ..
+        reason: BoardRefusal::OperatingCarrier { carrier, .. }, ..
     }) if employee == key(8, 1) && carrier == RailroadId::new_checked(2)));
     let mut wrong_job = crew;
     wrong_job.calls[0].job.operating_carrier = RailroadId::new_checked(1);
@@ -103,7 +103,7 @@ fn changed_actual_operator_authorization_refuses_without_substitution_or_partial
     for _ in 0..2 {
         assert!(matches!(replay.step(), Err(MovementError::CrewEntry {
             member: Some((Role::Engineer, employee)),
-            reason: RosterRefusal::OperatingCarrier { carrier, .. }, ..
+            reason: BoardRefusal::OperatingCarrier { carrier, .. }, ..
         }) if employee == key(8, 3) && carrier == RailroadId::new_checked(2)));
         assert_eq!(replay.checkpoint(), checkpoint);
         assert_eq!(replay.report(), before);
@@ -122,7 +122,7 @@ fn changed_actual_operator_authorization_refuses_without_substitution_or_partial
     assert!(matches!(
         restored.step(),
         Err(MovementError::CrewEntry {
-            reason: RosterRefusal::OperatingCarrier { .. },
+            reason: BoardRefusal::OperatingCarrier { .. },
             ..
         })
     ));

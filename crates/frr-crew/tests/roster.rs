@@ -11,8 +11,8 @@ use frr_crew::{
         HosRegime, StartKind,
     },
     roster::{
-        CallOutcome, Certification, CrewJob, Employee, Role, Roster, RosterError, RosterRefusal,
-        TerritoryQualification, eligible,
+        BoardRefusal, CallOutcome, Certification, CrewJob, Employee, Role, Roster, RosterError,
+        TerritoryQualification, preview,
     },
 };
 
@@ -156,35 +156,35 @@ fn named_refusal_is_atomic_and_checks_crew_before_qualifications() {
     let mut board = Roster::new(vec![engineer, worker(2, &[Conductor])]).unwrap();
     let work = job(1, 0, 3, 15);
     assert_eq!(
-        eligible(
+        preview(
             &board,
             &work,
             &[(Conductor, key(2)), (Conductor, key(1))],
             &[profile()]
         ),
-        Err(RosterRefusal::IncompleteCrew { missing: Engineer })
+        Err(BoardRefusal::IncompleteCrew { missing: Engineer })
     );
     assert_eq!(
-        eligible(
+        preview(
             &board,
             &work,
             &[(Engineer, key(1)), (Conductor, key(1))],
             &[profile()]
         ),
-        Err(RosterRefusal::DuplicateRole(key(1)))
+        Err(BoardRefusal::DuplicateRole(key(1)))
     );
     assert_eq!(
-        eligible(
+        preview(
             &board,
             &work,
             &[(Engineer, key(1)), (Engineer, key(1)), (Conductor, key(2))],
             &[profile()]
         ),
-        Err(RosterRefusal::DuplicateMember(key(1)))
+        Err(BoardRefusal::DuplicateMember(key(1)))
     );
     assert!(matches!(
         board.assign_named(&work, &named(), &[profile()]),
-        Err(RosterRefusal::ExpiredCertificate { role: Engineer, .. })
+        Err(BoardRefusal::ExpiredCertificate { role: Engineer, .. })
     ));
     assert_eq!(board.employee(key(2)).unwrap().terminal, 10);
     assert!(board.employee(key(2)).unwrap().history.records.is_empty());
@@ -199,8 +199,8 @@ fn each_entered_jurisdiction_and_full_route_qualification_are_required() {
     let mut employees = vec![worker(1, &[Engineer]), worker(2, &[Conductor])];
     let absent = Roster::new(employees.clone()).unwrap();
     assert!(matches!(
-        eligible(&absent, &work, &named(), &[profile()]),
-        Err(RosterRefusal::MissingCertificate {
+        preview(&absent, &work, &named(), &[profile()]),
+        Err(BoardRefusal::MissingCertificate {
             jurisdiction: 2,
             ..
         })
@@ -213,10 +213,10 @@ fn each_entered_jurisdiction_and_full_route_qualification_are_required() {
         e.territories[0].valid = span(3, 15);
     }
     let exact = Roster::new(employees.clone()).unwrap();
-    assert!(eligible(&exact, &work, &named(), &[profile()]).is_ok());
+    assert!(preview(&exact, &work, &named(), &[profile()]).is_ok());
     employees[0].territories[0].valid = span(3, 14);
     assert!(
-        matches!(eligible(&Roster::new(employees).unwrap(),&work,&named(),&[profile()]),Err(RosterRefusal::Territory{employee,..}) if employee==key(1))
+        matches!(preview(&Roster::new(employees).unwrap(),&work,&named(),&[profile()]),Err(BoardRefusal::Territory{employee,..}) if employee==key(1))
     );
 }
 
@@ -229,17 +229,17 @@ fn reserve_until_release_then_rest_at_call_and_rejoin_the_destination_board() {
     back.origin = 20;
     back.destination = 10;
     assert!(
-        matches!(eligible(&board,&back,&named(),&[profile()]),Err(RosterRefusal::Reserved{by,..}) if by==out.id)
+        matches!(preview(&board,&back,&named(),&[profile()]),Err(BoardRefusal::Reserved{by,..}) if by==out.id)
     );
     back.call_at = t(19);
     assert!(
-        matches!(eligible(&board,&back,&named(),&[profile()]),Err(RosterRefusal::Unavailable{until,..}) if until==t(20))
+        matches!(preview(&board,&back,&named(),&[profile()]),Err(BoardRefusal::Unavailable{until,..}) if until==t(20))
     );
     back.call_at = t(20);
     back.origin = 10;
     assert!(matches!(
-        eligible(&board, &back, &named(), &[profile()]),
-        Err(RosterRefusal::WrongTerminal {
+        preview(&board, &back, &named(), &[profile()]),
+        Err(BoardRefusal::WrongTerminal {
             at: 20,
             needed: 10,
             ..
@@ -258,10 +258,10 @@ fn lookahead_includes_securement_and_handover_under_every_profile() {
     let mut strict = profile();
     strict.id = 2;
     strict.max_tour_duty_ms = 11;
-    assert!(eligible(&board, &work, &named(), &[profile()]).is_ok());
+    assert!(preview(&board, &work, &named(), &[profile()]).is_ok());
     assert!(matches!(
-        eligible(&board, &work, &named(), &[profile(), strict]),
-        Err(RosterRefusal::HosInRegime {
+        preview(&board, &work, &named(), &[profile(), strict]),
+        Err(BoardRefusal::HosInRegime {
             regime_id: 2,
             fault: DutyFault::LimitExceeded { .. },
             ..
@@ -277,20 +277,20 @@ fn gaps_need_authored_rest_and_lead_starts_at_delivery() {
     work.lead_ms = 5;
     let board = Roster::new(employees.clone()).unwrap();
     assert_eq!(
-        eligible(&board, &work, &named(), &[profile()]),
-        Err(RosterRefusal::CallLead {
+        preview(&board, &work, &named(), &[profile()]),
+        Err(BoardRefusal::CallLead {
             earliest_report: t(6)
         })
     );
     work.lead_ms = 4;
     assert!(matches!(
-        eligible(&board, &work, &named(), &[profile()]),
-        Err(RosterRefusal::Hos(DutyFault::HistoryMissing { .. }))
+        preview(&board, &work, &named(), &[profile()]),
+        Err(BoardRefusal::Hos(DutyFault::HistoryMissing { .. }))
     ));
     employees[0].rest_windows.push(span(3, 4));
     employees[0].mark_off.push(span(20, 30));
     assert!(
-        eligible(
+        preview(
             &Roster::new(employees.clone()).unwrap(),
             &work,
             &named(),
@@ -300,7 +300,7 @@ fn gaps_need_authored_rest_and_lead_starts_at_delivery() {
     );
     employees[0].mark_off.push(span(19, 20));
     assert!(
-        matches!(eligible(&Roster::new(employees).unwrap(),&work,&named(),&[profile()]),Err(RosterRefusal::Unavailable{until,..}) if until==t(20))
+        matches!(preview(&Roster::new(employees).unwrap(),&work,&named(),&[profile()]),Err(BoardRefusal::Unavailable{until,..}) if until==t(20))
     );
 }
 
@@ -314,7 +314,7 @@ fn held_job_leaves_single_dual_certified_employee_available_for_later_turn() {
     assert!(
         rejections
             .iter()
-            .any(|r| r.reason == RosterRefusal::DuplicateRole(key(1)))
+            .any(|r| r.reason == BoardRefusal::DuplicateRole(key(1)))
     );
     assert!(board.employee(key(1)).unwrap().history.records.is_empty());
     assert_eq!(
@@ -373,7 +373,7 @@ fn firstout_matches_all_distinct_pairs_on_small_boards() {
         for e in 1..=4 {
             for c in 1..=4 {
                 if e != c
-                    && eligible(
+                    && preview(
                         &board,
                         &work,
                         &[(Engineer, key(e)), (Conductor, key(c))],
@@ -443,7 +443,7 @@ fn roster_reports_the_first_breached_profile_inside_the_same_long_work_interval(
         window_ms: 20,
         max_duty_ms: 4,
     });
-    let expected = Err(RosterRefusal::HosInRegime {
+    let expected = Err(BoardRefusal::HosInRegime {
         regime_id: 2,
         regime_version: 1,
         fault: DutyFault::LimitExceeded {
@@ -455,13 +455,10 @@ fn roster_reports_the_first_breached_profile_inside_the_same_long_work_interval(
     });
     let board = basic();
     assert_eq!(
-        eligible(&board, &work, &named(), &[tour.clone(), rolling.clone()]),
+        preview(&board, &work, &named(), &[tour.clone(), rolling.clone()]),
         expected
     );
-    assert_eq!(
-        eligible(&board, &work, &named(), &[rolling, tour]),
-        expected
-    );
+    assert_eq!(preview(&board, &work, &named(), &[rolling, tour]), expected);
 }
 
 #[test]
@@ -484,7 +481,7 @@ fn firstout_and_named_calls_require_the_actual_operating_carrier() {
         .unwrap_err();
     assert_eq!(
         refusal,
-        RosterRefusal::OperatingCarrier {
+        BoardRefusal::OperatingCarrier {
             employee: key(1),
             carrier: tenant
         }
@@ -508,8 +505,8 @@ fn firstout_and_named_calls_require_the_actual_operating_carrier() {
     unauthorized.operating_carriers.clear();
     let board = Roster::new(vec![unauthorized, worker(2, &[Conductor])]).unwrap();
     assert_eq!(
-        eligible(&board, &job(1, 0, 3, 15), &named(), &[profile()]),
-        Err(RosterRefusal::OperatingCarrier {
+        preview(&board, &job(1, 0, 3, 15), &named(), &[profile()]),
+        Err(BoardRefusal::OperatingCarrier {
             employee: key(1),
             carrier: RailroadId::new_checked(1),
         }),

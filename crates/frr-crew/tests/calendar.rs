@@ -11,7 +11,7 @@ use frr_crew::{
         ActivityKind, ActivityRecord, DutyHistory, DutyProposal, HistoryBasis, HosRegime,
         RollingCap, StartKind,
     },
-    roster::{Certification, CrewJob, Employee, Role, RosterRefusal, TerritoryQualification},
+    roster::{BoardRefusal, Certification, CrewJob, Employee, Role, TerritoryQualification},
 };
 
 fn t(ms: i64) -> Tick {
@@ -359,7 +359,7 @@ fn one_dual_qualified_employee_cannot_fill_two_positions() {
     assert!(calendar.preview(&work).unwrap().is_none());
     assert!(matches!(calendar.reserve(named(work.clone(), 1, 1)),
         Err(CalendarError::Commitment { refusal, .. })
-            if refusal.reason == RosterRefusal::DuplicateRole(key(1))));
+            if refusal.reason == BoardRefusal::DuplicateRole(key(1))));
     assert!(calendar.assignments().is_empty());
     assert!(CrewCalendar::new(staff, vec![profile()], vec![named(work, 1, 1)]).is_err());
 }
@@ -408,7 +408,7 @@ fn shared_operator_authorization_keeps_one_history_and_location_per_employee() {
     );
     assert!(matches!(calendar.reserve(named(second.clone(), 1, 2)),
         Err(CalendarError::Commitment { refusal, .. })
-            if matches!(refusal.reason, RosterRefusal::Reserved { by, until, .. }
+            if matches!(refusal.reason, BoardRefusal::Reserved { by, until, .. }
                 if by == first.job.id && until == t(10))));
     assert_eq!(saved(&calendar), original);
     second.call_at = t(19);
@@ -450,14 +450,14 @@ fn calendar_cannot_reserve_or_restore_a_foreign_operator_pair() {
     assert!(calendar.preview(&work).unwrap().is_none());
     assert!(matches!(calendar.reserve(named(work.clone(), 1, 2)),
     Err(CalendarError::Commitment { refusal, .. })
-        if refusal.reason == (RosterRefusal::OperatingCarrier {
+        if refusal.reason == (BoardRefusal::OperatingCarrier {
             employee: key(1), carrier: RailroadId::new_checked(2),
         })));
     assert!(calendar.assignments().is_empty());
     assert!(
         matches!(CrewCalendar::new(employees(), vec![profile()], vec![named(work, 1, 2)]),
         Err(CalendarError::Commitment { refusal, .. })
-            if matches!(refusal.reason, RosterRefusal::OperatingCarrier { .. }))
+            if matches!(refusal.reason, BoardRefusal::OperatingCarrier { .. }))
     );
     eprintln!(
         "first-out preview, explicit reservation and fixed-calendar restore share the same carrier predicate"

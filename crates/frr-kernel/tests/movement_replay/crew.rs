@@ -212,7 +212,7 @@ fn guarded_checkpoint_restores_all_entries_and_binds_unused_truth() {
 fn named_entry_reports_the_first_proved_limit_across_both_employees() {
     use frr_crew::{
         hos::synthetic::{Clause, DutyFault, RollingCap},
-        roster::RosterRefusal,
+        roster::BoardRefusal,
     };
     // The proposed pair is legal at exactly 50 ms. Earlier actual service is
     // still in the rolling window after both employees have earned fresh rest.
@@ -247,7 +247,7 @@ fn named_entry_reports_the_first_proved_limit_across_both_employees() {
         let before = replay.checkpoint();
         assert!(matches!(replay.step(),Err(MovementError::CrewEntry {
             member:Some((failed_role,employee)),
-            reason:RosterRefusal::HosInRegime {fault:DutyFault::LimitExceeded {
+            reason:BoardRefusal::HosInRegime {fault:DutyFault::LimitExceeded {
                 clause:Clause::RollingDuty,at,used_ms:51,limit_ms:50
             }, ..}, ..
         }) if (failed_role,employee,at)==(role,key(8,serial),Tick::new(first_tick))));

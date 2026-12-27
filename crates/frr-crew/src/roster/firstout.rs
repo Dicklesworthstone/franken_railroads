@@ -62,7 +62,7 @@ impl Roster {
             rejections.push(CandidateRejection {
                 employee: *e,
                 role: Role::Conductor,
-                reason: RosterRefusal::DuplicateRole(*e),
+                reason: BoardRefusal::DuplicateRole(*e),
             });
         }
         self.frontier = Some((job.call_at, job.id));
@@ -75,7 +75,7 @@ impl Roster {
         job: &CrewJob,
         members: &[(Role, EmployeeRef)],
         regimes: &[HosRegime],
-    ) -> Result<Vec<EmployeeDeadlines>, RosterRefusal> {
+    ) -> Result<Vec<EmployeeDeadlines>, BoardRefusal> {
         self.assign_named_detailed(job, members, regimes)
             .map_err(|refusal| refusal.reason)
     }

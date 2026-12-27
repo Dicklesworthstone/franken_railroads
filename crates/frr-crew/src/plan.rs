@@ -129,9 +129,43 @@ pub fn deadline(
     ex: &[HosException],
     v: &Variants,
 ) -> DutyDeadlines {
-    assess(prefixes, proposed, r, ex, v, &[])
+    try_deadline(prefixes, proposed, r, ex, v, &[])
         .expect("deadline requires well-formed employee views, proposal and rules")
-        .deadlines
+}
+
+/// The same deadline query for callers with possibly malformed inputs.
+pub(crate) fn try_deadline(
+    prefixes: &[ActivityJournalView<'_>],
+    proposed: &DutyProposal,
+    r: &HosRegime,
+    ex: &[HosException],
+    v: &Variants,
+    evidence: &[Evidence<'_>],
+) -> Result<DutyDeadlines, DeadlineError> {
+    Ok(assess(prefixes, proposed, r, ex, v, evidence)?.deadlines)
+}
+
+/// Only a delivered opening balance can seed a call's monthly counters.
+/// The clock is the same pinned calendar as the qualification check.
+pub(crate) fn call_evidence(call: &DeliveredCall) -> Vec<Evidence<'_>> {
+    let clock = &call.calendar;
+    call.history
+        .iter()
+        .map(|(employee, history)| Evidence {
+            employee: *employee,
+            history,
+            declared: None,
+            commitments: &[],
+            facts: Context {
+                calendar: Some(crate::project::Calendar {
+                    epoch: clock.epoch,
+                    local: &clock.local,
+                    rules: &clock.rules,
+                }),
+                ..Context::default()
+            },
+        })
+        .collect()
 }
 
 /// Resolve every member separately. Evidence, if supplied, is keyed by

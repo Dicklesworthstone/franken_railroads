@@ -5,7 +5,7 @@
 
 use crate::{
     hos::synthetic::{EmployeeRef, HosRegime},
-    roster::{CallOutcome, CrewJob, Employee, NamedRefusal, Role, Roster, RosterError, eligible},
+    roster::{CallOutcome, CrewJob, Employee, NamedRefusal, Role, Roster, RosterError, preview},
 };
 use frr_core::{service::AssignmentRef, time::Tick};
 use std::{collections::BTreeMap, fmt};
@@ -201,7 +201,7 @@ impl CrewCalendar {
                     };
                     if (candidate.engineer, candidate.conductor)
                         == (first.engineer, first.conductor)
-                        || eligible(&prefix, job, &candidate.members(), &self.regimes).is_err()
+                        || preview(&prefix, job, &candidate.members(), &self.regimes).is_err()
                     {
                         continue;
                     }

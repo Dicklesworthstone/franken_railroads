@@ -12,7 +12,7 @@ use frr_core::{
     service::{AssignmentId, AssignmentRef, ServiceRun},
     time::Tick,
 };
-use frr_crew::roster::{CallOutcome, RosterRefusal};
+use frr_crew::roster::{BoardRefusal, CallOutcome};
 use frr_plan_solve::{
     booking::{BookingFault, SectionCapacity, book_freight},
     itinerary::SearchFault,
@@ -149,8 +149,8 @@ pub(crate) fn staff(
     Ok(Staffing { held, calls })
 }
 
-fn refusal_detail(reason: &RosterRefusal) -> Value {
-    use RosterRefusal::*;
+fn refusal_detail(reason: &BoardRefusal) -> Value {
+    use BoardRefusal::*;
     match reason {
         Roster(error) => json!(error.to_string()),
         IncompleteCrew { missing } => json!({"missing_role": missing}),

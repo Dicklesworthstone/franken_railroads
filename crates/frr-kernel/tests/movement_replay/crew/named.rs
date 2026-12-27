@@ -7,7 +7,7 @@ use frr_core::{
 };
 use frr_crew::{
     hos::synthetic::{ActivityKind, ActivityRecord},
-    roster::{Role, RosterRefusal},
+    roster::{BoardRefusal, Role},
 };
 use frr_kernel::movement::{
     CrewMovementPlan, MovementError, MovementReplay, MovementScript, ReplayGuards, ReplayOptions,
@@ -124,7 +124,7 @@ fn invalid_named_members_never_fall_back_to_another_pair() {
         ),
         Err(MovementError::CrewProposal {
             member: Some((Role::Engineer, employee)),
-            reason: RosterRefusal::Unavailable { .. },
+            reason: BoardRefusal::Unavailable { .. },
             ..
         }) if employee == key(8, 3)
     ));
@@ -166,7 +166,7 @@ fn actual_refusal_checks_only_selected_members_and_keeps_checkpoint() {
             replay.step(),
             Err(MovementError::CrewEntry {
                 member: Some((Role::Engineer, employee)),
-                reason: RosterRefusal::Unavailable { .. },
+                reason: BoardRefusal::Unavailable { .. },
                 ..
             }) if employee == key(8, 3)
         ));
@@ -229,7 +229,7 @@ fn named_jobs_cannot_double_book_members_or_substitute_the_free_pair() {
         Err(MovementError::CrewProposal {
             train,
             member: Some((Role::Engineer, employee)),
-            reason: RosterRefusal::Reserved { by, until, .. },
+            reason: BoardRefusal::Reserved { by, until, .. },
         }) if train == key(2, 2)
             && employee == key(8, 1)
             && by.id == AssignmentId::new(1)

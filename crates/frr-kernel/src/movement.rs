@@ -188,12 +188,12 @@ pub enum MovementError {
     CrewProposal {
         train: EntityKey,
         member: Option<(frr_crew::roster::Role, EntityKey)>,
-        reason: frr_crew::roster::RosterRefusal,
+        reason: frr_crew::roster::BoardRefusal,
     },
     CrewEntry {
         train: EntityKey,
         member: Option<(frr_crew::roster::Role, EntityKey)>,
-        reason: frr_crew::roster::RosterRefusal,
+        reason: frr_crew::roster::BoardRefusal,
     },
     /// RC-410 on the proposed, synthetic movement.
     EquipmentProposal(frr_plan::check::equipment::EquipmentFault),

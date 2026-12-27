@@ -1,3 +1,6 @@
+//! [`eligible`] checks a delivered call against factual journals and qualifications.
+//! The earlier finite timetable keeps its separate board and preview types.
+//!
 //! First-out extra board for an authored two-person agreement. Certificates
 //! must cover report in every named jurisdiction, territories the whole duty.
 //! Calls are delivered only after release and required rest.
@@ -14,8 +17,18 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     fmt,
 };
+mod call;
 mod firstout;
+mod hours;
 mod projection;
+mod qualify;
+#[cfg(test)]
+mod tests;
+
+pub use crate::hos::CrewCallAction;
+pub use call::{
+    CrewRepair, HosRefusal, HosRepair, QualificationGap, QualificationView, RosterRefusal, eligible,
+};
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -115,7 +128,7 @@ mod assignment_wire {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum RosterRefusal {
+pub enum BoardRefusal {
     Roster(RosterError),
     IncompleteCrew {
         missing: Role,
@@ -169,11 +182,11 @@ pub enum RosterRefusal {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NamedRefusal {
     pub member: Option<(Role, EmployeeRef)>,
-    pub reason: RosterRefusal,
+    pub reason: BoardRefusal,
 }
 
-impl From<RosterRefusal> for NamedRefusal {
-    fn from(reason: RosterRefusal) -> Self {
+impl From<BoardRefusal> for NamedRefusal {
+    fn from(reason: BoardRefusal) -> Self {
         Self {
             member: None,
             reason,
@@ -181,7 +194,7 @@ impl From<RosterRefusal> for NamedRefusal {
     }
 }
 
-impl RosterRefusal {
+impl BoardRefusal {
     fn first_breach(&self) -> Option<Tick> {
         match self {
             Self::HosInRegime {
@@ -217,7 +230,7 @@ impl RosterRefusal {
 pub struct CandidateRejection {
     pub employee: EmployeeRef,
     pub role: Role,
-    pub reason: RosterRefusal,
+    pub reason: BoardRefusal,
 }
 #[derive(Debug, Clone)]
 pub enum CallOutcome {
@@ -314,14 +327,14 @@ impl Roster {
     }
 }
 
-/// Check the named complete crew against the board snapshot and duty regimes.
+/// Preview an authored board assignment without committing it to the timetable.
 /// Deadlines are returned in engineer, conductor order, then input profile order.
-pub fn eligible(
+pub fn preview(
     roster: &Roster,
     job: &CrewJob,
     members: &[(Role, EmployeeRef)],
     regimes: &[HosRegime],
-) -> Result<Vec<EmployeeDeadlines>, RosterRefusal> {
+) -> Result<Vec<EmployeeDeadlines>, BoardRefusal> {
     Ok(roster
         .prepare(job, members, regimes)
         .map_err(|refusal| refusal.reason)?

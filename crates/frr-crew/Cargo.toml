@@ -17,6 +17,9 @@ mut-crew-per-employee-counter = []
 mut-crew-average-member = []
 mut-crew-phase-before-duty = []
 mut-crew-single-deadline = []
+mut-crew-publication-switch = []
+mut-crew-invalidate-carried = []
+mut-crew-first-regime = []
 
 [dependencies]
 frr-core.workspace = true

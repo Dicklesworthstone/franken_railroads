@@ -128,6 +128,9 @@ pub struct DeliveredTimekeeping {
     pub as_of: Tick,
     pub reported: Vec<ActivityRecord>,
     pub contacts: Vec<CrewContact>,
+    /// Only proposals delivered to this recipient. Older cuts have no call data.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub calls: Vec<super::DeliveredCall>,
 }
 
 /// Borrowed truth-side prefix. The evaluation key distinguishes contacts

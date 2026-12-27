@@ -103,7 +103,14 @@ pub(super) fn facts() {
         as_of: through.t,
         reported: vec![r],
         contacts: vec![caller],
+        calls: Vec::new(),
     });
+    let legacy = serde_json::to_value(&delivered).unwrap();
+    assert!(legacy.get("calls").is_none());
+    assert_eq!(
+        serde_json::from_value::<DeliveredTimekeeping>(legacy).unwrap(),
+        delivered
+    );
     assert_eq!(view.contacts, [caller, callback]);
     assert_eq!(delivered.contacts, [caller]);
     assert!(!delivered.contacts.contains(&callback));

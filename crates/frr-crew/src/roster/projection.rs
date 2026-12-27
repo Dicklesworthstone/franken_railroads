@@ -106,12 +106,12 @@ impl Roster {
     ) -> Result<[Prepared; 2], NamedRefusal> {
         let duty = self
             .validate_call(job, regimes)
-            .map_err(RosterRefusal::Roster)?;
+            .map_err(BoardRefusal::Roster)?;
         let find = |role| {
             members
                 .iter()
                 .find_map(|&(r, id)| (r == role).then_some(id))
-                .ok_or(RosterRefusal::IncompleteCrew { missing: role })
+                .ok_or(BoardRefusal::IncompleteCrew { missing: role })
         };
         let engineer = find(Role::Engineer)?;
         let conductor = find(Role::Conductor)?;
@@ -119,15 +119,15 @@ impl Roster {
         for &(role, id) in members {
             if let Some(previous) = seen.insert(id, role) {
                 let reason = if role == previous {
-                    RosterRefusal::DuplicateMember(id)
+                    BoardRefusal::DuplicateMember(id)
                 } else {
-                    RosterRefusal::DuplicateRole(id)
+                    BoardRefusal::DuplicateRole(id)
                 };
                 return Err(reason.into());
             }
         }
         if members.len() != ROLES.len() {
-            return Err(RosterRefusal::Roster(RosterError::InvalidJob(
+            return Err(BoardRefusal::Roster(RosterError::InvalidJob(
                 "expected exactly two crew members",
             ))
             .into());
@@ -135,7 +135,7 @@ impl Roster {
         let check = |role, id| {
             self.members
                 .get(&id)
-                .ok_or((1, RosterRefusal::UnknownEmployee(id)))
+                .ok_or((1, BoardRefusal::UnknownEmployee(id)))
                 .and_then(|member| member.project(job, duty, role, regimes))
                 .map_err(|(stage, reason)| {
                     (
@@ -180,13 +180,13 @@ impl BoardMember {
         duty: TickInterval,
         role: Role,
         regimes: &[HosRegime],
-    ) -> Result<Prepared, (u8, RosterRefusal)> {
+    ) -> Result<Prepared, (u8, BoardRefusal)> {
         let e = &self.employee;
         let employee = e.id;
         if !e.operating_carriers.contains(&job.operating_carrier) {
             return Err((
                 1,
-                RosterRefusal::OperatingCarrier {
+                BoardRefusal::OperatingCarrier {
                     employee,
                     carrier: job.operating_carrier,
                 },
@@ -201,7 +201,7 @@ impl BoardMember {
             if certs.peek().is_none() {
                 return Err((
                     2,
-                    RosterRefusal::MissingCertificate {
+                    BoardRefusal::MissingCertificate {
                         employee,
                         role,
                         jurisdiction,
@@ -211,7 +211,7 @@ impl BoardMember {
             if !certs.any(|c| c.valid.contains(duty.start)) {
                 return Err((
                     2,
-                    RosterRefusal::ExpiredCertificate {
+                    BoardRefusal::ExpiredCertificate {
                         employee,
                         role,
                         jurisdiction,
@@ -228,7 +228,7 @@ impl BoardMember {
             if !covers(windows, duty.start, duty.end) {
                 return Err((
                     4,
-                    RosterRefusal::Territory {
+                    BoardRefusal::Territory {
                         employee,
                         territory,
                     },
@@ -240,7 +240,7 @@ impl BoardMember {
         {
             return Err((
                 5,
-                RosterRefusal::Reserved {
+                BoardRefusal::Reserved {
                     employee,
                     by,
                     until,
@@ -250,7 +250,7 @@ impl BoardMember {
         if e.terminal != job.origin {
             return Err((
                 5,
-                RosterRefusal::WrongTerminal {
+                BoardRefusal::WrongTerminal {
                     employee,
                     at: e.terminal,
                     needed: job.origin,
@@ -264,12 +264,12 @@ impl BoardMember {
             .map(|w| w.end)
             .max()
         {
-            return Err((5, RosterRefusal::Unavailable { employee, until }));
+            return Err((5, BoardRefusal::Unavailable { employee, until }));
         }
         if e.history.through > job.call_at {
             return Err((
                 5,
-                RosterRefusal::Unavailable {
+                BoardRefusal::Unavailable {
                     employee,
                     until: e.history.through,
                 },
@@ -280,19 +280,19 @@ impl BoardMember {
             let at = i64::try_from(earliest).map_err(|_| {
                 (
                     6,
-                    RosterRefusal::Roster(RosterError::InvalidJob("call lead overflows clock")),
+                    BoardRefusal::Roster(RosterError::InvalidJob("call lead overflows clock")),
                 )
             })?;
             return Err((
                 6,
-                RosterRefusal::CallLead {
+                BoardRefusal::CallLead {
                     earliest_report: Tick::new(at),
                 },
             ));
         }
 
         let mut history = e.history.clone();
-        extend_rest(e, &mut history, job.call_at).map_err(|e| (6, RosterRefusal::Hos(e)))?;
+        extend_rest(e, &mut history, job.call_at).map_err(|e| (6, BoardRefusal::Hos(e)))?;
         let mut available_at: Option<Tick> = None;
         for r in regimes {
             match check_report_rest(employee, &history, r) {
@@ -305,7 +305,7 @@ impl BoardMember {
                 Err(fault) => {
                     return Err((
                         6,
-                        RosterRefusal::HosInRegime {
+                        BoardRefusal::HosInRegime {
                             regime_id: r.id,
                             regime_version: r.version,
                             fault,
@@ -315,9 +315,9 @@ impl BoardMember {
             }
         }
         if let Some(until) = available_at {
-            return Err((6, RosterRefusal::Unavailable { employee, until }));
+            return Err((6, BoardRefusal::Unavailable { employee, until }));
         }
-        extend_rest(e, &mut history, duty.start).map_err(|e| (6, RosterRefusal::Hos(e)))?;
+        extend_rest(e, &mut history, duty.start).map_err(|e| (6, BoardRefusal::Hos(e)))?;
         let mut deadlines = Vec::with_capacity(regimes.len());
         let mut faults = Vec::new();
         for r in regimes {
@@ -337,14 +337,14 @@ impl BoardMember {
         {
             return Err((
                 7,
-                RosterRefusal::HosInRegime {
+                BoardRefusal::HosInRegime {
                     regime_id,
                     regime_version,
                     fault,
                 },
             ));
         }
-        advance_history(&mut history, &job.duty.suffix).map_err(|e| (7, RosterRefusal::Hos(e)))?;
+        advance_history(&mut history, &job.duty.suffix).map_err(|e| (7, BoardRefusal::Hos(e)))?;
         Ok(Prepared {
             id: employee,
             history,
