@@ -19,8 +19,8 @@ fn principals() -> Principals {
     let mut p = Principals::default();
     p.entitle(A, "ca", ["desk:read", "world:read"]);
     p.entitle(B, "cb", ["desk:read"]);
-    p.assign_world("wa", "ca");
-    p.assign_world("wb", "cb");
+    p.assign_world("w:a", "ca");
+    p.assign_world("w:b", "cb");
     p
 }
 
@@ -164,19 +164,19 @@ fn token_bound_scope() {
         .provision(grant(A, "ca", &["desk:read"]))
         .expect("provision");
     let a = s.hello(&p, ME, &hello(&g), 1).expect("A opens");
-    let own_world = s.admit(&p, ME, &pending("wa", Some(a.token.as_str())), 2);
+    let own_world = s.admit(&p, ME, &pending("w:a", Some(a.token.as_str())), 2);
     assert_eq!(own_world.expect("A's world").id, a.session.id);
     assert_eq!(
-        code(s.admit(&p, ME, &pending("wb", Some(a.token.as_str())), 2)),
+        code(s.admit(&p, ME, &pending("w:b", Some(a.token.as_str())), 2)),
         Some(302)
     );
     let other_peer = Peer { uid: ME.uid + 1 };
     assert_eq!(
-        code(s.admit(&p, other_peer, &pending("wa", Some(a.token.as_str())), 2)),
+        code(s.admit(&p, other_peer, &pending("w:a", Some(a.token.as_str())), 2)),
         Some(302)
     );
     assert_eq!(
-        code(s.admit(&p, ME, &pending("wa", Some("frrt1.forged")), 2)),
+        code(s.admit(&p, ME, &pending("w:a", Some("frrt1.forged")), 2)),
         Some(302)
     );
 }
@@ -192,10 +192,10 @@ fn token_missing_and_expired() {
         .expect("provision");
     let a = s.hello(&p, ME, &hello(&g), 1).expect("A opens");
     let missing = s
-        .admit(&p, ME, &pending("wa", None), 2)
+        .admit(&p, ME, &pending("w:a", None), 2)
         .expect_err("no token");
     let expired = s
-        .admit(&p, ME, &pending("wa", Some(a.token.as_str())), 101)
+        .admit(&p, ME, &pending("w:a", Some(a.token.as_str())), 101)
         .expect_err("expired");
     for failure in [missing, expired] {
         assert_eq!(failure.code(), Some(313));
@@ -227,10 +227,10 @@ fn renew_before_expiry() {
     assert_eq!(renewed.session.id, a.session.id);
     assert_ne!(renewed.token, a.token);
     assert_eq!(renewed.session.expires_ms, 150);
-    let admitted = s.admit(&p, ME, &pending("wa", Some(renewed.token.as_str())), 120);
+    let admitted = s.admit(&p, ME, &pending("w:a", Some(renewed.token.as_str())), 120);
     assert_eq!(admitted.expect("the new token").id, a.session.id);
     assert_eq!(
-        code(s.admit(&p, ME, &pending("wa", Some(a.token.as_str())), 60)),
+        code(s.admit(&p, ME, &pending("w:a", Some(a.token.as_str())), 60)),
         Some(302),
         "the replaced token no longer admits"
     );
@@ -251,7 +251,7 @@ fn renew_after_withdrawal() {
     let renewed = s.renew(&p, ME, &json!({"token": a.token}), 2);
     assert_eq!(code(renewed), Some(302));
     assert_eq!(
-        code(s.admit(&p, ME, &pending("wa", Some(a.token.as_str())), 2)),
+        code(s.admit(&p, ME, &pending("w:a", Some(a.token.as_str())), 2)),
         Some(302)
     );
 }
@@ -270,7 +270,7 @@ fn resume_after_restart() {
         (g, a)
     };
     let mut s = Sessions::open(ProfileKind::Deployed, TOKEN_TTL_MS, &path).expect("reopen");
-    let resumed = s.admit(&p, ME, &pending("wa", Some(a.token.as_str())), 2);
+    let resumed = s.admit(&p, ME, &pending("w:a", Some(a.token.as_str())), 2);
     assert_eq!(resumed.expect("the token resumes").id, a.session.id);
     assert!(s.is_consumed(&g));
     assert_eq!(code(s.hello(&p, ME, &hello(&g), 3)), Some(302));
@@ -278,7 +278,7 @@ fn resume_after_restart() {
         .renew(&p, ME, &json!({"token": a.token}), 3)
         .expect("renew");
     let s = Sessions::open(ProfileKind::Deployed, TOKEN_TTL_MS, &path).expect("reopen");
-    let again = s.admit(&p, ME, &pending("wa", Some(renewed.token.as_str())), 4);
+    let again = s.admit(&p, ME, &pending("w:a", Some(renewed.token.as_str())), 4);
     assert_eq!(again.expect("the renewed token resumes").id, a.session.id);
 }
 

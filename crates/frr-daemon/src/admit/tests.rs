@@ -74,7 +74,7 @@ fn pending(req: &str, token: Option<&str>) -> Request<'static> {
         registry(),
         req,
         "desk.pending",
-        json!({"world": "wa"}),
+        json!({"world": "w:a"}),
         token,
     )
 }
@@ -103,7 +103,7 @@ impl Dispatch for Count {
 fn gate(config: AdmissionConfig) -> (Gate<Count>, String) {
     let mut principals = Principals::default();
     principals.entitle(A, "ca", ["desk:read", "world:read"]);
-    principals.assign_world("wa", "ca");
+    principals.assign_world("w:a", "ca");
     let mut sessions = Sessions::in_memory(ProfileKind::Development, TOKEN_TTL_MS)
         .with_development_principal(ME.uid, A);
     let body = json!({"versions": [1], "compartment": "ca"});

@@ -398,8 +398,8 @@ fn session_gate_over_the_socket() {
             .expect("bind");
         let mut principals = Principals::default();
         principals.entitle(PrincipalId::new(1), "ca", ["desk:read"]);
-        principals.assign_world("wa", "ca");
-        principals.assign_world("wb", "cb");
+        principals.assign_world("w:a", "ca");
+        principals.assign_world("w:b", "cb");
         let journal = dir.join("sessions.journal");
         let sessions = Sessions::open(ProfileKind::Development, TOKEN_TTL_MS, &journal)
             .expect("journal")
@@ -427,9 +427,9 @@ fn session_gate_over_the_socket() {
                     }
                     line
                 };
-                let ok = ask(pending("q:1", "wa", Some(token.as_str())));
-                let missing = ask(pending("q:2", "wa", None));
-                let foreign = ask(pending("q:3", "wb", Some(token.as_str())));
+                let ok = ask(pending("q:1", "w:a", Some(token.as_str())));
+                let missing = ask(pending("q:2", "w:a", None));
+                let foreign = ask(pending("q:3", "w:b", Some(token.as_str())));
                 (hello, ok, missing, foreign)
             }
         });
