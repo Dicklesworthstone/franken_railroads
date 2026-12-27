@@ -259,6 +259,23 @@ fn mixed_private_scopes() {
         check_mixed_scopes(&t, &both, Some(&receipt("fit-recipe", &["ops"]))),
         Ok(())
     );
+    // A second agreement covering the same scope cannot be hidden by
+    // submitting the less restrictive one first.
+    for extra in [
+        terms(partner(1), &["other"], &["ops"]),
+        terms(partner(2), &["fit-recipe"], &["finance"]),
+    ] {
+        let mut conflicting = both.to_vec();
+        conflicting.push(extra);
+        for _ in 0..2 {
+            assert!(
+                check_mixed_scopes(&t, &conflicting, Some(&receipt("fit-recipe", &["ops"])))
+                    .is_err()
+            );
+            conflicting.reverse();
+        }
+    }
+    eprintln!("case 6 mixed scopes require the producer and recipients under all applicable terms");
     // One scope needs no receipt.
     let single = Taint::new(BTreeSet::new(), false, BTreeSet::from([partner(1)]));
     assert_eq!(check_mixed_scopes(&single, &[], None), Ok(()));
@@ -303,4 +320,26 @@ fn lic8_metric_unreadable() {
         },
     };
     assert!(!taint(&plain).publishable_open());
+}
+
+// BD-0029.2 runs alongside the original mutation producer, so exact
+// failure sets include all independent discriminators of this feature.
+#[path = "taint/contract.rs"]
+mod contract;
+#[path = "taint/session.rs"]
+mod session;
+
+#[test]
+fn unused_capability_negative_control() {
+    contract::unused_capability();
+}
+
+#[test]
+fn producer_access_open_vs_sharealike() {
+    session::compare_sessions();
+}
+
+#[test]
+fn mutant_taint_by_values() {
+    session::same_bytes();
 }

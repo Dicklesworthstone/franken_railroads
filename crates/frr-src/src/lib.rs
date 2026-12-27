@@ -7,6 +7,7 @@
 //! registration, never-reuse and tombstoning, the computed lane, non-empty bases).
 #![forbid(unsafe_code)]
 
+pub mod access;
 pub mod admission;
 pub mod check;
 pub mod custody;

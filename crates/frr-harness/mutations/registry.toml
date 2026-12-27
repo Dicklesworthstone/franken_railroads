@@ -1313,7 +1313,8 @@ bead = "BD-0025.3"
 id = "mut-taint-by-values-used"
 package = "frr-src"
 test = "taint"
-kills = ["unused_capability_taints"]
+# BD-0029.2 adds three real discriminators to the BD-0025.3 producer.
+kills = ["unused_capability_taints", "unused_capability_negative_control", "producer_access_open_vs_sharealike", "mutant_taint_by_values"]
 bead = "BD-0025.3"
 
 [[mutant]]

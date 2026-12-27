@@ -195,7 +195,7 @@ pub fn attribution_id(e: &SourceEntry) -> Option<AttributionId> {
         .map(|t| AttributionId::new(Digest::hash(t.0.as_bytes())))
 }
 
-fn source_taint(id: &SrcId, e: Option<&SourceEntry>) -> Taint {
+pub(crate) fn source_taint(id: &SrcId, e: Option<&SourceEntry>) -> Taint {
     let fail_closed = || {
         Taint::new(
             BTreeSet::new(),
@@ -254,17 +254,22 @@ pub fn check_mixed_scopes(
         return Err(refuse("no mixed-scope receipt".into()));
     };
     for s in &scopes {
-        let Some(st) = terms.iter().find(|st| st.scope == *s) else {
+        let mut applicable = terms.iter().filter(|st| st.scope == *s).peekable();
+        if applicable.peek().is_none() {
             return Err(refuse(format!("no terms for scope {s:?}")));
-        };
-        if !st.producers.contains(&r.producer) {
-            return Err(refuse(format!(
-                "producer {} is not authorized by {s:?}",
-                r.producer
-            )));
         }
-        if let Some(x) = r.recipients.iter().find(|x| !st.recipients.contains(*x)) {
-            return Err(refuse(format!("recipient {x} is not permitted by {s:?}")));
+        // Every restriction applies. A permissive first row cannot mask
+        // another agreement covering the same private scope.
+        for st in applicable {
+            if !st.producers.contains(&r.producer) {
+                return Err(refuse(format!(
+                    "producer {} is not authorized by {s:?}",
+                    r.producer
+                )));
+            }
+            if let Some(x) = r.recipients.iter().find(|x| !st.recipients.contains(*x)) {
+                return Err(refuse(format!("recipient {x} is not permitted by {s:?}")));
+            }
         }
     }
     Ok(())
