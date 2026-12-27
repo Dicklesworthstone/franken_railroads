@@ -1,19 +1,21 @@
 name: CI lanes
 
 on:
-  # main only: master is a mirror of the same commits, and a second run of
-  # the same SHA doubled the macOS runner time per push.
+  # Only main pushes count. Master is a mirror of the same commits.
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
+  merge_group:
+    types: [checks_requested]
   workflow_dispatch:
   schedule:
     - cron: "0 4 * * *"
 
 concurrency:
-  # One queue per event: a push replaces only an older pending push, so it
-  # can no longer cancel a pending scheduled or dispatched run, which carry
-  # the mutation jobs.
-  group: lanes-${{ github.ref }}-${{ github.event_name }}
+  # Every landed revision needs its own lane reports for GATE-EPI-7.
+  # Keep the per-ref queues for reviews, dispatches and scheduled runs.
+  group: lanes-${{ github.ref }}-${{ github.event_name }}-${{ github.event_name == 'push' && github.sha || 'active' }}
   cancel-in-progress: false
 
 permissions:
@@ -83,13 +85,7 @@ jobs:
         run: rch exec -- cargo fetch --locked
       - name: Run lane-x86_64-linux
         shell: bash
-        run: |
-          set -uo pipefail
-          set +e
-          rch exec -- cargo run -p xtask --locked -- ci-lane lane-x86_64-linux --report "$RUNNER_TEMP/lane-x86_64-linux.json"
-          rc=$?
-          set -e
-          exit "$rc"
+        run: rch exec -- cargo run -p xtask --locked -- ci-lane lane-x86_64-linux --report "$RUNNER_TEMP/lane-x86_64-linux.json"
       - name: Verify native crash recovery, request retries, sweep retirement and Train Sheet clock isolation
         if: ${{ !cancelled() }}
         run: 'rch exec -- cargo test --locked -p frr-runtime --features native-store --lib -- job::rt1_drain:: lab::rt4:: native_store::tests::sweep_store_ native_store::rt2:: lab::rt3:: native_store::restart:: --test-threads=1 --show-output'
@@ -211,13 +207,7 @@ jobs:
           echo "W0_SECOND_ROOT=/Volumes/frr-second-copy/w0" >> "$GITHUB_ENV"
       - name: Run lane-aarch64-macos
         shell: bash
-        run: |
-          set -uo pipefail
-          set +e
-          rch exec -- cargo run -p xtask --locked -- ci-lane lane-aarch64-macos --report "$RUNNER_TEMP/lane-aarch64-macos.json"
-          rc=$?
-          set -e
-          exit "$rc"
+        run: rch exec -- cargo run -p xtask --locked -- ci-lane lane-aarch64-macos --report "$RUNNER_TEMP/lane-aarch64-macos.json"
       - name: Verify native crash recovery, request retries, sweep retirement and Train Sheet clock isolation
         if: ${{ !cancelled() }}
         run: 'rch exec -- cargo test --locked -p frr-runtime --features native-store --lib -- job::rt1_drain:: lab::rt4:: native_store::tests::sweep_store_ native_store::rt2:: lab::rt3:: native_store::restart:: --test-threads=1 --show-output'
@@ -302,18 +292,15 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          reports=()
-          for f in "$RUNNER_TEMP/reports/lane-x86_64-linux.json" "$RUNNER_TEMP/reports/lane-aarch64-macos.json"; do
-            if [ -f "$f" ]; then
-              reports+=("$f")
-            fi
-          done
+          shopt -s nullglob
+          reports=("$RUNNER_TEMP"/reports/lane-*.json)
           if [ "${#reports[@]}" -eq 0 ]; then
-            echo "ci-merge: neither lane-x86_64-linux nor lane-aarch64-macos produced a report" >&2
+            echo "ci-merge: neither reference lane produced a report" >&2
             exit 3
           fi
           rch exec -- cargo run -p xtask --locked -- ci-merge \
             "${reports[@]}" \
+            --commit "$GITHUB_SHA" \
             --expected-red registries/ci_expected_red.toml \
             --out "$RUNNER_TEMP/merge-report.json"
       - name: Upload merge decision report

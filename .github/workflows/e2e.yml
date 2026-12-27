@@ -173,6 +173,7 @@ jobs:
         run: |
           set -euo pipefail
           bash e2e/lib/test_hosted.sh
+          python3 -IB e2e/lib/test_gate_epi_7.py
           python3 -IB planning/beads/test_tracker_modes.py ShortlineClosure -v
           python3 -IB -m unittest discover -s e2e/lib -p 'test_gen_shortline_worlds.py'
           clean="$(python3 -IB e2e/lib/gen_clean_checkout.py export)"
@@ -415,7 +416,10 @@ jobs:
                 if [[ "$rc" == 0 ]]; then rc=3; fi
               fi
             fi
-            if [[ "$name" == m0_fa_money_core_admission ]] && hosted_unfiled GATE-SUITE-1 fa-money-core; then
+            if [[ "$name" == m0_gate_epi_7 ]] && hosted_epi7_pending "$rc" "$run_id"; then
+              report_result "$rc" "$secs" "4/6 passed, GATE-EPI-7 archive unavailable and review unfiled"
+              continue
+            elif [[ "$name" == m0_fa_money_core_admission ]] && hosted_unfiled GATE-SUITE-1 fa-money-core; then
               # Check the earlier negative even while the filing is outstanding.
               # A pending script must never be added to passed.txt.
               if hosted_fa_pending "$rc"; then
