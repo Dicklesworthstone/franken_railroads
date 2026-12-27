@@ -8,6 +8,10 @@ repository.workspace = true
 publish = false
 description = "`frrd`, the Ballast daemon (BD-0164). BD-0164.1: the local Unix-socket listener, NDJSON framing and the kernel peer-credential check that runs before any envelope is parsed."
 
+[[bin]]
+name = "frrd"
+path = "src/main.rs"
+
 [dependencies]
 asupersync.workspace = true
 frr-core.workspace = true

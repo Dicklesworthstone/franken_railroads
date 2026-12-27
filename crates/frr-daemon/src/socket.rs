@@ -464,7 +464,7 @@ pub struct JobHandle {
 }
 
 /// The mode an envelope for this verb reports (its first registered mode), as `frr` does.
-pub(crate) fn verb_mode(entry: &VerbEntry) -> Mode {
+pub fn verb_mode(entry: &VerbEntry) -> Mode {
     entry.verb.modes.iter().next().copied().unwrap_or(Mode::Sim)
 }
 
