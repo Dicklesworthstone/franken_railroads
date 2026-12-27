@@ -6,8 +6,13 @@
 //! - [`socket`] (BD-0164.1): the Unix-socket listener inside `DaemonRegion`, the peer-credential
 //!   check that runs before any envelope is parsed, NDJSON framing with one request id per line,
 //!   usage errors at exit 2 and job handles for long calls.
-//! - The session handshake (BD-0164.2), admission (BD-0164.3) and verb dispatch (BD-0164.4)
-//!   arrive behind [`socket::Dispatch`]; this crate's listener never interprets a verb itself.
+//! - [`session`] (BD-0164.2): bootstrap grants, the `frr.session.hello/1` and
+//!   `frr.session.renew/1` handshake, tokens bound to principal, compartment, capabilities and
+//!   peer, the durable session journal, and [`session::Gate`], which checks a token before any
+//!   verb request reaches the dispatcher behind it.
+//! - Admission (BD-0164.3) and verb dispatch (BD-0164.4) arrive behind [`socket::Dispatch`]; the
+//!   listener never interprets a verb itself.
 #![forbid(unsafe_code)]
 
+pub mod session;
 pub mod socket;

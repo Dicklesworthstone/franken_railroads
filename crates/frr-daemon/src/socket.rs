@@ -24,7 +24,7 @@ use std::sync::OnceLock;
 use asupersync::io::{AsyncReadExt, AsyncWriteExt};
 use asupersync::net::unix::{UnixListener, UnixStream};
 use frr_core::ids::{BeliefRev, Mode, SchemaId};
-use frr_core::refusal::Anchor;
+use frr_core::refusal::{self, Anchor, RefusalCode, RetryClass};
 use frr_runtime::region::{DaemonRegion, SessionRegion};
 use frr_verbs::grammar::Input;
 use frr_verbs::registry::VerbEntry;
@@ -297,14 +297,40 @@ impl Framer {
     }
 }
 
-/// A checked request line: `{"v":1,"req":"<id>","verb":"<registered name>","input":{…}}`.
+/// A checked verb request:
+/// `{"v":1,"req":"<id>","verb":"<registered name>","input":{…},"token":"<session token>"}`.
 ///
 /// HYPOTHESIS: §31.5 fixes the reply envelope; a request carries the same `v` and `req` and the
 /// verb's registered wire input, checked by the same [`Input::from_wire`] the CLI's transport uses.
+/// `token` is the session token from `frr.session.hello/1` (BD-0164.2); this layer only carries it.
 pub struct Request<'r> {
     pub req: String,
     pub entry: &'r VerbEntry,
     pub input: Input<'r>,
+    pub token: Option<String>,
+}
+
+/// The envelope-protocol messages, which are not registry verbs (§31.4 check 2).
+pub const PROTOCOL_EVENTS: [&str; 2] = ["frr.session.hello/1", "frr.session.renew/1"];
+
+/// An envelope-protocol message: `{"v":1,"req":"<id>","event":"frr.session.hello/1","body":{…}}`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Protocol {
+    pub req: String,
+    pub event: &'static str,
+    pub body: Value,
+}
+
+/// One checked line.
+pub enum Line<'r> {
+    Verb(Request<'r>),
+    Protocol(Protocol),
+}
+
+/// The kernel-observed identity of the connection a line arrived on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Peer {
+    pub uid: u32,
 }
 
 /// A usage error (§31.6): exit 2, no refusal code.
@@ -317,7 +343,7 @@ pub struct Usage {
 }
 
 impl Usage {
-    fn new(req: Option<String>, error: &'static str, detail: impl Into<String>) -> Self {
+    pub fn new(req: Option<String>, error: &'static str, detail: impl Into<String>) -> Self {
         Self {
             req,
             error,
@@ -326,8 +352,20 @@ impl Usage {
     }
 }
 
-/// Parse one line against `registry`. Every failure is a [`Usage`], never a refusal.
+/// Parse a verb request; a protocol message here is a usage error.
 pub fn parse_request<'r>(registry: &'r Registry, line: &[u8]) -> Result<Request<'r>, Usage> {
+    match parse_line(registry, line)? {
+        Line::Verb(request) => Ok(request),
+        Line::Protocol(message) => Err(Usage::new(
+            Some(message.req),
+            "malformed",
+            "expected a verb request, not a protocol message",
+        )),
+    }
+}
+
+/// Parse one line against `registry`. Every failure is a [`Usage`], never a refusal.
+pub fn parse_line<'r>(registry: &'r Registry, line: &[u8]) -> Result<Line<'r>, Usage> {
     let value: Value = serde_json::from_slice(line)
         .map_err(|e| Usage::new(None, "malformed", format!("not a JSON envelope: {e}")))?;
     let Some(obj) = value.as_object() else {
@@ -352,13 +390,49 @@ pub fn parse_request<'r>(registry: &'r Registry, line: &[u8]) -> Result<Request<
     if obj.get("v").and_then(Value::as_u64) != Some(1) {
         return Err(Usage::new(Some(req), "malformed", "`v` must be 1"));
     }
+    if let Some(event) = obj.get("event") {
+        if let Some(k) = obj
+            .keys()
+            .find(|k| !matches!(k.as_str(), "v" | "req" | "event" | "body"))
+        {
+            let detail = format!("unknown protocol field `{k}`");
+            return Err(Usage::new(Some(req), "malformed", detail));
+        }
+        let Some(event) = PROTOCOL_EVENTS
+            .into_iter()
+            .find(|e| event.as_str() == Some(*e))
+        else {
+            let detail = format!("`{event}` is not an envelope-protocol message");
+            return Err(Usage::new(Some(req), "unknown_event", detail));
+        };
+        let body = obj.get("body").cloned().unwrap_or_else(|| json!({}));
+        if !body.is_object() {
+            return Err(Usage::new(
+                Some(req),
+                "malformed",
+                "`body` must be an object",
+            ));
+        }
+        return Ok(Line::Protocol(Protocol { req, event, body }));
+    }
     if let Some(k) = obj
         .keys()
-        .find(|k| !matches!(k.as_str(), "v" | "req" | "verb" | "input"))
+        .find(|k| !matches!(k.as_str(), "v" | "req" | "verb" | "input" | "token"))
     {
         let detail = format!("unknown envelope field `{k}`");
         return Err(Usage::new(Some(req), "malformed", detail));
     }
+    let token = match obj.get("token") {
+        None => None,
+        Some(Value::String(t)) if !t.is_empty() && t.len() <= MAX_REQ_BYTES => Some(t.clone()),
+        Some(_) => {
+            return Err(Usage::new(
+                Some(req),
+                "malformed",
+                "`token` must be a non-empty string",
+            ));
+        }
+    };
     let Some(verb) = obj.get("verb").and_then(Value::as_str) else {
         return Err(Usage::new(
             Some(req),
@@ -372,7 +446,12 @@ pub fn parse_request<'r>(registry: &'r Registry, line: &[u8]) -> Result<Request<
     };
     let input = obj.get("input").cloned().unwrap_or_else(|| json!({}));
     match Input::from_wire(entry, input) {
-        Ok(input) => Ok(Request { req, entry, input }),
+        Ok(input) => Ok(Line::Verb(Request {
+            req,
+            entry,
+            input,
+            token,
+        })),
         Err(detail) => Err(Usage::new(Some(req), "bad_input", detail)),
     }
 }
@@ -385,11 +464,11 @@ pub struct JobHandle {
 }
 
 /// The mode an envelope for this verb reports (its first registered mode), as `frr` does.
-fn verb_mode(entry: &VerbEntry) -> Mode {
+pub(crate) fn verb_mode(entry: &VerbEntry) -> Mode {
     entry.verb.modes.iter().next().copied().unwrap_or(Mode::Sim)
 }
 
-fn envelope(event: &str, req: &str, mode: Mode, data: Value, exit: u8) -> Value {
+pub(crate) fn envelope(event: &str, req: &str, mode: Mode, data: Value, exit: u8) -> Value {
     let event = SchemaId::new(event, 1).expect("frrd event names are lowercase dotted words");
     let anchor = Anchor {
         belief_rev: BeliefRev(0),
@@ -424,13 +503,55 @@ pub fn job_reply(req: &str, entry: &VerbEntry, handle: &JobHandle) -> Value {
     envelope("frr.job", req, verb_mode(entry), data, 0)
 }
 
-/// Where a checked request goes next. The session handshake, admission and verb dispatch
+/// A refusal reply with its code's exit and retry class from the compiled catalogue
+/// (`registries/refusals.toml`, BD-0014). `detail` explains this instance.
+pub fn refusal_reply(req: &str, event: &str, mode: Mode, code: u16, detail: &str) -> Value {
+    let row = RefusalCode::from_registered(code)
+        .and_then(refusal::row)
+        .unwrap_or_else(|| panic!("RC-{code} is not in the compiled refusal catalogue"));
+    let exit = row
+        .exit
+        .map(|e| e.0)
+        .unwrap_or_else(|| panic!("RC-{code} has no exit in the catalogue"));
+    let retry = match row.retry {
+        RetryClass::Exact => json!({"kind": "exact"}),
+        RetryClass::AfterRefresh => json!({"kind": "after_refresh"}),
+        RetryClass::After { ms } => json!({"kind": "after", "ms": ms}),
+        RetryClass::Never => json!({"kind": "never"}),
+    };
+    let mut v = envelope(event, req, mode, json!({"why": detail}), exit);
+    v["refusal"] = json!({
+        "code": format!("RC-{code}"),
+        "family": format!("{:?}", row.family),
+        "meaning": row.meaning,
+        "exit": exit,
+        "retry": retry,
+        "repair": row.repair_schema,
+    });
+    v
+}
+
+/// Where a checked line goes next. The session handshake, admission and verb dispatch
 /// (BD-0164.2–BD-0164.4) implement it.
 pub trait Dispatch {
+    /// Runs on every checked verb request before it is served or given a job handle. An `Err`
+    /// reply answers the request instead (the session and admission checks live here).
+    fn admit(&self, _peer: Peer, _request: &Request<'_>) -> Result<(), Value> {
+        Ok(())
+    }
     /// An inline call: the reply envelope for this request.
-    fn call(&self, request: &Request<'_>) -> Value;
+    fn call(&self, peer: Peer, request: &Request<'_>) -> Value;
     /// A `Job`-ruled call, already answered with `handle`; its work continues off the connection.
-    fn submit(&self, handle: &JobHandle, request: &Request<'_>);
+    fn submit(&self, peer: Peer, handle: &JobHandle, request: &Request<'_>);
+    /// An envelope-protocol message. Without a session layer there is no handshake to run.
+    fn protocol(&self, _peer: Peer, message: &Protocol) -> Value {
+        let detail = format!("no session layer serves `{}`", message.event);
+        usage_reply(&Usage::new(
+            Some(message.req.clone()),
+            "unknown_event",
+            detail,
+        ))
+    }
 }
 
 /// Counters for one listener's lifetime.
@@ -591,22 +712,27 @@ impl Connection {
             Frame::Line(line) => line,
         };
         stats.parsed += 1;
-        let request = match parse_request(registry, &line) {
-            Ok(request) => request,
+        let peer = Peer { uid: self.peer_uid };
+        let request = match parse_line(registry, &line) {
+            Ok(Line::Verb(request)) => request,
+            Ok(Line::Protocol(message)) => return Some(dispatch.protocol(peer, &message)),
             Err(usage) => {
                 stats.usage += 1;
                 return Some(usage_reply(&usage));
             }
         };
+        if let Err(reply) = dispatch.admit(peer, &request) {
+            return Some(reply);
+        }
         Some(match request.entry.verb.job {
-            JobRule::Inline => dispatch.call(&request),
+            JobRule::Inline => dispatch.call(peer, &request),
             JobRule::Job { retry_after_ms } => {
                 self.next_job += 1;
                 let handle = JobHandle {
                     id: format!("job:{}", self.next_job),
                     retry_after_ms,
                 };
-                dispatch.submit(&handle, &request);
+                dispatch.submit(peer, &handle, &request);
                 stats.jobs += 1;
                 job_reply(&request.req, request.entry, &handle)
             }

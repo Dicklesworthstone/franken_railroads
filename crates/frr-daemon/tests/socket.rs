@@ -12,9 +12,11 @@ use std::thread;
 
 use asupersync::Budget;
 use asupersync::runtime::{Runtime, RuntimeBuilder};
+use frr_core::ids::PrincipalId;
+use frr_daemon::session::{Gate, Principals, Sessions, TOKEN_TTL_MS};
 use frr_daemon::socket::{
-    Accepted, DIR_MODE, Dispatch, JobHandle, Listener, MAX_LINE_BYTES, Profile, Request,
-    SOCKET_MODE, SOCKET_NAME, SetupError, Stats, VERBS_TOML, own_uid, registry,
+    Accepted, DIR_MODE, Dispatch, JobHandle, Listener, MAX_LINE_BYTES, Peer, Profile, ProfileKind,
+    Request, SOCKET_MODE, SOCKET_NAME, SetupError, Stats, VERBS_TOML, own_uid, registry,
 };
 use frr_runtime::region::DaemonRegion;
 use frr_verbs::Registry;
@@ -52,12 +54,12 @@ struct Echo {
 }
 
 impl Dispatch for Echo {
-    fn call(&self, request: &Request<'_>) -> Value {
+    fn call(&self, _peer: Peer, request: &Request<'_>) -> Value {
         json!({"v": 1, "event": "test.echo/1", "req": request.req, "exit": 0,
                "data": {"verb": request.entry.verb.name.0}})
     }
 
-    fn submit(&self, handle: &JobHandle, request: &Request<'_>) {
+    fn submit(&self, _peer: Peer, handle: &JobHandle, request: &Request<'_>) {
         self.submitted
             .borrow_mut()
             .push(format!("{} {}", handle.id, request.req));
@@ -379,5 +381,73 @@ fn socket_long_call_job_handle() {
         assert_eq!(replies[2]["data"]["job"], "job:2");
         assert_eq!(*echo.submitted.borrow(), ["job:1 q:1", "job:2 q:3"]);
         assert_eq!(stats.jobs, 2);
+    });
+}
+
+/// BD-0164.2 over a real socket: a development hello opens a session, its token admits a verb, a
+/// request without a token is RC-313 and one naming another compartment's world is RC-302.
+#[test]
+fn session_gate_over_the_socket() {
+    let rt = runtime();
+    let daemon = daemon(&rt);
+    let own = own_uid().expect("uid");
+    let dir = scratch("gate").join("run");
+    rt.block_on(async {
+        let listener = Listener::bind_development(&daemon, &dir)
+            .await
+            .expect("bind");
+        let mut principals = Principals::default();
+        principals.entitle(PrincipalId::new(1), "ca", ["desk:read"]);
+        principals.assign_world("wa", "ca");
+        principals.assign_world("wb", "cb");
+        let journal = dir.join("sessions.journal");
+        let sessions = Sessions::open(ProfileKind::Development, TOKEN_TTL_MS, &journal)
+            .expect("journal")
+            .with_development_principal(own, PrincipalId::new(1));
+        let gate = Gate::new(sessions, principals, Echo::default(), || 1_000);
+        let client = thread::spawn({
+            let path = listener.path().to_owned();
+            move || {
+                let mut w = StdStream::connect(path).expect("connect");
+                let mut lines = BufReader::new(w.try_clone().expect("clone"));
+                let mut ask = |line: Value| -> Value {
+                    w.write_all(format!("{line}\n").as_bytes()).expect("write");
+                    let mut reply = String::new();
+                    lines.read_line(&mut reply).expect("read");
+                    serde_json::from_str(&reply).expect("one JSON reply")
+                };
+                let hello = ask(json!({"v": 1, "req": "h:1", "event": "frr.session.hello/1",
+                                       "body": {"versions": [1], "compartment": "ca"}}));
+                let token = hello["data"]["token"].as_str().expect("a token").to_owned();
+                let pending = |req: &str, world: &str, token: Option<&str>| {
+                    let mut line = json!({"v": 1, "req": req, "verb": "desk.pending",
+                                          "input": {"world": world}});
+                    if let Some(t) = token {
+                        line["token"] = json!(t);
+                    }
+                    line
+                };
+                let ok = ask(pending("q:1", "wa", Some(token.as_str())));
+                let missing = ask(pending("q:2", "wa", None));
+                let foreign = ask(pending("q:3", "wb", Some(token.as_str())));
+                (hello, ok, missing, foreign)
+            }
+        });
+        serve_one(&listener, &daemon, registry(), &gate).await;
+        let (hello, ok, missing, foreign) = client.join().expect("client");
+        assert_eq!(hello["event"], "frr.session.hello/1");
+        assert_eq!(hello["exit"], 0);
+        assert_eq!(hello["data"]["session"], "s:1");
+        assert_eq!(ok["event"], "test.echo/1");
+        assert_eq!(ok["req"], "q:1");
+        assert_eq!(missing["refusal"]["code"], "RC-313");
+        assert_eq!(missing["exit"], 7);
+        assert_eq!(foreign["refusal"]["code"], "RC-302");
+        let journal = fs::read_to_string(&journal).expect("journal");
+        let token = hello["data"]["token"].as_str().expect("a token");
+        assert!(
+            !journal.contains(token),
+            "the journal keeps the digest only"
+        );
     });
 }

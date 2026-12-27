@@ -187,3 +187,53 @@ fn runtime_dir_is_created_0700_and_checked() {
         Err(SetupError::NotADirectory { .. })
     ));
 }
+
+#[test]
+fn protocol_lines_parse_apart_from_verbs() {
+    let r = registry();
+    let hello = br#"{"v":1,"req":"h:1","event":"frr.session.hello/1","body":{"versions":[1]}}"#;
+    let Ok(Line::Protocol(message)) = parse_line(r, hello) else {
+        panic!("a hello is a protocol line");
+    };
+    assert_eq!(message.req, "h:1");
+    assert_eq!(message.event, "frr.session.hello/1");
+    assert_eq!(message.body, json!({"versions": [1]}));
+    let cases: [(&[u8], &str); 4] = [
+        (
+            br#"{"v":1,"req":"h:1","event":"frr.session.bye/1"}"#,
+            "unknown_event",
+        ),
+        (
+            br#"{"v":1,"req":"h:1","event":"frr.session.hello/1","body":[1]}"#,
+            "malformed",
+        ),
+        (
+            br#"{"v":1,"req":"h:1","event":"frr.session.hello/1","verb":"world.list"}"#,
+            "malformed",
+        ),
+        (hello, "malformed"),
+    ];
+    for (line, error) in cases {
+        let Err(u) = parse_request(r, line) else {
+            panic!("{} parsed as a verb request", String::from_utf8_lossy(line));
+        };
+        assert_eq!(u.error, error, "{}", String::from_utf8_lossy(line));
+    }
+}
+
+#[test]
+fn verb_requests_carry_their_token() {
+    let r = registry();
+    let line = br#"{"v":1,"req":"q:1","verb":"world.list","token":"frrt1.ab"}"#;
+    let request = parse_request(r, line).unwrap_or_else(|u| panic!("refused: {u:?}"));
+    assert_eq!(request.token.as_deref(), Some("frrt1.ab"));
+    for bad in [
+        &br#"{"v":1,"req":"q:1","verb":"world.list","token":""}"#[..],
+        &br#"{"v":1,"req":"q:1","verb":"world.list","token":5}"#[..],
+    ] {
+        let Err(u) = parse_request(r, bad) else {
+            panic!("{} parsed", String::from_utf8_lossy(bad));
+        };
+        assert_eq!(u.error, "malformed");
+    }
+}
