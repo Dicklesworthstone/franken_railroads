@@ -1,0 +1,19 @@
+
+running 15 tests
+test epi4_descriptive_as_confirmatory ... ok
+test epi4_envelope_no_flags_parity ... ok
+test epi4_gate_use_different_runs_fail ... ok
+test epi4_gate_use_head12_vs_head11 ... ok
+test epi4_gate_use_registered_conjunction_pass ... ok
+test epi4_gate_use_same_run_pass ... ok
+test epi4_gate_use_undelivered_unchanged ... ok
+test epi4_integrated_one_unqualified_noclaim ... ok
+test epi4_matched_control_passes ... ok
+test epi4_scope_estimand_mutation_fails ... ok
+test epi4_scope_role_mutation_fails ... ok
+test epi4_scope_support_mutation_fails ... ok
+test epi4_scope_vintage_mutation_fails ... ok
+test epi4_subject_mismatch ... ok
+test epi4_superseded_spec ... ok
+
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 44.56s

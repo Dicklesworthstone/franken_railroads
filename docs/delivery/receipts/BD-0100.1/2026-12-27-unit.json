@@ -1,0 +1,235 @@
+{
+  "bead": "BD-0100.1",
+  "kind": "unit_tests",
+  "date": "2026-12-27",
+  "commit": "46925c547bc2c2324bc4b7d914d4d2aba5ddcecf",
+  "lane": "x86_64-linux",
+  "runner": null,
+  "run_dir_digest": null,
+  "summary": {
+    "suite": "frr-yard",
+    "passed": 17,
+    "failed": 0,
+    "ignored": 0,
+    "filtered": 0,
+    "named_cases": 10,
+    "start": "2026-12-27T00:47:43Z",
+    "end": "2026-12-27T00:47:59Z",
+    "exit_codes": {
+      "toolchain": 0,
+      "python": 0,
+      "baseline": 0,
+      "syntax": 0,
+      "yard": 0,
+      "lint": 0,
+      "core": 0,
+      "wire": 0,
+      "scope": 0,
+      "caps": 0,
+      "lint_deps": 0,
+      "loc": 0,
+      "adr": 0,
+      "imports": 0
+    }
+  },
+  "tests": [
+    {
+      "name": "arrive::tests::valid_grant_assigns",
+      "verdict": "pass"
+    },
+    {
+      "name": "arrive::tests::no_grant_holds_with_cause",
+      "verdict": "pass"
+    },
+    {
+      "name": "arrive::tests::mismatched_grant_is_integrity_fault",
+      "verdict": "pass"
+    },
+    {
+      "name": "arrive::tests::short_track_hold_names_mm",
+      "verdict": "pass"
+    },
+    {
+      "name": "inspect::tests::draws_by_visit_ordinal",
+      "verdict": "pass"
+    },
+    {
+      "name": "dwell::tests::arrive_inspect_stages_sum",
+      "verdict": "pass"
+    },
+    {
+      "name": "event::tests::yard_event_has_25_variants",
+      "verdict": "pass"
+    },
+    {
+      "name": "spec::tests::fixture_yards_load",
+      "verdict": "pass"
+    },
+    {
+      "name": "deps::tests::planted_kernel_edge_fails",
+      "verdict": "pass"
+    },
+    {
+      "name": "deps::tests::no_local_track_end",
+      "verdict": "pass"
+    }
+  ],
+  "command": "rch exec --require-remote --source-content-receipt -- cargo test -p xtask --test frr_yard --target x86_64-unknown-linux-gnu --locked -j 1 --config profile.dev.debug=0 --config profile.test.debug=0 --config profile.dev.incremental=false --config profile.test.incremental=false --config 'target.x86_64-unknown-linux-gnu.runner=[\"bash\",\"-c\",\"set -eo pipefail\\ntest \\\"$(uname -m)\\\" = x86_64\\nout=$(mktemp -d)\\nexport GITHUB_SHA=46925c547bc2c2324bc4b7d914d4d2aba5ddcecf CARGO_BUILD_JOBS=1 CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0 CARGO_INCREMENTAL=0 CARGO_BUILD_TARGET=x86_64-unknown-linux-gnu\\nunset CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER\\necho \\\"FRR-BATCH $GITHUB_SHA $CARGO_BUILD_TARGET\\\"\\npublish() {\\n  python3 - \\\"$out\\\" <<'\\''PY'\\''\\nimport hashlib,sys,pathlib,gzip,base64\\nd=pathlib.Path(sys.argv[1])\\nfor p in sorted(d.rglob(\\\"*\\\")):\\n if not p.is_file():continue\\n k=p.relative_to(d).as_posix()\\n a=p.read_bytes()\\n print(\\\"FRR-FILE\\\",k,len(a),hashlib.sha256(a).hexdigest())\\n z=base64.b64encode(gzip.compress(a,mtime=0)).decode()\\n for n in range(0,len(z),1000):print(\\\"FRR-CHUNK\\\",k,n//1000,z[n:n+1000])\\nprint(\\\"FRR-BATCH-END\\\")\\nPY\\n}\\ntrap publish EXIT\\nstep() {\\n  local label=$1 rc=0\\n  shift\\n  date -u +\\\"%FT%TZ\\\" >> \\\"$out/$label.start\\\"\\n  \\\"$@\\\" >> \\\"$out/$label.stdout\\\" 2>> \\\"$out/$label.stderr\\\" || rc=$?\\n  date -u +\\\"%FT%TZ\\\" >> \\\"$out/$label.end\\\"\\n  echo \\\"$rc\\\" >> \\\"$out/$label.exit\\\"\\n  echo \\\"FRR-STEP $label $rc\\\"\\n  cat \\\"$out/$label.stdout\\\"\\n  cat \\\"$out/$label.stderr\\\" >&2\\n  return \\\"$rc\\\"\\n}\\ncase \\\"$1\\\" in /*) binary=$1 ;; *) binary=$PWD/$1 ;; esac\\nstep toolchain rustc -vV\\nfailed=0\\nexport PATH=\\\"/opt/homebrew/opt/python@3.15/libexec/bin:/opt/homebrew/opt/python@3.14/libexec/bin:/opt/homebrew/opt/python@3.13/libexec/bin:/opt/homebrew/opt/python@3.12/libexec/bin:/opt/homebrew/opt/python@3.11/libexec/bin:$PATH\\\"\\nexport PYTHON=python3\\nstep python python3 -I -c '\\''import sys,tomllib;print(sys.executable,sys.version)'\\'' || failed=1\\nstep baseline \\\"$@\\\" || failed=1\\nif test ! -f xtask/src/lib.rs;then cd ..;fi\\ntest -f xtask/src/lib.rs\\nxtask=${binary%/debug/*}/debug/xtask\\nif ! test -x \\\"$xtask\\\" && test -n \\\"$CARGO_TARGET_DIR\\\";then xtask=\\\"$CARGO_TARGET_DIR/$CARGO_BUILD_TARGET/debug/xtask\\\";fi\\necho \\\"FRR-XTASK $xtask\\\"\\nif ! test -x \\\"$xtask\\\";then echo \\\"xtask executable not found\\\" >&2;exit 72;fi\\nstep syntax cargo check --locked -p frr-yard --all-targets || failed=1\\nstep yard cargo test --locked -p frr-yard -- --nocapture --test-threads=1 || failed=1\\nstep lint cargo clippy --locked -p frr-yard --no-deps --all-targets -- -D warnings || failed=1\\nstep core cargo test --locked -p frr-core --lib gauge_standing_keeps_envelope_encoding_and_rank -- --nocapture || failed=1\\nstep wire cargo test --locked -p frr-core --test gauge_wire -- --test-threads=1 || failed=1\\nstep scope cargo test --locked -p frr-claim --test epi4_scope -- --test-threads=1 || failed=1\\nstep caps \\\"$xtask\\\" check-caps || failed=1\\nstep lint_deps cargo clippy --locked -p xtask --test frr_yard --no-deps -- -D warnings || failed=1\\nstep loc \\\"$xtask\\\" loc || failed=1\\nstep adr \\\"$xtask\\\" adr-freeze-check || failed=1\\nstep imports \\\"$xtask\\\" check-deps --source-imports crates/frr-yard --report \\\"$out/yard-imports.json\\\" || failed=1\\nexit \\\"$failed\\\"\",\"frr-remote-verification\"]' -- --nocapture --test-threads=1",
+  "source": {
+    "schema": "rch.source_content_receipt.v1",
+    "worker_id": "ovh-b",
+    "build_id": "30170088586846933",
+    "command_sha256": "343c572e2f9c35da7d28022dae901467c5759968cd1eb831624dc0082e3cf11a",
+    "command_exit_code": 0,
+    "root_count": 1,
+    "receipt_root": "803d831813910df2a2d3d4f47957a92893aa29dc58076e932209d3ff2b53f6d2",
+    "count": 2719,
+    "content_root": "83b18ab8891db68ae5ed037bc622704ce9f5a7af5fdc1688379eb92c7b2fb969",
+    "missing": [],
+    "n_missing": 0
+  },
+  "artifacts": [
+    {
+      "path": "docs/evidence/BD-0100.1/2026-12-27/unit/yard.stdout",
+      "sha256": "sha256:9b1e7d6d92f54de6801bb5b31cbf1e6bdad031273f1ad228a9e3be0b75c1ab07"
+    },
+    {
+      "path": "docs/evidence/BD-0100.1/2026-12-27/unit/baseline.stdout",
+      "sha256": "sha256:daaa785524966641969bf70ccfa857e834eda398e4512a87225409a21a4d6ba8"
+    },
+    {
+      "path": "docs/evidence/BD-0100.1/2026-12-27/unit/baseline.stderr",
+      "sha256": "sha256:4722e4e3e186d0a91a8382c3c642c38ed23838669df2a37fa27db056f4ec3679"
+    },
+    {
+      "path": "docs/evidence/BD-0100.1/2026-12-27/unit/core.stdout",
+      "sha256": "sha256:161b63f1c5fddc5187d0760987d6a9d080f72952b73f92292045fca0e3b38fa7"
+    },
+    {
+      "path": "docs/evidence/BD-0100.1/2026-12-27/unit/wire.stdout",
+      "sha256": "sha256:c13c664dd1cda460da4d4cab86e48f36549b3406c1f5ac517cbdf97b0125a0c9"
+    },
+    {
+      "path": "docs/evidence/BD-0100.1/2026-12-27/unit/scope.stdout",
+      "sha256": "sha256:3eea5479c053bb071822072f45d8552d92b959210d527b861804ea0d82accd81"
+    },
+    {
+      "path": "docs/evidence/BD-0100.1/2026-12-27/unit/toolchain.stdout",
+      "sha256": "sha256:be69adad9137eaa0bdac1dd07e2fe286b1831fc8bad193ea27806ca0c7c8e7c6"
+    }
+  ],
+  "streams": [
+    {
+      "name": "toolchain",
+      "exit": 0,
+      "stdout": "sha256:be69adad9137eaa0bdac1dd07e2fe286b1831fc8bad193ea27806ca0c7c8e7c6",
+      "stderr": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "python",
+      "exit": 0,
+      "stdout": "sha256:2d45f5c1fc339af9f3cdc0d4aa966ece9e94e45dd6c892216534b3c9fb8ace2f",
+      "stderr": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "baseline",
+      "exit": 0,
+      "stdout": "sha256:072411a4f3abdb2fc584dfcdbb321b3a5ae950cd926eeed9a29e465404044985",
+      "stderr": "sha256:4722e4e3e186d0a91a8382c3c642c38ed23838669df2a37fa27db056f4ec3679"
+    },
+    {
+      "name": "syntax",
+      "exit": 0,
+      "stdout": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr": "sha256:1049b60ed3b72e5d2dc2d54e346db25aeb6af075c16ce52b3ea9bd4ebbabaf98"
+    },
+    {
+      "name": "yard",
+      "exit": 0,
+      "stdout": "sha256:4b3abd34a4fc05eacd68fd2bb36eb38061bbef56c02d4c3fa656970460a31f39",
+      "stderr": "sha256:7837f829a784cf181c8680a5ad105f2e9e709e3b3502220d1c7a154a1d739af1"
+    },
+    {
+      "name": "lint",
+      "exit": 0,
+      "stdout": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr": "sha256:d470c77efeef8a0c5eb8340d089777f20018e234029bbe5d41d5fdbea932a5b0"
+    },
+    {
+      "name": "core",
+      "exit": 0,
+      "stdout": "sha256:64603ec2dd2d9d34f3046d6683a31f775d1ca206a7f224e62ff1037fd13532f7",
+      "stderr": "sha256:3133d6b6ebc76be26457ed2453c6d9cd636d21bd94c85ddb54bb617711c46eb8"
+    },
+    {
+      "name": "wire",
+      "exit": 0,
+      "stdout": "sha256:8e40d316a7827be995f9ef6f373a6de3624d8d38f440752e588e3d03811d4863",
+      "stderr": "sha256:871bf3ee42b0352abe1af58941bcff598796d8720c5007526a259bd1cd291c89"
+    },
+    {
+      "name": "scope",
+      "exit": 0,
+      "stdout": "sha256:f3991f74144b8fbe69a61fa5b7f43d322e4af2c67f042de17530275edeafe983",
+      "stderr": "sha256:06bd5b0b2f9d604a6d3fc663b26fa7faa7cf70c60a9ade60d1e894abd8a43e23"
+    },
+    {
+      "name": "caps",
+      "exit": 0,
+      "stdout": "sha256:750d71cfb5a15658de192862975dceec457dea79bf1726d831631d7203132ea3",
+      "stderr": "sha256:a627cd36506c7cee3ad6dd52b19ea07de6a801d2b299e08a0f94b7932ac37c1c"
+    },
+    {
+      "name": "lint_deps",
+      "exit": 0,
+      "stdout": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr": "sha256:b55ff47fa411e8e28c3ce6e8f44ad080798585457208e944b19d3cdd9c6a2c9d"
+    },
+    {
+      "name": "loc",
+      "exit": 0,
+      "stdout": "sha256:2b29192f6f62bc44b871bfddab6908e13f01d4e8b813c71dbef03757bb0d7437",
+      "stderr": "sha256:23bda0c5afa269f04fc12f9c31d75eaab4d51f69bd8b9f28edf27fbce1a6dbde"
+    },
+    {
+      "name": "adr",
+      "exit": 0,
+      "stdout": "sha256:c25e7c8c88d150ee7d4f8c3514a6e6e6e08840fedd17523cb3ceae9214639115",
+      "stderr": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "imports",
+      "exit": 0,
+      "stdout": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  ],
+  "scope": "17 synthetic yard tests and two xtask dependency controls, run in one x86_64 remote job. The summary count is for frr-yard. The two dependency controls have separate output under baseline. No live yard calibration or kernel proof.",
+  "stream_framing": [
+    {
+      "path": "docs/evidence/BD-0100.1/2026-12-27/unit/yard.stdout",
+      "source_sha256": "sha256:4b3abd34a4fc05eacd68fd2bb36eb38061bbef56c02d4c3fa656970460a31f39",
+      "restore": "Append one LF to reconstruct the original libtest stream."
+    },
+    {
+      "path": "docs/evidence/BD-0100.1/2026-12-27/unit/baseline.stdout",
+      "source_sha256": "sha256:072411a4f3abdb2fc584dfcdbb321b3a5ae950cd926eeed9a29e465404044985",
+      "restore": "Append one LF to reconstruct the original libtest stream."
+    },
+    {
+      "path": "docs/evidence/BD-0100.1/2026-12-27/unit/core.stdout",
+      "source_sha256": "sha256:64603ec2dd2d9d34f3046d6683a31f775d1ca206a7f224e62ff1037fd13532f7",
+      "restore": "Append one LF to reconstruct the original libtest stream."
+    },
+    {
+      "path": "docs/evidence/BD-0100.1/2026-12-27/unit/wire.stdout",
+      "source_sha256": "sha256:8e40d316a7827be995f9ef6f373a6de3624d8d38f440752e588e3d03811d4863",
+      "restore": "Append one LF to reconstruct the original libtest stream."
+    },
+    {
+      "path": "docs/evidence/BD-0100.1/2026-12-27/unit/scope.stdout",
+      "source_sha256": "sha256:f3991f74144b8fbe69a61fa5b7f43d322e4af2c67f042de17530275edeafe983",
+      "restore": "Append one LF to reconstruct the original libtest stream."
+    }
+  ]
+}

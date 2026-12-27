@@ -1,0 +1,12 @@
+
+running 8 tests
+test canonical_bytes_isa_stable ... ok
+test check_receipt_ref_has_no_kind ... ok
+test civil_instant_zone_rules_distinct ... ok
+test claim_type_mapping_table ... ok
+test frr_core_closure_has_no_upward_edge ... ok
+test roundtrip_civil_instant_with_and_without_evidence ... ok
+test roundtrip_evidence_cut_id ... ok
+test single_definitions_type_index ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 14.70s

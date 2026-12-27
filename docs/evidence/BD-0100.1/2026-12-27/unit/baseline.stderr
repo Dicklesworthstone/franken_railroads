@@ -1,0 +1,3 @@
+BDX-0011: 14 yard files, no local shared keys, 5 direct controls and 1 inherited macro
+check-deps: frr-yard → frr-kernel plant=false, rules {}
+check-deps: frr-yard → frr-kernel plant=true, rules {"ban/leaf-kernel", "ban/yard-kernel", "layer/leaves/world"}

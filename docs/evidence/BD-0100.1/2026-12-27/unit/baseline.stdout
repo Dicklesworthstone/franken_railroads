@@ -1,0 +1,6 @@
+
+running 2 tests
+test deps::tests::no_local_track_end ... ok
+test deps::tests::planted_kernel_edge_fails ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.31s
