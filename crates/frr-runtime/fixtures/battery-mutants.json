@@ -1,0 +1,133 @@
+{
+  "schema": "frr-mutation-report/1",
+  "commit": "284688cf9aeebc404601d1acc19c23e4c2a785b0",
+  "host": {
+    "os": "linux",
+    "arch": "x86_64"
+  },
+  "baselines": [
+    {
+      "package": "frr-store",
+      "test": "lib:suite::memory::tests",
+      "ok": true,
+      "exit_code": 0,
+      "duration_ms": 68825,
+      "reason": null
+    },
+    {
+      "package": "frr-runtime",
+      "test": "lib:lab::rt3::tests",
+      "ok": true,
+      "exit_code": 0,
+      "duration_ms": 346,
+      "reason": null
+    },
+    {
+      "package": "frr-runtime",
+      "test": "lib:sweep::tests",
+      "ok": true,
+      "exit_code": 0,
+      "duration_ms": 1215,
+      "reason": null
+    }
+  ],
+  "mutants": [
+    {
+      "id": "mut-rt2-gc-heads-only",
+      "package": "frr-store",
+      "test": "lib:suite::memory::tests",
+      "bead": "BD-0046.1",
+      "kills": [
+        "suite::memory::tests::reclaim_races_install",
+        "suite::memory::tests::reclaim_races_publish",
+        "suite::memory::tests::retained_reader_resume"
+      ],
+      "failed": [
+        "suite::memory::tests::reclaim_races_install",
+        "suite::memory::tests::reclaim_races_publish",
+        "suite::memory::tests::retained_reader_resume"
+      ],
+      "activation": 7,
+      "exit_code": 101,
+      "verdict": "Killed",
+      "reason": null,
+      "duration_ms": 2914
+    },
+    {
+      "id": "mut-rt3-early-ack",
+      "package": "frr-runtime",
+      "test": "lib:lab::rt3::tests",
+      "bead": "BD-0046.2",
+      "kills": [
+        "lab::rt3::tests::acknowledgement_follows_publication"
+      ],
+      "failed": [
+        "lab::rt3::tests::acknowledgement_follows_publication"
+      ],
+      "activation": 3,
+      "exit_code": 101,
+      "verdict": "Killed",
+      "reason": null,
+      "duration_ms": 48930
+    },
+    {
+      "id": "mut-rt3-stale-head-first",
+      "package": "frr-runtime",
+      "test": "lib:lab::rt3::tests",
+      "bead": "BD-0046.2",
+      "kills": [
+        "lab::rt3::tests::retry_after_intervening_commit"
+      ],
+      "failed": [
+        "lab::rt3::tests::retry_after_intervening_commit"
+      ],
+      "activation": 1,
+      "exit_code": 101,
+      "verdict": "Killed",
+      "reason": null,
+      "duration_ms": 41739
+    },
+    {
+      "id": "mut-rt3-key-across-principals",
+      "package": "frr-runtime",
+      "test": "lib:lab::rt3::tests",
+      "bead": "BD-0046.2",
+      "kills": [
+        "lab::rt3::tests::key_scope_and_payload_conflict"
+      ],
+      "failed": [
+        "lab::rt3::tests::key_scope_and_payload_conflict"
+      ],
+      "activation": 70,
+      "exit_code": 101,
+      "verdict": "Killed",
+      "reason": null,
+      "duration_ms": 24762
+    },
+    {
+      "id": "mut-rt1-per-slice-cap-reset",
+      "package": "frr-runtime",
+      "test": "lib:sweep::tests",
+      "bead": "BD-0080",
+      "kills": [
+        "sweep::tests::two_plus_two_plus_one",
+        "sweep::tests::two_plus_two_plus_one_with_reconnect"
+      ],
+      "failed": [
+        "sweep::tests::two_plus_two_plus_one",
+        "sweep::tests::two_plus_two_plus_one_with_reconnect"
+      ],
+      "activation": 2,
+      "exit_code": 101,
+      "verdict": "Killed",
+      "reason": null,
+      "duration_ms": 17046
+    }
+  ],
+  "summary": {
+    "registered": 278,
+    "killed": 5,
+    "survived": 0,
+    "invalid_run": 0
+  }
+}
