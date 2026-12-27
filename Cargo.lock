@@ -882,6 +882,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "frr-micro"
+version = "0.1.0"
+dependencies = [
+ "frr-assets",
+ "frr-core",
+ "frr-net-schema",
+]
+
+[[package]]
 name = "frr-net"
 version = "0.1.0"
 dependencies = [

@@ -1,0 +1,28 @@
+[package]
+name = "frr-micro"
+version = "0.1.0"
+description = "Timetable's microscopic train physics: consist grade and the analytic two-mass draft-gear model"
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+repository.workspace = true
+publish = false
+
+[package.metadata.frr]
+# §36.1 D2: integer positions, masses and grades; f64 only inside the
+# two-mass closed forms (BD-0085.2). The crate is a [t2] row in
+# registries/determinism.toml.
+determinism = "D2"
+
+[dependencies]
+# §35.1 crate map: the brake-equipment facts frr-micro reads stay in
+# frr-assets (BD-0359). The edge is declared with the crate so the crate map's
+# `types_live_in_frr_assets` holds from the start; BD-0364's pneumatic
+# admission is its first reader.
+frr-assets.workspace = true
+frr-core.workspace = true
+# D3 §12.7 profile types (BD-0327, CV-13). Never frr-net.
+frr-net-schema.workspace = true
+
+[lints]
+workspace = true

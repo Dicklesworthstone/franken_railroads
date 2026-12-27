@@ -46,6 +46,9 @@ edge = [
     { from = "frr-crew", to = "frr-core", kind = "normal", feature = "" },
     { from = "frr-crew", to = "frr-regime", kind = "normal", feature = "" },
     { from = "frr-yard", to = "frr-core", kind = "normal", feature = "" },
+    { from = "frr-micro", to = "frr-assets", kind = "normal", feature = "" },
+    { from = "frr-micro", to = "frr-core", kind = "normal", feature = "" },
+    { from = "frr-micro", to = "frr-net-schema", kind = "normal", feature = "" },
     { from = "frr-plan-solve", to = "frr-core", kind = "normal", feature = "" },
     { from = "frr-plan-solve", to = "frr-plan", kind = "normal", feature = "" },
     { from = "xtask", to = "frr-core", kind = "normal", feature = "" },
@@ -191,6 +194,13 @@ asupersync = "none"
 [[root]]
 id = "frr-yard"
 package = "frr-yard"
+target = "lib"
+lane = "open"
+asupersync = "none"
+
+[[root]]
+id = "frr-micro"
+package = "frr-micro"
 target = "lib"
 lane = "open"
 asupersync = "none"
