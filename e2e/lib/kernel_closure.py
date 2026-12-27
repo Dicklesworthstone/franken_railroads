@@ -66,13 +66,18 @@ def complete(report):
     if len(expected) != len(report["closures"]):
         return False
     for root, closure in zip(expected, report["closures"]):
+        # check-deps reports test units separately from the dev library,
+        # even though both are built into the same Cargo target directory.
+        profile = "test" if root.get("test", False) else root.get("profile", "dev")
         if not (closure["eligible"] and closure["root"] == root["id"]
                 and closure["evidence"] == "captured" and closure["package"] == root["package"]
                 and closure["target_spec"] == root["target"]
                 and closure["features"] == root.get("features", [])
-                and closure["profile"] == root.get("profile", "dev")):
+                and closure["profile"] == profile):
             return False
         if root["id"] == WITNESS:
+            if profile != "test" or root["package"] != "frr-plan" or root["target"] != "lib":
+                return False
             linked = packages(closure)
             if not {"frr-plan", "frr-core", "frr-crew"} <= linked:
                 return False

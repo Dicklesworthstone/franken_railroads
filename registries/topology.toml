@@ -135,6 +135,14 @@ lane = "open"
 asupersync = "none"
 
 [[root]]
+id = "frr-plan-schema-witness"
+package = "frr-plan"
+target = "lib"
+test = true
+lane = "open"
+asupersync = "none"
+
+[[root]]
 id = "frr-gen"
 package = "frr-gen"
 target = "lib"

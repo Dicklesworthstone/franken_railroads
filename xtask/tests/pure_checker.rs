@@ -191,7 +191,19 @@ fn schema_witness_has_no_kernel() {
     let r = live();
     let c = closure(r, WITNESS);
     let rc = receipt(r, WITNESS);
+    let library = receipt(r, "frr-plan");
+    assert!(!library.root.test);
     assert!(rc.root.test);
+    assert_eq!(rc.root.package, library.root.package);
+    assert_eq!(rc.root.target, "lib");
+    assert_eq!(c.profile.0, "test");
+    assert_eq!(closure(r, "frr-plan").profile.0, "dev");
+    assert_ne!(rc.binary, library.binary);
+    assert_ne!(rc.binary_sha256, library.binary_sha256);
+    for (name, profile) in [("frr-plan", "dev"), (WITNESS, "test")] {
+        let entry = r.closures.iter().find(|row| row["root"] == name).unwrap();
+        assert_eq!(entry["profile"], profile, "wrong profile for {name}");
+    }
     assert!(
         rc.units
             .iter()
