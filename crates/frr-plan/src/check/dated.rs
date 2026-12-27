@@ -1,7 +1,9 @@
 //! Dated plan checks. The same expanded stops feed search and admission.
 //! The frozen calendar digest alone cannot resolve a local time or identify
 //! the plan that actually issued a service.
+mod execution;
 mod graph;
+pub use execution::*;
 pub mod rights;
 pub use graph::*;
 

@@ -20,7 +20,7 @@ pub mod check {
     pub mod connections;
     pub mod consist_load;
     pub mod dated;
-    pub use dated::{check_itinerary, expand_runs};
+    pub use dated::{check_execution, check_itinerary, expand_runs};
     pub mod equipment;
     pub mod flow;
     pub mod itinerary;

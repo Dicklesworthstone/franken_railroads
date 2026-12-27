@@ -1109,3 +1109,144 @@ fn rights_completed_before_delivery_and_bound_to_the_same_route() {
         "delivery at span clearance passes, one millisecond early fails, a changed operating condition changes the receipt"
     );
 }
+
+#[test]
+fn whole_plan_checks_unoffered_runs_and_charges_each_train_once() {
+    use super::dated::{DatedInput, ExecutionFault, Offer, TripEvidence};
+    let (mut b, mut input) = with_blocks();
+    b.blocking.rules[1].traffic.commodity_groups[0] = 11;
+    b.services[0].route.truncate(1);
+    input.services[0].route.truncate(1);
+    input.services[0].authorized.truncate(1);
+    let c = Route::new(1);
+    let cut = c.cut();
+    let pin = c.clock.pin(AmbiguityRule::Refuse);
+    let schedule = expand_runs(&b, horizon(), &pin).unwrap();
+    let run = dated::run(&b, 0);
+    let mut trace = rights::trace(&c.clock, &b, 0, rail(1));
+    let employee = entity(8, 1);
+    let engine = entity(7, 10);
+    trace.traversals[0].power.key = engine;
+    trace.traversals[0].window = span(1_000, 4_000);
+    for resource in [ResourceRef::Power(engine), ResourceRef::Employee(employee)] {
+        input.supply.push(Supply {
+            resource,
+            window: horizon(),
+            quantity: 1,
+        });
+    }
+    let single = std::slice::from_ref(&trace);
+    let verify = |facts: &CheckInput,
+                  rows: &[super::dated::rights::RunRights],
+                  trips: &[TripEvidence<'_>]| {
+        check_execution(&schedule, facts, View::Truth, cut, rows, trips)
+    };
+    assert!(check(&b, &input, View::Truth).passed);
+    assert_eq!(
+        verify(&input, &[], &[]),
+        Err(ExecutionFault::MissingRun(run))
+    );
+    assert_eq!(
+        verify(&input, &[trace.clone(), trace.clone()], &[]),
+        Err(ExecutionFault::DuplicateRun(run))
+    );
+    let mut wrong = trace.clone();
+    wrong.traversals[0].power.key = entity(7, 19);
+    assert_eq!(
+        verify(&input, &[wrong], &[]),
+        Err(ExecutionFault::Power(run))
+    );
+    let mut expired = trace.clone();
+    expired.traversals[0].validity.end_basis = ValidBasis::Unknown;
+    assert!(
+        matches!(verify(&input,&[expired],&[]),Err(ExecutionFault::Rights(f)) if f.run==run && f.predicate==Predicate::EndBasis)
+    );
+    assert_eq!(verify(&input, single, &[]).unwrap().runs.len(), 1);
+    let offer = Offer {
+        authority: &trace,
+        rights: cut,
+        retained: None,
+        board: 0,
+        set_out: 1,
+        block: block(0),
+        arrival: Tick::new(4_000),
+    };
+    let offers = [offer];
+    let mut trips = Vec::new();
+    for i in [1_u64, 2] {
+        let mut release = c.release;
+        release.car = entity(3, i);
+        let mut trip = c.trip.clone();
+        trip.plan = b.reference();
+        trip.car = release.car;
+        trip.planned_delivery = offer.arrival;
+        let leg = &mut trip.legs[0];
+        leg.run = run;
+        leg.service = run.service;
+        leg.cutoff = Tick::new(900);
+        leg.planned_depart = Tick::new(1_000);
+        leg.planned_arrive = offer.arrival;
+        input.active_trips.push(trip);
+        trips.push(TripEvidence {
+            input: DatedInput {
+                cut: cut.cut,
+                anchor: cut.anchor,
+                release,
+                offers: &offers,
+                transfers: &[],
+                ready_orders: &[],
+                local: None,
+            },
+            legs: &c.witnesses,
+        });
+    }
+    assert_eq!(verify(&input, single, &[]), Err(ExecutionFault::TripCount));
+    let receipt = verify(&input, single, &trips).unwrap();
+    assert_eq!(receipt.runs[&run].debits.len(), 1);
+    assert_eq!(receipt.itineraries.len(), 2);
+    assert_ne!(receipt.itineraries[0].digest, receipt.itineraries[1].digest);
+    let mut augmented = input.clone();
+    for debit in &receipt.runs[&run].debits {
+        augmented.claims.extend([debit.crew, debit.power]);
+    }
+    assert_eq!(receipt.plan.input, augmented.digest());
+    trips[1].input.cut = dated::cut(2);
+    assert_eq!(
+        verify(&input, single, &trips),
+        Err(ExecutionFault::WrongCut(1))
+    );
+    trips[1].input.cut = cut.cut;
+    let mut other = trace.clone();
+    other.traversals[0].crew.key = entity(8, 2);
+    let swapped = [Offer {
+        authority: &other,
+        ..offer
+    }];
+    trips[1].input.offers = &swapped;
+    assert_eq!(
+        verify(&input, single, &trips),
+        Err(ExecutionFault::DifferentAuthority { trip: 1, run })
+    );
+    trips[1].input.offers = &offers;
+    input.active_trips[1].legs[0].cutoff = Tick::new(1_000);
+    assert!(matches!(
+        verify(&input, single, &trips),
+        Err(ExecutionFault::Itinerary { trip: 1, .. })
+    ));
+    input.active_trips[1].legs[0].cutoff = Tick::new(900);
+    input.claims.push(ResourceClaim {
+        resource: ResourceRef::Power(engine),
+        from: Tick::new(3_999),
+        to: Tick::new(5_000),
+        qty: 1,
+        by: ClaimSource::Commitment(CommitmentRef(Digest::hash(b"retained engine"))),
+    });
+    assert!(
+        matches!(verify(&input,single,&trips),Err(ExecutionFault::Plan(plan)) if plan.violations.iter().any(|v| v.constraint==Family::DatedResourceOccupancy.constraint()))
+    );
+    input.claims[0].from = Tick::new(4_000);
+    assert!(verify(&input, single, &trips).is_ok());
+    eprintln!(
+        "one run even without cars, two trips with one crew and engine, 1 ms incumbent overlap fails and a touching boundary passes"
+    );
+}

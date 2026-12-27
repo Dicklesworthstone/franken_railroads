@@ -264,7 +264,7 @@ impl DatedGraph {
         let mut proof = b"frr.plan.dated-edge/v1\0".to_vec();
         proof.extend(run.to_bytes());
         proof.extend(row.calendar.to_bytes());
-        proof.extend(o.authority.scope_digest().to_bytes());
+        proof.extend(admission.scope.to_bytes());
         proof.extend(
             serde_json::to_vec(&(row.local_time_rule, row.contingent)).expect("dated rule"),
         );

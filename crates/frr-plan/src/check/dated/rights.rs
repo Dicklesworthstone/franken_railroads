@@ -104,6 +104,7 @@ pub struct RunAdmission {
     pub run: ServiceRun,
     pub cut: EvidenceCutId,
     pub anchor: AnchorRef,
+    pub scope: Digest,
     pub debits: Vec<Debit>,
 }
 
@@ -115,11 +116,31 @@ impl RunRights {
         bytes.push(u8::from(self.shipment.is_some()));
         let freight = self.shipment.into_iter().flat_map(|(a, b)| [a, b]);
         for p in [self.origin, self.destination].into_iter().chain(freight) {
-            bytes.extend(serde_json::to_vec(&p.stop).expect("service endpoint"));
+            match p.stop {
+                NodeRef::Yard(id) => {
+                    bytes.push(0);
+                    bytes.extend(id.to_bytes());
+                }
+                NodeRef::Interchange(id) => {
+                    bytes.push(1);
+                    bytes.extend(id.to_bytes());
+                }
+                NodeRef::Customer(id) => {
+                    bytes.push(2);
+                    bytes.extend(id.to_bytes());
+                }
+                NodeRef::Segment(id) => {
+                    bytes.push(3);
+                    bytes.extend(id.to_bytes());
+                }
+            }
             bytes.extend(p.facility.to_bytes());
             bytes.extend(p.point.canonical_bytes());
         }
-        bytes.extend(serde_json::to_vec(&self.stop_positions).expect("stop positions"));
+        bytes.extend((self.stop_positions.len() as u64).to_be_bytes());
+        for &position in &self.stop_positions {
+            bytes.extend((position as u64).to_be_bytes());
+        }
         for t in &self.traversals {
             bytes.extend(t.segment.to_bytes());
             bytes.extend((t.position as u64).to_be_bytes());
@@ -349,6 +370,7 @@ pub fn check_rights(
         run: trace.run,
         cut: cut.cut,
         anchor: cut.anchor,
+        scope: trace.scope_digest(),
         debits,
     })
 }
