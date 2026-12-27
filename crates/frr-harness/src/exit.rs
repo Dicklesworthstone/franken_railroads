@@ -1822,7 +1822,7 @@ fn tq(s: &str) -> String {
     Toml::String(s.to_owned()).to_string()
 }
 
-fn parse_date(s: &str) -> Result<CivilDate, String> {
+pub(crate) fn parse_date(s: &str) -> Result<CivilDate, String> {
     let mut it = s.split('-');
     let (Some(y), Some(m), Some(d), None) = (it.next(), it.next(), it.next(), it.next()) else {
         return Err(format!("invalid date `{s}`"));

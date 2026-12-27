@@ -6,10 +6,10 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use serde::{Deserialize, Serialize};
-use serde_json::{Value as Json, json};
+use serde_json::json;
 
 use crate::criteria::{
     CLAIM_LINT_CRITERION_KEY, CLAIM_LINT_MARKER_ID, CriterionInventory, Subject, sha256_hex,
@@ -139,14 +139,12 @@ pub fn evaluate_harn1(report: &Week1Report, inventory: &CriterionInventory) -> H
             reasons.push(format!("missing criterion `{}`", row.criterion));
         }
     }
-    let sum = report.genuine_pass_count + report.expected_red_count + report.defect_count;
-    if sum != report.denominator
+    // Every case contributes exactly one outcome. Compare the filed totals
+    // directly to the observed counts, without adding untrusted integers.
+    let counts = RecordCounts::from_report(report);
+    if !counts.sums_to_denominator()
         || (genuine, expected_red, defects)
-            != (
-                report.genuine_pass_count,
-                report.expected_red_count,
-                report.defect_count,
-            )
+            != (counts.genuine_pass, counts.expected_red, counts.defect)
     {
         reasons.push("report count summary disagrees with case outcomes".into());
     }
@@ -196,6 +194,24 @@ pub struct RecordCounts {
     pub genuine_pass: usize,
     pub expected_red: usize,
     pub defect: usize,
+}
+
+impl RecordCounts {
+    fn from_report(r: &Week1Report) -> Self {
+        Self {
+            denominator: r.denominator,
+            genuine_pass: r.genuine_pass_count,
+            expected_red: r.expected_red_count,
+            defect: r.defect_count,
+        }
+    }
+
+    fn sums_to_denominator(self) -> bool {
+        self.genuine_pass
+            .checked_add(self.expected_red)
+            .and_then(|n| n.checked_add(self.defect))
+            == Some(self.denominator)
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Deserialize)]
@@ -259,11 +275,10 @@ impl Harn1GateReceipt {
     }
 
     pub fn counts(&self) -> Option<RecordCounts> {
-        let find = |k: &str| {
-            self.measured
-                .iter()
-                .find(|m| m.name == k)
-                .and_then(|m| m.value.parse::<usize>().ok())
+        let find = |name: &str| {
+            let mut rows = self.measured.iter().filter(|row| row.name == name);
+            let count = rows.next()?.value.parse::<usize>().ok()?;
+            rows.next().is_none().then_some(count)
         };
         Some(RecordCounts {
             denominator: self.denominator.count,
@@ -273,54 +288,37 @@ impl Harn1GateReceipt {
         })
     }
 
+    fn counts_ok(&self) -> bool {
+        self.counts().is_some_and(RecordCounts::sums_to_denominator)
+    }
+
     pub fn lanes_cited_ok(&self) -> bool {
-        if self
-            .execution
-            .run_id
-            .as_deref()
-            .unwrap_or("")
-            .trim()
-            .is_empty()
-        {
+        let exec = &self.execution;
+        if exec.run_id.as_deref().is_none_or(|id| id.trim().is_empty()) {
             return false;
         }
-        let single = self
-            .scope
-            .get("Lane")
-            .is_some_and(|l| l.to_ascii_lowercase().contains("single-lane"));
-        let digests = [
-            self.evidence.x86_64_linux_sha256.as_deref(),
-            self.evidence.aarch64_macos_sha256.as_deref(),
-        ];
-        if single {
-            !self.execution.lanes.is_empty()
-                && self
-                    .execution
-                    .lanes
-                    .iter()
-                    .all(|l| REFERENCE_LANES.contains(&l.as_str()))
-                && digests.into_iter().flatten().any(is_sha256_digest)
-        } else {
-            REFERENCE_LANES
-                .iter()
-                .all(|req| self.execution.lanes.iter().any(|l| l == req))
-                && digests.into_iter().all(|d| d.is_some_and(is_sha256_digest))
-        }
+        let single = self.scope.get("Lane").is_some_and(|scope| {
+            scope
+                .split(|c: char| !c.is_alphanumeric() && c != '-')
+                .any(|word| word.eq_ignore_ascii_case("single-lane"))
+        });
+        let required = if single { 1 } else { REFERENCE_LANES.len() };
+        let mut seen = BTreeSet::new();
+        exec.lanes.len() == required
+            && exec.lanes.iter().all(|lane| {
+                seen.insert(lane)
+                    && lane
+                        .strip_prefix("lane-")
+                        .and_then(|id| self.lane_report_digest(id))
+                        .is_some_and(is_sha256_digest)
+            })
     }
 }
 
 pub fn is_valid_date(s: &str) -> bool {
-    let b = s.as_bytes();
-    b.len() == 10
-        && b[4] == b'-'
-        && b[7] == b'-'
-        && s.chars()
-            .enumerate()
-            .all(|(i, c)| i == 4 || i == 7 || c.is_ascii_digit())
-        && matches!(
-            (s[5..7].parse::<u32>(), s[8..10].parse::<u32>()),
-            (Ok(1..=12), Ok(1..=31))
-        )
+    matches!(s.as_bytes(), [_, _, _, _, b'-', _, _, b'-', _, _])
+        && !s.contains('+')
+        && crate::exit::parse_date(s).is_ok()
 }
 
 pub fn is_dated_by_cutoff(date: &str) -> bool {
@@ -361,11 +359,7 @@ pub fn validate_gate_record(r: &Harn1GateReceipt, repo_root: Option<&Path>) -> V
             "evidence path/sha256 invalid",
         ),
         (r.lanes_cited_ok(), "CI run_id / lanes / digests incomplete"),
-        (
-            r.counts()
-                .is_some_and(|c| c.genuine_pass + c.expected_red + c.defect == c.denominator),
-            "missing or inconsistent measured counts",
-        ),
+        (r.counts_ok(), "missing or inconsistent measured counts"),
     ]
     .into_iter()
     .filter(|(ok, _)| !ok)
@@ -454,20 +448,7 @@ pub fn validate_bd0012_use(u: &Harn1GateUse, expected_record_rel: &str) -> Vec<S
 
 // ------------------------------------------------------------------ CLI (`frr-harness harn1 ...`)
 
-fn flag(args: &[String], key: &str) -> Option<String> {
-    args.windows(2).find(|w| w[0] == key).map(|w| w[1].clone())
-}
-
-fn repo_file(repo: &Path, raw: &str) -> PathBuf {
-    let p = Path::new(raw);
-    if p.is_absolute() {
-        p.to_path_buf()
-    } else {
-        repo.join(p)
-    }
-}
-
-fn emit_json(out: &str, ok: bool, obj: &Json) -> (i32, String, String) {
+fn emit_json(out: &str, ok: bool, obj: &impl Serialize) -> (i32, String, String) {
     match crate::write_pretty_json(Path::new(out), obj) {
         Ok(()) => (if ok { 0 } else { 2 }, String::new(), String::new()),
         Err(e) => (3, String::new(), format!("{e}\n")),
@@ -475,150 +456,129 @@ fn emit_json(out: &str, ok: bool, obj: &Json) -> (i32, String, String) {
 }
 
 pub fn run_cli_args(args: &[String]) -> (i32, String, String) {
-    let Some(sub) = args.first().map(String::as_str) else {
-        let msg =
-            "usage: frr-harness harn1 <verify-report|verify-record|verify-use> --out <json>\n";
-        return (2, String::new(), msg.into());
+    let invalid = |msg: String| (2, String::new(), format!("{msg}\n"));
+    let Some((command, rest)) = args.split_first() else {
+        return invalid(
+            "usage: frr-harness harn1 <verify-report|verify-record|verify-use> --out <json>".into(),
+        );
     };
-    let rest = &args[1..];
-    // Each input has exactly one source. A dangling or repeated --criteria
-    // must never select the current inventory by accident.
-    let mut seen = BTreeSet::new();
+    let sub = command.as_str();
+    let mut flags = BTreeMap::new();
     for pair in rest.chunks(2) {
         let key = pair[0].as_str();
+        let value = pair.get(1).map_or("", String::as_str);
         let known = matches!(key, "--out" | "--repo" | "--record")
             || (sub == "verify-report" && matches!(key, "--report" | "--criteria"))
             || (sub == "verify-use" && key == "--use");
         if !known
-            || !seen.insert(key)
-            || pair
-                .get(1)
-                .is_none_or(|s| s.trim().is_empty() || s.starts_with("--"))
+            || value.trim().is_empty()
+            || value.starts_with("--")
+            || flags.insert(key, value).is_some()
         {
-            return (
-                2,
-                String::new(),
-                format!("invalid or repeated harn1 argument: {key}\n"),
-            );
+            return invalid(format!("invalid or repeated harn1 argument: {key}"));
         }
     }
-    let Some(out) = flag(rest, "--out") else {
-        return (
-            2,
-            String::new(),
-            "frr-harness harn1: missing --out\n".into(),
-        );
+    let get = |key: &str| flags.get(key).copied();
+    let Some(out) = get("--out") else {
+        return invalid("frr-harness harn1: missing --out".into());
     };
-    let repo = PathBuf::from(flag(rest, "--repo").unwrap_or_else(|| ".".into()));
-    let rec = flag(rest, "--record").unwrap_or_else(|| RECORD_REL_PATH.into());
+    let repo = Path::new(get("--repo").unwrap_or("."));
+    let rec = get("--record").unwrap_or(RECORD_REL_PATH);
+    let (what, path) = match sub {
+        "verify-record" | "verify-report" => ("record", rec),
+        "verify-use" => ("use", get("--use").unwrap_or(BD0012_USE_REL_PATH)),
+        other => return invalid(format!("unknown subcommand `{other}`")),
+    };
+    let Ok(text) = fs::read_to_string(repo.join(path)) else {
+        return (3, String::new(), format!("cannot read {what} `{path}`\n"));
+    };
     match sub {
-        "verify-report" => cli_verify_report(
-            &repo,
-            &rec,
-            flag(rest, "--report"),
-            flag(rest, "--criteria"),
-            &out,
-        ),
-        "verify-record" => cli_verify_record(&repo, &rec, &out),
-        "verify-use" => {
-            let use_p = flag(rest, "--use").unwrap_or_else(|| BD0012_USE_REL_PATH.into());
-            cli_verify_use(&repo, &use_p, &rec, &out)
+        "verify-use" => cli_verify_use(&text, rec, out),
+        "verify-record" => cli_verify_record(&text, repo, out),
+        _ => {
+            let mut check = ReportCheck::default();
+            if let Err(e) = check.verify(&text, get("--report"), get("--criteria")) {
+                check.problems.push(e);
+            }
+            emit_json(out, check.problems.is_empty(), &check)
         }
-        other => (2, String::new(), format!("unknown subcommand `{other}`\n")),
     }
 }
 
-fn cli_verify_report(
-    repo: &Path,
-    rec: &str,
-    report_arg: Option<String>,
-    criteria: Option<String>,
-    out: &str,
-) -> (i32, String, String) {
-    let Ok(text) = fs::read_to_string(repo_file(repo, rec)) else {
-        return (3, String::new(), format!("cannot read record `{rec}`\n"));
-    };
-    let (mut probs, mut verdict) = (Vec::new(), String::new());
-    let (mut provided, mut parsed, mut d_ok, mut c_ok, mut v_ok, mut l_ok) =
-        (false, false, false, false, false, false);
-    let (mut sha, mut lane) = (None, None);
-    let mut criteria_ok = false;
-    match parse_gate_record(&text) {
-        Err(e) => probs.push(e),
-        Ok(r) => {
-            (l_ok, verdict) = (r.lanes_cited_ok(), r.verdict.clone());
-            if !l_ok {
-                probs.push("CI run_id or reference lanes incomplete".into());
-            }
-            match report_arg.filter(|s| !s.trim().is_empty()).map(fs::read) {
-                None => probs.push("no week-one report provided".into()),
-                Some(Err(e)) => probs.push(format!("cannot read report: {e}")),
-                Some(Ok(bytes)) => {
-                    provided = true;
-                    let digest = format!("sha256:{}", sha256_hex(&bytes));
-                    sha = Some(digest.clone());
-                    // Retired markers change which rows count as expected red.
-                    // The cited report must be evaluated with the inventory
-                    // named in both its own integrity summary and the filing.
-                    let inventory = criteria
-                        .as_deref()
-                        .map_or_else(CriterionInventory::load_builtin, |p| {
-                            CriterionInventory::load_from_path(Path::new(p))
-                        });
-                    match (serde_json::from_slice::<Week1Report>(&bytes), inventory) {
-                        (Err(e), _) => probs.push(format!("invalid Week1Report JSON: {e}")),
-                        (_, Err(e)) => probs.push(format!("invalid criteria inventory: {e}")),
-                        (Ok(rep), Ok(inv)) => {
-                            parsed = true;
-                            let lid = rep.host_lane.lane_id.clone();
-                            d_ok = r.lane_report_digest(&lid) == Some(digest.as_str());
-                            let criteria_digest = inv.digest_sha256();
-                            criteria_ok = rep.integrity.criteria_digest_sha256 == criteria_digest
-                                && r.inputs.contains(&format!("sha256:{criteria_digest}"));
-                            if !criteria_ok {
-                                probs.push(
-                                    "criteria digest differs from report or filed inputs".into(),
-                                );
-                            }
-                            let dec = evaluate_harn1(&rep, &inv);
-                            let rc = RecordCounts {
-                                denominator: rep.denominator,
-                                genuine_pass: rep.genuine_pass_count,
-                                expected_red: rep.expected_red_count,
-                                defect: rep.defect_count,
-                            };
-                            c_ok = r.counts() == Some(rc);
-                            v_ok = dec.verdict.as_str() == r.verdict;
-                            if !d_ok {
-                                probs.push(format!("digest mismatch for `{lid}`"));
-                            }
-                            if !c_ok {
-                                probs.push("counts disagree with report".into());
-                            }
-                            if !v_ok {
-                                probs.push(format!("verdict mismatch: {:?}", dec.reasons));
-                            }
-                            lane = Some(lid);
-                        }
-                    }
-                }
-            }
-        }
-    }
-    let ok = provided && parsed && d_ok && criteria_ok && c_ok && v_ok && l_ok && probs.is_empty();
-    let payload = json!({
-        "report_provided": provided, "report_parsed": parsed, "report_lane": lane,
-        "criteria_match": criteria_ok, "report_sha256": sha, "digest_matches": d_ok, "counts_match": c_ok,
-        "record_verdict": verdict, "verdict_matches": v_ok, "lanes_cited_ok": l_ok, "problems": probs
-    });
-    emit_json(out, ok, &payload)
+/// Keep the diagnostics from every completed step if a later input fails.
+#[derive(Default, Serialize)]
+struct ReportCheck {
+    report_provided: bool,
+    report_parsed: bool,
+    report_lane: Option<String>,
+    criteria_match: bool,
+    report_sha256: Option<String>,
+    digest_matches: bool,
+    counts_match: bool,
+    record_verdict: String,
+    verdict_matches: bool,
+    lanes_cited_ok: bool,
+    problems: Vec<String>,
 }
 
-fn cli_verify_record(repo: &Path, rec: &str, out: &str) -> (i32, String, String) {
-    let Ok(text) = fs::read_to_string(repo_file(repo, rec)) else {
-        return (3, String::new(), format!("cannot read record `{rec}`\n"));
-    };
-    let (gate, check, date_ok, verdict_ok, counts_ok, probs) = match parse_gate_record(&text) {
+impl ReportCheck {
+    fn verify(
+        &mut self,
+        text: &str,
+        report: Option<&str>,
+        criteria: Option<&str>,
+    ) -> Result<(), String> {
+        let r = parse_gate_record(text)?;
+        self.lanes_cited_ok = r.lanes_cited_ok();
+        if !self.lanes_cited_ok {
+            self.problems
+                .push("CI run_id or reference lanes incomplete".into());
+        }
+        self.record_verdict.clone_from(&r.verdict);
+        let path = report.ok_or("no week-one report provided")?;
+        let bytes = fs::read(path).map_err(|e| format!("cannot read report: {e}"))?;
+        self.report_provided = true;
+        self.report_sha256 = Some(format!("sha256:{}", sha256_hex(&bytes)));
+        let rep: Week1Report =
+            serde_json::from_slice(&bytes).map_err(|e| format!("invalid Week1Report JSON: {e}"))?;
+        let inv = criteria
+            .map_or_else(CriterionInventory::load_builtin, |p| {
+                CriterionInventory::load_from_path(Path::new(p))
+            })
+            .map_err(|e| format!("invalid criteria inventory: {e}"))?;
+        self.report_parsed = true;
+        // Retiring a marker changes the expected counts. Bind the same inventory
+        // to both the report and the original filing before comparing verdicts.
+        let digest = inv.digest_sha256();
+        self.criteria_match = rep.integrity.criteria_digest_sha256 == digest
+            && r.inputs.contains(&format!("sha256:{digest}"));
+        let decision = evaluate_harn1(&rep, &inv);
+        self.counts_match = r.counts() == Some(RecordCounts::from_report(&rep));
+        let lane = rep.host_lane.lane_id;
+        self.digest_matches = r.execution.lanes.contains(&format!("lane-{lane}"))
+            && r.lane_report_digest(&lane) == self.report_sha256.as_deref();
+        self.verdict_matches = decision.verdict.as_str() == r.verdict;
+        if !self.criteria_match {
+            self.problems
+                .push("criteria digest differs from report or filed inputs".into());
+        }
+        if !self.digest_matches {
+            self.problems.push(format!("digest mismatch for `{lane}`"));
+        }
+        if !self.counts_match {
+            self.problems.push("counts disagree with report".into());
+        }
+        if !self.verdict_matches {
+            self.problems
+                .push(format!("verdict mismatch: {:?}", decision.reasons));
+        }
+        self.report_lane = Some(lane);
+        Ok(())
+    }
+}
+
+fn cli_verify_record(text: &str, repo: &Path, out: &str) -> (i32, String, String) {
+    let (gate, check, date_ok, verdict_ok, counts_ok, probs) = match parse_gate_record(text) {
         Err(e) => (String::new(), String::new(), false, false, false, vec![e]),
         Ok(r) => {
             let mut p = validate_gate_record(&r, Some(repo));
@@ -626,9 +586,7 @@ fn cli_verify_record(repo: &Path, rec: &str, out: &str) -> (i32, String, String)
             if !d_ok {
                 p.push(format!("date `{}` exceeds `{CUTOFF_DATE}`", r.date));
             }
-            let c_ok = r
-                .counts()
-                .is_some_and(|c| c.genuine_pass + c.expected_red + c.defect == c.denominator);
+            let c_ok = r.counts_ok();
             let v_ok = r.verdict == "Pass" || r.verdict == "Fail";
             (r.gate, r.check, d_ok, v_ok, c_ok, p)
         }
@@ -642,12 +600,9 @@ fn cli_verify_record(repo: &Path, rec: &str, out: &str) -> (i32, String, String)
     )
 }
 
-fn cli_verify_use(repo: &Path, use_rel: &str, rec: &str, out: &str) -> (i32, String, String) {
-    let Ok(text) = fs::read_to_string(repo_file(repo, use_rel)) else {
-        return (3, String::new(), format!("cannot read use `{use_rel}`\n"));
-    };
+fn cli_verify_use(text: &str, rec: &str, out: &str) -> (i32, String, String) {
     let expected = rec.replace('\\', "/");
-    let (consumer, gate, req_pass, cites, probs) = match parse_gate_use(&text) {
+    let (consumer, gate, req_pass, cites, probs) = match parse_gate_use(text) {
         Err(e) => (String::new(), String::new(), false, false, vec![e]),
         Ok(u) => {
             let p = validate_bd0012_use(&u, &expected);

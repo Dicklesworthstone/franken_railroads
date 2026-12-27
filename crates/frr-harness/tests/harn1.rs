@@ -491,8 +491,134 @@ fn report_verification_binds_both_inventory_digests() {
         assert_eq!(result["criteria_match"], expected, "{case}: {result}");
         eprintln!("harn1 {case}: criteria_match={expected} rc={rc}");
     }
+    // The digest can be present even if the corresponding lane wasn't run.
+    // Both bindings must hold independently.
+    filing["inputs"].as_array_mut().unwrap()[0] =
+        toml::Value::String(format!("sha256:{file_digest}"));
+    filing["scope"]["Lane"] = toml::Value::String("single-lane".into());
+    let other = if lane == "x86_64_linux_sha256" {
+        REFERENCE_LANES[1]
+    } else {
+        REFERENCE_LANES[0]
+    };
+    filing["execution"]["lanes"] = toml::Value::Array(vec![toml::Value::String(other.into())]);
+    fs::write(
+        path("fixture.md"),
+        format!("+++\n{}+++\n", toml::to_string(&filing).unwrap()),
+    )
+    .unwrap();
+    assert_eq!(run_cli_args(&args).0, 2);
+    let result: serde_json::Value =
+        serde_json::from_slice(&fs::read(path("result.json")).unwrap()).unwrap();
+    for key in [
+        "criteria_match",
+        "counts_match",
+        "verdict_matches",
+        "lanes_cited_ok",
+    ] {
+        assert_eq!(result[key], true, "{key}: {result}");
+    }
+    assert_eq!(result["digest_matches"], false, "uncited lane: {result}");
     args.extend(["--criteria".into(), path("input.toml")]);
     assert_eq!(run_cli_args(&args).0, 2);
     args.truncate(args.len() - 3);
     assert_eq!(run_cli_args(&args).0, 2);
+}
+
+#[test]
+fn each_reference_lane_needs_its_own_digest() {
+    let mut r = parse_gate_record(&load_filed_record()).unwrap();
+    r.execution.lanes = vec![REFERENCE_LANES[0].into()];
+    assert!(!r.lanes_cited_ok(), "two-lane scope missing a lane");
+    r.scope.insert("Lane".into(), "non-single-lane".into());
+    assert!(!r.lanes_cited_ok(), "substring is not a declaration");
+    r.scope.insert("Lane".into(), "single-lane".into());
+    assert!(r.lanes_cited_ok());
+    r.evidence.x86_64_linux_sha256 = None;
+    assert!(!r.lanes_cited_ok(), "other lane's digest can't stand in");
+    r.execution.lanes[0] = REFERENCE_LANES[1].into();
+    assert!(r.lanes_cited_ok());
+    r.execution.lanes.push(REFERENCE_LANES[1].into());
+    assert!(!r.lanes_cited_ok(), "duplicate lanes");
+    r.scope.clear();
+    assert!(!r.lanes_cited_ok(), "two copies aren't two lanes");
+    eprintln!("verified explicit single-lane scope and per-lane report digests");
+}
+
+#[test]
+fn measured_counts_reject_duplicates_and_overflow() {
+    let mut r = parse_gate_record(&load_filed_record()).unwrap();
+    let mut row = r
+        .measured
+        .iter()
+        .find(|m| m.name == "GenuinePass")
+        .unwrap()
+        .clone();
+    row.value = "0".into();
+    r.measured.push(row);
+    assert_eq!(r.counts(), None);
+    assert!(
+        validate_gate_record(&r, None)
+            .iter()
+            .any(|p| p.contains("counts"))
+    );
+    r.measured.pop().unwrap();
+    // A wrapping sum would equal the denominator even though no count is credible.
+    for m in &mut r.measured {
+        match m.name.as_str() {
+            "GenuinePass" => m.value = usize::MAX.to_string(),
+            "ExpectedRed" => m.value = (r.denominator.count + 1).to_string(),
+            _ => {}
+        }
+    }
+    let errors = validate_gate_record(&r, None);
+    assert_eq!(errors, ["missing or inconsistent measured counts"]);
+    let mut report = live_week1_report().clone();
+    report.genuine_pass_count = usize::MAX;
+    report.expected_red_count = report.denominator + 1;
+    let d = evaluate_harn1(&report, &CriterionInventory::load_builtin().unwrap());
+    assert_eq!(d.verdict, Harn1Verdict::Fail);
+    assert!(d.reasons.iter().any(|p| p.contains("count summary")));
+    eprintln!("rejected duplicate measurements and overflowing receipt and report totals");
+}
+
+#[test]
+fn cutoff_requires_a_real_canonical_calendar_date() {
+    for bad in [
+        "2026-02-29",
+        "1900-02-29",
+        "2024-04-31",
+        "2026-+2-01",
+        "2026-1-001",
+        "20é6-01-01",
+    ] {
+        assert!(!is_dated_by_cutoff(bad), "accepted {bad}");
+    }
+    assert!(is_dated_by_cutoff("2000-02-29"));
+    eprintln!("checked canonical month widths and leap days including century exceptions");
+}
+
+#[test]
+fn harn1_arguments_fail_before_input_or_output() {
+    use frr_harness::harn1::run_cli_args;
+    for invalid in [
+        "verify-report --out a --out b",
+        "verify-report --out a --criteria",
+        "verify-report --report --out a",
+        "verify-record --out a --criteria c",
+        "verify-use --use a --use b --out c",
+        "verify-use --out a --report b",
+        "verify-record --out a --unknown b",
+        "verify-record",
+    ] {
+        let args: Vec<_> = invalid.split_whitespace().map(str::to_owned).collect();
+        let (rc, stdout, err) = run_cli_args(&args);
+        assert_eq!(rc, 2, "{invalid}: {err}");
+        assert!(
+            stdout.is_empty()
+                && (err.contains("invalid or repeated") || err.contains("missing --out")),
+            "{invalid}: {err}"
+        );
+    }
+    eprintln!("rejected duplicate, dangling, missing, unknown and cross-command inputs");
 }
