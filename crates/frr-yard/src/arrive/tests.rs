@@ -289,3 +289,95 @@ fn concurrent_offers_cannot_share_cars_or_reuse_an_arrived_run() {
         "exact retries, overlapping offers, moved cars and simultaneous ownership of one run checked"
     );
 }
+
+#[test]
+fn opening_consist_uses_the_live_inspection_path() {
+    let mut before = state(hump());
+    let mut facts = Inputs::default();
+    let train = facts.add(&mut before, 1, &[(15, 18_000), (3, 20_000)]);
+    let row = OpeningTrain {
+        track: track(1),
+        inbound: before.approach[&train].clone(),
+        lengths_mm: vec![18_000, 20_000],
+    };
+    let assigned = facts.reserve(&mut before, train, row.track, 401);
+    let (live, output) = transition(&before, &facts, at(0), &assigned).unwrap();
+    let (loaded, opening) = load_opening(
+        hump(),
+        9,
+        0x1234_5678_90ab_cdef,
+        0,
+        at(0),
+        std::slice::from_ref(&row),
+    )
+    .unwrap();
+    assert_eq!(loaded, live);
+    assert_eq!(opening.schedule, output.schedule);
+    assert_eq!(opening.cars, output.cars);
+    assert!(matches!(output.obs.first(), Some(YardObs::Received { .. })));
+    assert_eq!(&opening.obs[..], &output.obs[1..]);
+    let (key, event) = completion(&opening);
+    let (next, _) = transition(&loaded, &facts, key, &event).unwrap();
+    assert_eq!(
+        next.queue(&Stage::AwaitSort).unwrap().front(),
+        Some(&QueueItem::Train(train))
+    );
+    eprintln!(
+        "opening order, lengths, visit clocks and inspection timing match a committed arrival, with no invented grant"
+    );
+}
+
+#[test]
+fn invalid_opening_rows_cannot_install_partial_occupancy() {
+    let mut before = state(hump());
+    let train = Inputs::default().add(&mut before, 1, &[(1, 18_000), (2, 18_000)]);
+    let row = OpeningTrain {
+        track: track(1),
+        inbound: before.approach[&train].clone(),
+        lengths_mm: vec![18_000; 2],
+    };
+    let reject = |rows: &[OpeningTrain]| load_opening(hump(), 1, 42, 0, at(0), rows).unwrap_err();
+    let one = |r: &OpeningTrain| reject(std::slice::from_ref(r));
+    assert_eq!(reject(&[row.clone(), row.clone()]), YardFault::InvalidState);
+    let mut wrong = row.clone();
+    wrong.inbound.cars.reverse();
+    assert_eq!(one(&wrong), YardFault::InvalidConsist { train });
+    for lengths_mm in [vec![1], vec![1, 0]] {
+        assert_eq!(
+            one(&OpeningTrain {
+                lengths_mm,
+                ..row.clone()
+            }),
+            YardFault::InvalidConsist { train }
+        );
+    }
+    for (lengths_mm, fault) in [
+        (
+            vec![3_500_000, 1],
+            YardFault::OverCapacity {
+                track: row.track,
+                by_mm: 1,
+            },
+        ),
+        (vec![u64::MAX, 1], YardFault::LimitExceeded),
+    ] {
+        assert_eq!(
+            one(&OpeningTrain {
+                lengths_mm,
+                ..row.clone()
+            }),
+            fault
+        );
+    }
+    assert_eq!(
+        one(&OpeningTrain {
+            track: track(9),
+            ..row.clone()
+        }),
+        YardFault::UnknownTrack(track(9))
+    );
+    assert!(load_opening(hump(), 1, 42, 0, at(0), &[row]).is_ok());
+    eprintln!(
+        "rejected duplicate tracks, changed car order, missing and invalid lengths, overfull and non-receiving slots"
+    );
+}

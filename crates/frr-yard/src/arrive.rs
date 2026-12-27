@@ -96,11 +96,6 @@ pub(crate) fn assign(
     out: &mut YardOutputs,
 ) -> Result<(), YardFault> {
     let missing = YardFault::MissingReservation { train };
-    let spec = state
-        .layout
-        .tracks()
-        .find(|t| t.id == track)
-        .ok_or(YardFault::UnknownTrack(track))?;
     let index = state.track_slot(track)?;
     let Some((named, grant)) = reservation(state, input, train)? else {
         return Err(missing);
@@ -118,7 +113,95 @@ pub(crate) fn assign(
     {
         return Err(missing);
     }
-    let (length, lengths) = inbound_lengths(state, input, train)?;
+    let lengths = inbound_lengths(state, input, train)?;
+    occupy(state, at.t, train, track, lengths, out)?;
+    out.obs.push(YardObs::Received {
+        train,
+        track,
+        grant,
+    });
+    inspect::dispatch(state, at, out)
+}
+
+/// A receiving track occupied at the opening instant, before the first
+/// operating event. The car order and its per-car lengths come from sealed
+/// setup rows. In-service arrivals still need a live receiving grant.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OpeningTrain {
+    pub track: TrackId,
+    pub inbound: Inbound,
+    pub lengths_mm: Vec<u64>,
+}
+
+/// Decode the opening snapshot atomically. Start inspection in declared
+/// order with the normal visit law, without minting any reservation or
+/// reporting a grant at an event that never occurred.
+pub fn load_opening(
+    layout: YardSpec,
+    version: u32,
+    world: u64,
+    shift: u8,
+    at: EventKey,
+    occupants: &[OpeningTrain],
+) -> Result<(YardState, YardOutputs), YardFault> {
+    let mut state =
+        YardState::new(layout, version, world, shift).map_err(|_| YardFault::InvalidState)?;
+    state.check_phase(at)?;
+    let mut out = YardOutputs::default();
+    for row in occupants {
+        let train = row.inbound.consist.train;
+        if !state.layout.receiving.iter().any(|t| t.id == row.track) {
+            return Err(YardFault::UnknownTrack(row.track));
+        }
+        let slot = state.track_slot(row.track)?;
+        if !state.tracks[slot].cars.is_empty() {
+            return Err(YardFault::InvalidState);
+        }
+        let cars = &row.inbound.cars;
+        if cars.len() != row.lengths_mm.len()
+            || row.lengths_mm.contains(&0)
+            || Blake3::hash(
+                &cars
+                    .iter()
+                    .flat_map(|car| car.to_bytes())
+                    .collect::<Vec<_>>(),
+            ) != row.inbound.consist.digest
+        {
+            return Err(YardFault::InvalidConsist { train });
+        }
+        let length = row
+            .lengths_mm
+            .iter()
+            .try_fold(0_u64, |total, &mm| total.checked_add(mm))
+            .ok_or(YardFault::LimitExceeded)?;
+        state.offer(row.inbound.clone())?;
+        occupy(
+            &mut state,
+            at.t,
+            train,
+            row.track,
+            (length, row.lengths_mm.clone()),
+            &mut out,
+        )?;
+    }
+    inspect::dispatch(&mut state, at, &mut out)?;
+    Ok((state, out))
+}
+
+fn occupy(
+    state: &mut YardState,
+    arrival: Tick,
+    train: EntityKey,
+    track: TrackId,
+    (length, lengths): (u64, Vec<u64>),
+    out: &mut YardOutputs,
+) -> Result<(), YardFault> {
+    let spec = state
+        .layout
+        .tracks()
+        .find(|t| t.id == track)
+        .ok_or(YardFault::UnknownTrack(track))?;
+    let index = state.track_slot(track)?;
     if length > spec.clear_mm {
         return Err(YardFault::OverCapacity {
             track,
@@ -145,7 +228,7 @@ pub(crate) fn assign(
         let ordinal = state.next_visit(car)?;
         state
             .visits
-            .insert(car, VisitDwell::new(car, state.spec, ordinal, at.t));
+            .insert(car, VisitDwell::new(car, state.spec, ordinal, arrival));
         out.cars.push((car, CarMove::ToTrack(track)));
     }
     let dest = &mut state.tracks[index];
@@ -166,16 +249,10 @@ pub(crate) fn assign(
         cars: n,
         used_mm: length,
     });
-    out.obs.push(YardObs::Received {
-        train,
-        track,
-        grant,
-    });
     state.edit_queue(Stage::AwaitInspect, out, |q| {
         q.push_back(QueueItem::Train(train));
         Ok(())
-    })?;
-    inspect::dispatch(state, at, out)
+    })
 }
 
 #[cfg(test)]
