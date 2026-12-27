@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use frr_core::Blake3;
-use frr_regime::{LawVersionId, RegisterArchive, RegisterReadError};
+use frr_regime::{RegisterArchive, RegisterReadError};
 use frr_verbs::{
     grammar::{Input, Readiness},
     registry::VerbEntry,
@@ -16,7 +16,7 @@ use crate::{
 };
 
 enum Request<'a> {
-    Show(LawVersionId),
+    Show(u32),
     Branch(&'a str),
 }
 
@@ -32,7 +32,15 @@ fn query(
     let root = blobs.unwrap_or_else(|| path.with_file_name("blobs"));
     let read = |digest: Blake3| std::fs::read(root.join(digest.to_string())).ok();
     let result = match request {
-        Request::Show(id) => json!(register.show(id, read)?),
+        Request::Show(number) => {
+            // The selector names an admitted law. Only the register supplies the key.
+            let law = register
+                .rows()
+                .laws()
+                .find(|law| law.id.get() == number)
+                .ok_or(RegisterReadError::UnknownRow)?;
+            json!(register.show(law.id, read)?)
+        }
         Request::Branch(card) => json!(register.branch(card, read)?),
     };
     Ok(
@@ -143,7 +151,7 @@ pub(crate) fn local(input: &Input<'_>, cwd: &Path) -> Option<Emit> {
                 key.parse::<u32>()
                     .ok()
                     .filter(|v| v.to_string() == key)
-                    .map(|id| Request::Show(LawVersionId::new_checked(id)))
+                    .map(Request::Show)
             } else {
                 Some(Request::Branch(key))
             };

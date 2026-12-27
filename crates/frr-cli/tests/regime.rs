@@ -85,6 +85,7 @@ fn regime_show_exit_codes() {
     assert_eq!(env["data"]["synthetic"], true);
     assert_eq!(env["data"]["served"], true);
     let view = &env["data"]["result"];
+    assert_eq!(view["id"], 1144);
     assert_eq!(view["status"], "InForce");
     let action = &view["actions"][0];
     assert_eq!(action["kind"], "ProposedRepeal");
@@ -100,11 +101,22 @@ fn regime_show_exit_codes() {
     assert_ne!(history[0]["row_digest"], history[1]["row_digest"]);
     assert_eq!(history[0]["snapshots"].as_array().unwrap().len(), 1);
     let vacated = show("1145", 0);
+    assert_eq!(vacated["data"]["result"]["id"], 1145);
     assert_eq!(
         vacated["data"]["result"]["status"]["Vacated"]["remand"]["Pending"]["docket"],
         "24-1811"
     );
-    for bad in ["1146", "unknown", "-1", "4294967296"] {
+    // 788 is a docket in the same archive. Row positions and docket IDs
+    // are never law versions, even if no snapshots can be read.
+    for absent in ["0", "1", "788", "1146", "4294967295"] {
+        let env = run(
+            "show",
+            &["--register", REGISTER, "--row", absent, "--blobs", REGISTER],
+            2,
+        );
+        assert_eq!(env["data"]["detail"], "unknown law version", "{absent}");
+    }
+    for bad in ["unknown", "-1", "01144", "+1144", "4294967296"] {
         show(bad, 2);
     }
     run("show", &["--register", REGISTER], 2);
