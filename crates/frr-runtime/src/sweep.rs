@@ -1089,8 +1089,29 @@ impl<S: SweepStore> Pool<S> {
         cx: &Cx,
         shared: &Shared<S>,
         world: &SweepWorld,
-    ) -> Result<AdmittedTicket, SweepError> {
+        wait: bool,
+    ) -> Result<Option<AdmittedTicket>, SweepError> {
         poll_fn(|task| {
+            // A partial team will dispatch immediately. Keeping its waker
+            // here would notify an unrelated future after the probe ends.
+            let busy = |state: &mut PoolState<S>| {
+                if !wait {
+                    return Poll::Ready(Ok(None));
+                }
+                // The RT-1 plant only bypasses a shared worker denial.
+                #[cfg(any(
+                    feature = "mut-sweep-inline-on-deny",
+                    feature = "mut-rt1-inline-fallback"
+                ))]
+                if !matches!(shared.mode, SweepMode::ScopedCpu(_))
+                    && (cfg!(feature = "mut-sweep-inline-on-deny")
+                        || state.live_workers >= state.admitter.config().sweep_worker_pool_cap)
+                {
+                    return Poll::Ready(Ok(None));
+                }
+                register(&mut state.waiters, task.waker());
+                Poll::Pending
+            };
             let mut state = locked(&self.state);
             let mut job = locked(&shared.state);
             if shared.cancel.load(Ordering::SeqCst) || cx.is_cancel_requested() {
@@ -1105,8 +1126,7 @@ impl<S: SweepStore> Pool<S> {
                     .checked_add(world.working_bytes)
                     .is_none_or(|n| n > shared.plan.limits.working_bytes)
             {
-                register(&mut state.waiters, task.waker());
-                return Poll::Pending;
+                return busy(&mut state);
             }
             let mut request = shared.plan.request.clone();
             request.idem_key = scoped_key(
@@ -1132,8 +1152,7 @@ impl<S: SweepStore> Pool<S> {
                         )
                         && state.live_workers > 0;
                     if retry_on_retirement {
-                        register(&mut state.waiters, task.waker());
-                        return Poll::Pending;
+                        return busy(&mut state);
                     }
                     return Poll::Ready(Err(SweepError::Admission(error)));
                 }
@@ -1162,7 +1181,7 @@ impl<S: SweepStore> Pool<S> {
             if job.progress.phase == SweepPhase::Queued {
                 job.progress.phase = SweepPhase::Running;
             }
-            Poll::Ready(Ok(ticket))
+            Poll::Ready(Ok(Some(ticket)))
         })
         .await
     }
@@ -1309,115 +1328,6 @@ impl<S: SweepStore> Pool<S> {
         }
     }
 
-    async fn map_world<R>(
-        self: Arc<Self>,
-        cx: Cx,
-        shared: Arc<Shared<S>>,
-        world: SweepWorld,
-        runner: Arc<R>,
-    ) -> Outcome<Vec<WorldResult>, SweepError>
-    where
-        R: WorldRunner + Send + Sync + 'static,
-    {
-        #[cfg(any(
-            feature = "mut-sweep-inline-on-deny",
-            feature = "mut-rt1-inline-fallback"
-        ))]
-        let admission = {
-            let mut admission = std::pin::pin!(self.acquire(&cx, &shared, &world));
-            let first =
-                poll_fn(|task| Poll::Ready(std::future::Future::poll(admission.as_mut(), task)))
-                    .await;
-            match first {
-                Poll::Ready(result) => result,
-                // The RT-1 plant bypasses a shared worker denial, not the
-                // separate per-job working-byte wait.
-                #[cfg(feature = "mut-rt1-inline-fallback")]
-                Poll::Pending
-                    if {
-                        let state = locked(&self.state);
-                        state.live_workers < state.admitter.config().sweep_worker_pool_cap
-                    } =>
-                {
-                    admission.await
-                }
-                Poll::Pending => {
-                    #[cfg(feature = "mut-sweep-inline-on-deny")]
-                    eprintln!("MUTANT_ACTIVATED: mut-sweep-inline-on-deny");
-                    #[cfg(feature = "mut-rt1-inline-fallback")]
-                    eprintln!("MUTANT_ACTIVATED: mut-rt1-inline-fallback");
-                    return match self.run_world(
-                        || cx.is_cancel_requested(),
-                        &shared,
-                        &world,
-                        runner.as_ref(),
-                        &Mutex::new(None),
-                    ) {
-                        Ok(row) => Outcome::Ok(vec![row]),
-                        Err(error) => Outcome::Err(error),
-                    };
-                }
-            }
-        };
-        #[cfg(not(any(
-            feature = "mut-sweep-inline-on-deny",
-            feature = "mut-rt1-inline-fallback"
-        )))]
-        let admission = self.acquire(&cx, &shared, &world).await;
-        let ticket = match admission {
-            Ok(ticket) => ticket,
-            Err(error) => {
-                let waiters = {
-                    let mut state = locked(&self.state);
-                    let mut job = locked(&shared.state);
-                    remember_failure(&mut job, &error);
-                    shared.cancel.store(true, Ordering::SeqCst);
-                    std::mem::take(&mut state.waiters)
-                };
-                wake(waiters);
-                return Outcome::Err(error);
-            }
-        };
-        let in_flight = Arc::new(Mutex::new(None));
-        let child_mask = RegionCeiling::from_effective(cx.capabilities());
-        let checked = verify_child_mask_at_boundary(
-            RegionKind::Sweep,
-            VerificationPoint::Dispatch,
-            child_mask,
-        )
-        .map_err(|e| SweepError::Runtime(e.to_string()));
-        let result = if let Err(error) = checked {
-            Err(error)
-        } else {
-            let pool = Arc::clone(&self);
-            let owned = Arc::clone(&shared);
-            let input = world.clone();
-            let owned_grant = Arc::clone(&in_flight);
-            let worker_cx = cx.restrict::<SweepRegionCaps>();
-            match worker_cx.spawn_blocking_drained(move |cx| {
-                pool.run_world(
-                    || cx.is_cancel_requested(),
-                    &owned,
-                    &input,
-                    runner.as_ref(),
-                    &owned_grant,
-                )
-            }) {
-                Ok(mut worker) => match worker.join().await {
-                    Ok(result) => result,
-                    Err(error) => Err(SweepError::Runtime(format!(
-                        "world worker retired: {error:?}"
-                    ))),
-                },
-                Err(error) => Err(SweepError::Runtime(format!("world dispatch: {error:?}"))),
-            }
-        };
-        match self.retire(&shared, &world, ticket, &in_flight, result) {
-            Ok(row) => Outcome::Ok(vec![row]),
-            Err(error) => Outcome::Err(error),
-        }
-    }
-
     fn retire(
         self: &Arc<Self>,
         shared: &Arc<Shared<S>>,
@@ -1514,17 +1424,15 @@ impl<S: SweepStore> Pool<S> {
         result
     }
 
-    /// The joining worker owns the first ticket and computes that world.
-    /// Lend the remaining inputs to at most N-1 siblings. Each owns exactly
-    /// one permit until the whole blocking scope has retired.
-    fn run_team<R: WorldRunner + Sync>(
+    /// The joining worker computes the first world. Only scoped sweeps
+    /// lend work to other cores, even with a one-permit scoped allocation.
+    fn run_batch<R: WorldRunner + Sync>(
         &self,
         cx: &Cx<SweepRegionCaps>,
         shared: &Shared<S>,
         members: &[TeamMember],
         runner: &R,
     ) -> Result<(), SweepError> {
-        let started = self.clock.mark();
         let run = |member: &TeamMember, interrupted: &dyn Fn() -> bool| {
             let result = self.run_world(interrupted, shared, &member.world, runner, &member.grant);
             if result.is_err() {
@@ -1532,6 +1440,12 @@ impl<S: SweepStore> Pool<S> {
             }
             *locked(&member.result) = Some(result);
         };
+        if !matches!(shared.mode, SweepMode::ScopedCpu(_)) {
+            debug_assert_eq!(members.len(), 1);
+            run(&members[0], &|| cx.is_cancel_requested());
+            return Ok(());
+        }
+        let started = self.clock.mark();
         let cap = members.len();
         let failed =
             |e: asupersync::cx::ScopedCpuError| SweepError::Runtime(format!("scoped CPU: {e:?}"));
@@ -1555,7 +1469,7 @@ impl<S: SweepStore> Pool<S> {
         result.map_err(failed)?
     }
 
-    async fn map_team<R: WorldRunner + Send + Sync + 'static>(
+    async fn map_worlds<R: WorldRunner + Send + Sync + 'static>(
         self: Arc<Self>,
         cx: Cx,
         shared: Arc<Shared<S>>,
@@ -1570,30 +1484,55 @@ impl<S: SweepStore> Pool<S> {
             return Outcome::Err(SweepError::Runtime(error.to_string()));
         }
         let mut rows = Vec::with_capacity(range.len());
+        // A byte-limited team may admit just one world at a time. Reuse
+        // ticket storage and size the next batch from the one just admitted.
+        let mut tickets = Vec::with_capacity(range.len());
+        let mut width = range.len();
         while !range.is_empty() {
-            let mut tickets = Vec::new();
-            let mut members = Vec::new();
+            let mut members = Vec::with_capacity(width);
             let mut failure = None;
             // Only wait for the first permit. Never block a partial team on
             // another sweep holding the remaining permits or byte credit.
             while !range.is_empty() {
                 let world = &shared.plan.worlds[range.start];
-                let mut admission = std::pin::pin!(self.acquire(&cx, &shared, world));
-                let next =
-                    poll_fn(
-                        |task| match std::future::Future::poll(admission.as_mut(), task) {
-                            Poll::Pending if !tickets.is_empty() => Poll::Ready(None),
-                            other => other.map(Some),
-                        },
-                    )
-                    .await;
-                match next {
-                    None => break,
-                    Some(Err(error)) => {
+                match self.acquire(&cx, &shared, world, tickets.is_empty()).await {
+                    Ok(Some(ticket)) => tickets.push(ticket),
+                    #[cfg(any(
+                        feature = "mut-sweep-inline-on-deny",
+                        feature = "mut-rt1-inline-fallback"
+                    ))]
+                    Ok(None) if tickets.is_empty() => {
+                        #[cfg(feature = "mut-sweep-inline-on-deny")]
+                        eprintln!("MUTANT_ACTIVATED: mut-sweep-inline-on-deny");
+                        #[cfg(feature = "mut-rt1-inline-fallback")]
+                        eprintln!("MUTANT_ACTIVATED: mut-rt1-inline-fallback");
+                        return match self.run_world(
+                            || cx.is_cancel_requested(),
+                            &shared,
+                            world,
+                            runner.as_ref(),
+                            &Mutex::new(None),
+                        ) {
+                            Ok(row) => Outcome::Ok(vec![row]),
+                            Err(error) => Outcome::Err(error),
+                        };
+                    }
+                    Ok(None) => break,
+                    Err(error) => {
+                        // A first-ticket denial has no retirement to cancel
+                        // sibling mappers or wake blocked admissions.
+                        if tickets.is_empty() {
+                            let mut state = locked(&self.state);
+                            remember_failure(&mut locked(&shared.state), &error);
+                            shared.cancel.store(true, Ordering::SeqCst);
+                            let waiters = std::mem::take(&mut state.waiters);
+                            drop(state);
+                            wake(waiters);
+                            return Outcome::Err(error);
+                        }
                         failure = Some(error);
                         break;
                     }
-                    Some(Ok(ticket)) => tickets.push(ticket),
                 }
                 members.push(TeamMember {
                     world: world.clone(),
@@ -1602,6 +1541,7 @@ impl<S: SweepStore> Pool<S> {
                 });
                 range.start += 1;
             }
+            width = members.len().min(range.len());
             let members = Arc::new(members);
             if failure.is_none() {
                 let inputs = Arc::clone(&members);
@@ -1611,19 +1551,30 @@ impl<S: SweepStore> Pool<S> {
                 let worker = cx
                     .restrict::<SweepRegionCaps>()
                     .spawn_blocking_drained(move |cx| {
-                        pool.run_team(&cx, &owned, &inputs, runner.as_ref())
+                        pool.run_batch(&cx, &owned, &inputs, runner.as_ref())
                     });
+                let team = matches!(shared.mode, SweepMode::ScopedCpu(_));
+                let retired = if team {
+                    "team retired"
+                } else {
+                    "world worker retired"
+                };
+                let dispatch = if team {
+                    "team dispatch"
+                } else {
+                    "world dispatch"
+                };
                 failure = match worker {
                     Ok(mut worker) => match worker.join().await {
                         Ok(result) => result.err(),
-                        Err(error) => Some(SweepError::Runtime(format!("team retired: {error:?}"))),
+                        Err(error) => Some(SweepError::Runtime(format!("{retired}: {error:?}"))),
                     },
-                    Err(error) => Some(SweepError::Runtime(format!("team dispatch: {error:?}"))),
+                    Err(error) => Some(SweepError::Runtime(format!("{dispatch}: {error:?}"))),
                 };
             }
             // Even a panic, failed spawn or invalid second ticket must retire
             // every member, including any indeterminate in-flight grant.
-            for (member, ticket) in members.iter().zip(tickets) {
+            for (member, ticket) in members.iter().zip(tickets.drain(..)) {
                 let result = locked(&member.result)
                     .take()
                     .unwrap_or_else(|| Err(failure.clone().unwrap_or(SweepError::Cancelled)));
@@ -1687,15 +1638,8 @@ impl<S: SweepStore> Pool<S> {
                     let pool = Arc::clone(&pool);
                     let shared = Arc::clone(&maps);
                     let runner = Arc::clone(&runner);
-                    async move {
-                        if matches!(shared.mode, SweepMode::ScopedCpu(_)) {
-                            let end = (start + chunk).min(shared.plan.worlds.len());
-                            pool.map_team(cx, shared, start..end, runner).await
-                        } else {
-                            let world = shared.plan.worlds[start].clone();
-                            pool.map_world(cx, shared, world, runner).await
-                        }
-                    }
+                    let end = start.saturating_add(chunk).min(shared.plan.worlds.len());
+                    pool.map_worlds(cx, shared, start..end, runner)
                 },
                 |mut left, mut right| {
                     left.append(&mut right);

@@ -1538,6 +1538,61 @@ fn draining_readable_after_timeout() {
 }
 
 #[test]
+fn one_worker_preserves_dispatch_mode_and_exact_world_order() {
+    let rt = runtime();
+    let owner = daemon(&rt);
+    let mut batch = plan(938, 3);
+    batch.limits.working_bytes = batch.worlds[0].working_bytes;
+    let mut reference = None;
+    let one = NonZeroUsize::MIN;
+    let two = NonZeroUsize::new(2).unwrap();
+    for (mode, slots) in [
+        (SweepMode::Drained, one),
+        (SweepMode::Offline, one),
+        (SweepMode::ScopedCpu(one), one),
+        // The second worker is available. Only the byte limit prevents
+        // its admission until the first world has retired.
+        (SweepMode::ScopedCpu(two), two),
+    ] {
+        batch.limits.active_worlds = slots;
+        let pool = pool(slots.get());
+        let runner = movement_runner(&batch.worlds);
+        let handle = pool
+            .start_in(&owner, batch.clone(), Arc::clone(&runner), mode)
+            .unwrap();
+        let report = rt.block_on(handle.wait()).unwrap();
+        let progress = &report.progress;
+        let m = progress.measurements;
+        eprintln!("one admitted worker, three worlds, mode {mode:?}: {m:?}");
+        assert_eq!(m.mode, mode);
+        assert_eq!(m.peak_active, 1);
+        assert_eq!(
+            (progress.admitted, progress.finished, progress.active),
+            (3, 3, 0)
+        );
+        assert_eq!(runner.calls.load(Ordering::SeqCst), 9);
+        assert_eq!(pool.byte_accounts().working_bytes, 0);
+        let occupancy = pool.admission_metrics().occupancy;
+        assert_eq!((occupancy.sweep_workers, occupancy.finalizer), (0, 0));
+        if matches!(mode, SweepMode::ScopedCpu(_)) {
+            assert_eq!((m.teams, m.largest_team), (3, 1));
+        } else {
+            assert_eq!((m.teams, m.largest_team, m.team_time_ns), (0, 0, 0));
+        }
+        assert!(matches!(report.receipt, JobReceipt::Complete { .. }));
+        assert_eq!(report.worlds().len(), batch.worlds.len());
+        for (row, spec) in report.worlds().iter().zip(&batch.worlds) {
+            assert_eq!(row.address, spec.address);
+            assert_eq!(row.input_root, spec.input_root);
+            assert_eq!(row.output_root, runner.expected(spec.address));
+            assert_eq!(row.attempts, 6);
+        }
+        let expected = reference.get_or_insert_with(|| report.worlds().to_vec());
+        assert_eq!(report.worlds(), expected.as_slice());
+    }
+}
+
+#[test]
 fn partial_team_admission_failure_retires_every_ticket() {
     let rt = runtime();
     let owner = daemon(&rt);
@@ -1607,6 +1662,12 @@ fn one_pool_budget_across_sweeps() {
             .unwrap();
         second_gate.entered(&second).await;
         assert_eq!((first.progress().active, second.progress().active), (1, 1));
+        // The denied second permit was a probe. Both mappers are busy
+        // executing their first world and neither awaits admission.
+        assert!(
+            locked(&pool.inner.state).waiters.is_empty(),
+            "partial CPU team left a wake-up for its abandoned permit probe"
+        );
         assert_eq!(pool.admission_metrics().occupancy.sweep_workers, 2);
         assert_eq!(pool.byte_accounts().working_bytes, 8192);
         second_gate.release();
@@ -1641,10 +1702,15 @@ fn no_inline_on_cap_denial() {
         let cx = rt
             .handle()
             .request_cx_with_budget(asupersync::Budget::INFINITE);
-        let mut probe = Box::pin(Arc::clone(&pool.inner).map_world(
-            cx,
+        let region = SweepRegion::new(&cx).unwrap();
+        let restricted = {
+            let _guard = region.cx().clone().set_current_restricted();
+            Cx::current().unwrap()
+        };
+        let mut probe = Box::pin(Arc::clone(&pool.inner).map_worlds(
+            restricted,
             Arc::clone(&queued.shared),
-            b.worlds[0].clone(),
+            0..1,
             Arc::clone(&inner),
         ));
         let before = pool.admission_metrics().total_refusals;

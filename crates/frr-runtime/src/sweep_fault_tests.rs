@@ -161,39 +161,48 @@ fn preexisting_reserved_history_refuses_start_before_any_admission_or_runner_cal
 fn panicking_drained_worker_charges_only_its_own_outstanding_slice() {
     let rt = runtime();
     let owner = daemon(&rt);
-    let scenario = plan(902, 1);
-    let run = scenario.run(&scenario.worlds[0]);
-    let cap = scenario.limits.events_per_world;
-    let reserved = scenario.slice_quantum.min(cap);
-    let pool = SweepPool::new(MemoryStore::new(), config(1), cells(), 1_000_000).unwrap();
-    let runner = Arc::new(ObservedRunner::new(true));
-    let handle = pool.start(&owner, scenario, Arc::clone(&runner)).unwrap();
-    let report = rt.block_on(handle.wait()).unwrap();
+    for mode in [
+        SweepMode::Drained,
+        SweepMode::Offline,
+        SweepMode::ScopedCpu(NonZeroUsize::MIN),
+    ] {
+        let scenario = plan(902, 1);
+        let run = scenario.run(&scenario.worlds[0]);
+        let cap = scenario.limits.events_per_world;
+        let reserved = scenario.slice_quantum.min(cap);
+        let pool = SweepPool::new(MemoryStore::new(), config(1), cells(), 1_000_000).unwrap();
+        let runner = Arc::new(ObservedRunner::new(true));
+        let handle = pool
+            .start_in(&owner, scenario, Arc::clone(&runner), mode)
+            .unwrap();
+        let report = rt.block_on(handle.wait()).unwrap();
 
-    assert!(matches!(report.receipt, JobReceipt::Failed { .. }));
-    assert_eq!(runner.calls.load(Ordering::SeqCst), 1);
-    let record = pool.inspect(|store| {
-        SliceLedger::new(cells().slices)
-            .try_load_run(store, run)
-            .unwrap()
-            .unwrap()
-    });
-    assert_eq!(record.consumed_total, reserved);
-    assert_eq!(record.remaining_events, cap - reserved);
-    assert!(matches!(
-        record.status,
-        SliceRunStatus::Failed {
-            consumed_events,
-            indeterminate: true,
-            retained_checkpoint: None,
-            ..
-        } if consumed_events == reserved
-    ));
-    assert_no_world_or_manifest(&pool);
-    assert_eq!(pool.admission_metrics().occupancy.sweep_workers, 0);
-    assert_eq!(pool.admission_metrics().occupancy.finalizer, 0);
-    drop(report);
-    eprintln!("actual drained worker panic fenced and charged its exact owned reservation");
+        assert!(matches!(report.receipt, JobReceipt::Failed { .. }));
+        assert_eq!(runner.calls.load(Ordering::SeqCst), 1);
+        let record = pool.inspect(|store| {
+            SliceLedger::new(cells().slices)
+                .try_load_run(store, run)
+                .unwrap()
+                .unwrap()
+        });
+        assert_eq!(record.consumed_total, reserved);
+        assert_eq!(record.remaining_events, cap - reserved);
+        assert!(matches!(
+            record.status,
+            SliceRunStatus::Failed {
+                consumed_events,
+                indeterminate: true,
+                retained_checkpoint: None,
+                ..
+            } if consumed_events == reserved
+        ));
+        assert_no_world_or_manifest(&pool);
+        assert_eq!(pool.admission_metrics().occupancy.sweep_workers, 0);
+        assert_eq!(pool.admission_metrics().occupancy.finalizer, 0);
+        drop(report);
+        assert_eq!(pool.byte_accounts().working_bytes, 0);
+        eprintln!("{mode:?} worker panic fenced and charged its exact owned reservation");
+    }
 }
 
 #[derive(Clone)]
@@ -326,11 +335,11 @@ fn failed_world_retirement_has_an_owner_and_can_recover_without_an_ownerless_wai
     let cx = rt
         .handle()
         .request_cx_with_budget(asupersync::Budget::INFINITE);
-    let mut acquisition = Box::pin(pool.inner.acquire(
-        &cx,
-        &denied.shared,
-        &denied.shared.plan.worlds[0],
-    ));
+    let mut acquisition =
+        Box::pin(
+            pool.inner
+                .acquire(&cx, &denied.shared, &denied.shared.plan.worlds[0], true),
+        );
     let mut task = Context::from_waker(Waker::noop());
     match Pin::as_mut(&mut acquisition).poll(&mut task) {
         Poll::Ready(Err(SweepError::Admission(_))) => {}
@@ -636,9 +645,8 @@ fn spawn_mapper<S: SweepStore>(
         .unwrap();
     let pool = Arc::clone(&handle.pool);
     let shared = Arc::clone(&handle.shared);
-    let world = shared.plan.worlds[0].clone();
     cx.spawn_in(&cx.scope(), move |cx| async move {
-        pool.map_world(cx, shared, world, runner).await
+        pool.map_worlds(cx, shared, 0..1, runner).await
     })
     .unwrap()
 }
@@ -763,11 +771,11 @@ fn cancellation_audit_failure_still_wakes_a_queued_world_and_drains_its_active_s
         let cx = rt
             .handle()
             .request_cx_with_budget(asupersync::Budget::INFINITE);
-        let mut queued = Box::pin(pool.inner.acquire(
-            &cx,
-            &handle.shared,
-            &handle.shared.plan.worlds[1],
-        ));
+        let mut queued =
+            Box::pin(
+                pool.inner
+                    .acquire(&cx, &handle.shared, &handle.shared.plan.worlds[1], true),
+            );
         let count = Arc::new(CountWake::default());
         let waker = Waker::from(Arc::clone(&count));
         let mut task = Context::from_waker(&waker);
