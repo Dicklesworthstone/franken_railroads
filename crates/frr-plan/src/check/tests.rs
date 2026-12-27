@@ -1062,6 +1062,56 @@ fn rights_endpoint_relation() {
 }
 
 #[test]
+fn rights_shipment_and_operating_endpoints_are_independent() {
+    use frr_net_schema::rights::{EndpointPair, OperatingLeg};
+
+    let mut c = Route::new(2);
+    let origin = c.rights[0].origin;
+    let interchange = c.rights[0].destination;
+    let destination = c.rights[1].destination;
+    let relation = |basis, destination| Restriction::EndpointRelation {
+        basis,
+        origin: origin.point,
+        destination,
+    };
+    let leg = relation(EndpointBasis::OperatingLeg, interchange.point);
+    let freight = relation(EndpointBasis::Shipment, destination.point);
+    c.rights[0].traversals[0].restrictions = vec![leg, freight];
+    rights::expect(
+        &c,
+        Predicate::Access(RightsPredicate::EndpointMapping(EndpointBasis::Shipment)),
+    );
+
+    c.rights[0].shipment = Some((origin, destination));
+    rights::expect(&c, Predicate::Access(RightsPredicate::ShipmentEndpoints));
+    let t = &mut c.rights[0].traversals[0];
+    let mut spec = t.leg.spec().clone();
+    spec.shipment_endpoints = Some(EndpointPair {
+        origin: origin.facility,
+        destination: destination.facility,
+    });
+    t.leg = OperatingLeg::new(spec, t.leg.permission().clone()).unwrap();
+    assert!(walk(&c).is_ok());
+
+    for (index, basis, wrong) in [
+        (0, EndpointBasis::OperatingLeg, destination.point),
+        (1, EndpointBasis::Shipment, interchange.point),
+    ] {
+        let original = std::mem::replace(
+            &mut c.rights[0].traversals[0].restrictions[index],
+            relation(basis, wrong),
+        );
+        rights::expect(
+            &c,
+            Predicate::Access(RightsPredicate::EndpointRelation(basis)),
+        );
+        assert!(matches!(c.graph(), Err(GraphFault::Rights(_))));
+        c.rights[0].traversals[0].restrictions[index] = original;
+    }
+    eprintln!("the first train ends at the interchange, the shipment continues to the second yard");
+}
+
+#[test]
 fn contingent_run_carried() {
     let mut c = Route::new(2);
     let evidence = c.contingent();

@@ -166,7 +166,11 @@ impl RunRights {
         }
     }
 
-    fn restrict(&self, t: &Traversal, restriction: &Restriction) -> Result<(), RightsPredicate> {
+    fn check_restriction(
+        &self,
+        t: &Traversal,
+        restriction: &Restriction,
+    ) -> Result<(), RightsPredicate> {
         let local = match t.action {
             OperatingAction::Pickup => Some(self.origin),
             OperatingAction::Setout => Some(self.destination),
@@ -270,7 +274,9 @@ fn admit(
         .map_err(|f| Predicate::Access(f.predicate))?;
     check_time(epoch, cut, t)?;
     for rule in &t.restrictions {
-        trace.restrict(t, rule).map_err(Predicate::Access)?;
+        trace
+            .check_restriction(t, rule)
+            .map_err(Predicate::Access)?;
     }
     let carrier = actual.operating_carrier;
     if t.crew.operator != carrier
