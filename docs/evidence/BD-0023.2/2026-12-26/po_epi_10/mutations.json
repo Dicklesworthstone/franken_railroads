@@ -1,0 +1,189 @@
+{
+  "schema": "frr-mutation-report/1",
+  "commit": "93600c7e55d152d4f1d85fe8e9427d3c77cb6e97",
+  "host": {
+    "os": "linux",
+    "arch": "x86_64"
+  },
+  "baselines": [
+    {
+      "package": "frr-claim",
+      "test": "reduce",
+      "ok": true,
+      "exit_code": 0,
+      "duration_ms": 199,
+      "reason": null
+    },
+    {
+      "package": "frr-claim",
+      "test": "po_epi_10",
+      "ok": true,
+      "exit_code": 0,
+      "duration_ms": 592,
+      "reason": null
+    }
+  ],
+  "mutants": [
+    {
+      "id": "mut-reduce-mean-of-ratios",
+      "package": "frr-claim",
+      "test": "reduce",
+      "bead": "BD-0019.4",
+      "kills": [
+        "train_speed_known_answer"
+      ],
+      "failed": [
+        "train_speed_known_answer"
+      ],
+      "activation": 1,
+      "exit_code": 101,
+      "verdict": "Killed",
+      "reason": null,
+      "duration_ms": 946
+    },
+    {
+      "id": "mut-reduce-time-weighted-harmonic",
+      "package": "frr-claim",
+      "test": "reduce",
+      "bead": "BD-0019.4",
+      "kills": [
+        "train_speed_known_answer"
+      ],
+      "failed": [
+        "train_speed_known_answer"
+      ],
+      "activation": 1,
+      "exit_code": 101,
+      "verdict": "Killed",
+      "reason": null,
+      "duration_ms": 1057
+    },
+    {
+      "id": "mut-epi10-revision-only-key",
+      "package": "frr-claim",
+      "test": "po_epi_10",
+      "bead": "BD-0023.2",
+      "kills": [
+        "activation_and_reverse_order",
+        "report_and_grant_expiry"
+      ],
+      "failed": [
+        "activation_and_reverse_order",
+        "report_and_grant_expiry"
+      ],
+      "activation": 42,
+      "exit_code": 101,
+      "verdict": "Killed",
+      "reason": null,
+      "duration_ms": 15634
+    },
+    {
+      "id": "mut-epi10-upper-bound-only",
+      "package": "frr-claim",
+      "test": "po_epi_10",
+      "bead": "BD-0023.2",
+      "kills": [
+        "activation_and_reverse_order"
+      ],
+      "failed": [
+        "activation_and_reverse_order"
+      ],
+      "activation": 72,
+      "exit_code": 101,
+      "verdict": "Killed",
+      "reason": null,
+      "duration_ms": 17870
+    },
+    {
+      "id": "mut-epi10-cut-taint",
+      "package": "frr-claim",
+      "test": "po_epi_10",
+      "bead": "BD-0023.2",
+      "kills": [
+        "producer_access_and_delivery"
+      ],
+      "failed": [
+        "producer_access_and_delivery"
+      ],
+      "activation": 72,
+      "exit_code": 101,
+      "verdict": "Killed",
+      "reason": null,
+      "duration_ms": 26824
+    },
+    {
+      "id": "mut-epi10-caller-context",
+      "package": "frr-claim",
+      "test": "po_epi_10",
+      "bead": "BD-0023.2",
+      "kills": [
+        "stale_caller_context"
+      ],
+      "failed": [
+        "stale_caller_context"
+      ],
+      "activation": 4,
+      "exit_code": 101,
+      "verdict": "Killed",
+      "reason": null,
+      "duration_ms": 25885
+    },
+    {
+      "id": "mut-epi10-head-ignored",
+      "package": "frr-claim",
+      "test": "po_epi_10",
+      "bead": "BD-0023.2",
+      "kills": [
+        "dependency_heads_and_recipient_bytes"
+      ],
+      "failed": [
+        "dependency_heads_and_recipient_bytes"
+      ],
+      "activation": 2,
+      "exit_code": 101,
+      "verdict": "Killed",
+      "reason": null,
+      "duration_ms": 22629
+    },
+    {
+      "id": "mut-epi10-double-count-receipt",
+      "package": "frr-claim",
+      "test": "po_epi_10",
+      "bead": "BD-0023.2",
+      "kills": [
+        "same_receipt_two_ledgers"
+      ],
+      "failed": [
+        "same_receipt_two_ledgers"
+      ],
+      "activation": 1,
+      "exit_code": 101,
+      "verdict": "Killed",
+      "reason": null,
+      "duration_ms": 11643
+    },
+    {
+      "id": "mut-epi10-unique-from-units",
+      "package": "frr-claim",
+      "test": "po_epi_10",
+      "bead": "BD-0023.2",
+      "kills": [
+        "equal_units_do_not_link_shipments"
+      ],
+      "failed": [
+        "equal_units_do_not_link_shipments"
+      ],
+      "activation": 1,
+      "exit_code": 101,
+      "verdict": "Killed",
+      "reason": null,
+      "duration_ms": 11038
+    }
+  ],
+  "summary": {
+    "registered": 271,
+    "killed": 9,
+    "survived": 0,
+    "invalid_run": 0
+  }
+}

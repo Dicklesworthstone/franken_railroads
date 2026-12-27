@@ -1,0 +1,13 @@
+
+running 9 tests
+test cross_border_known_answer ... ok
+test mixed_basis_150 ... ok
+test overlap_151_vs_152 ... ok
+test ratio_nonpositive_denominator ... ok
+test ratio_population_mismatch_153 ... ok
+test recipe_digest_stable ... ok
+test recipe_event_sets ... ok
+test spatial_mismatch_in_ratio_and_population_mismatch_in_extensive_refuse_151 ... ok
+test train_speed_known_answer ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s

@@ -1,0 +1,340 @@
+{
+  "bead": "BD-0023.2",
+  "kind": "unit_tests",
+  "date": "2026-12-26",
+  "commit": "93600c7e55d152d4f1d85fe8e9427d3c77cb6e97",
+  "lane": "x86_64-linux",
+  "runner": null,
+  "run_dir_digest": null,
+  "summary": {
+    "po": "PO-EPI-10",
+    "scope_sha256": "sha256:d6d0ad04ff88ed81bbd64eda792a5688b4c95aad808ce6616354d6f655425c07",
+    "fixtures": {},
+    "profile": "debug",
+    "selected": 32,
+    "attempted": 32,
+    "passed": 32,
+    "skipped": 0,
+    "failed": 0
+  },
+  "tests": [
+    {
+      "name": "po_epi_10::a_source_leaf_cannot_bypass_parent_verification",
+      "verdict": "pass"
+    },
+    {
+      "name": "po_epi_10::access::eligible_bytes_still_require_session_access",
+      "verdict": "pass"
+    },
+    {
+      "name": "po_epi_10::access::public_archive_cannot_smuggle_unwitnessed_members",
+      "verdict": "pass"
+    },
+    {
+      "name": "po_epi_10::activation_and_reverse_order",
+      "verdict": "pass"
+    },
+    {
+      "name": "po_epi_10::counting::miles_and_hours_must_cover_the_same_cells",
+      "verdict": "pass"
+    },
+    {
+      "name": "po_epi_10::counting::one_run_missing_hours_is_still_withheld",
+      "verdict": "pass"
+    },
+    {
+      "name": "po_epi_10::dependency_and_wire_closure",
+      "verdict": "pass"
+    },
+    {
+      "name": "po_epi_10::dependency_heads_and_recipient_bytes",
+      "verdict": "pass"
+    },
+    {
+      "name": "po_epi_10::equal_units_do_not_link_shipments",
+      "verdict": "pass"
+    },
+    {
+      "name": "po_epi_10::historical_revocation_hides_receipt_contents",
+      "verdict": "pass"
+    },
+    {
+      "name": "po_epi_10::later_cut_preserves_only_eligible_reads",
+      "verdict": "pass"
+    },
+    {
+      "name": "po_epi_10::omitted_source_is_still_a_consumed_input",
+      "verdict": "pass"
+    },
+    {
+      "name": "po_epi_10::point_only_never_reused",
+      "verdict": "pass"
+    },
+    {
+      "name": "po_epi_10::producer_access_and_delivery",
+      "verdict": "pass"
+    },
+    {
+      "name": "po_epi_10::qualification_suspension_preserves_history",
+      "verdict": "pass"
+    },
+    {
+      "name": "po_epi_10::report_and_grant_expiry",
+      "verdict": "pass"
+    },
+    {
+      "name": "po_epi_10::resolved_role_and_lane_are_distinct",
+      "verdict": "pass"
+    },
+    {
+      "name": "po_epi_10::same_receipt_two_ledgers",
+      "verdict": "pass"
+    },
+    {
+      "name": "po_epi_10::stale_caller_context",
+      "verdict": "pass"
+    },
+    {
+      "name": "po_epi_10::stale_head_with_an_equal_or_unknown_time",
+      "verdict": "pass"
+    },
+    {
+      "name": "po_epi_10::train_speed_and_withheld_hours",
+      "verdict": "pass"
+    },
+    {
+      "name": "po_epi_10::worked_claim_scope_mutations",
+      "verdict": "pass"
+    },
+    {
+      "name": "po_epi_10::workload_and_sealed_cargo",
+      "verdict": "pass"
+    },
+    {
+      "name": "reduce::cross_border_known_answer",
+      "verdict": "pass"
+    },
+    {
+      "name": "reduce::mixed_basis_150",
+      "verdict": "pass"
+    },
+    {
+      "name": "reduce::overlap_151_vs_152",
+      "verdict": "pass"
+    },
+    {
+      "name": "reduce::ratio_nonpositive_denominator",
+      "verdict": "pass"
+    },
+    {
+      "name": "reduce::ratio_population_mismatch_153",
+      "verdict": "pass"
+    },
+    {
+      "name": "reduce::recipe_digest_stable",
+      "verdict": "pass"
+    },
+    {
+      "name": "reduce::recipe_event_sets",
+      "verdict": "pass"
+    },
+    {
+      "name": "reduce::spatial_mismatch_in_ratio_and_population_mismatch_in_extensive_refuse_151",
+      "verdict": "pass"
+    },
+    {
+      "name": "reduce::train_speed_known_answer",
+      "verdict": "pass"
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "docs/evidence/BD-0023.2/2026-12-26/po_epi_10/case9-mut-reduce-mean-of-ratios.txt",
+      "sha256": "sha256:b36655fa0c85878ef8329ccad6652ef9a31796df083ef2ffb15ec240e918bf22",
+      "role": "case9:mut-reduce-mean-of-ratios",
+      "exit_code": 101
+    },
+    {
+      "path": "docs/evidence/BD-0023.2/2026-12-26/po_epi_10/case9-mut-reduce-time-weighted-harmonic.txt",
+      "sha256": "sha256:5e2910c732345961e86ed6d326cd1c38e6d471345753197f36418b9e8e3aa6da",
+      "role": "case9:mut-reduce-time-weighted-harmonic",
+      "exit_code": 101
+    },
+    {
+      "path": "docs/evidence/BD-0023.2/2026-12-26/po_epi_10/list-po_epi_10.txt",
+      "sha256": "sha256:8a7695e4373646fe6f1de6764709be383e38f1d69179b21eaa04b84fb4d9b707",
+      "role": "list:po_epi_10",
+      "exit_code": 0
+    },
+    {
+      "path": "docs/evidence/BD-0023.2/2026-12-26/po_epi_10/list-reduce.txt",
+      "sha256": "sha256:585e7355184308c72d1a361d78481d39c544c43fe650244b01a36dd3f843aff6",
+      "role": "list:reduce",
+      "exit_code": 0
+    },
+    {
+      "path": "docs/evidence/BD-0023.2/2026-12-26/po_epi_10/mutations.json",
+      "sha256": "sha256:6ded7aa3a29f915a64daddd76c1448d484050f48c93824f653e7c523eb7d0068",
+      "role": "mutations",
+      "exit_code": 0
+    },
+    {
+      "path": "docs/evidence/BD-0023.2/2026-12-26/po_epi_10/stdout-po_epi_10.txt",
+      "sha256": "sha256:bfd48a6d2c51dfb7c52d76db4c74bf204623cc363060d4c1ffd82e6487ee798a",
+      "role": "stdout:po_epi_10",
+      "exit_code": 0
+    },
+    {
+      "path": "docs/evidence/BD-0023.2/2026-12-26/po_epi_10/stdout-reduce.txt",
+      "sha256": "sha256:d3c691f9da02eb7f0154e2bf3d41a3a17eb4c1da9dc25dabfd6565cedaf997ea",
+      "role": "stdout:reduce",
+      "exit_code": 0
+    }
+  ],
+  "cases": [
+    {
+      "case": 5,
+      "tests": [
+        "po_epi_10::worked_claim_scope_mutations"
+      ],
+      "expected": "A changed source, vintage, lane, target convention or world is refused or demoted to the supported scope. Cold and warm paths agree."
+    },
+    {
+      "case": 6,
+      "tests": [
+        "po_epi_10::qualification_suspension_preserves_history"
+      ],
+      "expected": "Suspension blocks a fresh use of the same claim on both paths. Historical replay preserves the original assessment."
+    },
+    {
+      "case": 7,
+      "tests": [
+        "po_epi_10::resolved_role_and_lane_are_distinct"
+      ],
+      "expected": "Role and ceiling changes produce distinct cuts and decisions. Consuming an excluded input fails with RC-250. Eligible readable inputs still taint the output when unused."
+    },
+    {
+      "case": 8,
+      "tests": [
+        "po_epi_10::producer_access_and_delivery"
+      ],
+      "expected": "Only the broader session inherits the unused ShareAlike taint. Neither session may use an excluded input. Recipient bytes agree across cache paths."
+    },
+    {
+      "case": 9,
+      "tests": [
+        "po_epi_10::train_speed_and_withheld_hours",
+        "po_epi_10::workload_and_sealed_cargo",
+        "po_epi_10::same_receipt_two_ledgers",
+        "po_epi_10::equal_units_do_not_link_shipments"
+      ],
+      "expected": "Pooled speed is 200/7 mph. Reject 35 and 700/29. Withheld hours preserve native speed and refuse the rollup with RC-151. Expect 100 t of unique cargo and 25,000 t-km of work. Missing linkage, unproved overlap and equal units alone give RC-151. Repetition under the same counted key gives RC-152."
+    },
+    {
+      "case": 10,
+      "tests": [
+        "po_epi_10::report_and_grant_expiry"
+      ],
+      "expected": "At report and grant expiry, both paths return the expired decision without a ledger write."
+    },
+    {
+      "case": 11,
+      "tests": [
+        "po_epi_10::activation_and_reverse_order"
+      ],
+      "expected": "Check effective rights at activation and at an earlier trusted instant after a later assessment. Cached and fresh outcomes and assessment times agree."
+    },
+    {
+      "case": 12,
+      "tests": [
+        "po_epi_10::point_only_never_reused"
+      ],
+      "expected": "Each point-only check calls the port again."
+    },
+    {
+      "case": 13,
+      "tests": [
+        "po_epi_10::stale_caller_context",
+        "po_epi_10::historical_revocation_hides_receipt_contents"
+      ],
+      "expected": "Apply time guards by cut, purpose and principal. The authorized auditor can replay the historical receipt. Loss of rights reveals only the allowed refusal. Caller state cannot select old authority."
+    },
+    {
+      "case": 14,
+      "tests": [
+        "po_epi_10::dependency_heads_and_recipient_bytes"
+      ],
+      "expected": "Replacement of a required right invalidates current use. Historical replay survives. Unrelated or undelivered changes leave the actor projection unchanged. Other-week vintages remain eligible."
+    },
+    {
+      "case": 15,
+      "tests": [
+        "po_epi_10::dependency_and_wire_closure"
+      ],
+      "expected": "The resolved in-workspace model dependency from frr-claim is frr-core. The consumers use its ClaimType wire definition and the model has no harness dependency."
+    }
+  ],
+  "mutation_counts": {
+    "registered": 271,
+    "killed": 9,
+    "survived": 0,
+    "invalid_run": 0
+  },
+  "source": {
+    "schema": "rch.source_content_receipt.v1",
+    "worker_id": "vmi1149989",
+    "build_id": "30170088586845744",
+    "command_sha256": "ea4bd95b33fdc9aab9e3a19fa3044e544e7fca5e7d265e3972daf81483f095de",
+    "command_exit_code": 0,
+    "root_count": 1,
+    "receipt_root": "15cfb42ff44155110771271e639f05d14f4fcf2c0a53b57e25faab3cb5cc5482",
+    "count": 2236,
+    "content_root": "88455e59687f7840cfade5fa682aa747bc85d578e46e6e98cf61bf30e1860d2f",
+    "missing": [
+      "registries/archive/narn_rows_2026-11-30.toml",
+      "registries/archive/portal_rows_2026-11-30.toml",
+      "registries/archive/week0_inventory.toml",
+      "registries/archive/week0_reenumeration.jsonl"
+    ],
+    "n_missing": 4
+  },
+  "scope": "Synthetic frr-claim inputs at the recorded revision. Both source transfers excluded the four archive files listed above. No live data or release qualification.",
+  "stream_framing": [
+    {
+      "path": "docs/evidence/BD-0023.2/2026-12-26/po_epi_10/case9-mut-reduce-mean-of-ratios.txt",
+      "source_sha256": "sha256:44db73c8ab6bd810a9a7c39976d0547e6fe1b6e4e20230f85eabbabf70fb4f74",
+      "restore": "Append one LF to reconstruct the original libtest stream."
+    },
+    {
+      "path": "docs/evidence/BD-0023.2/2026-12-26/po_epi_10/case9-mut-reduce-time-weighted-harmonic.txt",
+      "source_sha256": "sha256:9bb2fd9880f373fc57396489afa0109aeb21a52345d70e78b97049f9494dd8ad",
+      "restore": "Append one LF to reconstruct the original libtest stream."
+    },
+    {
+      "path": "docs/evidence/BD-0023.2/2026-12-26/po_epi_10/stdout-po_epi_10.txt",
+      "source_sha256": "sha256:588c9a5e1373257b496e52913fa421404b5eca349b06eec6a4d70d487473b0ab",
+      "restore": "Append one LF to reconstruct the original libtest stream."
+    },
+    {
+      "path": "docs/evidence/BD-0023.2/2026-12-26/po_epi_10/stdout-reduce.txt",
+      "source_sha256": "sha256:330c37e70cd60c53665d69078fb9266fada4367e38805265ba7f211f853aca0e",
+      "restore": "Append one LF to reconstruct the original libtest stream."
+    }
+  ],
+  "case_9_controls": {
+    "mut-reduce-mean-of-ratios": {
+      "failed": [
+        "train_speed_and_withheld_hours"
+      ],
+      "passed": 22,
+      "exit_code": 101
+    },
+    "mut-reduce-time-weighted-harmonic": {
+      "failed": [
+        "train_speed_and_withheld_hours"
+      ],
+      "passed": 22,
+      "exit_code": 101
+    }
+  }
+}

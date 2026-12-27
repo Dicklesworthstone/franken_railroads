@@ -1,0 +1,27 @@
+
+running 23 tests
+test a_source_leaf_cannot_bypass_parent_verification ... ok
+test access::eligible_bytes_still_require_session_access ... ok
+test access::public_archive_cannot_smuggle_unwitnessed_members ... ok
+test activation_and_reverse_order ... ok
+test counting::miles_and_hours_must_cover_the_same_cells ... ok
+test counting::one_run_missing_hours_is_still_withheld ... ok
+test dependency_and_wire_closure ... ok
+test dependency_heads_and_recipient_bytes ... ok
+test equal_units_do_not_link_shipments ... ok
+test historical_revocation_hides_receipt_contents ... ok
+test later_cut_preserves_only_eligible_reads ... ok
+test omitted_source_is_still_a_consumed_input ... ok
+test point_only_never_reused ... ok
+test producer_access_and_delivery ... ok
+test qualification_suspension_preserves_history ... ok
+test report_and_grant_expiry ... ok
+test resolved_role_and_lane_are_distinct ... ok
+test same_receipt_two_ledgers ... ok
+test stale_caller_context ... ok
+test stale_head_with_an_equal_or_unknown_time ... ok
+test train_speed_and_withheld_hours ... ok
+test worked_claim_scope_mutations ... ok
+test workload_and_sealed_cargo ... ok
+
+test result: ok. 23 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.71s
