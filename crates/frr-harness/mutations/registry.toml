@@ -2255,7 +2255,7 @@ bead = "BD-0087.3"
 id = "mut-bare-inforce-check"
 package = "frr-regime"
 test = "bundle"
-kills = ["bundle_interim_plus_rule"]
+kills = ["bundle_interim_plus_rule", "hypothetical_branch_only", "preflight_stale"]
 bead = "BD-0087.2"
 
 [[mutant]]

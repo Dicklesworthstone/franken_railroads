@@ -126,6 +126,50 @@ fn mutants_registry_complete() {
     );
 }
 
+/// BD-0087.2. Both reference runs on 339bc6b1 found the interim order,
+/// a hypothetical restoration, and the still-effective date before a stay.
+/// These small parser inputs check the registry contract. Live activation
+/// and the baseline are checked by the mutation lane.
+#[test]
+fn bundle_requires_all_three_operative_cases() {
+    let registry: mutants::Registry =
+        toml::from_str(&fs::read_to_string(repo_root().join(DEFAULT_REGISTRY)).unwrap()).unwrap();
+    let id = "mut-bare-inforce-check";
+    let row = registry.mutant.iter().find(|m| m.id == id).unwrap();
+    assert_eq!(row.package, "frr-regime");
+    assert_eq!(row.test, "bundle");
+    let failures = [
+        "bundle_interim_plus_rule",
+        "hypothetical_branch_only",
+        "preflight_stale",
+    ];
+    let verdict = |names: &[&str]| {
+        let output = format!(
+            "failures:\n    {}\n\ntest result: FAILED. 0 passed; {} failed; 0 ignored; 0 measured; 0 filtered out\n",
+            names.join("\n    "),
+            names.len()
+        );
+        classify_mutant_run(
+            id,
+            &row.kills,
+            Some(101),
+            &output,
+            &format!("MUTANT_ACTIVATED: {id}"),
+        )
+        .verdict
+    };
+    assert_eq!(verdict(&failures), Verdict::Killed);
+    for omitted in 0..failures.len() {
+        let mut subset = failures.to_vec();
+        let missing = subset.remove(omitted);
+        assert_eq!(verdict(&subset), Verdict::InvalidRun, "missing {missing}");
+    }
+    let mut extra = failures.to_vec();
+    extra.push("historical_cut_frozen");
+    assert_eq!(verdict(&extra), Verdict::InvalidRun);
+    eprintln!("Checked all three operative cases, each one omitted, and an unrelated failure");
+}
+
 /// A red baseline names its failing tests and echoes each panic message to the lane log; a build
 /// failure echoes stderr without the `Compiling` noise. Nightly 9861135 had five red baselines on
 /// both ISAs whose cause was never printed.
