@@ -43,6 +43,36 @@ fn fixture(name: &str) -> PathBuf {
     d
 }
 
+/// Tests using the live layer rules need a core without domain dependencies.
+/// The general closure fixture deliberately has a build edge to frr-buildtool.
+fn isolated_workspace(label: &str, packages: &[&str]) -> PathBuf {
+    let ws = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!(
+        "{label}-{}-{}",
+        std::process::id(),
+        N.fetch_add(1, Ordering::SeqCst)
+    ));
+    fs::create_dir_all(&ws).unwrap();
+    fs::write(
+        ws.join("Cargo.toml"),
+        "[workspace]\nmembers = [\"crates/*\"]\nresolver = \"3\"\n",
+    )
+    .unwrap();
+    fs::write(ws.join("topology.toml"), "edge = [\n]\n").unwrap();
+    for name in packages {
+        let dir = ws.join("crates").join(name);
+        fs::create_dir_all(dir.join("src")).unwrap();
+        fs::write(dir.join("Cargo.toml"),
+            format!("[package]\nname = \"{name}\"\nversion = \"0.1.0\"\nedition = \"2024\"\n[dependencies]\n")
+        ).unwrap();
+        fs::write(
+            dir.join("src/lib.rs"),
+            format!("pub const ID: &str = \"{name}\";\n"),
+        )
+        .unwrap();
+    }
+    ws
+}
+
 fn opts(ws: &Path, roots: &[&str]) -> Options {
     let n = N.fetch_add(1, Ordering::SeqCst);
     Options {
@@ -1162,25 +1192,16 @@ fn no_domain_crate_edge() {
         assert!(linked.is_empty(), "upward dependency: {linked:?}");
     }
 
-    let ws = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!(
-        "core-domain-{}-{}",
-        std::process::id(),
-        N.fetch_add(1, Ordering::SeqCst)
-    ));
-    fs::create_dir_all(&ws).unwrap();
-    fs::write(
-        ws.join("Cargo.toml"),
-        "[workspace]\nmembers = [\"crates/*\"]\nresolver = \"3\"\n",
-    )
-    .unwrap();
-    for name in ["frr-core", "bridge", "frr-regime", "frr-yard"] {
-        let dir = ws.join("crates").join(name);
-        fs::create_dir_all(dir.join("src")).unwrap();
-        fs::write(dir.join("src/lib.rs"), "").unwrap();
-        fs::write(dir.join("Cargo.toml"),
-            format!("[package]\nname = \"{name}\"\nversion = \"0.1.0\"\nedition = \"2024\"\n[dependencies]\n")
-        ).unwrap();
-    }
+    let ws = isolated_workspace(
+        "core-domain",
+        &[
+            "frr-core",
+            "bridge",
+            "frr-regime",
+            "frr-yard",
+            "frr-buildtool",
+        ],
+    );
     edit(&ws, "crates/frr-core/Cargo.toml", |s| {
         s + "bridge = { path = \"../bridge\" }\n"
     });
@@ -1199,6 +1220,20 @@ fn no_domain_crate_edge() {
     });
     assert_eq!(reachable(&ws, false).unwrap(), ["frr-yard"]);
     assert_eq!(reachable(&ws, true).unwrap(), ["frr-regime", "frr-yard"]);
+    edit(&ws, "crates/frr-core/Cargo.toml", |s| {
+        s + "\n[build-dependencies]\nfrr-buildtool = { path = \"../frr-buildtool\" }\n"
+    });
+    let blocked = declared(&deps::metadata(&ws, &CargoEnv::default()).unwrap());
+    assert_eq!(
+        blocked
+            .iter()
+            .map(|v| v.detail.as_str())
+            .collect::<BTreeSet<_>>(),
+        BTreeSet::from([
+            "declared edge frr-core -> frr-buildtool",
+            "declared edge frr-core -> frr-regime"
+        ])
+    );
     eprintln!(
         "{} caught disabled law, metadata caught bridge -> shop",
         ban.name()
@@ -1348,17 +1383,7 @@ fn crate_closure() {
 
     // Plant in the isolated fixture only. Admit the edge in its topology
     // so an unrelated undeclared-edge failure cannot mask a broken layer rule.
-    let ws = fixture("authz-gym");
-    for name in ["frr-authz", "frr-gym"] {
-        let dir = ws.join("crates").join(name);
-        fs::create_dir_all(dir.join("src")).unwrap();
-        fs::write(dir.join("Cargo.toml"),format!("[package]\nname = \"{name}\"\nversion = \"0.1.0\"\nedition = \"2024\"\n[dependencies]\n")).unwrap();
-        fs::write(
-            dir.join("src/lib.rs"),
-            format!("pub const ID: &str = \"{name}\";\n"),
-        )
-        .unwrap();
-    }
+    let ws = isolated_workspace("authz-gym", &["frr-core", "frr-authz", "frr-gym"]);
     add_root(
         &ws,
         "[[root]]\nid = \"authz\"\npackage = \"frr-authz\"\ntarget = \"lib\"\nlane = \"open\"\nasupersync = \"none\"\n",
@@ -1366,9 +1391,18 @@ fn crate_closure() {
     plant_edge(&ws, "frr-authz", "frr-core");
     let mut sandbox = opts(&ws, &["authz"]);
     sandbox.rules = live.rules;
-    assert!(hits(&run_with(&sandbox)).is_empty());
+    let clean = run_with(&sandbox);
+    assert_eq!(clean.exit(), deps::EXIT_OK, "{:?}", clean.findings);
+    assert!(hits(&clean).is_empty());
+    let allowed = closure(&clean, "authz");
+    assert!(allowed.eligible);
+    assert_eq!(
+        names(allowed, &allowed.resolved_packages),
+        set(&["frr-authz", "frr-core"])
+    );
     plant_edge(&ws, "frr-authz", "frr-gym");
     let report = run_with(&sandbox);
+    assert!(closure(&report, "authz").eligible, "{:?}", report.findings);
     assert_eq!(report.exit(), deps::EXIT_VIOLATIONS);
     assert_eq!(hits(&report), set(&["layer/foundation/agent"]));
     let violation = &report.findings[0];
