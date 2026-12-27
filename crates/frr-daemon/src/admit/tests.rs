@@ -254,7 +254,8 @@ fn admit_degraded_rc612() {
     let mut a = admission(AdmissionConfig::reference_default());
     let s = session("s:1", SessionSurface::Cli);
     a.degrade();
-    let close = line(registry(), "q:1", "world.close", json!({}), None);
+    // world.close takes an idempotency key, which travels in the input.
+    let close = line(registry(), "q:1", "world.close", json!({"key": "K"}), None);
     let denied = a.reserve(&s, &close, 10).expect_err("read-only");
     assert_eq!(code(&denied), "RC-612");
     assert_eq!(denied["exit"], 4);
