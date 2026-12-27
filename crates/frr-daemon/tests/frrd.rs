@@ -310,3 +310,111 @@ fn frrd_refuses_a_token_ttl_beyond_a_day() {
         );
     }
 }
+
+/// BD-0164 parent test 7 (PO-CAB-4): no error path `frrd` reaches answers exit 1, neither as the
+/// process's status nor in a reply envelope.
+#[test]
+fn frrd_no_exit_1() {
+    let dir = scratch("exit1");
+    let file = dir.join("a-file");
+    fs::write(&file, b"").expect("a plain file");
+    let (run, state) = (dir.join("run"), dir.join("state"));
+    let under_file = file.join("sub");
+    let flags = |pairs: &[(&str, &Path)]| -> Vec<String> {
+        pairs
+            .iter()
+            .flat_map(|(flag, path)| {
+                let path = path.to_str().expect("utf-8 path").to_owned();
+                [(*flag).to_owned(), path]
+            })
+            .collect()
+    };
+    // The bad-state case gets its own runtime directory: a failed start may leave its socket.
+    let startup: [(Vec<String>, i32); 4] = [
+        (vec![], 2),
+        (vec!["--surprise".to_owned()], 2),
+        (
+            flags(&[
+                ("--runtime-dir", dir.join("run-x").as_path()),
+                ("--state-dir", under_file.as_path()),
+            ]),
+            5,
+        ),
+        (
+            flags(&[
+                ("--runtime-dir", under_file.as_path()),
+                ("--state-dir", state.as_path()),
+            ]),
+            5,
+        ),
+    ];
+    for (args, want) in startup {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_frrd"));
+        cmd.args(&args);
+        if args.len() > 2 {
+            cmd.args(["--compartment", "ca"]);
+        }
+        let status = cmd
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .status()
+            .expect("frrd runs");
+        assert_eq!(status.code(), Some(want), "frrd {args:?}");
+    }
+
+    let _frrd = start(&run, &state);
+    let socket = run.join("frrd.sock");
+    let opened = exchange(&socket, &[hello("h:1")]);
+    let token = opened[0]["data"]["token"].as_str().expect("a token");
+    let verb = |req: &str, verb: &str, input: Value, token: Option<&str>| {
+        let mut line = json!({"v": 1, "req": req, "verb": verb, "input": input});
+        if let Some(t) = token {
+            line["token"] = json!(t);
+        }
+        line.to_string()
+    };
+    let lines = [
+        "not json".to_owned(),
+        json!({"v": 1}).to_string(),
+        "x".repeat(frr_daemon::socket::MAX_LINE_BYTES + 1),
+        verb("q:1", "no.such.verb", json!({}), Some(token)),
+        verb("q:2", "world.list", json!({}), None),
+        verb("q:3", "world.list", json!({}), Some("frr-token-forged")),
+        verb("q:4", "world.list", json!({}), Some(token)),
+        verb("q:5", "op.status", json!({}), Some(token)),
+        json!({"v": 1, "req": "h:2", "event": "frr.session.hello/1",
+               "body": {"versions": [99], "compartment": "ca"}})
+        .to_string(),
+        json!({"v": 1, "req": "h:3", "event": "frr.session.hello/1",
+               "body": {"versions": [1], "compartment": "elsewhere"}})
+        .to_string(),
+        json!({"v": 1, "req": "r:1", "event": "frr.session.renew/1", "body": {}}).to_string(),
+        json!({"v": 1, "req": "e:1", "event": "frr.session.nope/1", "body": {}}).to_string(),
+    ];
+    let mut stream = UnixStream::connect(&socket).expect("connect");
+    for line in &lines {
+        writeln!(stream, "{line}").expect("write");
+    }
+    stream
+        .shutdown(std::net::Shutdown::Write)
+        .expect("shutdown write");
+    let replies: Vec<Value> = BufReader::new(stream)
+        .lines()
+        .map(|l| serde_json::from_str(&l.expect("a reply line")).expect("each reply is JSON"))
+        .collect();
+    assert_eq!(
+        replies.len(),
+        lines.len(),
+        "one reply per line: {replies:?}"
+    );
+    let mut exits = BTreeSet::new();
+    for reply in &replies {
+        let exit = reply["exit"].as_u64().expect("every reply carries an exit");
+        assert_ne!(exit, 1, "{reply}");
+        exits.insert(exit);
+    }
+    assert!(
+        exits.contains(&2) && exits.contains(&7),
+        "both usage and refusal paths were reached: {exits:?}"
+    );
+}
