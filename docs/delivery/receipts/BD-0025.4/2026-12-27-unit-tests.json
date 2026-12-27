@@ -1,0 +1,64 @@
+{
+  "bead": "BD-0025.4",
+  "kind": "unit_tests",
+  "date": "2026-12-27",
+  "commit": "660cd2a11fbe296dd076e6231ca0179e049d9b20",
+  "lane": "x86_64-linux",
+  "runner": null,
+  "run_dir_digest": null,
+  "summary": {
+    "target": "frr-src/tests/roles.rs",
+    "selected": 8,
+    "passed": 8,
+    "failed": 0,
+    "ci": {
+      "workflow": "Rust verification (.github/workflows/rust.yml)",
+      "run_id": 52074609180,
+      "job_id": 161016978732,
+      "command": "cargo test --workspace --locked --no-fail-fast"
+    },
+    "same_name_lines": {}
+  },
+  "tests": [
+    {
+      "name": "frr-src/tests/roles.rs::roleplan_two_roles_rejected",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-src/tests/roles.rs::roleplan_immutable_after_validate_read",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-src/tests/roles.rs::baseline_rule_lowest_only",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-src/tests/roles.rs::holdout_id_is_body_hash",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-src/tests/roles.rs::max_uses_sealed_only",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-src/tests/roles.rs::alpha_schedule_known_answer",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-src/tests/roles.rs::shared_upstream_same_partition",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-src/tests/roles.rs::rotation_keeps_exposure",
+      "verdict": "pass"
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "docs/evidence/BD-0025.4/2026-12-27/ci-52074609180-tests.txt",
+      "sha256": "sha256:9796d28ee0f229c16d948f5577c696962cddb7e4b1d97f8c763292fff3e3094c"
+    }
+  ],
+  "scope": "The workspace batch on a GitHub-hosted x86_64 Linux runner at the commit; the artifact holds the libtest result lines for the named tests from that job's log.",
+  "verification": "Filed by the author (FoggySpring) from CI results. Not an independent verification: the close needs an independent check against the bead's acceptance criteria."
+}
