@@ -1,0 +1,321 @@
+{
+  "bead": "BDX-0020",
+  "kind": "unit_tests",
+  "date": "2026-12-26",
+  "commit": "1e7fae5d04fc3c67712fbbd4d79bc6029c5335df",
+  "lane": "x86_64-linux",
+  "runner": null,
+  "run_dir_digest": null,
+  "summary": {
+    "suite": "recipe_known_answers",
+    "selected": 16,
+    "attempted": 16,
+    "passed": 16,
+    "skipped": 0,
+    "failed": 0,
+    "source_families": 3,
+    "fixture_directories": 5,
+    "published_series_pins_passed": 1
+  },
+  "tests": [
+    {
+      "name": "recipe_known_answers::attrapi_perimeters",
+      "verdict": "pass"
+    },
+    {
+      "name": "recipe_known_answers::attrapi_record_known_answer",
+      "verdict": "pass"
+    },
+    {
+      "name": "recipe_known_answers::attrapi_tonne_km_only_plant",
+      "verdict": "pass"
+    },
+    {
+      "name": "recipe_known_answers::code_boundaries",
+      "verdict": "pass"
+    },
+    {
+      "name": "recipe_known_answers::containment_152_vs_151",
+      "verdict": "pass"
+    },
+    {
+      "name": "recipe_known_answers::determinism",
+      "verdict": "pass"
+    },
+    {
+      "name": "recipe_known_answers::fixture_audit",
+      "verdict": "pass"
+    },
+    {
+      "name": "recipe_known_answers::recipe_version_change",
+      "verdict": "pass"
+    },
+    {
+      "name": "recipe_known_answers::statcan_double_count_refused",
+      "verdict": "pass"
+    },
+    {
+      "name": "recipe_known_answers::statcan_measure_binding",
+      "verdict": "pass"
+    },
+    {
+      "name": "recipe_known_answers::statcan_total_known_answer",
+      "verdict": "pass"
+    },
+    {
+      "name": "recipe_known_answers::up::inventory_denominator_needs_paired_support",
+      "verdict": "pass"
+    },
+    {
+      "name": "recipe_known_answers::up::visit_rules_and_end_week_edges",
+      "verdict": "pass"
+    },
+    {
+      "name": "recipe_known_answers::up_definition_segment",
+      "verdict": "pass"
+    },
+    {
+      "name": "recipe_known_answers::up_dwell_constructive_end",
+      "verdict": "pass"
+    },
+    {
+      "name": "recipe_known_answers::up_dwell_known_answer",
+      "verdict": "pass"
+    },
+    {
+      "name": "recipe_pins::recipe_pins_bind_the_published_series",
+      "verdict": "pass"
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "docs/evidence/BDX-0020/2026-12-26/recipe_known_answers/stdout-recipe_known_answers.txt",
+      "role": "unit tests",
+      "sha256": "sha256:da0afac55fa7485b79fd42cdfaeefd2ec56cda609e9ceaa9e6dc73c4f4052206",
+      "exit_code": 0
+    },
+    {
+      "path": "docs/evidence/BDX-0020/2026-12-26/recipe_known_answers/stdout-recipe_pins.txt",
+      "role": "Waybill pins",
+      "sha256": "sha256:6f2374b50e21f6cf19e1e74d3c829eee67e3ff1a1748cc80c833b24a9e3e7b5d",
+      "exit_code": 0
+    },
+    {
+      "path": "docs/evidence/BDX-0020/2026-12-26/recipe_known_answers/mutations.json",
+      "role": "mutation report",
+      "sha256": "sha256:3a96fa7c2c3df39d69349fb7150d4f09587275b58a86c3f22b3093a0f3084ecf",
+      "exit_code": 0
+    },
+    {
+      "path": "docs/evidence/BDX-0020/2026-12-26/recipe_known_answers/fixture-audit.txt",
+      "role": "six fixture and determinism lines from recipe.stderr",
+      "sha256": "sha256:4996e8a70ec94740cebb3e667058f0d2d575cac4263b503b405d9ed31bad02d2",
+      "exit_code": 0
+    }
+  ],
+  "fixture_manifest": {
+    "directory_encoding": "BLAKE3 of each file's big-endian u64 byte count followed by its bytes, concatenated in file order.",
+    "file_order": [
+      "recipe.toml",
+      "segment.toml",
+      "trace.jsonl",
+      "contributions.toml",
+      "expected.toml",
+      "capture.toml"
+    ],
+    "addresses": "ReportingPopulationRecipe (BLAKE3)",
+    "directories": [
+      {
+        "folder": "fixtures/gauge/recipes/attrapi-annual-2025-record",
+        "directory_blake3": "36473b1371b3c0979d5fd6c8f7dbf9573853033c7743426b4e7c41fb93451852",
+        "series": "SICT.Anuario.2025.distancia-media",
+        "recipe": "88cca18167405556f55869ebdc1961b087f4dabefca76373c2311c310ea87df0"
+      },
+      {
+        "folder": "fixtures/gauge/recipes/attrapi-monthly-perimeter",
+        "directory_blake3": "26f71610a076600f73e4835a4db30dc207d674faed2aed87d05846c6123d3e47",
+        "series": "ATTRAPI.monthly.tonnes-and-tonne-km",
+        "recipe": "13503fd0dc5a9b1fe01982a730ae4ae4b767d6b9cc447acb6d07b750f16988c3"
+      },
+      {
+        "folder": "fixtures/gauge/recipes/statcan-23-10-0216-cars",
+        "directory_blake3": "a22e53d14358be7a4ed98835bc8340c017c23b79c5f56fa1ec53f2694d9678a4",
+        "series": "23-10-0216-01.cars",
+        "recipe": "7a43fede3d0f8e488dbfc4200a977c3d043aa8d384ed37cc5570c93fe0509fd9"
+      },
+      {
+        "folder": "fixtures/gauge/recipes/statcan-23-10-0216-tonnes",
+        "directory_blake3": "ed7e00747df4374662856d131344a38e1f34ce7431f929b1c7bfb9bbf2086491",
+        "series": "23-10-0216-01.tonnes",
+        "recipe": "eaa127a96236cfd0c0dff519b3a38a221dd2c60d7f10dacf845bdd90abbc5389"
+      },
+      {
+        "folder": "fixtures/gauge/recipes/up-ep724-dwell",
+        "directory_blake3": "28870a211ad4184f80a5daa441caa1ac53af6f03c07eecfc8557a3c5af69c19d",
+        "series": "UP.EP724.terminal-dwell",
+        "recipe": "1bed1aeb46845d440581790ea7895d682ae1e9f1b798e0e7201062830c7cdf5e"
+      }
+    ],
+    "files": [
+      {
+        "path": "fixtures/gauge/recipes/attrapi-annual-2025-record/recipe.toml",
+        "sha256": "sha256:255c1ad99fba0e79626b5111d9aa0238263af64aefef39d6e3b0f24c6ccc8f72"
+      },
+      {
+        "path": "fixtures/gauge/recipes/attrapi-annual-2025-record/segment.toml",
+        "sha256": "sha256:6d52603f271f4aaff2f61dafad909239858d960b2e13fd74865df7b96567b251"
+      },
+      {
+        "path": "fixtures/gauge/recipes/attrapi-annual-2025-record/trace.jsonl",
+        "sha256": "sha256:640c377cb1734c286cab5cabdd0db25909cedd878c29cdda99d769713e8d4cd7"
+      },
+      {
+        "path": "fixtures/gauge/recipes/attrapi-annual-2025-record/contributions.toml",
+        "sha256": "sha256:47c4e06ab177dc02d1ca3633de2197520429482d1aff7b32482edb42226ea9f0"
+      },
+      {
+        "path": "fixtures/gauge/recipes/attrapi-annual-2025-record/expected.toml",
+        "sha256": "sha256:43de876cb3605b1237b5696d0062889eb4806fdb0775756ab792670209c18639"
+      },
+      {
+        "path": "fixtures/gauge/recipes/attrapi-annual-2025-record/capture.toml",
+        "sha256": "sha256:4ed5f050018c2e96810be9324cf98324730455b8b82cca957a5c6743effc74d5"
+      },
+      {
+        "path": "fixtures/gauge/recipes/attrapi-monthly-perimeter/recipe.toml",
+        "sha256": "sha256:557705e039e269aa5d743a84c70d51f6cb2824ad5be310a30d80d8581b7ca1b2"
+      },
+      {
+        "path": "fixtures/gauge/recipes/attrapi-monthly-perimeter/segment.toml",
+        "sha256": "sha256:f17d59f0d2cc9d93f4478c72609ab729959b15270c4f4b781013cd4872ef8a9a"
+      },
+      {
+        "path": "fixtures/gauge/recipes/attrapi-monthly-perimeter/trace.jsonl",
+        "sha256": "sha256:b6dc0bfabed9978421a1b1a657a3a3c0f998e4e3525031241d4ce1beff8a43dc"
+      },
+      {
+        "path": "fixtures/gauge/recipes/attrapi-monthly-perimeter/contributions.toml",
+        "sha256": "sha256:7e2008519a9dba3dd157df5ec7238afb24a0f3def16d6ab88a63decbcb8dfc4f"
+      },
+      {
+        "path": "fixtures/gauge/recipes/attrapi-monthly-perimeter/expected.toml",
+        "sha256": "sha256:2b68eecbb1134c09fdec00a8ebe960b001621aa7aadd1e8d33860ba407d3a516"
+      },
+      {
+        "path": "fixtures/gauge/recipes/attrapi-monthly-perimeter/capture.toml",
+        "sha256": "sha256:7179d057261f3d423ae34ddf3a4f752f6fe760a65c4a5aa4fdd2f1fd4626914b"
+      },
+      {
+        "path": "fixtures/gauge/recipes/statcan-23-10-0216-cars/recipe.toml",
+        "sha256": "sha256:9d77bc669b6dfae93b336dda4da8057ac6a597147bfedca25c06bd329bedc883"
+      },
+      {
+        "path": "fixtures/gauge/recipes/statcan-23-10-0216-cars/segment.toml",
+        "sha256": "sha256:2a757c961d82ad3adb7144c6846410171210eb358d5c4625802a2cba926840a5"
+      },
+      {
+        "path": "fixtures/gauge/recipes/statcan-23-10-0216-cars/trace.jsonl",
+        "sha256": "sha256:0da757b8302b12b2211f102d755edb26274f44b82f5dcc8bdc965da1a469c8f9"
+      },
+      {
+        "path": "fixtures/gauge/recipes/statcan-23-10-0216-cars/contributions.toml",
+        "sha256": "sha256:5a54db7d1ab0e9ab78bd728a1e380429ba6f71eda2af9d056085cb49070f3bf9"
+      },
+      {
+        "path": "fixtures/gauge/recipes/statcan-23-10-0216-cars/expected.toml",
+        "sha256": "sha256:f38b7408e825eedb5cbfa7b903de8f16eb6e867154862a5342906846f5ecc759"
+      },
+      {
+        "path": "fixtures/gauge/recipes/statcan-23-10-0216-cars/capture.toml",
+        "sha256": "sha256:ff3720dd9443ad916a5f979f12ce6eac424ca0252ad5d14de10e9ec44fedbde5"
+      },
+      {
+        "path": "fixtures/gauge/recipes/statcan-23-10-0216-tonnes/recipe.toml",
+        "sha256": "sha256:245808b2e5f97cd7586c8195c60c4069d9e624e34e4fb8ccb47de44ecb53d4dd"
+      },
+      {
+        "path": "fixtures/gauge/recipes/statcan-23-10-0216-tonnes/segment.toml",
+        "sha256": "sha256:afc857619fe7b498a2399b4550c21626fa66c76ec607934a1a997bc2ecb75112"
+      },
+      {
+        "path": "fixtures/gauge/recipes/statcan-23-10-0216-tonnes/trace.jsonl",
+        "sha256": "sha256:b64758303eb584255cda00bf8ef82439f5f1e1c65d27b09c206e040be3d1938c"
+      },
+      {
+        "path": "fixtures/gauge/recipes/statcan-23-10-0216-tonnes/contributions.toml",
+        "sha256": "sha256:f44aa38df2766d37ddfddda8eb3dd5eb07a95d9bffa2261084205fd378e472fe"
+      },
+      {
+        "path": "fixtures/gauge/recipes/statcan-23-10-0216-tonnes/expected.toml",
+        "sha256": "sha256:104c86e012078d618e1b37078c72feded2d0a19fd5507fe68e1cd1d6af021512"
+      },
+      {
+        "path": "fixtures/gauge/recipes/statcan-23-10-0216-tonnes/capture.toml",
+        "sha256": "sha256:551eae8174ced480761425e64374990947dae049d611467f25048cf6accf2788"
+      },
+      {
+        "path": "fixtures/gauge/recipes/up-ep724-dwell/recipe.toml",
+        "sha256": "sha256:e0d690147173b61f00f7515f53c3c76bfe5e9855ff9ede689c2a23996cd8b61a"
+      },
+      {
+        "path": "fixtures/gauge/recipes/up-ep724-dwell/segment.toml",
+        "sha256": "sha256:1df433de95bf9dddc7e54c9dd9a3bf2c2905bd76d75f2aad3be20c24057f38ff"
+      },
+      {
+        "path": "fixtures/gauge/recipes/up-ep724-dwell/trace.jsonl",
+        "sha256": "sha256:6c8941e0887cadcb8ca4e230c7f8b14c243a6f97da75757c9ba1d8185e679908"
+      },
+      {
+        "path": "fixtures/gauge/recipes/up-ep724-dwell/contributions.toml",
+        "sha256": "sha256:3323ba54e87c96827c7a472a804284a26e3857d6634d2fb565cd736d3022a84f"
+      },
+      {
+        "path": "fixtures/gauge/recipes/up-ep724-dwell/expected.toml",
+        "sha256": "sha256:00fc3a4401b7acbe62fff3ee00f6df0626e386938de9f648d76ddc11a3799b0e"
+      },
+      {
+        "path": "fixtures/gauge/recipes/up-ep724-dwell/capture.toml",
+        "sha256": "sha256:70a8ac08467bf12706e1dfd5383eb835b6466eaf6715d1e85dfb451017ade476"
+      }
+    ]
+  },
+  "determinism": {
+    "record_bytes": 1523,
+    "record_blake3": "1ab27e88e9d711f7a3ddfb58d017ed4dfc6f914296e1c169e6af7cd91876ffcd",
+    "framing": "The 1588-byte payload after the log prefix consists of the 64-hex digest, one space and the records.",
+    "payload_sha256": "sha256:0c968e0fdc10bff552b2278b05707236bbcc223bdfb8df04063e249f6e7e3a73"
+  },
+  "mutation_counts": {
+    "registered": 278,
+    "killed": 9,
+    "survived": 0,
+    "invalid_run": 0
+  },
+  "source": {
+    "schema": "rch.source_content_receipt.v1",
+    "worker_id": "trj",
+    "build_id": "30170088586846653",
+    "command_sha256": "19682fe5d084293c93496e373857d249ab04eb6f2e713a883cc8074a04ccc39d",
+    "command_exit_code": 0,
+    "root_count": 1,
+    "receipt_root": "543328214e236a1f9c34b167063575c3753d5b46033ddc793acb40d297e59c01",
+    "count": 2801,
+    "content_root": "ac1b94d01be4d0dea9e0b954c03d1b6fc1f3239e45b441506583ad66c43f70af",
+    "missing": [],
+    "n_missing": 0
+  },
+  "recipe_stderr_sha256": "sha256:5bb446d87174a268801b49e93cd8733c596c272e4fceca600231e52d55e3db2b",
+  "stream_framing": [
+    {
+      "path": "docs/evidence/BDX-0020/2026-12-26/recipe_known_answers/stdout-recipe_known_answers.txt",
+      "source_sha256": "sha256:c3b91271e0979c67173bdcd95c580558b35ffba8c37e8952fd58b13053cc6e92",
+      "restore": "Append one LF to recover the original libtest stream."
+    },
+    {
+      "path": "docs/evidence/BDX-0020/2026-12-26/recipe_known_answers/stdout-recipe_pins.txt",
+      "source_sha256": "sha256:fe9bfb7f11cc4a2aaf1431919f62af82e8c8084e79da76c5e3972959d28d21e8",
+      "restore": "Append one LF to recover the original libtest stream."
+    }
+  ],
+  "scope": "Synthetic traces exercise three reporting families. StatCan cars and tonnes use separate recipes, as do annual and monthly Mexican series. No live data, period resolution or fitness for operational use is claimed."
+}

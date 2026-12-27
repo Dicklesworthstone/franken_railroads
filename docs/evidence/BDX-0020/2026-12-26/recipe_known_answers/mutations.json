@@ -1,0 +1,189 @@
+{
+  "schema": "frr-mutation-report/1",
+  "commit": "1e7fae5d04fc3c67712fbbd4d79bc6029c5335df",
+  "host": {
+    "os": "linux",
+    "arch": "x86_64"
+  },
+  "baselines": [
+    {
+      "package": "frr-claim",
+      "test": "recipe_known_answers",
+      "ok": true,
+      "exit_code": 0,
+      "duration_ms": 619,
+      "reason": null
+    }
+  ],
+  "mutants": [
+    {
+      "id": "mut-recipe-up-include-runthrough",
+      "package": "frr-claim",
+      "test": "recipe_known_answers",
+      "bead": "BDX-0020",
+      "kills": [
+        "up_dwell_known_answer"
+      ],
+      "failed": [
+        "up_dwell_known_answer"
+      ],
+      "activation": 4,
+      "exit_code": 101,
+      "verdict": "Killed",
+      "reason": null,
+      "duration_ms": 11831
+    },
+    {
+      "id": "mut-recipe-up-inventory-denominator",
+      "package": "frr-claim",
+      "test": "recipe_known_answers",
+      "bead": "BDX-0020",
+      "kills": [
+        "up_dwell_known_answer"
+      ],
+      "failed": [
+        "up_dwell_known_answer"
+      ],
+      "activation": 4,
+      "exit_code": 101,
+      "verdict": "Killed",
+      "reason": null,
+      "duration_ms": 11125
+    },
+    {
+      "id": "mut-recipe-up-physical-end",
+      "package": "frr-claim",
+      "test": "recipe_known_answers",
+      "bead": "BDX-0020",
+      "kills": [
+        "up_dwell_constructive_end",
+        "up_dwell_known_answer"
+      ],
+      "failed": [
+        "up_dwell_constructive_end",
+        "up_dwell_known_answer"
+      ],
+      "activation": 4,
+      "exit_code": 101,
+      "verdict": "Killed",
+      "reason": null,
+      "duration_ms": 13555
+    },
+    {
+      "id": "mut-recipe-statcan-sum-receipt",
+      "package": "frr-claim",
+      "test": "recipe_known_answers",
+      "bead": "BDX-0020",
+      "kills": [
+        "containment_152_vs_151",
+        "statcan_double_count_refused"
+      ],
+      "failed": [
+        "containment_152_vs_151",
+        "statcan_double_count_refused"
+      ],
+      "activation": 2,
+      "exit_code": 101,
+      "verdict": "Killed",
+      "reason": null,
+      "duration_ms": 11802
+    },
+    {
+      "id": "mut-recipe-statcan-table-selects-measure",
+      "package": "frr-claim",
+      "test": "recipe_known_answers",
+      "bead": "BDX-0020",
+      "kills": [
+        "statcan_measure_binding"
+      ],
+      "failed": [
+        "statcan_measure_binding"
+      ],
+      "activation": 1,
+      "exit_code": 101,
+      "verdict": "Killed",
+      "reason": null,
+      "duration_ms": 11100
+    },
+    {
+      "id": "mut-recipe-attrapi-ratio-as-mean-haul",
+      "package": "frr-claim",
+      "test": "recipe_known_answers",
+      "bead": "BDX-0020",
+      "kills": [
+        "attrapi_record_known_answer",
+        "attrapi_tonne_km_only_plant"
+      ],
+      "failed": [
+        "attrapi_record_known_answer",
+        "attrapi_tonne_km_only_plant"
+      ],
+      "activation": 10,
+      "exit_code": 101,
+      "verdict": "Killed",
+      "reason": null,
+      "duration_ms": 18493
+    },
+    {
+      "id": "mut-recipe-attrapi-tonnes-all-types",
+      "package": "frr-claim",
+      "test": "recipe_known_answers",
+      "bead": "BDX-0020",
+      "kills": [
+        "attrapi_perimeters",
+        "attrapi_tonne_km_only_plant"
+      ],
+      "failed": [
+        "attrapi_perimeters",
+        "attrapi_tonne_km_only_plant"
+      ],
+      "activation": 14,
+      "exit_code": 101,
+      "verdict": "Killed",
+      "reason": null,
+      "duration_ms": 11695
+    },
+    {
+      "id": "mut-recipe-float-ratio",
+      "package": "frr-claim",
+      "test": "recipe_known_answers",
+      "bead": "BDX-0020",
+      "kills": [
+        "attrapi_record_known_answer"
+      ],
+      "failed": [
+        "attrapi_record_known_answer"
+      ],
+      "activation": 6,
+      "exit_code": 101,
+      "verdict": "Killed",
+      "reason": null,
+      "duration_ms": 17778
+    },
+    {
+      "id": "mut-recipe-gateway-as-rc202",
+      "package": "frr-claim",
+      "test": "recipe_known_answers",
+      "bead": "BDX-0020",
+      "kills": [
+        "code_boundaries",
+        "statcan_measure_binding"
+      ],
+      "failed": [
+        "code_boundaries",
+        "statcan_measure_binding"
+      ],
+      "activation": 2,
+      "exit_code": 101,
+      "verdict": "Killed",
+      "reason": null,
+      "duration_ms": 13035
+    }
+  ],
+  "summary": {
+    "registered": 278,
+    "killed": 9,
+    "survived": 0,
+    "invalid_run": 0
+  }
+}

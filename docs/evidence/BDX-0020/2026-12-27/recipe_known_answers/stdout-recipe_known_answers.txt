@@ -1,0 +1,20 @@
+
+running 16 tests
+test attrapi_perimeters ... ok
+test attrapi_record_known_answer ... ok
+test attrapi_tonne_km_only_plant ... ok
+test code_boundaries ... ok
+test containment_152_vs_151 ... ok
+test determinism ... ok
+test fixture_audit ... ok
+test recipe_version_change ... ok
+test statcan_double_count_refused ... ok
+test statcan_measure_binding ... ok
+test statcan_total_known_answer ... ok
+test up::inventory_denominator_needs_paired_support ... ok
+test up::visit_rules_and_end_week_edges ... ok
+test up_definition_segment ... ok
+test up_dwell_constructive_end ... ok
+test up_dwell_known_answer ... ok
+
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s
