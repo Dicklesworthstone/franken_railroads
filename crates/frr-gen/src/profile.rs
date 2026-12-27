@@ -184,6 +184,15 @@ impl ShortlineProfile {
         LENGTH_MM
     }
 
+    /// Changes of horizontal curvature on the pinned spine, independent of
+    /// terrain and grade knots that do not alter clearance geometry.
+    pub(crate) fn curve_changes(&self) -> impl Iterator<Item = u64> + '_ {
+        self.knots
+            .windows(2)
+            .filter(|p| p[0].3 != p[1].3)
+            .map(|p| p[1].0)
+    }
+
     fn section(&self, mm: u64) -> Result<usize, ProfileError> {
         if mm > LENGTH_MM {
             return Err(ProfileError::OutsideSpine { chainage_mm: mm });

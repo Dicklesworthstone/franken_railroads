@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# BD-0082.2 and BD-0082.4. Exercise the two generated approaches, the
+# BD-0082.1, BD-0082.2 and BD-0082.4. Exercise the two generated approaches, the
 # physical cards, the sealed hump workload and the substituted-card control.
 # This five-step child run does not qualify the complete BD-0082 cards.
 # The harness reserves world_digest for Cab. Record the identical
@@ -29,11 +29,11 @@ export FRR_SHORTLINE_PHYSICS_OUT="$E2E_RUN_DIR"
 # macOS Bash can block writing a large here-document before exec.
 e2e_plan --spec - < <(printf '%s\n' '{
     "bead":"BD-0082.4",
-    "breakdown":{"family":"Generated","setup":"BD-0082.2 physical cards and BD-0082.4 hump fixture on synthetic layouts, no real network claim"},
+    "breakdown":{"family":"Generated","setup":"BD-0082.1 operating inputs, BD-0082.2 physical cards and BD-0082.4 hump fixture on synthetic layouts, no real network claim"},
     "steps":[
         {"step":"shortline_layout","kind":"artifact_step","required":true,"object":"shortline_layout.json",
-         "predicate":"child_exit == 0 && status == \"built\" && card == \"gen:shortline/v1\" && reality == \"synthetic\" && len(claims) == 0 && len(world_digest) == 64 && world_digest == world_commitment && len(yard_digest) == 64 && yard_digest == fx_flat_1_digest && yard_digest == table_digests.yard",
-         "record":["card","world_commitment","yard_digest","fx_flat_1_digest"]},
+         "predicate":"child_exit == 0 && status == \"built\" && card == \"gen:shortline/v1\" && len(world_card_digest) == 64 && len(fx_path_digest) == 64 && shortline.customers == 12 && shortline.blocks == 2 && shortline.assigned_tracks == 4 && shortline.declared_histories == 1 && shortline.assigned_engines == 1 && shortline.maintained_tracks == 1 && shortline.priced_orders == 12 && shortline.loaded_cars == 12 && shortline.checked_trips == 12 && shortline.admitted_routes == 13 && shortline.witnessed_spots == 12 && shortline.released_pulls == 1 && shortline.confirmed_receipts == 1 && shortline.billed_deliveries == 12 && shortline.management_closes == 2 && reality == \"synthetic\" && len(claims) == 0 && len(world_digest) == 64 && world_digest == world_commitment && len(yard_digest) == 64 && yard_digest == fx_flat_1_digest && yard_digest == table_digests.yard",
+         "record":["card","world_commitment","world_card_digest","fx_path_digest","yard_digest","fx_flat_1_digest","shortline"]},
         {"step":"physical_cards","kind":"artifact_step","required":true,"object":"balance.json",
          "predicate":"child_exit == 0 && synthetic == true && basis == \"TARGET\" && len(davis) == 64 && len(tedb) == 64 && len(profile) == 64 && v >= 11.07 && v <= 11.09 && duty_mm_s == 11000 && gross_kg == 2760000 && grade_ppm == 12000 && one_loco_fails == true && two_locos_pass == true",
          "record":["davis","tedb","profile","v","fixed_mm_s","one_loco_mm_s","duty_mm_s","one_loco_fails","two_locos_pass","grade_ppm","gross_kg"]},

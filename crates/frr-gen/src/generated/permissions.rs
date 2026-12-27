@@ -18,7 +18,7 @@ use frr_net_schema::{
 
 pub(super) const UNROUTABLE: &str = "route/disconnected";
 pub(super) const UNAUTHORIZED: &str = "route/outside-operating-permission";
-const TRAFFIC: &str = "synthetic-local-freight";
+pub const TRAFFIC: &str = "synthetic-local-freight";
 
 pub(super) fn parties(ids: &Identities) -> Vec<Party> {
     // A synthetic name belongs to the firm table. Timed public aliases and
@@ -121,6 +121,13 @@ pub(super) struct Local<'a> {
     pub train_mm: u64,
 }
 
+/// HYPOTHESIS. The scripted local runs at 4 m/s.
+pub const SPEED_MM_PER_S: u64 = 4_000;
+
+pub(super) fn travel_ms(distance_mm: u64) -> u64 {
+    distance_mm.div_ceil(SPEED_MM_PER_S / 1_000)
+}
+
 impl Local<'_> {
     pub fn leg(
         &self,
@@ -172,11 +179,18 @@ impl Local<'_> {
         .map_err(|_| invalid("invalid scenario operating permission"))?;
         // HYPOTHESIS: plan at 4 m/s including the rear of the train. The
         // local can only be accepted if the full interval fits its grant.
-        let distance = route
+        // Kernel departures round each full span and the final rear clearance
+        // independently. The miniature topology has only a leg-level clock.
+        let crossings = self.net.card == "gen:shortline/v1";
+        let amount = |mm| if crossings { travel_ms(mm) } else { mm };
+        let total = route
             .iter()
-            .try_fold(self.train_mm, |n, s| n.checked_add(s.span.length().get()))
-            .ok_or_else(|| invalid("service distance overflow"))?;
-        let end = i64::try_from(distance.div_ceil(4))
+            .try_fold(amount(self.train_mm), |n, s| {
+                n.checked_add(amount(s.span.length().get()))
+            })
+            .ok_or_else(|| invalid("service travel overflow"))?;
+        let duration = if crossings { total } else { travel_ms(total) };
+        let end = i64::try_from(duration)
             .ok()
             .and_then(|ms| start.get().checked_add(ms))
             .ok_or_else(|| invalid("service time overflow"))?;

@@ -85,8 +85,15 @@ pub struct DrawRequest<'a> {
     pub observations: &'a [u8],
 }
 
+struct ShortlineLaw {
+    family: TruthFamilyId,
+    commitment: HazardCardCommitment,
+    card: Arc<HazardCard>,
+}
+
 #[derive(Default)]
 pub struct Evaluator {
+    shortline: Option<ShortlineLaw>,
     pub(super) issuer: Arc<()>,
     records: BTreeMap<WorldCommitment, Arc<Stored>>,
     confirmed: BTreeMap<(Digest, WorldAddress), WorldCommitment>,
@@ -101,6 +108,61 @@ pub(crate) type StartRenderer<'a> =
     &'a mut dyn FnMut(&crate::movement::inference::MovementTable) -> Result<Vec<u8>, WorldError>;
 
 impl Evaluator {
+    fn check_draw(
+        &self,
+        family_id: &TruthFamilyId,
+        rotation: u64,
+        draw: Digest,
+        commitment: HazardCardCommitment,
+    ) -> Result<(), WorldError> {
+        let key = (family_id.clone(), rotation);
+        if self
+            .hazard_draws
+            .get(&key)
+            .is_some_and(|old| *old != (draw, commitment))
+        {
+            return Err(invalid("hazard law changed within a family rotation"));
+        }
+        if self
+            .hazard_draws
+            .iter()
+            .any(|((family, earlier), (prior, _))| {
+                family == family_id && *earlier != rotation && *prior == draw
+            })
+        {
+            return Err(invalid("family rotation reused a hazard draw"));
+        }
+        Ok(())
+    }
+
+    /// Enroll the Shortline-family law before drawing any worlds. The
+    /// evaluator owns the material. A world seed must never be used here.
+    /// A failed seal leaves the prior rotation and stored answers intact.
+    /// This synthetic prior is available for discovery only.
+    pub fn seal_shortline(&mut self, rotation: u64, material: [u8; 32]) -> Result<(), WorldError> {
+        let (family, card) = crate::generated::shortline::draw_hazard(rotation, &material)?;
+        let commitment = card.compiled_commitment()?;
+        let (registered, draw) = card
+            .enrollment()
+            .ok_or_else(|| invalid("missing family draw"))?;
+        if registered != rotation {
+            return Err(invalid("wrong Shortline rotation"));
+        }
+        self.check_draw(&family, rotation, draw, commitment)?;
+        self.hazard_draws
+            .insert((family.clone(), rotation), (draw, commitment));
+        self.shortline = Some(ShortlineLaw {
+            family,
+            commitment,
+            card: Arc::new(card),
+        });
+        Ok(())
+    }
+
+    pub(crate) fn shortline_law(&self) -> Option<Arc<HazardCard>> {
+        self.shortline.as_ref().map(|law| Arc::clone(&law.card))
+    }
+
     /// Inspectable seeds are excluded from blinded confirmation.
     pub fn generate(
         &mut self,
@@ -178,25 +240,15 @@ impl Evaluator {
         if manifest.hazard_card != card {
             return Err(invalid("uncommitted hazard card"));
         }
+        if let Some(law) = &self.shortline
+            && law.family == manifest.id
+            && (card != Some(law.commitment) || spec.use_case != WorldUse::Discovery)
+        {
+            return Err(invalid("world differs from the sealed discovery family"));
+        }
         let enrollment = hazard.and_then(HazardCard::enrollment).zip(card);
         if let Some(((rotation, draw), commitment)) = enrollment {
-            let key = (manifest.id.clone(), rotation);
-            if self
-                .hazard_draws
-                .get(&key)
-                .is_some_and(|old| *old != (draw, commitment))
-            {
-                return Err(invalid("hazard law changed within a family rotation"));
-            }
-            if self
-                .hazard_draws
-                .iter()
-                .any(|((family, earlier), (prior, _))| {
-                    *family == manifest.id && *earlier != rotation && *prior == draw
-                })
-            {
-                return Err(invalid("family rotation reused a hazard draw"));
-            }
+            self.check_draw(&manifest.id, rotation, draw, commitment)?;
         }
         // A family iterating these rows must see the very same order used
         // for addressing. Otherwise two equal addresses could draw different worlds.

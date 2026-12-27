@@ -2,11 +2,12 @@
 //! scenario card. Condition and wear observations have no conversion to it.
 //! Resolve the dated record before deciding which loads the table supports.
 use crate::{
-    AssetId, ClaimRef, ContentHash, MappingVersionId,
+    AssetId, ClaimRef, MappingVersionId,
     influence::{AxleLoad, InfluenceCardRef, LoadEffectKind},
 };
 use frr_core::time::Tick;
 pub use frr_core::{ids::CardRef as CardId, service::EvidenceRef};
+pub use frr_net_schema::ClearanceProfileRef;
 use frr_net_schema::StructureIntervalRef;
 
 mod evaluate;
@@ -21,9 +22,6 @@ pub struct StructureRatingId(pub u64);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MovementConditionRef(pub u32);
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct ClearanceProfileRef(pub ContentHash);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StructureRating {

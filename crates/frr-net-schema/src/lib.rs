@@ -80,6 +80,7 @@
 //! ```
 
 mod carrier;
+mod clearance;
 mod graph;
 mod identity;
 mod lrs;
@@ -93,6 +94,10 @@ mod wire;
 use frr_core::{ContentHash, key::SnapshotId};
 
 pub use carrier::{AnchorKind, BorderKind, Footprint, Link, MatchQuality, Polyline};
+pub use clearance::{
+    ClearanceProfile, ClearanceProfileRef, ClearanceStatus, CurveGeometry, EnvelopeBasis,
+    EnvelopeSide,
+};
 pub use frr_claim::{
     Additivity, AsOf, AttestationRef, ClaimValue, EvidenceClass, EvidenceColour, KnowledgeState,
     LayerObjectVersionRef, MethodCardId, NetSpanVersionRef, Provenance, RecipeRef,

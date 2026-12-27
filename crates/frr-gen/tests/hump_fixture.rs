@@ -408,6 +408,7 @@ fn check_initializers() {
     for file in [
         include_str!("../src/generated.rs"),
         include_str!("../src/generated/hump.rs"),
+        include_str!("../src/generated/shortline.rs"),
         include_str!("../src/generated/hump/rows.rs"),
         include_str!("../src/generated/layers.rs"),
         include_str!("../src/generated/tables.rs"),

@@ -6,6 +6,7 @@ mod layers;
 mod permissions;
 mod physical;
 mod registry;
+pub mod shortline;
 mod tables;
 
 #[cfg(test)]
@@ -74,6 +75,8 @@ pub struct GenerationReport {
     pub world_commitment: Digest,
     pub lineage: GeneratedLineage,
     pub yard_digest: Digest,
+    pub world_card_digest: Digest,
+    pub fx_path_digest: Digest,
     /// The full world binds the Shortline-1 models. The mini is a separate layout.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub physical_cards: Option<PhysicalDigests>,
@@ -123,8 +126,8 @@ impl TruthFamily for Family {
     }
 }
 
-/// Use the sealed store's inspectable lane. Complete M1 world cards supply
-/// the hazard model and blind enrollment separately.
+/// An evaluator with a sealed Shortline law generates discovery worlds.
+/// An ordinary inspectable build is an inference-only known answer.
 pub fn generate_world(
     store: &mut Evaluator,
     card: &str,
@@ -230,8 +233,48 @@ fn assemble(
         records: vec![("grant-window".into(), root("frr.gen.window/v1", grant_end)?)],
         reports: pair.map_or_else(Vec::new, |(mirror, _)| mirror.report_processes()),
     };
-    let cards = ScenarioCardSetId::from_digest(registered.scenario);
+    // A synthetic service date. Only the full local uses the pinned yard zone.
+    let day = 50_000 + (seed % 3650) as i64;
+    let first = frr_core::time::CivilDate::from_unix_day(day)
+        .map_err(|_| invalid("world day outside calendar"))?;
+    let (epoch, days) = if let Some(sl) = &registered.shortline {
+        let epoch = sl.calendar.epoch(first)?;
+        let end = epoch
+            .at(Tick::new(DAY - 1))
+            .map_err(|_| invalid("world horizon overflow"))?;
+        let last = sl
+            .calendar
+            .rules
+            .local_at(end, &sl.calendar.operating)
+            .map_err(|_| invalid("world end outside yard calendar"))?
+            .date();
+        let days = u32::try_from(last.days_since_unix_epoch() - day + 1)
+            .map_err(|_| invalid("negative world date interval"))?;
+        (epoch, days)
+    } else {
+        (
+            ScenarioEpoch::new(UtcMillis::new(day * DAY), Digest::hash(b"fixed-day/v1")),
+            1,
+        )
+    };
+    let fx_path_digest = registered
+        .fx
+        .validate(first, days, &[])
+        .map_err(|_| invalid("invalid USD-only FX path"))?;
+    let world_card_digest = root(
+        "frr.gen.world-cards/v1",
+        (registered.scenario, fx_path_digest),
+    )?;
+    let cards = ScenarioCardSetId::from_digest(world_card_digest);
     let cut = EvidenceCutId::from_digest(Digest::hash(registry::REGISTRY.as_bytes()));
+    // The full local, mini, disruptions and both paired arms use one
+    // precommitted law. Hump qualification is a separate family.
+    let enrolled = if hump.is_none() {
+        store.shortline_law()
+    } else {
+        None
+    };
+    let hazard = hazard.or(enrolled.as_deref());
     let hazard_card = hazard.map(HazardCard::compiled_commitment).transpose()?;
     let use_case = if hazard_card.is_some() {
         WorldUse::Discovery
@@ -247,7 +290,7 @@ fn assemble(
         } else {
             Digest::hash(b"frr.gen.shortline-writer/v1")
         },
-        equations: registered.scenario,
+        equations: world_card_digest,
         fitted_parameters: None,
         parameter_evidence: cut,
         eligible_uses: vec![use_case],
@@ -255,8 +298,6 @@ fn assemble(
         determinism: Determinism::D0,
         hazard_card,
     };
-    // A fictitious day on a fixed elapsed-time calendar. No host clock.
-    let day = 50_000 + (seed % 3650) as i64;
     let spec = WorldSpec {
         topology: TopologySpec::shortline(card.id)?,
         truth_family: ids.family.clone(),
@@ -267,7 +308,7 @@ fn assemble(
         regimes: vec![RegimeVersionId::from_digest(Digest::hash(
             b"synthetic-local/v1",
         ))],
-        epoch: ScenarioEpoch::new(UtcMillis::new(day * DAY), Digest::hash(b"fixed-day/v1")),
+        epoch,
         horizon_ms: DAY,
         disclosure: pair.map_or_else(
             || DisclosureMirrorId::from_digest(Digest::hash(b"synthetic-no-reports/v1")),
@@ -287,6 +328,10 @@ fn assemble(
         first_condition_ppm: pair.map(|(_, ppm)| ppm),
         hump,
     };
+    let carrier_start = match &family.registered.shortline {
+        Some(bound) => bound.booking_start()?,
+        None => Tick::ZERO,
+    };
     let mut failures = Vec::new();
     let policy = family.registered.policy;
     for attempt in 0..family.registered.attempts {
@@ -296,10 +341,21 @@ fn assemble(
             party: family.ids.parties[0],
             firm: family.ids.firms[0],
             valid: TickInterval {
-                start: Tick::ZERO,
+                start: carrier_start,
                 end: Tick::new(DAY),
             },
         })?;
+        if let Some(bound) = &family.registered.shortline {
+            carriers.insert(CarrierBinding {
+                railroad: bound.card.exchange.receiver,
+                party: family.ids.parties[1],
+                firm: family.ids.firms[1],
+                valid: TickInterval {
+                    start: Tick::ZERO,
+                    end: Tick::new(DAY),
+                },
+            })?;
+        }
         let request = DrawRequest {
             family: &family,
             spec: &spec,
@@ -354,6 +410,8 @@ fn assemble(
                 parameters: *parameters,
             },
             yard_digest: written.tables.yard,
+            world_card_digest,
+            fx_path_digest,
             physical_cards: family.registered.physical,
             hump: written.tables.hump.as_ref().map(|setup| setup.report),
             table_digests: written.digests.clone(),

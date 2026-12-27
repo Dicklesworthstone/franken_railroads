@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
 pub(super) const REGISTRY: &str = include_str!("../../../../registries/generated_topology.toml");
-const YARD: &str = include_str!("../../../../fixtures/yard/fx-flat-1.toml");
+pub(super) const YARD: &str = include_str!("../../../../fixtures/yard/fx-flat-1.toml");
 const PROFILE: &[u8] = include_bytes!("../../cards/profile-sl1-v1.toml");
 
 #[derive(Deserialize)]
@@ -49,91 +49,14 @@ struct Resample {
     attempts: u8,
 }
 
-// Project the resource fields. The yard model owns the sort and service times.
-#[derive(Deserialize)]
-struct Yard {
-    schema_version: u16,
-    id: String,
-    kind: String,
-    basis: String,
-    jobs_by_shift: [u8; 3],
-    receiving: Vec<Track>,
-    bowl: Vec<Track>,
-    departure: Vec<Track>,
-    interchange: Vec<Track>,
-    rip: Vec<Track>,
-    staging: Vec<Track>,
-    leads: Vec<Lead>,
-}
-
-#[derive(Deserialize)]
-struct Lead {
-    id: u32,
-    serves: BTreeSet<u32>,
-}
-
-#[derive(Deserialize)]
-struct Track {
-    id: u32,
-    role: String,
-    unit: u32,
-    clear_mm: u64,
-    access: Vec<(String, u32)>,
-}
-
-impl Yard {
-    fn check(&self, id: &str) -> Result<(), WorldError> {
-        let [lead] = &self.leads[..] else {
-            return Err(invalid("flat yard needs one switching lead"));
-        };
-        if self.id != id
-            || id != "fx-flat-1"
-            || self.kind != "Flat"
-            || self.schema_version != 1
-            || self.basis != "Synthetic"
-            || self.jobs_by_shift != [1; 3]
-            || !self.staging.is_empty()
-        {
-            return Err(invalid("unexpected flat yard identity or jobs"));
-        }
-        let mut ids = BTreeSet::new();
-        let mut units = BTreeSet::new();
-        for (role, rows, count) in [
-            ("Receiving", &self.receiving, 2),
-            ("Bowl", &self.bowl, 6),
-            ("Departure", &self.departure, 2),
-            ("Interchange", &self.interchange, 1),
-            ("Rip", &self.rip, 1),
-        ] {
-            if rows.len() != count
-                || rows.iter().any(|track| {
-                    track.role != role
-                        || track.clear_mm == 0
-                        || !ids.insert(track.id)
-                        || !units.insert(track.unit)
-                        || track.access.is_empty()
-                        || track
-                            .access
-                            .iter()
-                            .any(|(end, key)| *key != lead.id || !matches!(end.as_str(), "A" | "B"))
-                })
-            {
-                return Err(invalid("bad flat yard resource or access"));
-            }
-        }
-        if ids != lead.serves {
-            return Err(invalid("switching lead does not reach every track"));
-        }
-        Ok(())
-    }
-}
-
 pub(super) struct Registered {
     pub card: Card,
     pub yard: Digest,
     pub profile: Digest,
     pub rail: ShortlineProfile,
     pub physical: Option<PhysicalDigests>,
+    pub fx: crate::card::FxPathCard,
+    pub shortline: Option<super::shortline::Bound>,
     pub exclusions: super::fingerprints::Index,
     pub attempts: u8,
     pub policy: Digest,
@@ -145,7 +68,6 @@ fn checked_registry(text: &str, yard: &str, profile: &[u8]) -> Result<Registry, 
     if r.schema_version != 1
         || r.grammar != "shortline-topology/v1"
         || r.rules != Digest::hash(GRAMMAR)
-        || r.yard_digest != Digest::hash(yard.as_bytes())
         || r.card.len() != 2
         || r.resample.rule != "retry-unauthorized-route-by-attempt/v1"
         || r.resample.attempts == 0
@@ -153,8 +75,7 @@ fn checked_registry(text: &str, yard: &str, profile: &[u8]) -> Result<Registry, 
     {
         return Err(invalid("bad generated family inputs"));
     }
-    let yard: Yard = toml::from_str(yard).map_err(|_| invalid("unreadable flat yard"))?;
-    yard.check(&r.yard)?;
+    super::shortline::flat_yard(yard, &r.yard, r.yard_digest)?;
     let mut seen = BTreeSet::new();
     for row in &r.card {
         let c = Card::resolve(&row.id).ok_or_else(|| invalid("unrecognized registry card"))?;
@@ -222,17 +143,22 @@ fn registration(id: &str, hump: Option<(Digest, Digest)>) -> Result<Registered, 
             policy,
         ),
     )?;
-    // Preserve the original parameter and Mini world identities. Only the
-    // full Shortline world commits the extra physical inputs into the seal.
-    let (rail, profile, physical, scenario) = if card.id == "gen:shortline/v1" {
+    // The parameter identity remains the topology producer's. The world
+    // additionally binds its yard, physical inputs and operating choices.
+    let (rail, profile, physical, fx, shortline, scenario) = if card.id == "gen:shortline/v1" {
         let bound = ShortlineCards::load()?;
         let digests = bound.digests();
-        let (_, profile) = bound.into_parts();
-        let scenario = root("frr.gen.shortline-physical/v1", (base, digests))?;
+        let (profile, fx, operating) = bound.into_inputs();
+        let scenario = root(
+            "frr.gen.shortline-operating/v1",
+            (base, digests, operating.digest),
+        )?;
         (
             profile,
             digests.profile.to_content_hash(),
             Some(digests),
+            fx,
+            Some(operating),
             scenario,
         )
     } else {
@@ -242,7 +168,14 @@ fn registration(id: &str, hump: Option<(Digest, Digest)>) -> Result<Registered, 
             Some((_, variant)) => root("frr.gen.hump-scenario/v1", (base, variant))?,
             None => base,
         };
-        (profile, r.profile, None, scenario)
+        (
+            profile,
+            r.profile,
+            None,
+            crate::card::FxPathCard { series: Vec::new() },
+            None,
+            scenario,
+        )
     };
     Ok(Registered {
         card,
@@ -250,6 +183,8 @@ fn registration(id: &str, hump: Option<(Digest, Digest)>) -> Result<Registered, 
         profile,
         rail,
         physical,
+        fx,
+        shortline,
         attempts: r.resample.attempts,
         policy,
         exclusions: super::fingerprints::Index::from_registry(

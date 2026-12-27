@@ -175,6 +175,85 @@ fn fall_back_uses_pinned_ambiguity_rule_for_pickup() {
     }
 }
 
+#[test]
+fn committed_pickups_keep_both_occurrences_of_the_repeated_hour() {
+    let day = MONDAY + 6;
+    let date = CivilDate::from_unix_day(day).unwrap();
+    let calendar = Calendar::new(
+        vec![ZoneTransition {
+            at: UtcMillis::new(day * DAY + 120 * MIN),
+            seconds_east: -3600,
+        }],
+        0,
+    );
+    let tick = |minutes| Tick::new(6 * DAY + minutes * MIN);
+    let bind = |stops: &[PickupStop<Tick>]| {
+        bind_dated_pickups(
+            run(),
+            stops,
+            date,
+            calendar.epoch,
+            &calendar.rules,
+            &calendar.cal,
+        )
+    };
+    let pattern_at = |departure, cutoff| PickupStop {
+        departure: tick(departure),
+        pickups: vec![block()],
+        cutoffs: vec![(block(), tick(cutoff))],
+    };
+    // A 20-minute trip from the first 01:50 to the second 01:10.
+    let mut stops = [pattern_at(110, 90), pattern_at(130, 125)];
+    let weekly = [
+        pattern(6, 1, 50, weekly(6, 1, 30)),
+        pattern(6, 1, 10, weekly(6, 1, 5)),
+    ];
+    for rule in [AmbiguityRule::EarlierInstant, AmbiguityRule::LaterInstant] {
+        let rows = calendar.expand(day, &weekly, rule).unwrap();
+        assert!(rows[1].departure() > tick(130));
+    }
+    let dated = bind(&stops).unwrap();
+    assert_eq!(dated[0].departure(), tick(110));
+    assert_eq!(dated[1].departure(), tick(130));
+    assert_eq!(dated[1].stop(), 1);
+    assert_eq!(dated[0].cutoff(block()), Some(tick(90)));
+    assert_eq!(dated[1].cutoff(block()), Some(tick(125)));
+    assert_eq!(dated[0].run_day(), dated[1].run_day());
+    stops[1] = pattern_at(130, 131);
+    assert_eq!(
+        bind(&stops),
+        Err(ExpansionFault::AfterDeparture {
+            stop: 1,
+            block: block()
+        })
+    );
+    stops[1] = pattern_at(109, 105);
+    assert_eq!(
+        bind(&stops),
+        Err(ExpansionFault::DepartureReversed { stop: 1 })
+    );
+    stops[1] = pattern_at(130, 125);
+    stops[1].cutoffs.clear();
+    assert_eq!(
+        bind(&stops),
+        Err(ExpansionFault::MissingCutoff {
+            stop: 1,
+            block: block()
+        })
+    );
+    stops[0] = pattern_at(-1, -2);
+    assert_eq!(bind(&stops), Err(ExpansionFault::ServiceDayMismatch));
+    stops[0] = pattern_at(110, 90);
+    stops[1] = pattern_at(36 * 1440, 125);
+    assert_eq!(
+        bind(&stops),
+        Err(ExpansionFault::Calendar(CalendarFault::OutsideRuleRevision))
+    );
+    eprintln!(
+        "Repeated hour retained both offsets, both pickup cutoffs and the 20-minute order. Reversed, late, incomplete, wrong-day and uncovered inputs refused."
+    );
+}
+
 fn car() -> EntityKey {
     let kind = EntityKind::new_checked(3, EntityKindRegistry::built_in().unwrap()).unwrap();
     EntityKey::new_checked(kind, 8).unwrap()

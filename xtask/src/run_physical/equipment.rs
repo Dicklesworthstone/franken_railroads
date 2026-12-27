@@ -46,6 +46,36 @@ pub(crate) struct VehicleProfile {
 }
 
 impl VehicleProfile {
+    /// Project a full symmetric vehicle declaration into the physical
+    /// compiler's leading-truck form without rounding a pivot or losing an axle.
+    pub(crate) fn symmetric(
+        length_mm: u32,
+        truck_centres_mm: u32,
+        axles: &[u32],
+        outline: &[(i32, i32)],
+    ) -> Result<Self, String> {
+        let overhang = length_mm
+            .checked_sub(truck_centres_mm)
+            .ok_or("truck centres exceed vehicle length")?;
+        if truck_centres_mm == 0
+            || !overhang.is_multiple_of(2)
+            || axles.is_empty()
+            || !axles.len().is_multiple_of(2)
+            || axles.windows(2).any(|w| w[0] >= w[1])
+            || axles
+                .iter()
+                .zip(axles.iter().rev())
+                .any(|(a, b)| a.checked_add(*b) != Some(length_mm))
+        {
+            return Err("unsupported truck symmetry or axle geometry".into());
+        }
+        Ok(Self {
+            truck_pivot_from_end_mm: overhang / 2,
+            axles_from_end_mm: axles[..axles.len() / 2].to_vec(),
+            loaded_outline_mm: outline.iter().map(|&(x, z)| [x, z]).collect(),
+        })
+    }
+
     pub(crate) fn vehicle(
         &self,
         entity: EntityKey,

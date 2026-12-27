@@ -1,7 +1,7 @@
 //! Deterministic synthetic physical topologies for the Shortline cards (BD-0328).
 //! Each graph is a versioned input for downstream simulation. Incidence alone
 //! carries no legal-turn, occupancy, access-right or operating-plan decision.
-mod card;
+pub mod card;
 pub mod disclosure;
 mod draw;
 pub mod generated;

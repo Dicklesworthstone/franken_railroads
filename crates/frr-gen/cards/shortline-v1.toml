@@ -7,3 +7,158 @@ parameters = "8ff66143c80b25ad0143a98d1694e8d1a1405ccf5d9a74f76c8d42f414c80a51"
 "davis:sl1-synthetic/v1" = "2649df19aa826891fbb32a59627be0a0f5afcd921e9d8511cec3e5774b6d9d43"
 "tedb:sl1-synthetic/v1" = "d0edf3ed79df8625d9a44eb2f4f83e15bfd8d1532e8b4255c583f84b80122780"
 "profile:sl1-synthetic/v1" = "2cf8e166bbece929cf68b87c75ca3570bce0010a39f32279a200e0732ed429fa"
+
+# BD-0082.1. HYPOTHESIS operating assumptions for the synthetic local.
+[fx]
+series = []
+
+[operating]
+currency = "Usd"
+route_miles = 60
+customers = 12
+interchanges = 1
+yard = "fx-flat-1"
+yard_digest = "4805134fe43f49ab8059948216e50ecaefceaf2c63f0d838538c3ab3de714263"
+yard_zone = "America/Chicago"
+instrument_book = "1e53311aba8f598c687dee9067db118f91957f0cacff91733f672b0a37ed912c"
+demurrage_rule = [1, 1]
+history = "DeclaredSynthetic"
+switching_cents_per_hour = 3600
+
+# The local starts on the receiving lead. Each half of its consist has a
+# dated bowl and departure reservation. Minutes are elapsed from the epoch.
+# Each window gives [from, cutoff, to]. The lead is shared by one job.
+receiving_track = 1
+classification_tracks = [3, 4]
+assembly_tracks = [9, 10]
+classification_minutes = [0, 25, 30]
+assembly_minutes = [30, 55, 60]
+
+# Synthetic planning limits in elapsed time, independent of civil-time shifts.
+[operating.tour]
+minimum_rest_ms = 36000000
+max_tour_duty_ms = 43200000
+securement_ms = 600000
+operating_cents_per_hour = 4400
+standby_cents_per_hour = 3000
+securement_cents_per_hour = 3600
+
+# HYPOTHESIS rates for switching one cut, with one operating craft.
+# Helper power is available only in separately requested control cases.
+[operating.switching]
+move_ms = 10000
+coupling_ms = 5000
+runaround_ms = 20000
+placement_ms = 15000
+secure_ms = 4000
+setback_mm = 5000
+tare_kg = 30000
+helper_mm = 22000
+switcher_mm = 16000
+long_runaround_mm = 120000
+short_runaround_mm = 54000
+
+# DESIGN synthetic intensity anchors per native exposure, in trillionths.
+# HYPOTHESIS until Waybill admits public aggregates at the parameter cut.
+# No inferred accident statistics or authorization for confirmation.
+[operating.hazard]
+basis = "HYPOTHESIS"
+derailments_per_trillion_train_miles = 1000000
+conflicts_per_trillion_switching_moves = 2000000
+fatigue_errors_per_trillion_duty_minutes = 1000000
+collisions_per_trillion_crossings = 200000
+releases_per_trillion_hazmat_car_miles = 1000
+
+# DESIGN opening bookings. A single pool feeds one ten-minute appointment
+# per shipper in C1..C12 order, before the inbound arrives at tick zero.
+# Reprice booked amounts from the referenced D7 instruments at release.
+[operating.intake]
+car_type = 1
+contract_sites = [2, 4, 6, 8, 10, 12]
+booked_tariff_cents = 120000
+booked_contract_cents = 110000
+slot_ms = 600000
+spot_ms = 60000
+load_ms = 480000
+# Trailing equipment limits exclude the road locomotive.
+max_consist_kg = 1320000
+max_consist_mm = 220000
+max_cars = 12
+
+# One declared return after the final customer's release. The named
+# partner charges per confirmed receipt, independently of switching labour.
+[operating.exchange]
+receiver = 2
+attempt = 1
+lineage = 1
+release_after_return_ms = 60000
+ack_ms = 30000
+transfer_ms = 90000
+confirm_ms = 30000
+cutoff_ms = 240000
+receipt_cents = 7500
+
+# Synthetic movements under ID-40(b). Project earnings by 18:00 elapsed,
+# receive a partial customer payment and pay part of the partner's fee.
+# Apply both separately at hour 22. Unsettled balances remain open.
+[operating.settlement]
+closes_ms = [64800000, 86400000]
+collecting_site = 1
+received_ms = 72000000
+received_cents = 100000
+paid_ms = 75600000
+paid_cents = 5000
+applied_ms = 79200000
+
+# HYPOTHESIS. A single synthetic engineer is assigned to the whole local
+# district, including the approach to the scripted interchange. Row numbers
+# identify scenario instruments only. This is not a US staffing rule.
+[operating.assignment]
+carrier = 1
+territory = 1
+credential_row = 240
+duty_row = 1
+credential_evidence = 1
+credential_from_ms = 0
+credential_until_ms = 86400000
+territory_until_ms = 86400000
+prior_rest_ms = 36000000
+call_lead_ms = 900000
+engine_ready_ms = 0
+engine_serviceable = true
+turnaround_ms = 900000
+
+# HYPOTHESIS. A ten-minute road inspection at the disrupted entry time.
+# Setup and clearance occupy the same track and turnout boundaries as work.
+[operating.maintenance]
+setup_ms = 30000
+work_ms = 480000
+clearance_ms = 90000
+
+# HYPOTHESIS. These are scenario envelopes for this synthetic equipment
+# and track only. Outlines use mm from centre and above top of rail.
+# Loaded rectangles include a lateral and vertical allowance per side.
+[operating.routes]
+free_mm = [2200, -100, 6100]
+industry_mm = [1950, -50, 5550]
+bridge_mm = [2020, -50, 5750]
+tolerance_mm = 60
+rail_centres_mm = 1500
+cant_mm = 50
+allowance_mm = [50, 50]
+
+[operating.routes.locomotive]
+outline_mm = [1560, 250, 4680]
+length_mm = 22000
+truck_centres_mm = 14500
+axles_mm = [1950, 3750, 5550, 16450, 18250, 20050]
+normal_gross_kg = 180000
+max_axle_kg = 32000
+
+[operating.routes.car]
+outline_mm = [1550, 250, 4650]
+length_mm = 18000
+truck_centres_mm = 14220
+axles_mm = [1000, 2780, 15220, 17000]
+normal_gross_kg = 129727
+max_axle_kg = 33000

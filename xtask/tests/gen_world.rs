@@ -149,7 +149,7 @@ fn registered_families_check_the_selected_checkout() {
             "\n",
             "\n# stale yard\n",
             GENERATED,
-            "bad generated family inputs",
+            "RC-540: card binding mismatch for fx-flat-1",
         ),
     ] {
         let dest = dir.join(file);
@@ -178,6 +178,57 @@ fn registered_families_check_the_selected_checkout() {
     fs::write(dir.join(STALE), changed).unwrap();
     fs::write(dir.join(MOVEMENT), after).unwrap();
     rejects(MOVEMENT, "starts disagree");
+}
+
+#[test]
+fn discovery_seeds_stay_out_of_gen_world_reports() {
+    use std::process::Stdio;
+    let dir = fresh("discovery");
+    let build = |name: &str, material: &[u8]| {
+        let mut child = command(&dir, "shortline-mini/v1", name)
+            .args(["--family-rotation", "7"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child.stdin.take().unwrap().write_all(material).unwrap();
+        child.wait_with_output().unwrap()
+    };
+    let sample = b"test-material-for-discovery-only";
+    assert_eq!(sample.len(), 32);
+    for bad in [&sample[..31], &[1_u8; 33][..]] {
+        let out = build("bad.json", bad);
+        assert!(!out.status.success());
+        assert!(!dir.join("bad.json").exists());
+        assert!(String::from_utf8_lossy(&out.stderr).contains("32 raw bytes"));
+    }
+    let mut commitments = Vec::new();
+    for (name, material) in [
+        ("one.json", sample),
+        ("same.json", sample),
+        ("other.json", &[29; 32]),
+    ] {
+        let out = build(name, material);
+        assert!(
+            out.status.success(),
+            "discovery generation failed: {}",
+            out.status
+        );
+        let path = dir.join(name);
+        let report = read(&path);
+        for channel in [&fs::read(path).unwrap(), &out.stdout, &out.stderr] {
+            assert!(!channel.windows(32).any(|s| s == material));
+            let text = String::from_utf8_lossy(channel);
+            assert!(!text.contains("hyperprior") && !text.contains("lambda0"));
+        }
+        assert_eq!(report["seed"], 42);
+        assert_eq!(report["use_case"], "discovery");
+        assert_eq!(report["claims"], serde_json::json!([]));
+        commitments.push(report["world_commitment"].clone());
+    }
+    assert!(commitments[0] == commitments[1] && commitments[1] != commitments[2]);
+    eprintln!("Private input width, repeatability, changed seal and public projection checked");
 }
 
 #[test]
@@ -211,6 +262,26 @@ fn clean_checkout_builds() {
         run(cmd.args(["--seed", "17"]), 1);
         assert_eq!(read(&path), v);
         reports.push(v);
+    }
+    assert!(reports[0].get("shortline").is_none());
+    let full = &reports[1];
+    assert_eq!(full["shortline"]["customers"], 12);
+    assert_eq!(full["shortline"]["blocks"], 2);
+    assert_eq!(full["shortline"]["assigned_tracks"], 4);
+    assert_eq!(full["shortline"]["declared_histories"], 1);
+    assert_eq!(full["shortline"]["assigned_engines"], 1);
+    assert_eq!(full["shortline"]["maintained_tracks"], 1);
+    assert_eq!(full["shortline"]["priced_orders"], 12);
+    assert_eq!(full["shortline"]["loaded_cars"], 12);
+    assert_eq!(full["shortline"]["checked_trips"], 12);
+    assert_eq!(full["shortline"]["admitted_routes"], 13);
+    assert_eq!(full["shortline"]["witnessed_spots"], 12);
+    assert_eq!(full["shortline"]["released_pulls"], 1);
+    assert_eq!(full["shortline"]["confirmed_receipts"], 1);
+    assert_eq!(full["shortline"]["billed_deliveries"], 12);
+    assert_eq!(full["shortline"]["management_closes"], 2);
+    for field in ["world_card_digest", "fx_path_digest"] {
+        assert_eq!(full[field].as_str().unwrap().len(), 64);
     }
     assert_eq!(reports[0]["yard_digest"], reports[1]["yard_digest"]);
     assert_eq!(

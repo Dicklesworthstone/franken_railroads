@@ -93,6 +93,15 @@ def subset_manifest(text):
     return text, members
 
 
+def export_inputs(members):
+    """The generator embeds this synthetic book even in adapter-free builds."""
+    return [*members, ".cargo", ".rchignore", "rust-toolchain.toml", "LICENSE",
+            "COMPREHENSIVE_PLAN_FOR_FRANKEN_RAILROADS.md", "registries", "schemas",
+            "fixtures", "scenarios/shortline-1/instrument_book.toml",
+            "tools", "e2e", "docs", "README.md", "AGENTS.md", ".github",
+            ":(exclude)registries/archive"]
+
+
 def export():
     # Export committed files only. Keep the default Waybill registry and
     # net-schema. Neither package is an external adapter (OR2-01, OR3-05).
@@ -101,11 +110,7 @@ def export():
     manifest, members = subset_manifest(manifest)
     dest = fresh() / ROOT.name
     dest.mkdir()
-    paths = ["git", "archive", "--format=tar", head, "--", *members,
-             ".cargo", ".rchignore", "rust-toolchain.toml", "LICENSE",
-             "COMPREHENSIVE_PLAN_FOR_FRANKEN_RAILROADS.md", "registries", "schemas",
-             "fixtures", "tools", "e2e", "docs", "README.md", "AGENTS.md", ".github",
-             ":(exclude)registries/archive"]
+    paths = ["git", "archive", "--format=tar", head, "--", *export_inputs(members)]
     with subprocess.Popen(paths, cwd=ROOT, stdout=subprocess.PIPE) as archive:
         subprocess.run(["tar", "-xf", "-", "-C", dest], stdin=archive.stdout, check=True)
         if archive.wait():

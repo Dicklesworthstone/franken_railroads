@@ -6,7 +6,7 @@ use frr_net_schema::ProfileDigest;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    card::{Card, binding_matches},
+    card::{Card, FxPathCard, binding_matches},
     performance::{self, PerformanceError, ShortlinePerformance},
     profile::{self, ProfileError, ShortlineProfile},
     world::{WorldError, invalid},
@@ -22,6 +22,8 @@ struct WorldCard {
     id: String,
     parameters: ContentHash,
     physical: PhysicalDigests,
+    fx: FxPathCard,
+    operating: super::shortline::OperatingCard,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -52,6 +54,8 @@ pub struct ShortlineCards {
     model: ShortlinePerformance,
     profile: ShortlineProfile,
     digests: PhysicalDigests,
+    pub(super) fx: FxPathCard,
+    pub(super) operating: super::shortline::Bound,
 }
 
 impl ShortlineCards {
@@ -64,8 +68,19 @@ impl ShortlineCards {
     }
 
     fn bind(world: &str, davis: &str, tedb: &str, profile: &str) -> Result<Self, WorldError> {
+        Self::checked(world, davis, tedb, profile, super::registry::YARD)
+    }
+
+    /// Check an external world and yard against the registered synthetic release.
+    pub fn checked(
+        source: &str,
+        davis: &str,
+        tedb: &str,
+        profile: &str,
+        yard: &str,
+    ) -> Result<Self, WorldError> {
         let world: WorldCard =
-            toml::from_str(world).map_err(|_| invalid("invalid Shortline world card"))?;
+            toml::from_str(source).map_err(|_| invalid("invalid Shortline world card"))?;
         let card = Card::resolve(ID).ok_or_else(|| invalid("missing Shortline parameters"))?;
         if world.id != card.id || world.parameters != card.digest() {
             return Err(WorldError::CardBindingMismatch { card: ID });
@@ -96,7 +111,13 @@ impl ShortlineCards {
                 return Err(WorldError::CardBindingMismatch { card });
             }
         }
+        let operating = world.operating.bind(card, source, yard)?;
+        if source != WORLD || !world.fx.series.is_empty() {
+            return Err(WorldError::CardBindingMismatch { card: ID });
+        }
         Ok(Self {
+            fx: world.fx,
+            operating,
             model,
             profile,
             digests,
@@ -105,6 +126,18 @@ impl ShortlineCards {
 
     pub fn digests(&self) -> PhysicalDigests {
         self.digests
+    }
+
+    pub fn digest(&self) -> ContentHash {
+        self.operating.digest
+    }
+
+    pub fn fx(&self) -> &FxPathCard {
+        &self.fx
+    }
+
+    pub(super) fn into_inputs(self) -> (ShortlineProfile, FxPathCard, super::shortline::Bound) {
+        (self.profile, self.fx, self.operating)
     }
 
     pub fn into_parts(self) -> (ShortlinePerformance, ShortlineProfile) {

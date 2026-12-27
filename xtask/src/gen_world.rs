@@ -1,5 +1,7 @@
 //! Build a generated world. No adapter is loaded, and this tool cannot
 //! issue evidence for a public network or start a sealed run.
+mod shortline;
+
 use frr_gen::{
     generated::{
         generate_world,
@@ -8,14 +10,20 @@ use frr_gen::{
     world::Evaluator,
 };
 use serde_json::json;
-use std::{fs::File, io::Write, path::Path, process::ExitCode};
+use std::{
+    fs::File,
+    io::{Read, Write},
+    path::Path,
+    process::ExitCode,
+};
 
-const USAGE: &str = "cargo xtask gen-world --card <shortline-mini/v1|shortline/v1|hump-fixture/v1> [--seed <u64>] [--load-per-mille <600..950 in steps of 50>] [--claim public-network] --report <path>";
+const USAGE: &str = "cargo xtask gen-world --card <shortline-mini/v1|shortline/v1|hump-fixture/v1> [--seed <u64>] [--family-rotation <u64>] [--load-per-mille <600..950 in steps of 50>] [--claim public-network] --report <path>\n  --family-rotation reads 32 raw bytes of evaluator material from stdin for Shortline discovery only";
 
 struct Options<'a> {
     card: &'a str,
     report: &'a Path,
     seed: u64,
+    rotation: Option<u64>,
     load: Option<u16>,
     public_network: bool,
 }
@@ -24,6 +32,7 @@ fn parse(args: &[String]) -> Result<Options<'_>, String> {
     let mut args = args.iter().map(String::as_str);
     let (mut card, mut seed, mut report, mut public_network) = (None, None, None, false);
     let mut load = None;
+    let mut rotation = None;
     while let Some(flag) = args.next() {
         let value = args
             .next()
@@ -33,6 +42,13 @@ fn parse(args: &[String]) -> Result<Options<'_>, String> {
             "--card" if card.is_none() => card = Some(value),
             "--seed" if seed.is_none() => {
                 seed = Some(value.parse().map_err(|_| "expected an unsigned seed")?)
+            }
+            "--family-rotation" if rotation.is_none() => {
+                rotation = Some(
+                    value
+                        .parse()
+                        .map_err(|_| "expected a family rotation number")?,
+                );
             }
             "--load-per-mille" if load.is_none() => {
                 load = Some(
@@ -50,8 +66,17 @@ fn parse(args: &[String]) -> Result<Options<'_>, String> {
     if load.is_some() && !matches!(card, hump::ID | "hump-fixture/v1") {
         return Err("--load-per-mille is only valid for the hump fixture".into());
     }
+    if rotation.is_some()
+        && !matches!(
+            card,
+            "shortline/v1" | "gen:shortline/v1" | "shortline-mini/v1" | "gen:shortline-mini/v1"
+        )
+    {
+        return Err("--family-rotation requires a Shortline world".into());
+    }
     Ok(Options {
         card,
+        rotation,
         load,
         report: report.ok_or("--report is required")?,
         seed: seed.unwrap_or(42),
@@ -61,6 +86,20 @@ fn parse(args: &[String]) -> Result<Options<'_>, String> {
 
 fn build(opt: &Options<'_>) -> Result<ExitCode, String> {
     let mut store = Evaluator::default();
+    if let Some(rotation) = opt.rotation {
+        // A secret on the command line, in logs, or derived from the
+        // public layout seed would expose the scoring law.
+        let bad_input = "expected 32 raw bytes of evaluator material on stdin";
+        let mut bytes = Vec::with_capacity(33);
+        std::io::stdin()
+            .lock()
+            .take(33)
+            .read_to_end(&mut bytes)
+            .map_err(|_| bad_input)?;
+        store
+            .seal_shortline(rotation, bytes.try_into().map_err(|_| bad_input)?)
+            .map_err(|_| "Shortline family could not be sealed")?;
+    }
     let generated = match opt.load {
         None => generate_world(&mut store, opt.card, opt.seed),
         Some(load) => {
@@ -82,6 +121,12 @@ fn build(opt: &Options<'_>) -> Result<ExitCode, String> {
         }
     };
     let mut report = serde_json::to_value(&world.report).map_err(|e| e.to_string())?;
+    if world.report.card == "gen:shortline/v1" {
+        report["shortline"] = shortline::check(&store, &world)?;
+    }
+    if opt.rotation.is_some() {
+        report["use_case"] = json!("discovery");
+    }
     report["reality"] = json!("synthetic");
     report["built"] = json!(true);
     report["status"] = json!("built");

@@ -66,6 +66,8 @@ edge = [
     { from = "frr-plan", to = "frr-core", kind = "normal", feature = "" },
     { from = "frr-plan", to = "frr-crew", kind = "normal", feature = "" },
     { from = "frr-plan", to = "frr-net-schema", kind = "normal", feature = "" },
+    { from = "frr-gen", to = "frr-assets", kind = "normal", feature = "" },
+    { from = "frr-gen", to = "frr-claim", kind = "normal", feature = "" },
     { from = "frr-gen", to = "frr-core", kind = "normal", feature = "" },
     { from = "frr-gen", to = "frr-net-schema", kind = "normal", feature = "" },
     { from = "frr-gen", to = "frr-yard", kind = "normal", feature = "" },

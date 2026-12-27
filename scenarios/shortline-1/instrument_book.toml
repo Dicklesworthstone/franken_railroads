@@ -1,0 +1,23 @@
+# D7 §22.8.1. Synthetic Shortline-1 instruments, visible to the serving
+# carrier through the evaluator. No transaction or notice is implied by a rate.
+schema_version = 1
+currency = "Usd"
+
+[tariff]
+cents_per_ton = 1500
+minimum_tons = 80
+
+[contract]
+cents_per_car = 110000
+excludes_fuel = true
+
+[demurrage]
+id = 1
+version = 1
+
+[demurrage.terms]
+serving_class = "class_iii"
+free_hours = 48
+first_days = 4
+first_cents = 5000
+later_cents = 10000

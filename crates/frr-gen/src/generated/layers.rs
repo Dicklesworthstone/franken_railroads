@@ -203,6 +203,10 @@ fn stops(
     })
 }
 
+pub(super) fn incident_ms(word: u32) -> u32 {
+    word % 36_000_001
+}
+
 pub(super) fn draw(
     family: &Family,
     spec: &WorldSpec,
@@ -273,8 +277,16 @@ pub(super) fn draw(
     let mut orders = Vec::new();
     let mut draws = Vec::new();
     let mut private = Vec::new();
-    for (serial, customer) in net.customers.iter().enumerate() {
-        let car = keys.mint(3, "car", serial as u128)?;
+    let mut pool = (0..net.customers.len())
+        .map(|i| keys.mint(3, "car", i as u128))
+        .collect::<Result<Vec<_>, _>>()?;
+    if registration.shortline.is_some() {
+        // The one exchangeable pool dispatches the lowest available key
+        // to each successive appointment. The planner checks this opening
+        // independently from its own named flow, before sorting by route.
+        pool.sort_unstable();
+    }
+    for (serial, (customer, car)) in net.customers.iter().zip(pool).enumerate() {
         let site = stops.keys[customer];
         let word = demand.word(car, 0)?;
         draws.push(Row::new(car, Draw { ordinal: 0, word }));
@@ -295,9 +307,31 @@ pub(super) fn draw(
                 car,
                 load_kg: 30_000 + word % 50_001,
                 due: Tick::new(spec.horizon_ms),
-                rate_minor: 100_000 + demand.word(car, 2)? % 30_001,
+                rate_minor: if let Some(bound) = &registration.shortline {
+                    bound.card.intake.booked_cents((serial + 1) as u32)
+                } else {
+                    100_000 + demand.word(car, 2)? % 30_001
+                },
             },
         ));
+    }
+    if registration.shortline.is_some() {
+        // Inbound cars enter each bowl at A. Sort reverses a cut, exposing
+        // the next delivery at that same end in service order.
+        let rank: BTreeMap<_, _> = stops
+            .itinerary
+            .iter()
+            .enumerate()
+            .map(|(i, anchor)| (stops.keys[anchor], i))
+            .collect();
+        let sequence: BTreeMap<_, _> = orders
+            .iter()
+            .map(|o| (o.value.car, rank[&o.value.destination]))
+            .collect();
+        vehicles[1..].sort_by_key(|car| sequence[&car.key]);
+        for cut in vehicles[1..].chunks_mut(orders.len() / 2) {
+            cut.reverse();
+        }
     }
     let crew = keys.mint(8, "employee", 0)?;
     let board = keys.mint(1, "board", 0)?;
@@ -307,8 +341,8 @@ pub(super) fn draw(
     let disruption = streams.draws(Process::Disruptions)?.word(incident, 0)?;
     // HYPOTHESIS: disruptions delay the local by up to ten hours, including
     // draws that miss the carrier's operating window and require a new build.
-    let ready = Tick::new(i64::from(planned.max(available) + disruption % 36_000_001));
-    let local = permissions::Local {
+    let ready = Tick::new(i64::from(planned.max(available) + incident_ms(disruption)));
+    let mut local = permissions::Local {
         net: &net,
         ids: &family.ids,
         epoch: spec.epoch,
@@ -325,10 +359,43 @@ pub(super) fn draw(
     {
         return Err(invalid("initial consist exceeds lead length"));
     }
+    let recovery = if let Some(bound) = &registration.shortline {
+        let first = *stops
+            .itinerary
+            .first()
+            .ok_or_else(|| invalid("empty local schedule"))?;
+        Some(bound.recover(
+            &mut keys,
+            &local,
+            first,
+            incident,
+            Tick::new(planned.into()),
+            ready,
+        )?)
+    } else {
+        None
+    };
+    let ready = recovery.as_ref().map_or(ready, |r| r.departure);
     let mut services = Vec::new();
     let mut legs = Vec::new();
     let (mut from, mut begin) = (net.yard, ready);
     for (serial, &to) in stops.itinerary.iter().enumerate() {
+        if registration.shortline.is_some() && serial > 0 && to != net.interchange {
+            // The previous stop took its own car. At the final customer,
+            // delivery and the booked pull restore a one-car consist.
+            let order = orders
+                .iter()
+                .find(|r| r.value.destination == stops.keys[&from])
+                .ok_or_else(|| invalid("missing previous Shortline order"))?;
+            let car = vehicles
+                .iter()
+                .find(|r| r.key == order.value.car && !r.value.locomotive)
+                .ok_or_else(|| invalid("missing previous Shortline car"))?;
+            local.train_mm = local
+                .train_mm
+                .checked_sub(car.value.length_mm)
+                .ok_or_else(|| invalid("invalid Shortline setout"))?;
+        }
         let leg = local.leg(from, to, begin)?;
         let window = leg.spec().window;
         let key = keys.mint(1, "service", serial as u128)?;
@@ -368,7 +435,9 @@ pub(super) fn draw(
         .into_iter()
         .map(|f| (f, Money::new(25_000_000, Currency::Usd)))
         .collect();
-    GeneratedTables {
+    let mut tables = GeneratedTables {
+        shortline: None,
+        fx: registration.fx.clone(),
         hump: family
             .hump
             .as_ref()
@@ -405,6 +474,15 @@ pub(super) fn draw(
             },
         )],
         firms,
+    };
+    if let Some(bound) = &registration.shortline {
+        tables.shortline = Some(bound.rows(
+            &mut keys,
+            &tables,
+            spec.epoch,
+            recovery.ok_or_else(|| invalid("missing Shortline dispatch"))?,
+            &registration.rail,
+        )?);
     }
-    .write(streams, spec.epoch, interchange, opening)
+    tables.write(streams, spec.epoch, interchange, opening)
 }

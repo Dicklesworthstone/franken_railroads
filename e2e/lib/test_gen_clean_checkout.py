@@ -3,10 +3,19 @@
 import tomllib
 import unittest
 
-from gen_clean_checkout import subset_lock, subset_manifest
+from gen_clean_checkout import ROOT, export_inputs, subset_lock, subset_manifest
 
 
 class ExportTests(unittest.TestCase):
+    def test_clean_export_carries_only_the_embedded_shortline_book(self):
+        _, members = subset_manifest((ROOT / "Cargo.toml").read_text())
+        paths = export_inputs(members)
+        self.assertIn("crates/frr-gen", paths)
+        books = [p for p in paths if p.split("/")[0] == "scenarios"]
+        self.assertEqual(books, ["scenarios/shortline-1/instrument_book.toml"])
+        book = tomllib.loads((ROOT / books[0]).read_text())
+        self.assertEqual(book["demurrage"]["terms"]["serving_class"], "class_iii")
+
     def test_omitted_parser_leaves_no_materialization_path(self):
         text = """[workspace]
 members = ["crates/frr-gen", "crates/frr-cli", "crates/frr-ingest", "crates/frr-net"]

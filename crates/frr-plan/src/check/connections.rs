@@ -23,13 +23,13 @@ const DAY_MS: u32 = 86_400_000;
 pub use crate::schema::AmbiguityRule;
 use crate::schema::DayIndex;
 
-/// Scheduling fields of one stop in the weekly template. The first stop's
-/// departure weekday is the template origin; dated runs may operate on other days.
+/// A weekly template uses WeekTime. Already dated service uses Tick for
+/// both the departure and its cutoffs, preserving the selected occurrence.
 #[derive(Debug, Clone)]
-pub struct PickupStop {
-    pub departure: WeekTime,
+pub struct PickupStop<T = WeekTime> {
+    pub departure: T,
     pub pickups: Vec<BlockId>,
-    pub cutoffs: Vec<(BlockId, WeekTime)>,
+    pub cutoffs: Vec<(BlockId, T)>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -45,6 +45,7 @@ pub enum ExpansionFault {
     UnexpectedCutoff { stop: u16, block: BlockId },
     AfterDeparture { stop: u16, block: BlockId },
     ServiceDayMismatch,
+    DepartureReversed { stop: u16 },
     InvalidHorizon,
     InvalidServiceDays,
     DuplicateRun(ServiceRun),
@@ -153,37 +154,113 @@ pub fn expand_pickups(
                 return Err(ExpansionFault::ServiceDayMismatch);
             }
         }
-        let mut expected = BTreeSet::new();
-        for &block in &pattern.pickups {
-            if !expected.insert(block) {
-                return Err(ExpansionFault::DuplicatePickup { stop, block });
-            }
-        }
-        let mut cutoffs = BTreeMap::new();
-        for &(block, label) in &pattern.cutoffs {
-            if !expected.contains(&block) {
-                return Err(ExpansionFault::UnexpectedCutoff { stop, block });
-            }
-            let cutoff = resolve(week_start, label)?;
-            if cutoff > departure {
-                return Err(ExpansionFault::AfterDeparture { stop, block });
-            }
-            if cutoffs.insert(block, cutoff).is_some() {
-                return Err(ExpansionFault::DuplicateCutoff { stop, block });
-            }
-        }
-        if let Some(&block) = expected.iter().find(|block| !cutoffs.contains_key(*block)) {
-            return Err(ExpansionFault::MissingCutoff { stop, block });
-        }
-        dated.push(DatedStop {
+        dated.push(bind_stop(
             run,
-            run_day: DayIndex::from_service_date(service_date),
+            service_date,
             stop,
+            pattern,
             departure,
-            cutoffs,
-        });
+            |label| resolve(week_start, label),
+        )?);
     }
     Ok(dated)
+}
+
+/// Bind a schedule that already has dated instants. A local clock can
+/// repeat inside a single run. Its second occurrence must keep its actual
+/// tick, including when the preceding stop used the first occurrence.
+pub fn bind_dated_pickups(
+    run: ServiceRun,
+    stops: &[PickupStop<Tick>],
+    service_date_origin: CivilDate,
+    epoch: ScenarioEpoch,
+    rules: &PinnedZoneRules,
+    calendar: &OperatingCalendar,
+) -> Result<Vec<DatedStop>, ExpansionFault> {
+    if epoch.calendar_rules() != calendar.digest() {
+        return Err(ExpansionFault::EpochCalendarMismatch);
+    }
+    let first = stops.first().ok_or(ExpansionFault::MissingStop)?;
+    if stops.len() > usize::from(u16::MAX) + 1 {
+        return Err(ExpansionFault::TooManyStops);
+    }
+    let service_date = service_date_origin
+        .checked_add_days(i64::from(run.date.get()))
+        .map_err(|_| ExpansionFault::TimeOverflow)?;
+    let at = |tick| epoch.at(tick).map_err(|_| ExpansionFault::TimeOverflow);
+    if rules
+        .operating_day(at(first.departure)?, calendar)
+        .map_err(ExpansionFault::Calendar)?
+        != service_date
+    {
+        return Err(ExpansionFault::ServiceDayMismatch);
+    }
+    let covered = |tick| {
+        rules
+            .local_at(at(tick)?, calendar)
+            .map_err(ExpansionFault::Calendar)?;
+        Ok(tick)
+    };
+    let mut rows = Vec::with_capacity(stops.len());
+    let mut previous = first.departure;
+    for (i, pattern) in stops.iter().enumerate() {
+        let stop = i as u16;
+        let departure = covered(pattern.departure)?;
+        if departure < previous {
+            return Err(ExpansionFault::DepartureReversed { stop });
+        }
+        rows.push(bind_stop(
+            run,
+            service_date,
+            stop,
+            pattern,
+            departure,
+            covered,
+        )?);
+        previous = departure;
+    }
+    Ok(rows)
+}
+
+// Both weekly and committed schedules must supply exactly one valid cutoff
+// for each pickup. Only the source of the timestamp differs.
+fn bind_stop<T: Copy>(
+    run: ServiceRun,
+    service_date: CivilDate,
+    stop: u16,
+    pattern: &PickupStop<T>,
+    departure: Tick,
+    resolve: impl Fn(T) -> Result<Tick, ExpansionFault>,
+) -> Result<DatedStop, ExpansionFault> {
+    let mut expected = BTreeSet::new();
+    for &block in &pattern.pickups {
+        if !expected.insert(block) {
+            return Err(ExpansionFault::DuplicatePickup { stop, block });
+        }
+    }
+    let mut cutoffs = BTreeMap::new();
+    for &(block, label) in &pattern.cutoffs {
+        if !expected.contains(&block) {
+            return Err(ExpansionFault::UnexpectedCutoff { stop, block });
+        }
+        let cutoff = resolve(label)?;
+        if cutoff > departure {
+            return Err(ExpansionFault::AfterDeparture { stop, block });
+        }
+        if cutoffs.insert(block, cutoff).is_some() {
+            return Err(ExpansionFault::DuplicateCutoff { stop, block });
+        }
+    }
+    if let Some(&block) = expected.iter().find(|block| !cutoffs.contains_key(*block)) {
+        return Err(ExpansionFault::MissingCutoff { stop, block });
+    }
+    Ok(DatedStop {
+        run,
+        run_day: DayIndex::from_service_date(service_date),
+        stop,
+        departure,
+        cutoffs,
+    })
 }
 
 /// Offset of each template week's Monday from the selected operating date.

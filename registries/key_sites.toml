@@ -50,6 +50,36 @@ role = "mint"
 note = "BD-0328 fixes the synthetic family, operating carrier, two parties and firms, and interchange by scenario role. No external filing key is accepted."
 
 [[site]]
+site = "frr_gen::generated::shortline::blocks"
+role = "mint"
+note = "BD-0082.1 assigns the two Shortline local block identities in the sealed consist sequence."
+
+[[site]]
+site = "frr_gen::generated::shortline::hazard::draw_hazard"
+role = "mint"
+note = "BD-0082.1 binds the five native sources, six increasing axes and three ARH-09 columns before drawing Shortline worlds."
+
+[[site]]
+site = "frr_gen::generated::shortline::hazard::sample::parameter"
+role = "mint"
+note = "BD-0082.1 addresses a family parameter by its source and axis, independent of world, report and rejection order."
+
+[[site]]
+site = "frr_gen::generated::shortline::local::build"
+role = "mint"
+note = "BD-0082.1 binds synthetic shipper, site, RFQ and industry track ordinals to generated spurs. Industry and bypass tracks are separate from the flat yard."
+
+[[site]]
+site = "frr_gen::generated::shortline::recovery::recover"
+role = "mint"
+note = "BD-0082.1 assigns road units by canonical link order beyond the yard's range before admitting the local through track work."
+
+[[site]]
+site = "frr_gen::generated::shortline::routes::rating::project"
+role = "mint"
+note = "BD-0082.1 binds the one synthetic bridge and installation to both the profile interval and the generated meso track."
+
+[[site]]
 site = "frr_gen::movement::sampling::new"
 role = "mint"
 note = "exogenous corridor traffic keyed by stable train serial (BD-0328.1)"

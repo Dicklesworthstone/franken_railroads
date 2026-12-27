@@ -13,6 +13,8 @@ determinism = "D0"
 
 [dependencies]
 blake3.workspace = true
+frr-assets.workspace = true
+frr-claim.workspace = true
 frr-core.workspace = true
 frr-net-schema.workspace = true
 frr-yard.workspace = true
