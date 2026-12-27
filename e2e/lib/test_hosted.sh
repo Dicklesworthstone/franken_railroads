@@ -99,6 +99,69 @@ if hosted_expected_failure m0_harn1_record undeclared_key ledger_check "$rc"; th
 fi
 echo "Week-0 hosted matcher binds the validator result, intended failure and original ledger bytes."
 
+# Minimal paired inputs for the hosted matcher. The native regime runner
+# supplies the actual validated logs in the plant lane.
+regime=target/e2e/regime_register
+control="$regime/control"
+mkdir -p "$control/steps/scenario_branch"
+scenario="$control/steps/scenario_branch/envelope.json"
+printf '%s\n' '{"data":{"synthetic":true,"result":{"card":"scenario"}},"effect":{"execution_authorized":false}}' > "$scenario"
+printf '%s\n' '{"status":"unresolved_source","removed":1,"row":788,"missing_digest":"absent"}' > omit.json
+printf '%s\n' '{"status":"admitted","age":90,"version":"current","proof":"matched"}' > boundary.json
+omitted="$(sha256sum < omit.json)"
+jq -n --arg omitted "sha256:${omitted%% *}" '
+  {exit_code:0, verdict:{verdict:"Valid",met:true}, records:[
+    {step:"load_register"},{step:"part_1144"},{step:"part_1145"},{step:"recorded_refused"},
+    {step:"scenario_branch",argv_digest:"scenario",output_digest:"hypothetical"},
+    {step:"stale_refused",age:91,code:258,version:"current",proof:"matched"},
+    {step:"unresolved_snapshot",digest:$omitted,missing_digest:"absent"},
+    {tag:"summary",script:"regime_register",bead:"BD-0087.2",denominator:7,passed:7,
+     failed:0,faults:0,skipped:0,unexecuted:0}]}
+' > "$control/validate_log.json"
+regime_unmet_log() {
+  local digest
+  digest="$(sha256sum < "$dir/$path")"
+  jq --arg plant "$plant" --arg step "$step" --argjson pos "$pos" --arg digest "sha256:${digest%% *}" '
+    .exit_code = 2 | .verdict.met = false | .plan_plant = $plant |
+    .records[-1] += {plant:$plant,run_id:("plant-" + $plant),first_failing:$step,
+                     passed:$pos,failed:1,unexecuted:(6 - $pos)} |
+    .records[$pos] += ({verdict:"fail"} + (if $pos == 3 then
+      {verb:"regime",exit_code:0,argv_digest:"scenario",output_digest:"hypothetical"}
+      else {child_exit:0,digest:$digest} end))
+  ' "$control/validate_log.json" > "$dir/validate_log.json"
+}
+for plant in missing_snapshot nonoperative_admitted stale_admitted; do
+  dir="$regime/plant-$plant"
+  mkdir -p "$dir/steps/recorded_refused"
+  case "$plant" in
+    missing_snapshot) pos=0; path=register.json; cp omit.json "$dir/$path" ;;
+    nonoperative_admitted) pos=3; path=steps/recorded_refused/envelope.json; cp "$scenario" "$dir/$path" ;;
+    stale_admitted) pos=5; path=stale.json; cp boundary.json "$dir/$path" ;;
+  esac
+  step="$(jq -r ".records[$pos].step" "$control/validate_log.json")"
+  regime_unmet_log
+  hosted_expected_failure regime_register "$plant" "$step" 2
+  if hosted_expected_failure regime_register "$plant" "$step" 3 ||
+     hosted_expected_failure regime_register "$plant" part_1145 2; then
+    echo "regime $plant accepted a fault or another failing step" >&2
+    exit 1
+  fi
+  # Recompute the digest as if the producer itself returned the wrong evidence.
+  case "$plant" in
+    missing_snapshot) change='.row = 1144' ;;
+    nonoperative_admitted) change='.data.result.card = "recorded"' ;;
+    stale_admitted) change='.proof = "other"' ;;
+  esac
+  jq "$change" "$dir/$path" > changed.json
+  cp changed.json "$dir/$path"
+  regime_unmet_log
+  if hosted_expected_failure regime_register "$plant" "$step" 2; then
+    echo "regime $plant accepted unrelated evidence" >&2
+    exit 1
+  fi
+done
+echo "Regime plant isolation checked against the paired control."
+
 # Exercise only the public projection. The paired benchmark runs separately.
 bench_result='{"exit_code":2,"verdict":{"verdict":"Valid","met":false},"records":[{"runs":["private"]},{"tag":"summary","bead":"BDX-0068","script":"m1_bundle_bench","denominator":11,"passed":9,"failed":1,"skipped":0,"faults":0,"unexecuted":1,"first_failing":"measured","extra":"private"}]}'
 printf '%s\n' "$bench_result" > bench.json

@@ -168,6 +168,60 @@ hosted_fa_pending() {
   grep -Fq 'missing or ineligible FA disposition' "$dir/steps/gate/producer.diag"
 }
 
+# The three regime probes substitute inputs already exercised by the passing
+# run. Compare with that run so a different snapshot, card or proof cannot
+# count as detection just because the same step failed.
+hosted_regime_failure() {
+  local dir="$1" plant="$2" step="$3" candidate control="" object digest=""
+  for candidate in "${dir%/*}"/*; do
+    [[ -f "$candidate/validate_log.json" && "${candidate##*/}" != plant-* ]] || continue
+    [[ -z "$control" ]] || return 1
+    control="$candidate"
+  done
+  [[ -n "$control" ]] || return 1
+  case "$plant:$step" in
+    missing_snapshot:load_register) object=register.json ;;
+    nonoperative_admitted:recorded_refused)
+      object=steps/recorded_refused/envelope.json
+      cmp -s "$dir/$object" "$control/steps/scenario_branch/envelope.json" || return 1 ;;
+    stale_admitted:stale_refused) object=stale.json ;;
+    *) return 1 ;;
+  esac
+  if [[ "$plant" != nonoperative_admitted ]]; then
+    digest="$(sha256sum < "$dir/$object")" || return 1
+  fi
+  jq -se --slurpfile good "$control/validate_log.json" --slurpfile result "$dir/$object" \
+    --arg plant "$plant" --arg step "$step" --arg digest "sha256:${digest%% *}" '
+    length == 1 and ($good | length == 1) and ($result | length == 1) and
+    ($good[0] | .exit_code == 0 and .verdict.verdict == "Valid" and .verdict.met == true and
+      .plan_plant == null and .records[-1].passed == 7) and
+    (.[0].records as $rows | $good[0].records as $base | $result[0] as $r |
+     ($rows[-1].bead == "BD-0087.2" and $base[-1].bead == $rows[-1].bead) and
+     $rows[-1].denominator == 7 and $base[-1].denominator == 7 and
+     ([$rows[:-1][] | .step] == [$base[:-1][] | .step]) and
+     ([$rows[] | select(.step == $step and .verdict == "fail")][0] as $f |
+      if $plant == "nonoperative_admitted" then
+        $base[4].step == "scenario_branch" and $f.exit_code == 0 and $f.refusal_code == null and
+        $f.verb == "regime" and $f.argv_digest == $base[4].argv_digest and
+        $f.output_digest != null and $f.output_digest == $base[4].output_digest and
+        $r.data.result.card == "scenario" and $r.data.synthetic == true and
+        $r.effect.execution_authorized == false
+      else
+        $f.child_exit == 0 and $f.digest == $digest and
+        (if $plant == "missing_snapshot" then
+           $base[6].step == "unresolved_snapshot" and $f.digest == $base[6].digest and
+           $r.status == "unresolved_source" and $r.removed == 1 and $r.row == 788 and
+           $r.missing_digest != null and
+           $r.missing_digest == $base[6].missing_digest
+         else
+           $base[5].step == "stale_refused" and $base[5].age == 91 and $base[5].code == 258 and
+           $r.status == "admitted" and $r.age == 90 and $r.version != null and $r.proof != null and
+           $r.version == $base[5].version and $r.proof == $base[5].proof
+         end)
+      end))
+  ' "$dir/validate_log.json"
+}
+
 # Require a valid unmet log for each named control, including evidence that
 # the intended fault, rather than an unrelated error, reached its predicate.
 hosted_expected_failure() {
@@ -213,6 +267,7 @@ hosted_expected_failure() {
      end)
   ' "$dir/validate_log.json" || return 1
   case "$name:$plant" in
+    regime_register:*) hosted_regime_failure "$dir" "$plant" "$step" ;;
     net_schema_purity:forbidden_dep)
       jq -e '.exit_code == 0 and .forbidden_in_closure == ["frr-ingest"] and
         .forbidden_in_dev_deps == []' "$dir/step2_closure_pure.json" ;;
