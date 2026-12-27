@@ -205,7 +205,8 @@ fn leaf(anchor: AnchorRef, provenance: Provenance, value: i64) -> SourceLeafRequ
                 instrument: ClaimId::from_digest(h(12)),
             },
             RecordStamp::new_checked(time(0), anchor),
-            None,
+            None, // publication
+            None, // non-simulated desk query
         ),
         unit: UnitRef::from_digest(h(13)),
         additivity: Additivity::Extensive {
