@@ -14,6 +14,7 @@ mod rolling;
 pub use calendar::{Calendar, Month};
 pub use classify::{Cause, Context, Facilities, Territory, project, try_project};
 pub use history::{Balance, DeclaredStart, Opening};
+pub(crate) use limits::evaluate_prefix;
 pub use limits::{Account, Discretion, MonthKey, Monthly, Projection, evaluate};
 pub use rest::{Report, TourSummary};
 pub use rolling::Rolling;

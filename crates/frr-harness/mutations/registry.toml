@@ -2137,3 +2137,24 @@ package = "frr-crew"
 test = "lib:project::tests"
 kills = ["project::tests::per_carrier_276"]
 bead = "BD-0092.2"
+
+[[mutant]]
+id = "mut-crew-average-member"
+package = "frr-crew"
+test = "lib:plan::tests"
+kills = ["plan::tests::two_member_limiting", "plan::tests::us_d_extension_scoped"]
+bead = "BD-0092.3"
+
+[[mutant]]
+id = "mut-crew-phase-before-duty"
+package = "frr-crew"
+test = "lib:plan::tests"
+kills = ["plan::tests::same_tick_envelope"]
+bead = "BD-0092.3"
+
+[[mutant]]
+id = "mut-crew-single-deadline"
+package = "frr-crew"
+test = "lib:plan::tests"
+kills = ["plan::tests::two_member_limiting", "plan::tests::projected_through_final_release", "plan::tests::mutant_single_deadline_minus_securement_fails", "plan::tests::us_d_extension_scoped"]
+bead = "BD-0092.3"

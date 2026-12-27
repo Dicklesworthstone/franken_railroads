@@ -8,3 +8,4 @@ pub mod verify;
 
 pub use frr_core::service::AssignmentRef;
 pub use hos::CrewPlanRef;
+pub use plan::{ClauseDeadline, DutyDeadlines, DutyProposal, EmployeeDeadlines, StartDecision};

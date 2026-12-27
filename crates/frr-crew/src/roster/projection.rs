@@ -1,7 +1,7 @@
 use super::*;
 use crate::{
     hos::synthetic::{ActivityKind, ActivityRecord, Clause, StartKind},
-    plan::{advance_history, check_report_rest, deadline},
+    plan::{advance_history, check_report_rest, synthetic::deadline},
 };
 
 pub(super) struct Prepared {

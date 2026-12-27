@@ -14,6 +14,9 @@ determinism = "D0"
 [features]
 mut-crew-securement-as-limbo = []
 mut-crew-per-employee-counter = []
+mut-crew-average-member = []
+mut-crew-phase-before-duty = []
+mut-crew-single-deadline = []
 
 [dependencies]
 frr-core.workspace = true

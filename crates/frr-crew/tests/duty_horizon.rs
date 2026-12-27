@@ -7,7 +7,7 @@ use frr_core::{
 };
 use frr_crew::{
     hos::synthetic::*,
-    plan::{advance_history, check_report_rest, deadline},
+    plan::{advance_history, check_report_rest, synthetic::deadline},
 };
 
 fn employee(serial: u64) -> EmployeeRef {

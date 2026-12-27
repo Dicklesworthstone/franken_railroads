@@ -1,239 +1,178 @@
-//! Certified employee duty deadlines for a fully specified synthetic assignment.
-use crate::{
-    hos::synthetic::*,
-    project::{self, Timeline, time},
-};
-use frr_core::time::Tick;
+//! Employee-specific duty decisions on a common factual cut.
+//!
+//! The five-argument query consumes the facts present in the views. A caller
+//! with pinned calendars, opening balances, committed causes or future work
+//! should use [`assess`]. Neither query can manufacture a balance or an event.
+//! The separate finite timetable adapter is retained in [`synthetic`].
+use crate::hos::*;
+use crate::project::{Context, DeclaredStart, ProjectionError};
+use serde::{Deserialize, Serialize};
 
-/// Check the finite authored limits even when a roster has no candidate crew.
-pub fn validate_regime(regime: &HosRegime) -> Result<(), DutyFault> {
-    project::check_regime(regime)
+mod bounds;
+mod decision;
+mod inputs;
+mod search;
+pub mod synthetic;
+pub use synthetic::{advance_history, check_report_rest, validate_regime};
+
+#[cfg(test)]
+mod tests;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DutyProposal {
+    pub at: EventKey,
+    /// Each required employee's ordered records through final release.
+    /// Different employees may interleave. No employee's work is a template
+    /// for a different employee.
+    pub suffix: Vec<ActivityRecord>,
 }
 
-/// Extend a committed factual prefix. Gaps require actual records and validation
-/// precedes mutation, so an invalid extension leaves the history unchanged.
-pub fn advance_history(
-    history: &mut DutyHistory,
-    records: &[ActivityRecord],
-) -> Result<(), DutyFault> {
-    if project::undocumented(history) && history.from != history.through {
-        if records.is_empty() {
-            return Ok(());
-        }
-        return Err(DutyFault::HistoryMissing {
-            clause: Clause::MinimumRest,
-        });
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DutyDeadlines {
+    pub at: Tick,
+    pub per_employee: Vec<EmployeeDeadlines>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EmployeeDeadlines {
+    pub employee: EmployeeRef,
+    pub carrier: RailroadId,
+    pub start: StartDecision,
+    pub operating: Option<ClauseDeadline>,
+    pub final_release: Option<ClauseDeadline>,
+    /// Signed slack after reserving the candidate and surviving obligations.
+    /// Ordered by clause, including every clause tied at a limit.
+    pub margins: Vec<(ClauseId, Tick)>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub enum StartDecision {
+    Permitted,
+    Refused {
+        clause: ClauseId,
+        earliest: Option<Tick>,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ClauseDeadline {
+    pub at: Tick,
+    pub clause: ClauseId,
+    pub rows: Vec<LawVersionId>,
+    pub witness: Vec<EventKey>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Bindings {
+    pub employee: EmployeeRef,
+    pub operating: Vec<ClauseDeadline>,
+    pub final_release: Vec<ClauseDeadline>,
+    pub unsupported: Vec<ClauseId>,
+    pub synthetic: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Assessment {
+    pub deadlines: DutyDeadlines,
+    /// The compact response names the first binding clause. This keeps
+    /// all independent rows and witnesses in the same employee order.
+    pub bindings: Vec<Bindings>,
+}
+
+/// Supplementary facts for one employee. A later commitment has an
+/// absolute time and must include the actual intervening intervals.
+/// Its start is never pushed forward to accommodate the proposal.
+#[derive(Clone, Copy)]
+pub struct Evidence<'a> {
+    pub employee: EmployeeRef,
+    pub history: &'a DutyHistory,
+    pub declared: Option<&'a DeclaredStart>,
+    pub commitments: &'a [ActivityRecord],
+    pub facts: Context<'a>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DeadlineError {
+    NoMembers,
+    Duplicate(EmployeeRef),
+    Cut(EmployeeRef),
+    Prefix(EmployeeRef),
+    Proposal(EmployeeRef),
+    Evidence(EmployeeRef),
+    Clock,
+    Projection(ProjectionError),
+}
+
+impl From<ProjectionError> for DeadlineError {
+    fn from(value: ProjectionError) -> Self {
+        Self::Projection(value)
     }
-    if project::end_of(history.from, &history.records) != Some(history.through) {
-        return Err(DutyFault::InvalidHistory);
-    }
-    let through = project::end_of(history.through, records).ok_or(DutyFault::InvalidHistory)?;
-    history.records.extend_from_slice(records);
-    history.through = through;
-    Ok(())
 }
 
-/// Test whether uninterrupted rest is proved at the history cut. A subsequent
-/// assignment still needs a full projection, including any rolling-duty clause.
-pub fn check_report_rest(
-    employee: EmployeeRef,
-    history: &DutyHistory,
-    regime: &HosRegime,
-) -> Result<(), DutyFault> {
-    project::history_tour(employee, history, regime)?.check_start(StartKind::Report, regime)
-}
-
-/// Check this employee's own history and the whole prospective assignment,
-/// retaining every binding clause on each last legal tick. The operating
-/// deadline varies the last operating interval while preserving the duration
-/// and ordering of the actual tail. The release deadline instead adds mandatory
-/// work at release. Both deadlines are inclusive and bounded by the Tick clock.
+/// Propose a suffix against complete, co-timed views. A rule needing
+/// additional evidence yields a refusal with no certified deadline.
+///
+/// # Panics
+/// If the supplied views, suffix or rules are malformed. Use [`assess`]
+/// at a fallible input boundary.
 pub fn deadline(
-    employee: EmployeeRef,
-    history: &DutyHistory,
-    proposal: &DutyProposal,
-    regime: &HosRegime,
-) -> Result<EmployeeDeadlines, DutyFault> {
-    let tour = project::history_tour(employee, history, regime)?;
-    tour.check_start(proposal.start, regime)?;
-    let suffix = &proposal.suffix;
-    let release = project::end_of(history.through, suffix).ok_or(DutyFault::InvalidProposal)?;
-    if suffix.is_empty() || suffix.iter().any(|r| r.activity == ActivityKind::Rest) {
-        return Err(DutyFault::InvalidProposal);
-    }
-    let operating = suffix
-        .iter()
-        .rposition(|r| r.activity == ActivityKind::Operating);
-    if let Some(i) = operating
-        && !suffix[i + 1..]
-            .iter()
-            .any(|r| r.activity == ActivityKind::Securement)
-    {
-        return Err(DutyFault::MissingSecurement);
-    }
-    if let Some(cap) = regime.rolling
-        && history.basis == HistoryBasis::Observed
-        && time(history.through) - time(history.from) < i128::from(cap.window_ms)
-    {
-        return Err(DutyFault::HistoryMissing {
-            clause: Clause::RollingDuty,
-        });
-    }
+    prefixes: &[ActivityJournalView<'_>],
+    proposed: &DutyProposal,
+    r: &HosRegime,
+    ex: &[HosException],
+    v: &Variants,
+) -> DutyDeadlines {
+    assess(prefixes, proposed, r, ex, v, &[])
+        .expect("deadline requires well-formed employee views, proposal and rules")
+        .deadlines
+}
 
-    let (duty, tour_breach) =
-        tour_charge(tour.duty, history.through, suffix, regime.max_tour_duty_ms);
-    let mut rolling_peak_ms = None;
-    let mut rolling_breach = None;
-    if let Some(cap) = regime.rolling {
-        let timeline = Timeline::new(history, suffix, suffix.len(), 0);
-        let cut = time(history.through);
-        let (peak, peak_at) = timeline.rolling_peak(cut, time(release), cap.window_ms);
-        rolling_peak_ms = Some(peak as u64);
-        if peak > i128::from(cap.max_duty_ms) {
-            let (at, used) = timeline.first_rolling_over(cut, peak_at, cap);
-            rolling_breach = Some(Breach {
-                at: Tick::new(at as i64),
-                clause: Clause::RollingDuty,
-                used_ms: used as u64,
-                limit_ms: cap.max_duty_ms,
-            });
+/// Resolve every member separately. Evidence, if supplied, is keyed by
+/// employee. The caller keeps the earliest deadline across applicable
+/// regimes and checks the stopping proof for the actual stop site.
+pub fn assess(
+    prefixes: &[ActivityJournalView<'_>],
+    proposed: &DutyProposal,
+    r: &HosRegime,
+    ex: &[HosException],
+    v: &Variants,
+    evidence: &[Evidence<'_>],
+) -> Result<Assessment, DeadlineError> {
+    let mut regime = r.clone();
+    for clause in &mut regime.clauses {
+        if let HosRule::LimboMonthlyCap { counts, .. } = &mut clause.rule {
+            *counts = v.limbo;
         }
     }
-    // Stable clause order breaks simultaneous refusals. Accepted horizons still
-    // retain every tied clause for both the operating and final-release limits.
-    if let Some(breach) = tour_breach
-        .into_iter()
-        .chain(rolling_breach)
-        .min_by_key(|b| (b.at, b.clause))
-    {
-        return Err(DutyFault::LimitExceeded {
-            clause: breach.clause,
-            at: breach.at,
-            used_ms: breach.used_ms,
-            limit_ms: breach.limit_ms,
-        });
+    let exceptions = inputs::exceptions(ex)?;
+    let members = inputs::prepare(prefixes, proposed, &exceptions, evidence)?;
+    let mut per_employee = Vec::with_capacity(prefixes.len());
+    let mut bindings = Vec::with_capacity(prefixes.len());
+    for member in &members {
+        let (result, binding) = decision::member(member, &regime)?;
+        per_employee.push(result);
+        bindings.push(binding);
     }
-    let horizon = Horizon {
-        history,
-        suffix,
-        release: time(release),
-        rolling: regime.rolling,
-        tour_slack: i128::from(regime.max_tour_duty_ms) - duty,
-    };
-    let (final_release, release_clauses) = horizon.last_legal(suffix.len(), release);
-    let (operating, operating_clauses) = match operating {
-        Some(i) => {
-            let (tick, clauses) = horizon.last_legal(i + 1, suffix[i].to);
-            (Some(tick), clauses)
-        }
-        None => (None, Vec::new()),
-    };
-    Ok(EmployeeDeadlines {
-        employee,
-        regime_id: regime.id,
-        regime_version: regime.version,
-        operating,
-        final_release,
-        operating_clauses,
-        release_clauses,
-        tour_duty_ms: duty as u64,
-        rolling_peak_ms,
-    })
-}
-
-struct Breach {
-    at: Tick,
-    clause: Clause,
-    used_ms: u64,
-    limit_ms: u64,
-}
-
-fn tour_charge(
-    prior: i128,
-    cut: Tick,
-    suffix: &[ActivityRecord],
-    limit_ms: u64,
-) -> (i128, Option<Breach>) {
-    let limit = i128::from(limit_ms);
-    let mut used = prior;
-    let mut first = (prior > limit).then_some((cut, prior));
-    for record in suffix
-        .iter()
-        .filter(|record| project::charged(record.activity))
-    {
-        let next = used + project::duration(record);
-        if first.is_none() && next > limit {
-            // The count grows by one per millisecond on this interval. This
-            // crossing is strictly after the start and at or before its end.
-            let at = time(record.from) + (limit - used) + 1;
-            first = Some((Tick::new(at as i64), limit + 1));
-        }
-        used = next;
-    }
-    (
-        used,
-        first.map(|(at, value)| Breach {
-            at,
-            clause: Clause::TourDuty,
-            used_ms: value as u64,
-            limit_ms,
-        }),
-    )
-}
-
-struct Horizon<'a> {
-    history: &'a DutyHistory,
-    suffix: &'a [ActivityRecord],
-    release: i128,
-    rolling: Option<RollingCap>,
-    tour_slack: i128,
-}
-
-impl Horizon<'_> {
-    fn rolling_peak(&self, split: usize, extra: i128, cap: RollingCap) -> (i128, i128) {
-        Timeline::new(self.history, self.suffix, split, extra).rolling_peak(
-            time(self.history.through),
-            self.release + extra,
-            cap.window_ms,
+    #[cfg(all(
+        test,
+        any(
+            feature = "mut-crew-average-member",
+            feature = "mut-crew-single-deadline"
         )
-    }
-
-    fn last_legal(&self, split: usize, anchor: Tick) -> (Tick, Vec<Clause>) {
-        let clock_slack = i128::from(i64::MAX) - self.release;
-        let mut upper = clock_slack.min(self.tour_slack);
-        let mut clauses = Vec::new();
-        if let Some(cap) = self.rolling
-            && cap.max_duty_ms < cap.window_ms
-        {
-            let allowed =
-                |extra| self.rolling_peak(split, extra, cap).0 <= i128::from(cap.max_duty_ms);
-            // Removing inserted duty contracts every crossing window by the
-            // removed counted duration. Its exposure cannot exceed the maximum
-            // in the longer timeline, so feasibility is monotone in 'extra'.
-            if !allowed(upper) {
-                let mut lower = 0;
-                while upper - lower > 1 {
-                    let mid = lower + (upper - lower) / 2;
-                    if allowed(mid) {
-                        lower = mid;
-                    } else {
-                        upper = mid;
-                    }
-                }
-                upper = lower;
-            }
-            if !allowed(upper + 1) {
-                clauses.push(Clause::RollingDuty);
-            }
-        }
-        if upper == self.tour_slack {
-            clauses.push(Clause::TourDuty);
-        }
-        if upper == clock_slack {
-            clauses.push(Clause::ClockRange);
-        }
-        clauses.sort_unstable();
-        // The anchor precedes or equals release; clock_slack bounds the shifted tail.
-        (Tick::new((time(anchor) + upper) as i64), clauses)
-    }
+    ))]
+    tests::replace_individual_limits(&mut per_employee, proposed);
+    Ok(Assessment {
+        deadlines: DutyDeadlines {
+            at: proposed.at.t,
+            per_employee,
+        },
+        bindings,
+    })
 }

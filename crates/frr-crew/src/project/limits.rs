@@ -359,16 +359,32 @@ pub fn evaluate(
     history: &DutyHistory,
     declared: Option<&DeclaredStart>,
 ) -> Result<Projection, ProjectionError> {
+    evaluate_prefix(journal, regime, facts, Some(history), declared)
+}
+
+/// A journal-only call has no carried balances. Independent observations
+/// can still prove, for example, the full duration of a tour following a
+/// recorded off-duty interval. No history record is fabricated for it.
+pub(crate) fn evaluate_prefix(
+    journal: &[ActivityRecord],
+    regime: &HosRegime,
+    facts: &Context<'_>,
+    history: Option<&DutyHistory>,
+    declared: Option<&DeclaredStart>,
+) -> Result<Projection, ProjectionError> {
     let log = try_project(journal, regime, facts)?;
     let first = journal.first().ok_or(ProjectionError::Empty)?;
-    let mut opening = Opening::resolve(
-        first.employee,
-        first.carrier,
-        first.from,
-        regime,
-        history,
-        declared,
-    )?;
+    let mut opening = match history {
+        Some(history) => Opening::resolve(
+            first.employee,
+            first.carrier,
+            first.from,
+            regime,
+            history,
+            declared,
+        )?,
+        None => Opening::unseeded(first.carrier, first.from, regime),
+    };
     for (carrier, history) in facts.carrier_history {
         opening.add_carrier(Opening::resolve(
             first.employee,

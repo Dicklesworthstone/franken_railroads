@@ -115,6 +115,31 @@ impl Context<'_> {
         spans
     }
 
+    /// Supply only the cited, selected events in this journal, with the
+    /// same cut and early termination as the counters. Declarations alone
+    /// never become deadline witnesses.
+    pub(crate) fn witnesses(&self, rows: &[ActivityRecord]) -> BTreeSet<EventKey> {
+        let mut assigned = None;
+        let mut keys = BTreeSet::new();
+        for row in rows {
+            if let Some(t) = train(row) {
+                assigned = Some(t);
+            }
+            for span in self.covers(row, assigned) {
+                if span.from < time(row.to) && span.to > time(row.from) {
+                    keys.insert(span.cause.source.key());
+                    if let Some(end) = span.cause.cleared {
+                        keys.insert(end.key());
+                    }
+                }
+            }
+            if row.release == Some(ReleaseKind::Final) {
+                assigned = None;
+            }
+        }
+        keys
+    }
+
     fn validate(&self) -> Result<(), ProjectionError> {
         let mut ids = BTreeSet::new();
         let mut keys = BTreeSet::new();

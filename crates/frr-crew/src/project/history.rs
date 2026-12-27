@@ -71,6 +71,16 @@ pub struct Opening {
 }
 
 impl Opening {
+    pub(super) fn unseeded(carrier: RailroadId, through: Tick, regime: &HosRegime) -> Self {
+        Self {
+            synthetic: matches!(regime.scope, RegimeScope::Synthetic { .. }),
+            carrier,
+            through,
+            balances: BTreeMap::new(),
+            others: BTreeMap::new(),
+        }
+    }
+
     pub fn get(&self, clause: ClauseId) -> Balance {
         self.balances
             .get(&clause)

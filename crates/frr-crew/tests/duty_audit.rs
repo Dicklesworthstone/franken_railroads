@@ -6,7 +6,7 @@ use frr_core::{
 };
 use frr_crew::{
     hos::synthetic::*,
-    plan::deadline,
+    plan::synthetic::deadline,
     verify::{ActualDuty, DutyViolation, verify},
 };
 
