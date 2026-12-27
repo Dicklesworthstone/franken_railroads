@@ -1,7 +1,9 @@
 //! The `frrd` binary end to end: a development hello, `op.status` from the ledger, RC-333 for a
 //! verb the gym would serve, RC-313 without a token, and a session and modes that survive a
-//! restart into a fresh runtime directory.
+//! restart into a fresh runtime directory. Two of BD-0164's parent tests run here too: BD-0054's
+//! `IdemStore` conformance suite on the journal `frrd` keeps, and the one-asupersync check.
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::fs::MetadataExt;
@@ -12,6 +14,9 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use frr_daemon::opstatus::Ledger;
+use frr_daemon::socket::registry;
+use frr_verbs::idem::conformance;
 use serde_json::{Value, json};
 
 fn scratch(name: &str) -> PathBuf {
@@ -155,5 +160,74 @@ fn frrd_refuses_a_bad_command_line() {
         status.code(),
         Some(2),
         "a missing --state-dir is a usage error"
+    );
+}
+
+/// BD-0164 parent test 6: BD-0054's `IdemStore` conformance suite passes against the durable
+/// store `frrd` opened in its state directory. The suite's rows replay to the same state, and
+/// `frrd` starts again on them.
+#[test]
+fn frrd_idemstore_conformance() {
+    let dir = scratch("idem");
+    let state = dir.join("state");
+    drop(start(&dir.join("run1"), &state));
+    let journal = state.join("idem.journal");
+    assert!(journal.is_file(), "frrd created {}", journal.display());
+
+    let mut ledger = Ledger::open(&journal, registry()).expect("frrd's journal opens");
+    assert_eq!(conformance::run(&mut ledger), Ok(()));
+    let after_suite = ledger.state_digest();
+    drop(ledger);
+    let replayed = Ledger::open(&journal, registry()).expect("the suite's rows replay");
+    assert_eq!(
+        replayed.state_digest(),
+        after_suite,
+        "the journal holds every row the suite wrote"
+    );
+    drop(replayed);
+
+    let run = dir.join("run2");
+    let _frrd = start(&run, &state);
+    let replies = exchange(&run.join("frrd.sock"), &[op_status("q:1", None)]);
+    assert_eq!(replies[0]["refusal"]["code"], "RC-313", "{}", replies[0]);
+}
+
+/// BD-0164 parent test 5 (PO-CAB-11): `frrd` links exactly one asupersync package, 0.7.0, so
+/// `frr-mcp`'s `=0.6.2` pin and no second runtime reach it.
+#[test]
+fn frrd_one_asupersync_package() {
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
+    let out = Command::new(cargo)
+        .args([
+            "tree",
+            "-p",
+            "frr-daemon",
+            "-e",
+            "normal,build",
+            "--offline",
+            "--locked",
+            "--prefix",
+            "none",
+        ])
+        .current_dir(&repo)
+        .output()
+        .expect("cargo tree runs");
+    assert!(
+        out.status.success(),
+        "cargo tree: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let ids: BTreeSet<String> = String::from_utf8(out.stdout)
+        .expect("utf-8")
+        .lines()
+        .map(|l| l.trim().trim_end_matches(" (*)"))
+        .filter(|l| l.starts_with("asupersync "))
+        .map(str::to_owned)
+        .collect();
+    assert_eq!(
+        ids,
+        BTreeSet::from(["asupersync v0.7.0".to_owned()]),
+        "frrd's closure: {ids:?}"
     );
 }
