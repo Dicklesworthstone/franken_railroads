@@ -13,10 +13,14 @@
 //! - [`admit`] (BD-0164.3): the runtime's admission controller at the session boundary. Rate
 //!   token and permits come before any work; a denial is RC-617 or the verb's terminal code, and a
 //!   mutating verb on a read-only store is RC-612.
+//! - [`opstatus`] (BD-0164.5): the durable idempotency ledger and `op.status`, which reports an
+//!   earlier request's disposition to its own principal and compartment in any later session.
+//!   Only the writer certifies `FinalNoMutation`, after fencing and draining the old scope.
 //! - Verb dispatch (BD-0164.4) arrives behind [`socket::Dispatch`]; the listener never interprets
 //!   a verb itself.
 #![forbid(unsafe_code)]
 
 pub mod admit;
+pub mod opstatus;
 pub mod session;
 pub mod socket;

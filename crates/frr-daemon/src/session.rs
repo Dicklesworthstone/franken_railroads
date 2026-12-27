@@ -31,6 +31,7 @@ use frr_runtime::admission::SessionSurface;
 use serde_json::{Value, json};
 
 use crate::admit::Admit;
+use crate::opstatus::{self, Ledger, OP_STATUS};
 use crate::socket::{
     Dispatch, JobHandle, Peer, ProfileKind, Protocol, Request, Usage, envelope, refusal_reply,
     usage_reply, verb_mode,
@@ -140,7 +141,7 @@ pub enum Failure {
 }
 
 impl Failure {
-    fn refused(code: u16, why: impl Into<String>) -> Self {
+    pub(crate) fn refused(code: u16, why: impl Into<String>) -> Self {
         Self::Refused {
             code,
             why: why.into(),
@@ -226,7 +227,7 @@ impl Journal {
         &self.path
     }
 
-    fn append(&mut self, record: &Value) -> io::Result<()> {
+    pub(crate) fn append(&mut self, record: &Value) -> io::Result<()> {
         let body = serde_json::to_string(record).map_err(io::Error::other)?;
         let line = format!("{} {body}\n", Digest::hash(body.as_bytes()));
         self.file.write_all(line.as_bytes())?;
@@ -765,11 +766,13 @@ fn opened_reply(req: &str, event: &str, opened: &Opened) -> Value {
 
 /// The session layer in front of an inner dispatcher. It answers hello and renew, and passes a
 /// verb request on only with a live token whose scope covers it and, when an [`Admit`] step is
-/// installed, only once that step reserved its permits (BD-0164.3).
+/// installed, only once that step reserved its permits (BD-0164.3). With a [`Ledger`] installed it
+/// answers `op.status` itself (BD-0164.5).
 pub struct Gate<D> {
     sessions: RefCell<Sessions>,
     principals: RefCell<Principals>,
     admission: Option<RefCell<Box<dyn Admit>>>,
+    ledger: Option<RefCell<Ledger>>,
     inner: D,
     clock: Box<dyn Fn() -> u64>,
 }
@@ -786,6 +789,7 @@ impl<D: Dispatch> Gate<D> {
             sessions: RefCell::new(sessions),
             principals: RefCell::new(principals),
             admission: None,
+            ledger: None,
             inner,
             clock: Box::new(clock),
         }
@@ -795,6 +799,16 @@ impl<D: Dispatch> Gate<D> {
     pub fn with_admission(mut self, admission: impl Admit + 'static) -> Self {
         self.admission = Some(RefCell::new(Box::new(admission)));
         self
+    }
+
+    /// Answer `op.status` from `ledger`. Writes stay with the writer, through [`Gate::ledger`].
+    pub fn with_ledger(mut self, ledger: Ledger) -> Self {
+        self.ledger = Some(RefCell::new(ledger));
+        self
+    }
+
+    pub fn ledger(&self) -> Option<RefMut<'_, Ledger>> {
+        self.ledger.as_ref().map(RefCell::borrow_mut)
     }
 
     /// Job `job` finished with `reply` (or was abandoned): release its admission ticket. False
@@ -839,7 +853,17 @@ impl<D: Dispatch> Dispatch for Gate<D> {
     }
 
     fn call(&self, peer: Peer, request: &Request<'_>) -> Value {
-        let reply = self.inner.call(peer, request);
+        let reply = match &self.ledger {
+            Some(ledger) if request.entry.verb.name.0 == OP_STATUS => opstatus::reply(
+                &ledger.borrow(),
+                &self.sessions.borrow(),
+                &self.principals.borrow(),
+                peer,
+                request,
+                (self.clock)(),
+            ),
+            _ => self.inner.call(peer, request),
+        };
         if let Some(admission) = &self.admission {
             admission.borrow_mut().settle(Some(&reply), (self.clock)());
         }
