@@ -366,3 +366,179 @@ impl crate::ScopedRuleReceipt {
         crate::ScopedRuleReceiptRef::new(Sha256(sha2::Sha256::digest(input).into()))
     }
 }
+
+// Register bundles use the same wire primitives as a row. No platform-sized
+// integer, map traversal order, or textual debug representation enters a pin.
+impl Out {
+    fn scope_keys(
+        &mut self,
+        movement: Option<&crate::MovementRef>,
+        parties: impl ExactSizeIterator<Item = frr_core::key::PartyId>,
+        territory: impl ExactSizeIterator<Item = crate::RegionRef>,
+        class: Option<crate::CarrierClass>,
+    ) {
+        if let Some(movement) = movement {
+            self.u8(1);
+            self.text(movement.as_str());
+        } else {
+            self.u8(0);
+        }
+        self.count(parties.len());
+        for id in parties {
+            self.0.extend_from_slice(&id.to_bytes());
+        }
+        self.count(territory.len());
+        for id in territory {
+            self.0.extend_from_slice(id.digest().as_bytes());
+        }
+        self.u8(match class {
+            None => 0,
+            Some(crate::CarrierClass::ClassI) => 1,
+            Some(crate::CarrierClass::ClassII) => 2,
+            Some(crate::CarrierClass::ClassIII) => 3,
+            Some(crate::CarrierClass::NonUs) => 4,
+        });
+    }
+
+    fn terms(&mut self, terms: &crate::InstrumentTerms) {
+        self.scope_keys(
+            terms.movement.as_ref(),
+            terms.parties.iter().copied(),
+            terms.territory.iter().copied(),
+            terms.carrier_class,
+        );
+        self.count(terms.conditions.len());
+        for condition in &terms.conditions {
+            self.0.extend_from_slice(condition.0.as_bytes());
+        }
+        if let Some(price) = terms.price_basis {
+            self.u8(1);
+            self.0.extend_from_slice(price.as_bytes());
+        } else {
+            self.u8(0);
+        }
+    }
+
+    fn basis(&mut self, basis: &crate::RegimeBasis) {
+        match basis {
+            crate::RegimeBasis::Recorded => self.u8(0),
+            crate::RegimeBasis::Hypothetical { branch } => {
+                self.u8(1);
+                self.text(branch.as_str());
+            }
+        }
+    }
+
+    fn laws(&mut self, ids: &[crate::LawVersionId]) {
+        self.count(ids.len());
+        for id in ids {
+            self.u32(id.get());
+        }
+    }
+
+    fn snapshots(&mut self, rows: &crate::Register, id: crate::RowId) {
+        let pins = rows.snapshots(id);
+        self.count(pins.len());
+        for snapshot in pins {
+            self.0.extend_from_slice(&snapshot.0.to_bytes());
+        }
+    }
+}
+
+impl crate::RegimeVersion {
+    pub fn canonical_bytes(&self) -> Vec<u8> {
+        let mut out = Out(b"frr.regime.version.v1\0".to_vec());
+        out.laws(&self.instruments);
+        out.count(self.actions.len());
+        for id in &self.actions {
+            out.u32(id.get());
+        }
+        out.0.extend_from_slice(&self.cut.to_bytes());
+        let scope = &self.scope;
+        out.0.extend_from_slice(scope.action.as_bytes());
+        out.scope_keys(
+            scope.movement.as_ref(),
+            scope.parties.iter().copied(),
+            scope.territory.iter().copied(),
+            scope.carrier_class,
+        );
+        out.date(scope.effective);
+        out.basis(&self.basis);
+        out.0
+    }
+
+    pub fn digest(&self) -> Digest {
+        Digest::hash(&self.canonical_bytes())
+    }
+}
+
+impl crate::CabRegister {
+    pub fn docket_cursor(&self) -> crate::DocketCursor {
+        let mut out = Out(b"frr.regime.docket_cursor.v1\0".to_vec());
+        for action in self.rows().actions() {
+            out.0.extend_from_slice(action.digest().as_bytes());
+            out.u8(u8::from(self.reviewed(action)));
+        }
+        crate::DocketCursor(Digest::hash(&out.0))
+    }
+}
+
+pub(crate) fn revision(
+    register: &crate::CabRegister,
+    rules: &crate::ActionRules,
+    cursor: crate::DocketCursor,
+    unwitnessed: &std::collections::BTreeSet<crate::LawVersionId>,
+) -> crate::RegisterRevision {
+    let mut out = Out(b"frr.regime.revision.v1\0".to_vec());
+    out.0.extend_from_slice(&register.cut().to_bytes());
+    out.u8(u8::from(register.synthetic()));
+    out.date(register.as_of());
+    out.0.extend_from_slice(cursor.0.as_bytes());
+    let rows = register.rows();
+    out.count(rows.laws().count());
+    for law in rows.laws() {
+        out.0.extend_from_slice(law.digest().as_bytes());
+        out.u8(u8::from(unwitnessed.contains(&law.id)));
+        out.snapshots(rows, crate::RowId::Law(law.id));
+    }
+    out.count(rows.actions().count());
+    for action in rows.actions() {
+        out.snapshots(rows, crate::RowId::Docket(action.id));
+    }
+    out.count(rules.len());
+    for (action, requirements) in rules {
+        out.0.extend_from_slice(action.as_bytes());
+        out.count(requirements.len());
+        for (slot, requirement) in requirements {
+            out.text(slot.as_str());
+            out.u8(match requirement.role {
+                crate::InstrumentRole::Authority => 0,
+                crate::InstrumentRole::Approval => 1,
+                crate::InstrumentRole::PriceBasis => 2,
+            });
+            out.count(requirement.alternatives.len());
+            for (id, terms) in &requirement.alternatives {
+                out.u32(id.get());
+                out.terms(terms);
+            }
+        }
+    }
+    // Only the declared path and its instruments affect the predicate.
+    // Display names and elicited probabilities cannot grant authority.
+    let mut paths = std::collections::BTreeSet::new();
+    for (card, branch) in register.scenarios() {
+        let mut path = Out(Vec::new());
+        path.date(card.effective);
+        path.basis(&branch.basis);
+        let mut ids = branch.instruments.clone();
+        ids.sort_unstable();
+        ids.dedup();
+        path.laws(&ids);
+        paths.insert(path.0);
+    }
+    out.count(paths.len());
+    for path in paths {
+        out.0.extend(path);
+    }
+    crate::RegisterRevision(Digest::hash(&out.0))
+}

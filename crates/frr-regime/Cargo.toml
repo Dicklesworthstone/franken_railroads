@@ -34,6 +34,8 @@ mut-clause-edit-in-place = []
 mut-orphan-code-list = []
 mut-receipt-ref-over-partial-encoding = []
 mut-outside-scope-as-unresolved = []
+mut-bare-inforce-check = []
+mut-silent-instrument-switch = []
 
 [lints]
 workspace = true

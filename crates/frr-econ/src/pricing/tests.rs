@@ -198,6 +198,23 @@ fn demurrage_200_400() {
 }
 
 #[test]
+fn serving_class_wire_names() {
+    for (class, token) in [
+        (CarrierClass::ClassI, "class_i"),
+        (CarrierClass::ClassII, "class_ii"),
+        (CarrierClass::ClassIII, "class_iii"),
+        (CarrierClass::NonUs, "non_us"),
+    ] {
+        let encoded = serde_json::to_value(class).unwrap();
+        assert_eq!(encoded, token, "serving class {class:?} changed wire name");
+        assert_eq!(
+            serde_json::from_value::<CarrierClass>(encoded).unwrap(),
+            class
+        );
+    }
+}
+
+#[test]
 fn demurrage_missing_premises_preserve_other_lines() {
     let mut card = contract();
     let tariff = card.demurrage.unwrap();
@@ -229,6 +246,13 @@ fn demurrage_missing_premises_preserve_other_lines() {
                 ..tariff
             },
             GapReason::ClassIInvoiceRequired,
+        ),
+        (
+            Demurrage {
+                serving_class: Some(CarrierClass::NonUs),
+                ..tariff
+            },
+            GapReason::UnresolvedApplicability,
         ),
     ] {
         card.demurrage = Some(rule);

@@ -2249,3 +2249,17 @@ package = "frr-regime"
 test = "clauses"
 kills = ["outside_scope_distinct"]
 bead = "BD-0087.3"
+
+[[mutant]]
+id = "mut-bare-inforce-check"
+package = "frr-regime"
+test = "bundle"
+kills = ["bundle_interim_plus_rule"]
+bead = "BD-0087.2"
+
+[[mutant]]
+id = "mut-silent-instrument-switch"
+package = "frr-regime"
+test = "bundle"
+kills = ["material_change_requires_new_draft"]
+bead = "BD-0087.2"

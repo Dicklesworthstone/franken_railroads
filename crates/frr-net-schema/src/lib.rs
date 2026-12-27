@@ -134,7 +134,7 @@ pub use span::{
 pub use time_claim::{
     Admissibility, AggSupport, AttrKey, ChangeKind, FirstKnown, InstrumentRef, Interval,
     LagAssurance, LagBound, LagBoundId, NetClaim, NetClaimSpec, NetTime, NetValue, ObsWitness,
-    Realized, SourceContractRef, Subject, ValidBasis, ValidSpan, YearMonth,
+    Realized, RegionRef, SourceContractRef, Subject, ValidBasis, ValidSpan, YearMonth,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

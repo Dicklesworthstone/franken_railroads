@@ -179,10 +179,7 @@ impl RegisterArchive {
         let mut previous = BTreeMap::new();
         for row in self.previous_verifications {
             let current = rows.law(row.id).ok_or(InvalidArchive)?;
-            let mut same = current.clone();
-            same.verified_on = row.verified_on;
-            same.sources.clone_from(&row.sources);
-            if row != same || row.verified_on >= current.verified_on {
+            if !row.same_provision(current) || row.verified_on >= current.verified_on {
                 return Err(InvalidArchive);
             }
             let prior = load_rows(&index, [Row::Law(row.clone())]).map_err(|_| InvalidArchive)?;
@@ -260,7 +257,83 @@ fn fresh(day: CivilDate, today: CivilDate) -> bool {
     (0..=90).contains(&(today.days_since_unix_epoch() - day.days_since_unix_epoch()))
 }
 
+impl LawVersion {
+    pub(crate) fn same_provision(&self, prior: &Self) -> bool {
+        let mut refreshed = prior.clone();
+        refreshed.verified_on = self.verified_on;
+        refreshed.sources.clone_from(&self.sources);
+        *self == refreshed
+    }
+}
+
 impl CabRegister {
+    pub(crate) fn reviewed(&self, action: &DocketAction) -> bool {
+        self.reviewed.contains(&action.digest())
+    }
+
+    pub(crate) fn scenarios(&self) -> impl Iterator<Item = (&RegimeCard, &CardBranch)> {
+        self.cards
+            .values()
+            .filter(|card| card.cut == self.cut)
+            .flat_map(|card| {
+                card.branches
+                    .iter()
+                    .filter(|b| matches!(b.basis, RegimeBasis::Hypothetical { .. }))
+                    .map(move |branch| (card, branch))
+            })
+    }
+
+    pub(crate) fn pending_actions(
+        &self,
+        id: LawVersionId,
+        today: CivilDate,
+    ) -> impl Iterator<Item = DocketActionId> + '_ {
+        self.rows
+            .actions_on(id)
+            .filter(move |action| {
+                !self.reviewed(action)
+                    || self
+                        .rows
+                        .law(id)
+                        .is_none_or(|law| law.verified_on < action.date)
+                    || action.verified_on < action.date
+                    || !fresh(action.verified_on, today)
+            })
+            .map(|a| a.id)
+    }
+
+    pub(crate) fn check_review(
+        &self,
+        id: LawVersionId,
+        today: CivilDate,
+    ) -> Result<&LawVersion, crate::RegRefusal> {
+        let refuse = |why| crate::RegRefusal::new(Some(id), why);
+        let law = self
+            .rows
+            .law(id)
+            .ok_or_else(|| refuse("dispositive instrument"))?;
+        if !fresh(law.verified_on, today) || law.verified_on > self.as_of {
+            return Err(refuse("verified_on"));
+        }
+        if self.pending_actions(id, today).next().is_some() {
+            return Err(refuse("docket review"));
+        }
+        Ok(law)
+    }
+
+    pub(crate) fn check_law(
+        &self,
+        id: LawVersionId,
+        at: CivilDate,
+        basis: &RegimeBasis,
+        today: CivilDate,
+    ) -> Result<(), crate::RegRefusal> {
+        let law = self.check_review(id, today)?;
+        if *basis == RegimeBasis::Recorded && !operative(law, at) {
+            return Err(crate::RegRefusal::new(Some(id), "operative law"));
+        }
+        Ok(())
+    }
     pub fn synthetic(&self) -> bool {
         self.synthetic
     }
@@ -301,7 +374,7 @@ impl CabRegister {
                 date: action.date,
                 kind: action.kind,
                 status: &action.status,
-                reviewed: self.reviewed.contains(&digest),
+                reviewed: self.reviewed(action),
                 verification: Verification {
                     verified_on: action.verified_on,
                     row_digest: digest,
@@ -341,26 +414,16 @@ impl CabRegister {
             for &id in &branch.instruments {
                 let law = self.rows.law(id).ok_or(RegisterReadError::InvalidArchive)?;
                 verify_sources(&law.sources, &mut seen, &mut read)?;
-                if card.usage == CardUse::Current
-                    && (!fresh(law.verified_on, self.as_of)
-                        || (branch.basis == RegimeBasis::Recorded
-                            && !operative(law, card.effective)))
-                {
-                    return Err(BasisNotCurrent);
-                }
                 for action in self.rows.actions_on(id) {
                     verify_sources(&action.sources, &mut seen, &mut read)?;
-                    if !self.reviewed.contains(&action.digest())
-                        || law.verified_on < action.date
-                        || !fresh(action.verified_on, self.as_of)
-                    {
-                        unresolved.insert(action.id);
-                    }
+                }
+                match card.usage {
+                    CardUse::Current => self
+                        .check_law(id, card.effective, &branch.basis, self.as_of)
+                        .map_err(|_| BasisNotCurrent)?,
+                    CardUse::Historical => unresolved.extend(self.pending_actions(id, self.as_of)),
                 }
             }
-        }
-        if card.usage == CardUse::Current && !unresolved.is_empty() {
-            return Err(BasisNotCurrent);
         }
         Ok(BranchView {
             card: &card.card,

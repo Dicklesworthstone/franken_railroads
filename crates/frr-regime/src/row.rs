@@ -65,6 +65,10 @@ text_ref!(
     CodeListId
 );
 text_ref!(
+    /// Registered identity of the movement covered by a determination or approval.
+    MovementRef
+);
+text_ref!(
     /// Registered path name for a hypothetical regime branch (§14).
     RegimePathId
 );
@@ -257,7 +261,7 @@ pub fn operative(law: &LawVersion, at: CivilDate) -> bool {
 }
 
 /// Whether `at` certainly falls in the half-open window `[start, end)`.
-fn within(valid: &ValidWindow, at: CivilDate) -> bool {
+pub(crate) fn within(valid: &ValidWindow, at: CivilDate) -> bool {
     let Ok(t) = at.start_of_day() else {
         return false;
     };

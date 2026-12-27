@@ -120,6 +120,7 @@ jobs:
           printf 'FRR_KERNEL_CLOSURE_PLANT_BIN=%s\n' "$plant" >> "$GITHUB_ENV"
           rch exec -- cargo build --locked -p xtask -p frr-harness -p frr-cli -p frr-archive -p frr-bench --features frr-bench/native-store --bins
           rch exec -- cargo build --locked -p frr-gen --example shortline_meet
+          rch exec -- cargo build --locked -p frr-regime --example regime_register
           rch exec -- cargo build --locked -p xtask --example e2e_truth_mirror --features plant-truth-accessor
           plant="$RUNNER_TEMP/e2e_truth_mirror_plant"
           test ! -e "$plant"
@@ -431,6 +432,7 @@ jobs:
               gen_clean_checkout) plants="requires_snapshot:build_mini pass_ingest:plant_ingest_import pass_net:plant_net_import unrefused_claim:public_claim_refused" ;;
               gen_isolation_generated) plants="leak_passes:report_leak wrong_refusal:cross_firm_delivery unequal_twin_bytes:twin_bytes" ;;
               ingest_parsers) plants="wrong_root:framework.fixture_parser accepted_malformed:refusal.malformed_snapshot wrong_repair:refusal.malformed_snapshot" ;;
+              regime_register) plants="missing_snapshot:load_register nonoperative_admitted:recorded_refused stale_admitted:stale_refused" ;;
               m0_cab_cli) plants="wrong_refusal:mutating_refused" ;;
               m0_cab_capture_replay) plants="omit_refusal:bindings" ;;
               m0_cab_capture_pairs) plants="extra_terminator:pairs" ;;

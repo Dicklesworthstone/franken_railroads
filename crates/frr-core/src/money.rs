@@ -66,6 +66,19 @@ impl Currency {
     }
 }
 
+/// Dated serving-carrier class shared by the Rule Book and Tariff (§22.8).
+/// Absence of a classification is distinct from a known non-US carrier.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CarrierClass {
+    ClassI,
+    #[serde(rename = "class_ii")]
+    ClassII,
+    #[serde(rename = "class_iii")]
+    ClassIII,
+    NonUs,
+}
+
 /// The legal regime a party, rule or border input falls under (§26.3). Its one definition (§35.1).
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash, Serialize, Deserialize)]
 pub enum Jurisdiction {

@@ -5,6 +5,7 @@
 //! that offer. Only the actual placement and release instants vary at billing.
 //! This engine does not resolve real carrier tariffs or legal applicability.
 
+pub use frr_core::money::CarrierClass;
 use frr_core::quantity::{Rational, Rounding};
 use serde::{Deserialize, Serialize};
 
@@ -96,16 +97,6 @@ pub struct Demurrage {
     pub first_days: u32,
     pub first_cents: u64,
     pub later_cents: u64,
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum CarrierClass {
-    ClassI,
-    #[serde(rename = "class_ii")]
-    ClassII,
-    #[serde(rename = "class_iii")]
-    ClassIII,
 }
 
 /// Agreed units per car for the booked service. One row per charge code.
@@ -328,6 +319,8 @@ impl Demurrage {
             None => return Err(GapReason::MissingServingClass),
             // These terms do not carry Class I intermediary and invoice evidence.
             Some(CarrierClass::ClassI) => return Err(GapReason::ClassIInvoiceRequired),
+            // This USD tariff has no non-US authority or exemptions attached.
+            Some(CarrierClass::NonUs) => return Err(GapReason::UnresolvedApplicability),
             Some(CarrierClass::ClassII | CarrierClass::ClassIII) => {}
         }
         if self.notice_ms.is_none_or(|at| at >= placed) {

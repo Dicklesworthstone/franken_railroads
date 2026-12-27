@@ -48,6 +48,12 @@ digest_handle!(
     InstrumentRef
 );
 digest_handle!(
+    /// Content address of a dated territorial definition. Distinct from a display name.
+    #[derive(Serialize, Deserialize)]
+    #[serde(transparent)]
+    RegionRef
+);
+digest_handle!(
     /// Content-addressed reference to a registered reporting-lag characterization.
     LagBoundId
 );

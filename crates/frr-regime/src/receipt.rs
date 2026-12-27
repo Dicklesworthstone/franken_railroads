@@ -3,7 +3,11 @@
 use std::collections::BTreeSet;
 
 use frr_claim::{EvidenceRead, Membership, ValidWindow, valid_at};
-use frr_core::{Blake3, ids::EvidenceCutId, time::UtcMillis};
+use frr_core::{
+    Blake3,
+    ids::{AnchorRef, EvidenceCutId},
+    time::UtcMillis,
+};
 use frr_net_schema::SpanRef;
 use serde::{Deserialize, Serialize};
 
@@ -11,7 +15,7 @@ use crate::{ClauseKey, ClauseRegistry, LawRef, PremiseRef};
 
 pub use frr_net_schema::InstrumentRef;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct ConditionRef(pub Blake3);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -66,7 +70,35 @@ pub struct Operation<'a> {
     pub cut: EvidenceCutId,
 }
 
-fn premise(value: impl Into<String>) -> PremiseRef {
+/// The archive and the span predicate must agree on both the principal's
+/// anchor and the materialized membership of its eligible read set.
+pub(crate) struct CutEvidence {
+    pub anchor_time: Option<(AnchorRef, UtcMillis)>,
+    pub available: Option<BTreeSet<Blake3>>,
+}
+
+pub(crate) fn cut_evidence(id: EvidenceCutId, evidence: &dyn EvidenceRead) -> CutEvidence {
+    let resolved = evidence
+        .resolved_cut(id)
+        .ok()
+        .filter(|cut| cut.verify_id(id).is_ok());
+    let anchor_time = evidence.cut_anchor_time(id).filter(|(anchor, time)| {
+        resolved
+            .as_ref()
+            .is_some_and(|cut| cut.as_of().anchor() == *anchor)
+            && evidence.anchor_time(*anchor) == Some(*time)
+    });
+    let available = resolved.and_then(|cut| {
+        let members = evidence.read_set_members(cut.eligible())?;
+        (evidence.resolved_cut_eligible(id)? == members).then_some(members)
+    });
+    CutEvidence {
+        anchor_time,
+        available,
+    }
+}
+
+pub(crate) fn premise(value: impl Into<String>) -> PremiseRef {
     PremiseRef::new(value).expect("internally named Rule Book premise")
 }
 
@@ -119,18 +151,10 @@ impl ClauseRegistry {
         if rule.operation.max_speed_kmh.is_some() && request.speed_kmh.is_none() {
             missing.insert(premise("speed_kmh"));
         }
-        let resolved = evidence
-            .resolved_cut(request.cut)
-            .ok()
-            .filter(|cut| cut.verify_id(request.cut).is_ok());
-        let anchor_time = evidence
-            .cut_anchor_time(request.cut)
-            .filter(|(anchor, time)| {
-                resolved
-                    .as_ref()
-                    .is_some_and(|cut| cut.as_of().anchor() == *anchor)
-                    && evidence.anchor_time(*anchor) == Some(*time)
-            });
+        let CutEvidence {
+            anchor_time,
+            available,
+        } = cut_evidence(request.cut, evidence);
         match anchor_time {
             None => {
                 missing.insert(premise("cut"));
@@ -146,10 +170,6 @@ impl ClauseRegistry {
                 }
             },
         }
-        let available = resolved.and_then(|cut| {
-            let members = evidence.read_set_members(cut.eligible())?;
-            (evidence.resolved_cut_eligible(request.cut)? == members).then_some(members)
-        });
         if available.is_none() {
             missing.insert(premise("cut"));
         }
