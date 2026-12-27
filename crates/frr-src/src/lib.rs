@@ -17,6 +17,7 @@ pub mod fetch;
 pub mod holdout;
 pub mod layout;
 pub mod parse;
+pub mod query;
 pub mod registry;
 pub mod release;
 pub mod roles;

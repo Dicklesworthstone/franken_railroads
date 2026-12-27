@@ -6,6 +6,7 @@
 #[cfg(feature = "fixture-adapter")]
 pub mod fixture;
 pub mod golden;
+pub mod query;
 mod registry;
 pub mod schema;
 mod snapshot;

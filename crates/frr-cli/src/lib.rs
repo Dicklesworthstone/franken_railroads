@@ -17,6 +17,7 @@ mod interpret;
 pub mod journal;
 pub mod meta;
 mod out;
+mod query;
 mod regime;
 mod table;
 

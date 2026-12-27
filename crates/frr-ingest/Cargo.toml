@@ -14,8 +14,12 @@ determinism = "D0"
 [features]
 default = []
 fixture-adapter = []
+# BD-0029.4. Plant revision selection and grant recheck faults separately.
+mut-cut-latest-version = []
+mut-warm-cache-skip-grant = []
 
 [dependencies]
+frr-claim.workspace = true
 frr-core.workspace = true
 frr-src.workspace = true
 frr-store.workspace = true
@@ -24,3 +28,7 @@ serde_json.workspace = true
 
 [lints]
 workspace = true
+
+[[test]]
+name = "evidence_cut"
+required-features = ["fixture-adapter"]

@@ -97,6 +97,7 @@ edge = [
     { from = "frr-src", to = "frr-claim", kind = "normal", feature = "" },
     { from = "frr-src", to = "frr-core", kind = "normal", feature = "" },
     { from = "frr-src", to = "frr-store", kind = "normal", feature = "" },
+    { from = "frr-ingest", to = "frr-claim", kind = "normal", feature = "" },
     { from = "frr-ingest", to = "frr-core", kind = "normal", feature = "" },
     { from = "frr-ingest", to = "frr-src", kind = "normal", feature = "" },
     { from = "frr-ingest", to = "frr-store", kind = "normal", feature = "" },

@@ -100,6 +100,9 @@ fn m0_refusals(e: &VerbEntry) -> Vec<u16> {
     if let (_, Some(code)) = m0_expectation(e) {
         codes.push(code);
     }
+    if e.verb.name.0 == "src.query" {
+        codes.extend([250, 251, 275, 302, 525]);
+    }
     codes.sort_unstable();
     codes.dedup();
     codes
@@ -182,7 +185,8 @@ pub(crate) fn verb_help(e: &VerbEntry) -> Emit {
         .into_iter()
         .map(|c| refusal_json(refusal_row(c)))
         .collect();
-    let (purpose, samples) = crate::regime::help(&v.name.0).unwrap_or_else(|| {
+    let local = crate::regime::help(&v.name.0).or_else(|| crate::query::help(&v.name.0));
+    let (purpose, samples) = local.unwrap_or_else(|| {
         let purpose = format!(
             "{} verb `{}` in cluster `{}`: takes {} and returns {} (purpose text is generated from the \
              registry row; the registry carries no prose yet)",

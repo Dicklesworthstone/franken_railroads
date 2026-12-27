@@ -2264,3 +2264,19 @@ package = "frr-regime"
 test = "bundle"
 kills = ["material_change_requires_new_draft"]
 bead = "BD-0087.2"
+
+[[mutant]]
+id = "mut-cut-latest-version"
+package = "frr-ingest"
+test = "evidence_cut"
+features = ["fixture-adapter"]
+kills = ["evidence_cut_one_row", "dated_control"]
+bead = "BD-0029.4"
+
+[[mutant]]
+id = "mut-warm-cache-skip-grant"
+package = "frr-ingest"
+test = "evidence_cut"
+features = ["fixture-adapter"]
+kills = ["grant_withdrawal_warm_hit"]
+bead = "BD-0029.4"

@@ -852,6 +852,7 @@ dependencies = [
 name = "frr-ingest"
 version = "0.1.0"
 dependencies = [
+ "frr-claim",
  "frr-core",
  "frr-src",
  "frr-store",

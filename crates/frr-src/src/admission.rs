@@ -203,6 +203,25 @@ impl AdmissionReceipt {
         self.uses.contains(use_scope)
     }
 
+    pub(crate) fn permits(
+        &self,
+        i: &Interpretation,
+        snapshot: SnapshotId,
+        use_scope: &str,
+        target: ReadTarget,
+    ) -> bool {
+        // Real custody binds exactly one acquisition even if another parses identically.
+        let custody_matches = match self.origin {
+            OriginBinding::Real { custody } => custody == snapshot,
+            OriginBinding::Synthetic(_) => true,
+        };
+        eligible(self, target).is_ok()
+            && custody_matches
+            && i.snapshot == snapshot
+            && self.interpretation == i.id()
+            && self.admits_use(use_scope)
+    }
+
     pub const fn prev(&self) -> Option<AdmissionId> {
         self.prev
     }
@@ -299,6 +318,10 @@ pub struct ReadGate {
 }
 
 impl ReadGate {
+    pub(crate) fn revisions(&self) -> &[(AdmissionReceipt, Interpretation)] {
+        &self.admissions
+    }
+
     pub fn add(&mut self, adm: AdmissionReceipt, interp: Interpretation) {
         self.admissions.push((adm, interp));
     }
@@ -328,19 +351,7 @@ impl ReadGate {
         }
         self.admissions
             .iter()
-            .find(|(a, i)| {
-                // A real admission is custody of exactly one acquisition: it never admits a read of
-                // another snapshot, even through an interpretation of that snapshot.
-                let custody_matches = match a.origin {
-                    OriginBinding::Real { custody } => custody == snapshot,
-                    OriginBinding::Synthetic(_) => true,
-                };
-                eligible(a, target).is_ok()
-                    && custody_matches
-                    && i.snapshot == snapshot
-                    && a.interpretation == i.id()
-                    && a.admits_use(use_scope)
-            })
+            .find(|(a, i)| a.permits(i, snapshot, use_scope, target))
             .map(|(a, _)| a)
             .ok_or_else(|| ReadRefusal::NoAdmission {
                 snapshot,
