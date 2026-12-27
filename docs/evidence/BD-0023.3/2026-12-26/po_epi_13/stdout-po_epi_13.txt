@@ -1,0 +1,13 @@
+
+running 9 tests
+test case_16_as_of_replay ... ok
+test case_17_ineligible_information ... ok
+test case_18_dependency_closure ... ok
+test case_19_commit_stamps ... ok
+test case_20_durable_before_witness ... ok
+test case_21_slot_race ... ok
+test case_22_pairing ... ok
+test case_23_reporting_week ... ok
+test case_24_duplicate_resolution ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s

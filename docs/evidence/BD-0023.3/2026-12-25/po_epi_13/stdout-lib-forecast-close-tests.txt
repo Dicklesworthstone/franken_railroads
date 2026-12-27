@@ -1,0 +1,38 @@
+
+running 34 tests
+test forecast::close::tests::arrival_order_is_diagnostic_only ... ok
+test forecast::close::tests::automatic_baseline_close_cannot_alias_its_own_rescore_track ... ok
+test forecast::close::tests::categorical_score_and_plan_are_bound_at_issue ... ok
+test forecast::close::tests::close_idempotent ... ok
+test forecast::close::tests::close_requires_the_registered_cut_and_contract_even_on_retry ... ok
+test forecast::close::tests::comparator_closed_before_witness_recovery_stays_ineligible ... ok
+test forecast::close::tests::conflicting_payloads ... ok
+test forecast::close::tests::contradictory_deliveries_on_one_cut_do_not_select_a_winner ... ok
+test forecast::close::tests::definition_change_segment ... ok
+test forecast::close::tests::determinism ... ok
+test forecast::close::tests::disputed_earlier_publication_still_constrains_the_prefix ... ok
+test forecast::close::tests::first_eligible_release ... ok
+test forecast::close::tests::incompatible_outcomes_cannot_share_a_pair ... ok
+test forecast::close::tests::incomplete_publisher_prefix_does_not_promote_a_later_workbook ... ok
+test forecast::close::tests::late_registration_ineligible ... ok
+test forecast::close::tests::mirror_needs_equivalence ... ok
+test forecast::close::tests::missing_outcome ... ok
+test forecast::close::tests::non_registered_caller ... ok
+test forecast::close::tests::only_witnessed_payloads_on_the_pinned_cut_enter_review ... ok
+test forecast::close::tests::pair_absent_comparator ... ok
+test forecast::close::tests::pair_late_comparator ... ok
+test forecast::close::tests::pair_order_invariant ... ok
+test forecast::close::tests::partial_week_coverage ... ok
+test forecast::close::tests::pre_enrolled_fallback_track ... ok
+test forecast::close::tests::publication_intervals_may_touch_only_at_closed_endpoints ... ok
+test forecast::close::tests::qualified_without_a_receipt_cannot_score ... ok
+test forecast::close::tests::ranked_score_requires_one_mass_per_registered_class ... ok
+test forecast::close::tests::reversed_publication_proof_is_not_a_proven_first_vintage ... ok
+test forecast::close::tests::revision_only_must_still_match_the_observation_space ... ok
+test forecast::close::tests::revision_zero_units ... ok
+test forecast::close::tests::stale_close_cannot_publish_half_a_pair ... ok
+test forecast::close::tests::target_mismatch ... ok
+test forecast::close::tests::unrelated_discrepancy_does_not_erase_a_proven_release ... ok
+test forecast::close::tests::unwitnessed_close_stays_ineligible_after_recovery ... ok
+
+test result: ok. 34 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.20s

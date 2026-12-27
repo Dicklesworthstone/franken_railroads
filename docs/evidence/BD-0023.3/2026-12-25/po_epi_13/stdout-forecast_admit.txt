@@ -1,0 +1,25 @@
+
+running 21 tests
+test absent_and_late_keep_fallback_separate ... ok
+test ack_after_start ... ok
+test admit_eligible ... ok
+test baseline_not_linked ... ok
+test caller_stamp_refused ... ok
+test crash_before_witness ... ok
+test cut_ineligible ... ok
+test deferred_prediction_bytes ... ok
+test determinism ... ok
+test digest_mismatch ... ok
+test eligibility_bounds ... ok
+test external_timestamp_upper_only ... ok
+test incompatible_comparator_is_not_an_absence ... ok
+test issued_grid_at_the_ledger ... ok
+test issued_laws_are_content_addressed ... ok
+test no_borrowed_reading ... ok
+test registered_pair_in_either_order ... ok
+test retry_recovers_anchor ... ok
+test score_plan_identity ... ok
+test slot_conflict ... ok
+test undeclared_scale ... ok
+
+test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.57s

@@ -1,0 +1,176 @@
+{
+  "schema": "frr-mutation-report/1",
+  "commit": "93600c7e55d152d4f1d85fe8e9427d3c77cb6e97",
+  "host": {
+    "os": "macos",
+    "arch": "aarch64"
+  },
+  "baselines": [
+    {
+      "package": "frr-claim",
+      "test": "forecast_admit",
+      "ok": true,
+      "exit_code": 0,
+      "duration_ms": 1645,
+      "reason": null
+    },
+    {
+      "package": "frr-claim",
+      "test": "lib:forecast::close::tests",
+      "ok": true,
+      "exit_code": 0,
+      "duration_ms": 3806,
+      "reason": null
+    }
+  ],
+  "mutants": [
+    {
+      "id": "mut-epi13-caller-stamp",
+      "package": "frr-claim",
+      "test": "forecast_admit",
+      "bead": "BD-0022.1",
+      "kills": [
+        "caller_stamp_refused"
+      ],
+      "failed": [
+        "caller_stamp_refused"
+      ],
+      "activation": 1,
+      "exit_code": 101,
+      "verdict": "Killed",
+      "reason": null,
+      "duration_ms": 13990
+    },
+    {
+      "id": "mut-epi13-pre-write-sample",
+      "package": "frr-claim",
+      "test": "forecast_admit",
+      "bead": "BD-0022.1",
+      "kills": [
+        "ack_after_start"
+      ],
+      "failed": [
+        "ack_after_start"
+      ],
+      "activation": 3,
+      "exit_code": 101,
+      "verdict": "Killed",
+      "reason": null,
+      "duration_ms": 17514
+    },
+    {
+      "id": "mut-epi13-borrow-reading",
+      "package": "frr-claim",
+      "test": "forecast_admit",
+      "bead": "BD-0022.1",
+      "kills": [
+        "no_borrowed_reading"
+      ],
+      "failed": [
+        "no_borrowed_reading"
+      ],
+      "activation": 1,
+      "exit_code": 101,
+      "verdict": "Killed",
+      "reason": null,
+      "duration_ms": 14482
+    },
+    {
+      "id": "mut-epi13-last-write-wins",
+      "package": "frr-claim",
+      "test": "forecast_admit",
+      "bead": "BD-0022.1",
+      "kills": [
+        "slot_conflict"
+      ],
+      "failed": [
+        "slot_conflict"
+      ],
+      "activation": 1,
+      "exit_code": 101,
+      "verdict": "Killed",
+      "reason": null,
+      "duration_ms": 31188
+    },
+    {
+      "id": "mut-epi13-pair-on-late-comparator",
+      "package": "frr-claim",
+      "test": "lib:forecast::close::tests",
+      "bead": "BD-0022.2",
+      "kills": [
+        "forecast::close::tests::pair_late_comparator"
+      ],
+      "failed": [
+        "forecast::close::tests::pair_late_comparator"
+      ],
+      "activation": 1,
+      "exit_code": 101,
+      "verdict": "Killed",
+      "reason": null,
+      "duration_ms": 19830
+    },
+    {
+      "id": "mut-close-first-caller-wins",
+      "package": "frr-claim",
+      "test": "lib:forecast::close::tests",
+      "bead": "BD-0022.2",
+      "kills": [
+        "forecast::close::tests::close_idempotent",
+        "forecast::close::tests::first_eligible_release",
+        "forecast::close::tests::partial_week_coverage"
+      ],
+      "failed": [
+        "forecast::close::tests::close_idempotent",
+        "forecast::close::tests::first_eligible_release",
+        "forecast::close::tests::partial_week_coverage"
+      ],
+      "activation": 73,
+      "exit_code": 101,
+      "verdict": "Killed",
+      "reason": null,
+      "duration_ms": 9030
+    },
+    {
+      "id": "mut-close-arrival-order",
+      "package": "frr-claim",
+      "test": "lib:forecast::close::tests",
+      "bead": "BD-0022.2",
+      "kills": [
+        "forecast::close::tests::first_eligible_release",
+        "forecast::close::tests::partial_week_coverage"
+      ],
+      "failed": [
+        "forecast::close::tests::first_eligible_release",
+        "forecast::close::tests::partial_week_coverage"
+      ],
+      "activation": 67,
+      "exit_code": 101,
+      "verdict": "Killed",
+      "reason": null,
+      "duration_ms": 10617
+    },
+    {
+      "id": "mut-close-revision-extra-unit",
+      "package": "frr-claim",
+      "test": "lib:forecast::close::tests",
+      "bead": "BD-0022.2",
+      "kills": [
+        "forecast::close::tests::revision_zero_units"
+      ],
+      "failed": [
+        "forecast::close::tests::revision_zero_units"
+      ],
+      "activation": 1,
+      "exit_code": 101,
+      "verdict": "Killed",
+      "reason": null,
+      "duration_ms": 11115
+    }
+  ],
+  "summary": {
+    "registered": 271,
+    "killed": 8,
+    "survived": 0,
+    "invalid_run": 0
+  }
+}

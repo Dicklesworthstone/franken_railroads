@@ -1,0 +1,429 @@
+{
+  "bead": "BD-0023.3",
+  "kind": "unit_tests",
+  "date": "2026-12-26",
+  "commit": "93600c7e55d152d4f1d85fe8e9427d3c77cb6e97",
+  "lane": "x86_64-linux",
+  "runner": null,
+  "run_dir_digest": null,
+  "summary": {
+    "po": "PO-EPI-13",
+    "scope_sha256": "sha256:9fccaa2b33589a4f5608cf0800de76f6e5bc7c433db5f6be4b39d747c2269e92",
+    "fixtures": {},
+    "profile": "debug",
+    "selected": 64,
+    "attempted": 64,
+    "passed": 64,
+    "skipped": 0,
+    "failed": 0
+  },
+  "tests": [
+    {
+      "name": "forecast_admit::absent_and_late_keep_fallback_separate",
+      "verdict": "pass"
+    },
+    {
+      "name": "forecast_admit::ack_after_start",
+      "verdict": "pass"
+    },
+    {
+      "name": "forecast_admit::admit_eligible",
+      "verdict": "pass"
+    },
+    {
+      "name": "forecast_admit::baseline_not_linked",
+      "verdict": "pass"
+    },
+    {
+      "name": "forecast_admit::caller_stamp_refused",
+      "verdict": "pass"
+    },
+    {
+      "name": "forecast_admit::crash_before_witness",
+      "verdict": "pass"
+    },
+    {
+      "name": "forecast_admit::cut_ineligible",
+      "verdict": "pass"
+    },
+    {
+      "name": "forecast_admit::deferred_prediction_bytes",
+      "verdict": "pass"
+    },
+    {
+      "name": "forecast_admit::determinism",
+      "verdict": "pass"
+    },
+    {
+      "name": "forecast_admit::digest_mismatch",
+      "verdict": "pass"
+    },
+    {
+      "name": "forecast_admit::eligibility_bounds",
+      "verdict": "pass"
+    },
+    {
+      "name": "forecast_admit::external_timestamp_upper_only",
+      "verdict": "pass"
+    },
+    {
+      "name": "forecast_admit::incompatible_comparator_is_not_an_absence",
+      "verdict": "pass"
+    },
+    {
+      "name": "forecast_admit::issued_grid_at_the_ledger",
+      "verdict": "pass"
+    },
+    {
+      "name": "forecast_admit::issued_laws_are_content_addressed",
+      "verdict": "pass"
+    },
+    {
+      "name": "forecast_admit::no_borrowed_reading",
+      "verdict": "pass"
+    },
+    {
+      "name": "forecast_admit::registered_pair_in_either_order",
+      "verdict": "pass"
+    },
+    {
+      "name": "forecast_admit::retry_recovers_anchor",
+      "verdict": "pass"
+    },
+    {
+      "name": "forecast_admit::score_plan_identity",
+      "verdict": "pass"
+    },
+    {
+      "name": "forecast_admit::slot_conflict",
+      "verdict": "pass"
+    },
+    {
+      "name": "forecast_admit::undeclared_scale",
+      "verdict": "pass"
+    },
+    {
+      "name": "lib:forecast::close::tests::forecast::close::tests::arrival_order_is_diagnostic_only",
+      "verdict": "pass"
+    },
+    {
+      "name": "lib:forecast::close::tests::forecast::close::tests::automatic_baseline_close_cannot_alias_its_own_rescore_track",
+      "verdict": "pass"
+    },
+    {
+      "name": "lib:forecast::close::tests::forecast::close::tests::categorical_score_and_plan_are_bound_at_issue",
+      "verdict": "pass"
+    },
+    {
+      "name": "lib:forecast::close::tests::forecast::close::tests::close_idempotent",
+      "verdict": "pass"
+    },
+    {
+      "name": "lib:forecast::close::tests::forecast::close::tests::close_requires_the_registered_cut_and_contract_even_on_retry",
+      "verdict": "pass"
+    },
+    {
+      "name": "lib:forecast::close::tests::forecast::close::tests::comparator_closed_before_witness_recovery_stays_ineligible",
+      "verdict": "pass"
+    },
+    {
+      "name": "lib:forecast::close::tests::forecast::close::tests::conflicting_payloads",
+      "verdict": "pass"
+    },
+    {
+      "name": "lib:forecast::close::tests::forecast::close::tests::contradictory_deliveries_on_one_cut_do_not_select_a_winner",
+      "verdict": "pass"
+    },
+    {
+      "name": "lib:forecast::close::tests::forecast::close::tests::definition_change_segment",
+      "verdict": "pass"
+    },
+    {
+      "name": "lib:forecast::close::tests::forecast::close::tests::determinism",
+      "verdict": "pass"
+    },
+    {
+      "name": "lib:forecast::close::tests::forecast::close::tests::disputed_earlier_publication_still_constrains_the_prefix",
+      "verdict": "pass"
+    },
+    {
+      "name": "lib:forecast::close::tests::forecast::close::tests::first_eligible_release",
+      "verdict": "pass"
+    },
+    {
+      "name": "lib:forecast::close::tests::forecast::close::tests::incompatible_outcomes_cannot_share_a_pair",
+      "verdict": "pass"
+    },
+    {
+      "name": "lib:forecast::close::tests::forecast::close::tests::incomplete_publisher_prefix_does_not_promote_a_later_workbook",
+      "verdict": "pass"
+    },
+    {
+      "name": "lib:forecast::close::tests::forecast::close::tests::late_registration_ineligible",
+      "verdict": "pass"
+    },
+    {
+      "name": "lib:forecast::close::tests::forecast::close::tests::mirror_needs_equivalence",
+      "verdict": "pass"
+    },
+    {
+      "name": "lib:forecast::close::tests::forecast::close::tests::missing_outcome",
+      "verdict": "pass"
+    },
+    {
+      "name": "lib:forecast::close::tests::forecast::close::tests::non_registered_caller",
+      "verdict": "pass"
+    },
+    {
+      "name": "lib:forecast::close::tests::forecast::close::tests::only_witnessed_payloads_on_the_pinned_cut_enter_review",
+      "verdict": "pass"
+    },
+    {
+      "name": "lib:forecast::close::tests::forecast::close::tests::pair_absent_comparator",
+      "verdict": "pass"
+    },
+    {
+      "name": "lib:forecast::close::tests::forecast::close::tests::pair_late_comparator",
+      "verdict": "pass"
+    },
+    {
+      "name": "lib:forecast::close::tests::forecast::close::tests::pair_order_invariant",
+      "verdict": "pass"
+    },
+    {
+      "name": "lib:forecast::close::tests::forecast::close::tests::partial_week_coverage",
+      "verdict": "pass"
+    },
+    {
+      "name": "lib:forecast::close::tests::forecast::close::tests::pre_enrolled_fallback_track",
+      "verdict": "pass"
+    },
+    {
+      "name": "lib:forecast::close::tests::forecast::close::tests::publication_intervals_may_touch_only_at_closed_endpoints",
+      "verdict": "pass"
+    },
+    {
+      "name": "lib:forecast::close::tests::forecast::close::tests::qualified_without_a_receipt_cannot_score",
+      "verdict": "pass"
+    },
+    {
+      "name": "lib:forecast::close::tests::forecast::close::tests::ranked_score_requires_one_mass_per_registered_class",
+      "verdict": "pass"
+    },
+    {
+      "name": "lib:forecast::close::tests::forecast::close::tests::reversed_publication_proof_is_not_a_proven_first_vintage",
+      "verdict": "pass"
+    },
+    {
+      "name": "lib:forecast::close::tests::forecast::close::tests::revision_only_must_still_match_the_observation_space",
+      "verdict": "pass"
+    },
+    {
+      "name": "lib:forecast::close::tests::forecast::close::tests::revision_zero_units",
+      "verdict": "pass"
+    },
+    {
+      "name": "lib:forecast::close::tests::forecast::close::tests::stale_close_cannot_publish_half_a_pair",
+      "verdict": "pass"
+    },
+    {
+      "name": "lib:forecast::close::tests::forecast::close::tests::target_mismatch",
+      "verdict": "pass"
+    },
+    {
+      "name": "lib:forecast::close::tests::forecast::close::tests::unrelated_discrepancy_does_not_erase_a_proven_release",
+      "verdict": "pass"
+    },
+    {
+      "name": "lib:forecast::close::tests::forecast::close::tests::unwitnessed_close_stays_ineligible_after_recovery",
+      "verdict": "pass"
+    },
+    {
+      "name": "po_epi_13::case_16_as_of_replay",
+      "verdict": "pass"
+    },
+    {
+      "name": "po_epi_13::case_17_ineligible_information",
+      "verdict": "pass"
+    },
+    {
+      "name": "po_epi_13::case_18_dependency_closure",
+      "verdict": "pass"
+    },
+    {
+      "name": "po_epi_13::case_19_commit_stamps",
+      "verdict": "pass"
+    },
+    {
+      "name": "po_epi_13::case_20_durable_before_witness",
+      "verdict": "pass"
+    },
+    {
+      "name": "po_epi_13::case_21_slot_race",
+      "verdict": "pass"
+    },
+    {
+      "name": "po_epi_13::case_22_pairing",
+      "verdict": "pass"
+    },
+    {
+      "name": "po_epi_13::case_23_reporting_week",
+      "verdict": "pass"
+    },
+    {
+      "name": "po_epi_13::case_24_duplicate_resolution",
+      "verdict": "pass"
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "docs/evidence/BD-0023.3/2026-12-26/po_epi_13/list-forecast_admit.txt",
+      "sha256": "sha256:d894bdfb6da88f76bf728e0ec2c924a9ece4c561e327d943c9c1eaa414d31946",
+      "role": "list:forecast_admit",
+      "exit_code": 0
+    },
+    {
+      "path": "docs/evidence/BD-0023.3/2026-12-26/po_epi_13/list-lib-forecast-close-tests.txt",
+      "sha256": "sha256:4d436a7ec86955d924802c8f340da98531a4d4258168607b47981c6fa3d4ebea",
+      "role": "list:lib:forecast::close::tests",
+      "exit_code": 0
+    },
+    {
+      "path": "docs/evidence/BD-0023.3/2026-12-26/po_epi_13/list-po_epi_13.txt",
+      "sha256": "sha256:ecd4288083f7224760ade87897902a25e910e5c1ea895a5dbc2e635918838b92",
+      "role": "list:po_epi_13",
+      "exit_code": 0
+    },
+    {
+      "path": "docs/evidence/BD-0023.3/2026-12-26/po_epi_13/mutations.json",
+      "sha256": "sha256:b093d405af7ca327d56aa52beca08d93026da7df30a73abead28a4912a4fb663",
+      "role": "mutations",
+      "exit_code": 0
+    },
+    {
+      "path": "docs/evidence/BD-0023.3/2026-12-26/po_epi_13/stdout-forecast_admit.txt",
+      "sha256": "sha256:3709f62c4dcd2c5294dd7c786feb56ca42b95bbd81d5f52d08563e353ea4a2e2",
+      "role": "stdout:forecast_admit",
+      "exit_code": 0
+    },
+    {
+      "path": "docs/evidence/BD-0023.3/2026-12-26/po_epi_13/stdout-lib-forecast-close-tests.txt",
+      "sha256": "sha256:e73da04ba1be427035abdb5faafc6b5592bbe190fab8debcfc638c507beb85ec",
+      "role": "stdout:lib:forecast::close::tests",
+      "exit_code": 0
+    },
+    {
+      "path": "docs/evidence/BD-0023.3/2026-12-26/po_epi_13/stdout-po_epi_13.txt",
+      "sha256": "sha256:ef7ddf63ac6e9ae5f5da8d59367835b5df4989f8b7fad17bc9adec580ed99963",
+      "role": "stdout:po_epi_13",
+      "exit_code": 0
+    }
+  ],
+  "cases": [
+    {
+      "case": 16,
+      "tests": [
+        "po_epi_13::case_16_as_of_replay"
+      ],
+      "expected": "D0 SimulatedEpoch replay returns the original bytes after a revision, restamp, identity move and later release."
+    },
+    {
+      "case": 17,
+      "tests": [
+        "po_epi_13::case_17_ineligible_information"
+      ],
+      "expected": "One week late is ineligible with RC-861. A wrong target is refused at close. A post-cut revision and early target access each give RC-250."
+    },
+    {
+      "case": 18,
+      "tests": [
+        "po_epi_13::case_18_dependency_closure"
+      ],
+      "expected": "A post-cut alias or feature causes RC-250 until replaced or rebuilt from eligible inputs."
+    },
+    {
+      "case": 19,
+      "tests": [
+        "po_epi_13::case_19_commit_stamps"
+      ],
+      "expected": "Backdating cannot earn prospective credit. A caller stamp gives RC-542. Witness uncertainty across the boundary is unresolved."
+    },
+    {
+      "case": 20,
+      "tests": [
+        "po_epi_13::case_20_durable_before_witness"
+      ],
+      "expected": "Late acknowledgement, a crash or a different anchor cannot borrow an earlier reading. An idempotent retry can recover the same anchor’s witness."
+    },
+    {
+      "case": 21,
+      "tests": [
+        "po_epi_13::case_21_slot_race"
+      ],
+      "expected": "One slot retains one request, anchor and witness. A conflicting submission gets RC-630 and no primary score. Losing an acknowledgement and retrying after the start cannot replace the winner."
+    },
+    {
+      "case": 22,
+      "tests": [
+        "po_epi_13::case_22_pairing"
+      ],
+      "expected": "Either issue order yields the same pair score with each actual anchor. Missing comparators leave a standalone issued score. Late comparators earn no primary pair. Enrolled fallback uses its own denominator. Prediction bytes must resolve by commit."
+    },
+    {
+      "case": 23,
+      "tests": [
+        "po_epi_13::case_23_reporting_week"
+      ],
+      "expected": "Before Saturday 00:01 the forecast is eligible. After that start it is ineligible with RC-861 even before Wednesday’s filing deadline."
+    },
+    {
+      "case": 24,
+      "tests": [
+        "po_epi_13::case_24_duplicate_resolution"
+      ],
+      "expected": "A second close, mirror and concurrent retry return one committed disposition, one primary score and one monitor unit."
+    }
+  ],
+  "mutation_counts": {
+    "registered": 271,
+    "killed": 8,
+    "survived": 0,
+    "invalid_run": 0
+  },
+  "source": {
+    "schema": "rch.source_content_receipt.v1",
+    "worker_id": "vmi1149989",
+    "build_id": "30170088586845744",
+    "command_sha256": "ea4bd95b33fdc9aab9e3a19fa3044e544e7fca5e7d265e3972daf81483f095de",
+    "command_exit_code": 0,
+    "root_count": 1,
+    "receipt_root": "15cfb42ff44155110771271e639f05d14f4fcf2c0a53b57e25faab3cb5cc5482",
+    "count": 2236,
+    "content_root": "88455e59687f7840cfade5fa682aa747bc85d578e46e6e98cf61bf30e1860d2f",
+    "missing": [
+      "registries/archive/narn_rows_2026-11-30.toml",
+      "registries/archive/portal_rows_2026-11-30.toml",
+      "registries/archive/week0_inventory.toml",
+      "registries/archive/week0_reenumeration.jsonl"
+    ],
+    "n_missing": 4
+  },
+  "scope": "Synthetic frr-claim inputs at the recorded revision. Both source transfers excluded the four archive files listed above. No live data or release qualification.",
+  "stream_framing": [
+    {
+      "path": "docs/evidence/BD-0023.3/2026-12-26/po_epi_13/stdout-forecast_admit.txt",
+      "source_sha256": "sha256:155b22e2d365ed400e13669a68a94ff5b36b8d3dbf865607e6ffc0e8eba195bd",
+      "restore": "Append one LF to reconstruct the original libtest stream."
+    },
+    {
+      "path": "docs/evidence/BD-0023.3/2026-12-26/po_epi_13/stdout-lib-forecast-close-tests.txt",
+      "source_sha256": "sha256:05e9093c34a19081dcef42f56822765deaec9cf588c81da0aac92f13062e7d6c",
+      "restore": "Append one LF to reconstruct the original libtest stream."
+    },
+    {
+      "path": "docs/evidence/BD-0023.3/2026-12-26/po_epi_13/stdout-po_epi_13.txt",
+      "source_sha256": "sha256:d3cad5372a2b5118bc12e557da9eeac8a4cf6657ac9244f38cc55d76ccfe38ad",
+      "restore": "Append one LF to reconstruct the original libtest stream."
+    }
+  ]
+}

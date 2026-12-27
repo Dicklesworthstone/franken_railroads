@@ -1,0 +1,36 @@
+forecast::close::tests::arrival_order_is_diagnostic_only: test
+forecast::close::tests::automatic_baseline_close_cannot_alias_its_own_rescore_track: test
+forecast::close::tests::categorical_score_and_plan_are_bound_at_issue: test
+forecast::close::tests::close_idempotent: test
+forecast::close::tests::close_requires_the_registered_cut_and_contract_even_on_retry: test
+forecast::close::tests::comparator_closed_before_witness_recovery_stays_ineligible: test
+forecast::close::tests::conflicting_payloads: test
+forecast::close::tests::contradictory_deliveries_on_one_cut_do_not_select_a_winner: test
+forecast::close::tests::definition_change_segment: test
+forecast::close::tests::determinism: test
+forecast::close::tests::disputed_earlier_publication_still_constrains_the_prefix: test
+forecast::close::tests::first_eligible_release: test
+forecast::close::tests::incompatible_outcomes_cannot_share_a_pair: test
+forecast::close::tests::incomplete_publisher_prefix_does_not_promote_a_later_workbook: test
+forecast::close::tests::late_registration_ineligible: test
+forecast::close::tests::mirror_needs_equivalence: test
+forecast::close::tests::missing_outcome: test
+forecast::close::tests::non_registered_caller: test
+forecast::close::tests::only_witnessed_payloads_on_the_pinned_cut_enter_review: test
+forecast::close::tests::pair_absent_comparator: test
+forecast::close::tests::pair_late_comparator: test
+forecast::close::tests::pair_order_invariant: test
+forecast::close::tests::partial_week_coverage: test
+forecast::close::tests::pre_enrolled_fallback_track: test
+forecast::close::tests::publication_intervals_may_touch_only_at_closed_endpoints: test
+forecast::close::tests::qualified_without_a_receipt_cannot_score: test
+forecast::close::tests::ranked_score_requires_one_mass_per_registered_class: test
+forecast::close::tests::reversed_publication_proof_is_not_a_proven_first_vintage: test
+forecast::close::tests::revision_only_must_still_match_the_observation_space: test
+forecast::close::tests::revision_zero_units: test
+forecast::close::tests::stale_close_cannot_publish_half_a_pair: test
+forecast::close::tests::target_mismatch: test
+forecast::close::tests::unrelated_discrepancy_does_not_erase_a_proven_release: test
+forecast::close::tests::unwitnessed_close_stays_ineligible_after_recovery: test
+
+34 tests, 0 benchmarks
