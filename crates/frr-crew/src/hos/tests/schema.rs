@@ -1,3 +1,4 @@
+#![cfg(test)]
 //! Walk the parsed Rust signatures, including methods and wrapped returns.
 //! Test helpers live outside the production file set.
 use std::{

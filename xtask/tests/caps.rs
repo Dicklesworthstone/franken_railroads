@@ -167,6 +167,27 @@ fn caps_prohibited_process() {
     assert!(f[0].1.starts_with("std::process::Command"), "{f:?}");
 }
 
+/// The test directories of pure crates can include out-of-line source
+/// scanners. Directory names do not confer permission to read files.
+#[test]
+fn source_inspector_needs_a_test_build() {
+    let ws = fixture("source-inspector");
+    let path = "crates/fixture-model/src/tests/schema.rs";
+    fs::create_dir_all(ws.join("crates/fixture-model/src/tests")).unwrap();
+    append(&ws, MODEL, "\nmod tests { mod schema; }\n");
+    fs::write(ws.join(path), "use std::{fs, path::Path};\n").unwrap();
+    let findings = only(&run(&ws), "caps/prohibited-io");
+    eprintln!("production source inspection in a tests directory: {findings:?}");
+    assert_eq!(
+        findings,
+        [(path.to_string(), "std::fs in a pure crate".to_string())]
+    );
+    edit(&ws, path, |text| format!("#![cfg(test)]\n{text}"));
+    assert_eq!(run(&ws).exit(), caps::EXIT_OK);
+    append(&ws, STEP, "\nuse std::fs;\n");
+    assert_eq!(only(&run(&ws), "caps/prohibited-io")[0].0, STEP);
+}
+
 /// Case 5.
 #[test]
 fn caps_prohibited_net() {

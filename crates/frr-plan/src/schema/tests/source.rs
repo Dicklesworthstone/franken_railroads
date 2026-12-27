@@ -1,3 +1,4 @@
+#![cfg(test)]
 //! Inspect the actual schema and declared direct edges. Negative import
 //! compilation runs as three independent rustdoc tests on ReplayOracle.
 use std::{fs, path::Path};
