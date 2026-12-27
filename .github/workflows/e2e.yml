@@ -333,6 +333,20 @@ jobs:
             esac
             need="$(hosted_local_input "$name")" || exit 1
             if [[ -n "$need" ]]; then
+              case "$name" in
+                web_checkpoint_progress|web_proof_coverage)
+                  start="$(date +%s)"
+                  hosted_web_checks "$name" > "$RUNNER_TEMP/e2e-logs/$name.log" 2>&1
+                  rc=$?
+                  tail -n 20 "$RUNNER_TEMP/e2e-logs/$name.log"
+                  if [[ "$rc" != 0 ]]; then
+                    report_result "$rc" "$(( $(date +%s) - start ))" "failed before browser steps"
+                    failed=$(( failed + 1 ))
+                    continue
+                  fi
+                  report_result - "$(( $(date +%s) - start ))" "partial checks only, full run needs $need"
+                  continue ;;
+              esac
               report_result - - "local-only, not run ($need)"
               echo "[e2e-ci] $name not run, requires $need"
               continue

@@ -17,6 +17,37 @@ for name in week0_archive_verify week0_service_periods m0_tracker_modes m0_frank
 done
 [[ -z "$(hosted_local_input gen_shortline_worlds)" ]]
 [[ -z "$(hosted_local_input m0_fa_money_core_admission)" ]]
+# Only these four scripts need the ignored page. A supplied path must
+# be used even if broken, and a new web script runs by default.
+unset SIMULATOR
+mkdir -p web/data
+web=(web_checkpoint_progress web_gym_accounting web_proof_coverage web_ride_recovery)
+for name in "${web[@]}"; do
+  [[ "$(hosted_local_input "$name")" == "pinned web/data/simulator.html" ]]
+  [[ -z "$(SIMULATOR=absent.html hosted_local_input "$name")" ]]
+  [[ -z "$(SIMULATOR="" hosted_local_input "$name")" ]]
+done
+[[ -z "$(hosted_local_input web_unrelated)" ]]
+ln -s standalone.html web/data/simulator.html
+for name in "${web[@]}"; do [[ -z "$(hosted_local_input "$name")" ]]; done
+touch web/data/standalone.html
+for name in "${web[@]}"; do [[ -z "$(hosted_local_input "$name")" ]]; done
+valid='{"planned":9,"checked":9,"violations":0,"plant":null}'
+printf '%s\n' "$valid" > clean.json
+hosted_checkpoint_counts clean.json
+for invalid in '.planned = 0 | .checked = 0' '.checked = 8' '.violations = 1' \
+               '.plant = "hard_coded_61"' '.planned = "9" | .checked = "9"' '.,.'; do
+  jq "$invalid" clean.json > broken.json
+  if hosted_checkpoint_counts broken.json; then
+    echo "Bad checkpoint result accepted for $invalid" >&2
+    exit 1
+  fi
+done
+if XTASK_BIN="$scratch/no-binary" hosted_web_checks web_proof_coverage; then
+  echo "Missing native binary accepted" >&2
+  exit 1
+fi
+echo "Checked absent and partial web inputs and the checkpoint step predicate."
 # Incomplete or corrupt inputs must reach the actual script and fail there.
 touch second/week0_manifest.jsonl .beads/beads.db
 export FRANKENSIM_CHECKOUT="$scratch/partial"

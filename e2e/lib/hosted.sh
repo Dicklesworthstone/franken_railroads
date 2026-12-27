@@ -29,6 +29,12 @@ hosted_local_input() {
             ! -e "${FRANKENSIM_XTASK_BIN:-$spike/target/debug/xtask}" ]]; then
         echo "pinned FrankenSim checkout and its xtask"
       fi ;;
+    web_checkpoint_progress|web_gym_accounting|web_proof_coverage|web_ride_recovery)
+      # Every one of these four builds the site. Only the *absent* ignored
+      # page is local-only. Explicit paths and partial copies must be tested.
+      if [[ -z "${SIMULATOR+x}" && ! -e web/data/simulator.html && ! -L web/data/simulator.html ]]; then
+        echo "pinned web/data/simulator.html"
+      fi ;;
     m0_tracker_modes)
       if [[ ! -e .beads/beads.db ]]; then
         echo "live Beads database alongside its export"
@@ -40,8 +46,48 @@ hosted_local_input() {
   esac
 }
 
-# Keep each workspace and its executables together. In particular the clean
-# build must never find the full workspace's binaries by fallback.
+# Retain the engine checks that run before the browser. A successful
+# partial run never goes in passed.txt or substitutes for the full plan.
+hosted_checkpoint_counts() {
+  jq -es 'select(length == 1) | .[0] |
+    select(.plant == null and (.planned | type) == "number" and .planned > 0 and
+      .checked == .planned and .violations == 0) | {planned,checked,violations}' "$1"
+}
+
+hosted_web_checks() (
+  local name="$1" step dir producer="$PWD/e2e/lib/web_checkpoint_progress.ts"
+  [[ -f "${XTASK_BIN:-}" && -s "$XTASK_BIN" && -x "$XTASK_BIN" ]] || exit 3
+  case "$name" in
+    web_checkpoint_progress)
+      dir="$(mktemp -d "${RUNNER_TEMP:?}/web-checkpoints.XXXXXXXX")" || exit 3
+      cd "$dir" || exit 3
+      for step in measure_prefix exchange_checkpoint; do
+        timeout 900 "${BUN:-bun}" "$producer" step "$step" || exit "$?"
+        hosted_checkpoint_counts "$step.json" || exit 2
+      done
+      echo "Both checkpoint engine steps ran. Browser steps require the standalone simulator." ;;
+    web_proof_coverage)
+      # The recording names an exact executable (currently arm64-darwin).
+      # Check everything preceding the native comparison, even on Linux.
+      timeout 300 "${BUN:-bun}" -e '
+        import {checkInputs, compare, fingerprint, scratch, stored, wasmFile} from "./web/scripts/proof-recording";
+        const proof = await Bun.file(stored).json();
+        const wasm = new Uint8Array(await Bun.file(wasmFile).arrayBuffer());
+        const binary = process.env.XTASK_BIN;
+        const host = process.arch + "-" + process.platform;
+        const expected = proof.engine.native;
+        const file = Bun.file(binary);
+        if (host === expected.target || (file.size === expected.bytes && fingerprint(await file.bytes()).sha256 === expected.sha256)) {
+          await compare(proof, wasm, binary, scratch());
+          console.log("Recorded native and Wasm comparisons completed.");
+        } else {
+          await checkInputs(proof, wasm);
+          console.log("Recording and Wasm checked. Native comparison needs the recorded " + expected.target + " executable.");
+        }' ;;
+    *) exit 3 ;;
+  esac
+)
+
 # Only the validated disposition and case counts belong in the public log.
 # The raw paired draws, process journal and captures stay on the evaluator.
 hosted_bench_summary() {
@@ -72,7 +118,13 @@ hosted_run() (
         echo "bundle benchmark interrupted or faulted (exit $rc)" >&2
       fi
       exit "$rc" ;;
+    web_gym_accounting|web_proof_coverage|web_ride_recovery)
+      if [[ -z "${FRR_CHROMIUM+x}" ]] && command -v google-chrome >/dev/null; then
+        FRR_CHROMIUM="$(command -v google-chrome)"
+        export FRR_CHROMIUM
+      fi ;;
     gen_clean_checkout)
+      # The clean build must never find the full workspace's binaries by fallback.
       local out_root="$PWD/target/e2e" target="$RUNNER_TEMP/clean-target"
       cd "${FRR_CLEAN_DIR:?}" || exit 3
       [[ -x "$target/debug/xtask" && -x "$target/debug/frr-harness" ]] || exit 3
