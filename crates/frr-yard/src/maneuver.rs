@@ -17,39 +17,101 @@ mod tests;
 pub struct SwitchRef(pub u32);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct LocalWorkPlan { pub id: LocalWorkPlanId, pub job: JobId, pub service: ServiceSymbol, pub witness: ManeuverWitness }
+pub struct LocalWorkPlan {
+    pub id: LocalWorkPlanId,
+    pub job: JobId,
+    pub service: ServiceSymbol,
+    pub witness: ManeuverWitness,
+}
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ManeuverWitness { pub start: Formation, pub steps: Vec<ManeuverStep>, pub end: Formation,
-                             pub reservations: Vec<(TrackId, Tick, Tick)>,
-                             pub work: ManeuverWork, pub cut: EventKey }
+pub struct ManeuverWitness {
+    pub start: Formation,
+    pub steps: Vec<ManeuverStep>,
+    pub end: Formation,
+    pub reservations: Vec<(TrackId, Tick, Tick)>,
+    pub work: ManeuverWork,
+    pub cut: EventKey,
+}
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Formation { pub order: Vec<EntityKey>, pub on: TrackId, pub head_toward: TrackEnd }
+pub struct Formation {
+    pub order: Vec<EntityKey>,
+    pub on: TrackId,
+    pub head_toward: TrackEnd,
+}
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ManeuverStep {
-    Move { path: Vec<PathElem>, mode: MoveMode, enter: TrackEnd, clear: ClearPoint },
-    Couple { target: CutId, at: TrackEnd },
-    Uncouple { after: u16, leave_on: TrackId },
-    Runaround { via: TrackId, cut_mm: u64 },
-    Spot { cars: Vec<EntityKey>, track: TrackId }, Pull { cars: Vec<EntityKey>, track: TrackId },
-    Secure { cut: CutId }, Release { cut: CutId },
+    Move {
+        path: Vec<PathElem>,
+        mode: MoveMode,
+        enter: TrackEnd,
+        clear: ClearPoint,
+    },
+    Couple {
+        target: CutId,
+        at: TrackEnd,
+    },
+    Uncouple {
+        after: u16,
+        leave_on: TrackId,
+    },
+    Runaround {
+        via: TrackId,
+        cut_mm: u64,
+    },
+    Spot {
+        cars: Vec<EntityKey>,
+        track: TrackId,
+    },
+    Pull {
+        cars: Vec<EntityKey>,
+        track: TrackId,
+    },
+    Secure {
+        cut: CutId,
+    },
+    Release {
+        cut: CutId,
+    },
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum PathElem { Track(TrackId), Lead(LeadId), Switch(SwitchRef) }
+pub enum PathElem {
+    Track(TrackId),
+    Lead(LeadId),
+    Switch(SwitchRef),
+}
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum MoveMode { Pull, Shove { protection: u16 } }
+pub enum MoveMode {
+    Pull,
+    Shove { protection: u16 },
+}
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct ClearPoint { pub track: TrackId, pub foul_mm: u64 }
+pub struct ClearPoint {
+    pub track: TrackId,
+    pub foul_mm: u64,
+}
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ManeuverWork { pub moves: u16, pub engine_ms: Tick, pub crew_ms: Vec<(u16, Tick)> }
+pub struct ManeuverWork {
+    pub moves: u16,
+    pub engine_ms: Tick,
+    pub crew_ms: Vec<(u16, Tick)>,
+}
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ManeuverRefusal { LocomotiveWrongSide { step: u16 }, RunaroundTooShort { step: u16, short_mm: u64 },
-                           NoEscape { step: u16 }, Unreserved { step: u16, track: TrackId }, Fouls { step: u16 } }
+pub enum ManeuverRefusal {
+    LocomotiveWrongSide { step: u16 },
+    RunaroundTooShort { step: u16, short_mm: u64 },
+    NoEscape { step: u16 },
+    Unreserved { step: u16, track: TrackId },
+    Fouls { step: u16 },
+}
 
 impl ManeuverRefusal {
     pub const fn step(self) -> u16 {
         match self {
-            Self::LocomotiveWrongSide { step } | Self::RunaroundTooShort { step, .. }
-            | Self::NoEscape { step } | Self::Unreserved { step, .. } | Self::Fouls { step } => step,
+            Self::LocomotiveWrongSide { step }
+            | Self::RunaroundTooShort { step, .. }
+            | Self::NoEscape { step }
+            | Self::Unreserved { step, .. }
+            | Self::Fouls { step } => step,
         }
     }
 }
@@ -103,7 +165,16 @@ pub struct Authority {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Operation { Move, Couple, Uncouple, Runaround, Spot, Pull, Secure, Release }
+pub enum Operation {
+    Move,
+    Couple,
+    Uncouple,
+    Runaround,
+    Spot,
+    Pull,
+    Secure,
+    Release,
+}
 
 /// Independently supplied service rates. Spot and pull rows are per car,
 /// the others per cut. Each listed craft works the full interval.
@@ -224,31 +295,64 @@ pub struct StepFacts<'a> {
 }
 
 fn other(end: TrackEnd) -> TrackEnd {
-    match end { TrackEnd::A => TrackEnd::B, TrackEnd::B => TrackEnd::A }
+    match end {
+        TrackEnd::A => TrackEnd::B,
+        TrackEnd::B => TrackEnd::A,
+    }
 }
 
 impl<'a> StepFacts<'a> {
-    pub fn new(witness: &'a ManeuverWitness, yard: &'a YardState, spec: &YardSpec,
-        rules: &'a ManeuverRules) -> Result<Self, ManeuverRefusal> {
+    pub fn new(
+        witness: &'a ManeuverWitness,
+        yard: &'a YardState,
+        spec: &YardSpec,
+        rules: &'a ManeuverRules,
+    ) -> Result<Self, ManeuverRefusal> {
         let invalid = ManeuverRefusal::NoEscape { step: 0 };
         let start = &witness.start;
-        if spec != yard.layout() || spec.id != yard.spec || witness.cut != rules.cut
-            || rules.depart < rules.cut.t || start != &rules.arriving
-            || witness.steps.is_empty() || witness.steps.len() > usize::from(u16::MAX)
-            || start.order.is_empty() || start.order.len() > usize::from(u16::MAX)
+        if spec != yard.layout()
+            || spec.id != yard.spec
+            || witness.cut != rules.cut
+            || rules.depart < rules.cut.t
+            || start != &rules.arriving
+            || rules
+                .engines_mm
+                .iter()
+                .any(|(engine, &mm)| engine.kind().code() != 7 || mm == 0)
+            || witness.steps.is_empty()
+            || witness.steps.len() > usize::from(u16::MAX)
+            || start.order.is_empty()
+            || start.order.len() > usize::from(u16::MAX)
         {
             return Err(invalid);
         }
         let mut roads = rules.sidings.clone();
         for t in spec.tracks() {
-            if roads.insert(t.id, Siding { clear_mm: t.clear_mm, access: t.access.clone() }).is_some() {
+            if roads
+                .insert(
+                    t.id,
+                    Siding {
+                        clear_mm: t.clear_mm,
+                        access: t.access.clone(),
+                    },
+                )
+                .is_some()
+            {
                 return Err(invalid);
             }
         }
-        if !roads.contains_key(&start.on) || roads.values().any(|road| {
-            road.clear_mm == 0 || road.access.is_empty()
-                || road.access.iter().any(|&(_, lead)| yard.lead_spec(lead).is_err())
-        }) { return Err(invalid); }
+        if !roads.contains_key(&start.on)
+            || roads.values().any(|road| {
+                road.clear_mm == 0
+                    || road.access.is_empty()
+                    || road
+                        .access
+                        .iter()
+                        .any(|&(_, lead)| yard.lead_spec(lead).is_err())
+            })
+        {
+            return Err(invalid);
+        }
 
         // The actor can request only time covered by an independent grant.
         // Index the intervals once. A half-open interval may end at completion.
@@ -257,7 +361,7 @@ impl<'a> StepFacts<'a> {
             if from >= to || !roads.contains_key(&track) {
                 return Err(ManeuverRefusal::Unreserved { step: 0, track });
             }
-            requested.entry(track).or_default().push((from,to));
+            requested.entry(track).or_default().push((from, to));
         }
         for rows in requested.values_mut() {
             rows.sort_unstable();
@@ -267,14 +371,16 @@ impl<'a> StepFacts<'a> {
         let mut standing = BTreeMap::new();
         let mut seen = BTreeSet::new();
         for slot in &yard.tracks {
-            if grants.insert(slot.track,slot.reserved_by).is_some() { return Err(invalid); }
+            if grants.insert(slot.track, slot.reserved_by).is_some() {
+                return Err(invalid);
+            }
             if !roads.contains_key(&slot.track) {
                 // Other customers can have inventory outside this service.
                 continue;
             }
             let mm = slot.cars.iter().try_fold(0_u64, |sum, car| {
                 let length = *yard.admitted_mm.get(car)?;
-                (car.kind().code()==3 && length>0 && seen.insert(*car)).then_some(())?;
+                (car.kind().code() == 3 && length > 0 && seen.insert(*car)).then_some(())?;
                 sum.checked_add(length)
             });
             if mm != Some(slot.used_mm) || slot.used_mm > roads[&slot.track].clear_mm {
@@ -282,7 +388,9 @@ impl<'a> StepFacts<'a> {
             }
             standing.insert(slot.track, slot.cars.clone());
         }
-        if spec.tracks().any(|track| !standing.contains_key(&track.id)) { return Err(invalid); }
+        if spec.tracks().any(|track| !standing.contains_key(&track.id)) {
+            return Err(invalid);
+        }
         for &track in rules.sidings.keys() {
             standing.entry(track).or_default();
             grants.entry(track).or_default();
@@ -292,27 +400,56 @@ impl<'a> StepFacts<'a> {
         for &key in &start.order {
             match key.kind().code() {
                 3 => cars.push(key),
-                7 if engines.insert(key) && rules.engines_mm.get(&key).is_some_and(|&n| n>0) => (),
+                7 if engines.insert(key) && rules.engines_mm.get(&key).is_some_and(|&n| n > 0) => {
+                    ()
+                }
                 _ => return Err(invalid),
             }
         }
-        if engines.is_empty() { return Err(ManeuverRefusal::LocomotiveWrongSide { step: 0 }); }
-        if start.head_toward == TrackEnd::B { cars.reverse(); }
-        if standing.remove(&start.on).as_ref() != Some(&cars) { return Err(invalid); }
+        if engines.is_empty() {
+            return Err(ManeuverRefusal::LocomotiveWrongSide { step: 0 });
+        }
+        if start.head_toward == TrackEnd::B {
+            cars.reverse();
+        }
+        if standing.get(&start.on) != Some(&cars) {
+            return Err(invalid);
+        }
         standing.insert(start.on, Vec::new());
         let facts = Self {
-            witness, yard, rules, roads, grants, requested, standing,
-            secured: rules.secured.clone(), observed: None,
-            unavailable: rules.unavailable.clone(), switches_out: rules.switches_out.clone(),
+            witness,
+            yard,
+            rules,
+            roads,
+            grants,
+            requested,
+            standing,
+            secured: rules.secured.clone(),
+            observed: None,
+            unavailable: rules.unavailable.clone(),
+            switches_out: rules.switches_out.clone(),
             progress: Progress {
-                formation: start.clone(), exit: None, transfer: None,
-                work: ManeuverWork { moves: 0, engine_ms: Tick::ZERO, crew_ms: vec![] },
-                time: rules.depart, index: 0, arrived: false,
-            }
+                formation: start.clone(),
+                exit: None,
+                transfer: None,
+                work: ManeuverWork {
+                    moves: 0,
+                    engine_ms: Tick::ZERO,
+                    crew_ms: vec![],
+                },
+                time: rules.depart,
+                index: 0,
+                arrived: false,
+            },
         };
         for cut in &facts.secured {
             let keys = rules.cuts.get(cut).ok_or(invalid)?;
-            if keys.is_empty() || !facts.standing.values().any(|row| row.windows(keys.len()).any(|w| w==keys)) {
+            if keys.is_empty()
+                || !facts
+                    .standing
+                    .values()
+                    .any(|row| row.windows(keys.len()).any(|w| w == keys))
+            {
                 return Err(invalid);
             }
         }
@@ -320,9 +457,15 @@ impl<'a> StepFacts<'a> {
         Ok(facts)
     }
 
-    pub fn time(&self) -> Tick { self.progress.time }
-    pub fn formation(&self) -> &Formation { &self.progress.formation }
-    pub fn work(&self) -> &ManeuverWork { &self.progress.work }
+    pub fn time(&self) -> Tick {
+        self.progress.time
+    }
+    pub fn formation(&self) -> &Formation {
+        &self.progress.formation
+    }
+    pub fn work(&self) -> &ManeuverWork {
+        &self.progress.work
+    }
     pub fn standing(&self, track: TrackId) -> Option<&[EntityKey]> {
         self.standing.get(&track).map(Vec::as_slice)
     }
@@ -331,27 +474,41 @@ impl<'a> StepFacts<'a> {
     pub fn observe(&mut self, at: Tick, formation: Formation) {
         self.observed = Some((at, formation));
     }
-    pub fn close_track(&mut self, track: TrackId) { self.unavailable.insert(track); }
-    pub fn disable_switch(&mut self, switch: SwitchRef) { self.switches_out.insert(switch); }
-    pub fn revoke(&mut self, track: TrackId) { self.requested.remove(&track); }
+    pub fn close_track(&mut self, track: TrackId) {
+        self.unavailable.insert(track);
+    }
+    pub fn disable_switch(&mut self, switch: SwitchRef) {
+        self.switches_out.insert(switch);
+    }
+    pub fn revoke(&mut self, track: TrackId) {
+        self.requested.remove(&track);
+    }
 
     /// A changed standing order, occupation or grant invalidates the predicted
     /// use of that track. Compare standing cars only, excluding the active cut.
     pub fn observe_track(&mut self, slot: &TrackState) {
         if self.standing(slot.track) != Some(slot.cars.as_slice())
             || self.grants.get(&slot.track) != Some(&slot.reserved_by)
-            || self.length(&slot.cars) != Some(slot.used_mm) {
+            || self.length(&slot.cars) != Some(slot.used_mm)
+        {
             self.close_track(slot.track);
         }
     }
 
     /// Advance only a valid prefix. A refusal leaves the cursor retryable.
     pub fn advance(&mut self) -> Result<(), ManeuverRefusal> {
-        let i = u16::try_from(self.progress.index).map_err(|_| ManeuverRefusal::NoEscape{step:u16::MAX})?;
+        let i = u16::try_from(self.progress.index)
+            .map_err(|_| ManeuverRefusal::NoEscape { step: u16::MAX })?;
         let change = self.evaluate(i)?;
-        if let Some((track, cars)) = change.standing { self.standing.insert(track, cars); }
+        if let Some((track, cars)) = change.standing {
+            self.standing.insert(track, cars);
+        }
         if let Some((id, set)) = change.secure {
-            if set { self.secured.insert(id); } else { self.secured.remove(&id); }
+            if set {
+                self.secured.insert(id);
+            } else {
+                self.secured.remove(&id);
+            }
         }
         self.progress = change.progress;
         self.observed = None;
@@ -361,14 +518,24 @@ impl<'a> StepFacts<'a> {
 
 /// Read-only recheck at the current cursor. A different witness cannot
 /// inherit a prefix validated for another sequence.
-pub fn check_step(witness: &ManeuverWitness, i: u16, truth: &StepFacts<'_>) -> Result<(), ManeuverRefusal> {
-    if witness != truth.witness { return Err(ManeuverRefusal::NoEscape { step: i }); }
+pub fn check_step(
+    witness: &ManeuverWitness,
+    i: u16,
+    truth: &StepFacts<'_>,
+) -> Result<(), ManeuverRefusal> {
+    if !std::ptr::eq(witness, truth.witness) && witness != truth.witness {
+        return Err(ManeuverRefusal::NoEscape { step: i });
+    }
     truth.evaluate(i).map(|_| ())
 }
 
-
-pub(super) fn replay<'a>(plan:&'a LocalWorkPlan, yard:&'a YardState, spec:&YardSpec, rules:&'a ManeuverRules,
-    mut visit:impl FnMut(u16, Tick, &StepFacts<'a>) -> Result<(), ManeuverRefusal>) -> Result<StepFacts<'a>, ManeuverRefusal> {
+pub(super) fn replay<'a>(
+    plan: &'a LocalWorkPlan,
+    yard: &'a YardState,
+    spec: &YardSpec,
+    rules: &'a ManeuverRules,
+    mut visit: impl FnMut(u16, Tick, &StepFacts<'a>) -> Result<(), ManeuverRefusal>,
+) -> Result<StepFacts<'a>, ManeuverRefusal> {
     let mut cursor = StepFacts::new(&plan.witness, yard, spec, rules)?;
     for i in 0..plan.witness.steps.len() {
         let start = cursor.time();
@@ -378,6 +545,13 @@ pub(super) fn replay<'a>(plan:&'a LocalWorkPlan, yard:&'a YardState, spec:&YardS
     Ok(cursor)
 }
 
-pub fn check(plan: &LocalWorkPlan, yard: &YardState, spec: &YardSpec, rules: &ManeuverRules) -> Result<ManeuverWork, ManeuverRefusal> {
-    Ok(replay(plan, yard, spec, rules, |_,_,_| Ok(()))?.progress.work)
+pub fn check(
+    plan: &LocalWorkPlan,
+    yard: &YardState,
+    spec: &YardSpec,
+    rules: &ManeuverRules,
+) -> Result<ManeuverWork, ManeuverRefusal> {
+    Ok(replay(plan, yard, spec, rules, |_, _, _| Ok(()))?
+        .progress
+        .work)
 }

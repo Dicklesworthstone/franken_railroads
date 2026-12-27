@@ -5,7 +5,10 @@ use super::*;
 use crate::work::{add, elapsed, facts};
 use std::collections::{BTreeMap, BTreeSet};
 
+mod admission;
 mod placement;
+
+pub use admission::{AdmittedLocal, IndustryCall, LocalRequest};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum JobKind {
@@ -74,6 +77,8 @@ struct Action {
     step: u16,
     window: ServiceWindowId,
     interswitch: Option<CarPhaseKind>,
+    // Insertion into the physical A-to-B order proved by the cut transfer.
+    insert_at: Option<usize>,
     start: Tick,
     finish: Tick,
 }
@@ -111,6 +116,8 @@ struct Order {
     work_track: TrackId,
     formation: Vec<EntityKey>,
     depart: Tick,
+    ready: Tick,
+    return_at: Tick,
     local_time: WeekTime,
     actions: Vec<Action>,
     issued: Option<JobToken>,
@@ -144,7 +151,7 @@ impl YardState {
     /// Bind an admitted projection to the real local formation and the
     /// caller's dated local time. Customer tracks have physical inventory but
     /// are not new bowl tracks or implicit receiving reservations.
-    pub fn prepare_local(
+    fn prepare_local(
         &mut self,
         plan: LocalWorkPlanRef,
         job: YardJob,
@@ -226,6 +233,8 @@ impl YardState {
                 work_track,
                 formation,
                 depart,
+                ready: depart,
+                return_at: depart,
                 local_time,
                 actions: Vec::new(),
                 issued: None,
@@ -236,7 +245,7 @@ impl YardState {
 
     /// Project a checked Spot or Pull onto one car. Several cars can belong
     /// to the same witness step. The independent token step orders the cars.
-    pub fn industry_step(
+    fn industry_step(
         &mut self,
         plan: LocalWorkPlanRef,
         step: u16,
@@ -274,7 +283,7 @@ impl YardState {
             .iter()
             .find(|s| s.customer == customer && s.tracks.contains(&track))
             .ok_or(invalid)?;
-        let start = p.actions.last().map_or(p.depart, |a| a.finish);
+        let start = p.actions.last().map_or(p.ready, |a| a.finish.max(p.ready));
         let duration = self
             .law
             .switch_duration(self.spec, car, window, &stop.switch_time)?;
@@ -300,6 +309,7 @@ impl YardState {
             step,
             window,
             interswitch: None,
+            insert_at: None,
             start,
             finish,
         });
@@ -369,7 +379,8 @@ fn schedule(
     at: EventKey,
     out: &mut YardOutputs,
 ) -> Result<(), YardFault> {
-    if action.start != at.t || action.finish <= at.t {
+    // Moves and coupling between industry actions take paid time.
+    if action.start < at.t || action.finish <= action.start {
         return Err(YardFault::InvalidTiming);
     }
     out.schedule
@@ -393,8 +404,11 @@ pub(crate) fn depart(
     let first = p.actions.first().ok_or(unresolved.clone())?;
     if p.job.id != job
         || state.local.plans.values().any(|other| {
-            other.issued.is_some()
-                && (other.job.engine == p.job.engine || other.job.assignment == p.job.assignment)
+            (other.issued.is_some()
+                || (other.return_at > at.t && state.local.departed.contains_key(&other.job.id)))
+                && (other.job.engine == p.job.engine
+                    || other.job.assignment == p.job.assignment
+                    || other.work_track == p.work_track)
         })
     {
         return Err(unresolved);
@@ -413,7 +427,7 @@ pub(crate) fn depart(
     for &car in &slot.cars {
         facts(state, input, car)?;
     }
-    let end = p.actions.last().ok_or(unresolved)?.finish;
+    let end = p.actions.last().ok_or(unresolved)?.finish.max(p.return_at);
     for &lead in &p.job.leads {
         if state
             .work
@@ -523,6 +537,9 @@ pub(crate) fn finish(
     } else {
         p.issued = None;
         state.end_job(done, None, out)?;
+        if p.return_at > at.t {
+            state.work.hold_for_return(&p.job.leads, p.return_at);
+        }
     }
     state.local.plans.insert(plan, p);
     Ok(())

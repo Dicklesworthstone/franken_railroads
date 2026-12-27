@@ -17,7 +17,7 @@ pub(crate) fn slot(n: u32) -> ServiceWindowId {
 pub(crate) fn plan(id: u64) -> LocalWorkPlanId {
     LocalWorkPlanId(100 + id)
 }
-fn week(ms: i64) -> WeekTime {
+pub(crate) fn week(ms: i64) -> WeekTime {
     WeekTime::new(u32::try_from(ms).unwrap()).unwrap()
 }
 fn at_bowl(n: u64) -> (YardState, Inputs) {
@@ -29,7 +29,7 @@ fn at_bowl(n: u64) -> (YardState, Inputs) {
     (yard, input)
 }
 
-fn job_and_service(id: u64, max: u16, cap: u64) -> (YardJob, LocalService) {
+pub(crate) fn job_and_service(id: u64, max: u16, cap: u64) -> (YardJob, LocalService) {
     let assignment = AssignmentRef {
         id: AssignmentId::new(17),
         version: 2,

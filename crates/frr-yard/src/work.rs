@@ -69,11 +69,24 @@ pub(crate) struct Work {
     retired: BTreeMap<JobToken, (YardEventKind, bool)>,
     servers: BTreeMap<(usize, usize), JobId>,
     lead_owners: BTreeMap<LeadId, JobId>,
+    // The last car's service may finish before the engine clears the lead.
+    return_until: BTreeMap<LeadId, Tick>,
     pub(crate) outages: Vec<LeadOutage>,
     credits: Vec<WorkCredit>,
 }
 
 impl Work {
+    fn free(&self, lead: LeadId, at: Tick) -> bool {
+        !self.lead_owners.contains_key(&lead)
+            && self.return_until.get(&lead).is_none_or(|&end| at >= end)
+    }
+
+    pub(crate) fn hold_for_return(&mut self, leads: &[LeadId], until: Tick) {
+        for &lead in leads {
+            self.return_until.insert(lead, until);
+        }
+    }
+
     pub(crate) fn disposed(
         &self,
         ev: &YardEvent,
@@ -179,7 +192,7 @@ impl YardState {
             return Err(YardFault::InvalidTiming);
         }
         // Newly applied interruptions must first supersede affected active jobs.
-        if self.work.lead_owners.contains_key(&outage.lead) {
+        if !self.work.free(outage.lead, outage.from) {
             return Err(YardFault::LeadUnavailable(outage.lead));
         }
         self.work.outages.push(outage);
@@ -190,10 +203,8 @@ impl YardState {
     pub fn lead_available(&self, lead: LeadId, at: Tick) -> bool {
         self.lead_spec(lead).is_ok_and(|l| {
             self.lead_in_service(lead, at)
-                && !self.work.lead_owners.contains_key(&lead)
-                && l.conflicts
-                    .iter()
-                    .all(|id| !self.work.lead_owners.contains_key(id))
+                && self.work.free(lead, at)
+                && l.conflicts.iter().all(|&id| self.work.free(id, at))
         })
     }
 

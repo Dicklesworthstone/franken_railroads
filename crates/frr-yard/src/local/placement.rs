@@ -292,7 +292,19 @@ pub(super) fn perform(
         .ok_or(YardFault::InvalidState)?;
     source.cars.remove(pos);
     source.write(out)?;
-    state.tracks[to].insert(TrackEnd::B, &[a.car], f.length_mm, capacity)?;
+    let destination = &mut state.tracks[to];
+    if let Some(index) = a.insert_at {
+        if index > destination.cars.len() {
+            return Err(YardFault::InvalidStep {
+                plan: state.job_plan(p.job.id).ok_or(YardFault::InvalidState)?,
+                step: a.step,
+            });
+        }
+        destination.charge(f.length_mm, capacity)?;
+        destination.cars.insert(index, a.car);
+    } else {
+        destination.insert(TrackEnd::B, &[a.car], f.length_mm, capacity)?;
+    }
     state.tracks[to].write(out)?;
     if spot {
         state.served_at(a.car, a.finish)?;
