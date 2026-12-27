@@ -203,9 +203,11 @@ fn token_missing_and_expired() {
         assert_eq!(reply["exit"], json!(7));
         assert_eq!(reply["refusal"]["code"], json!("RC-313"));
         assert_eq!(reply["refusal"]["retry"]["kind"], json!("after_refresh"));
+        let intent = &reply["next_actions"][0];
+        assert_eq!(intent["intent"], json!("renew_or_bootstrap"));
         assert_eq!(
-            reply["next_actions"][0]["event"],
-            json!("frr.session.hello/1")
+            intent["events"],
+            json!(["frr.session.renew/1", "frr.session.hello/1"])
         );
     }
 }

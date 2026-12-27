@@ -167,12 +167,14 @@ impl Failure {
             Self::Refused { code, why } => {
                 let mut v = refusal_reply(req, "frr.refusal", mode, *code, why);
                 if *code == 313 {
-                    // HYPOTHESIS: a protocol intent names its event where a verb intent names a verb.
+                    // §31.4: one renew-or-bootstrap intent. HYPOTHESIS: a protocol intent names
+                    // its events where a verb intent names a verb.
                     v["next_actions"] = json!([{
-                        "intent": "bootstrap",
-                        "event": "frr.session.hello/1",
-                        "why": "open a session with a bootstrap grant, or in the development \
-                                profile a hello naming the compartment",
+                        "intent": "renew_or_bootstrap",
+                        "events": ["frr.session.renew/1", "frr.session.hello/1"],
+                        "why": "renew while the token is current; after expiry a new bootstrap \
+                                grant, or in the development profile a hello naming the \
+                                compartment, opens a new session",
                     }]);
                 }
                 v
