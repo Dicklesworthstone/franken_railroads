@@ -1,0 +1,14 @@
+gate = "GATE-EPI-7"
+owner_row = "§7.5 GATE-EPI-7"
+
+[keys.ci-standing]
+filer = "BDX-0019"
+kind = "Integrity"
+criterion = 'On every CI run from M0, no Claim with public support carries `ClaimType::Reconciliation` or "reconcile"/"reconciled" wording in receipts, renderer templates or generated docs. ID-40 bookkeeping uses pass. A planted public-reconciliation mislabel is caught, and the allowed bookkeeping case passes.'
+since = "2026-12-27"
+
+[keys.m0-exit-ledger]
+filer = "BDX-0019"
+kind = "Integrity"
+criterion = "Every merged commit in the extract window has a green run on both lanes."
+since = "2026-12-27"
