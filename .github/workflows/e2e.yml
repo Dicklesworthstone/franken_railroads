@@ -112,6 +112,12 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          # Keep the ID-57 negative control separate from every ordinary check.
+          rch exec -- cargo build --locked -p xtask --bin xtask --features plant-kernel-closure-off
+          plant="$RUNNER_TEMP/xtask-kernel-closure-off"
+          test ! -e "$plant"
+          cp -n "$CARGO_TARGET_DIR/debug/xtask" "$plant"
+          printf 'FRR_KERNEL_CLOSURE_PLANT_BIN=%s\n' "$plant" >> "$GITHUB_ENV"
           rch exec -- cargo build --locked -p xtask -p frr-harness -p frr-cli -p frr-archive -p frr-bench --features frr-bench/native-store --bins
           rch exec -- cargo build --locked -p frr-gen --example shortline_meet
           rch exec -- cargo build --locked -p xtask --example e2e_truth_mirror --features plant-truth-accessor
@@ -431,6 +437,7 @@ jobs:
               net_schema_purity) plants="forbidden_dep:closure_pure planted_accepted:planted_ingest_refused corrupt_golden:golden_digests_match" ;;
               m0_harn1_record) plants="undeclared_key:ledger_check" ;;
               m0_fa_money_core_admission) plants="envelope_mismatch:envelope" ;;
+              m1_kernel_closure) plants="rule_disabled:planted-tree-1" ;;
               m1_ballast_battery) plants="lost_obligation:restart-battery surviving_mutant:mutation-pass skip:t-kern-17-dry-run" ;;
               *) plants="$(awk '/case "\$\{E2E_PLANT:-\}" in/{f=1} f && /""\|/{ if (match($0, /""\|[^)]*\)/)) { s=substr($0, RSTART+3, RLENGTH-4); gsub(/\|/, " ", s); print s }; exit }' "e2e/$name.sh")" ;;
             esac
