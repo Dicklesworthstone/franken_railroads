@@ -854,6 +854,7 @@ dependencies = [
 name = "frr-ingest"
 version = "0.1.0"
 dependencies = [
+ "flate2",
  "frr-claim",
  "frr-core",
  "frr-src",

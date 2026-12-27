@@ -3,6 +3,7 @@
 //! See the crate README for the fixture layout and verification commands.
 #![forbid(unsafe_code)]
 
+pub mod ep724;
 #[cfg(feature = "fixture-adapter")]
 pub mod fixture;
 pub mod golden;
@@ -11,6 +12,7 @@ mod registry;
 pub mod schema;
 mod snapshot;
 pub mod units;
+pub mod xlsx;
 
 pub use registry::{ParserRegistration, ParserRegistry, coverage};
 pub use snapshot::CommittedSnapshots;

@@ -19,6 +19,7 @@ mut-cut-latest-version = []
 mut-warm-cache-skip-grant = []
 
 [dependencies]
+flate2.workspace = true
 frr-claim.workspace = true
 frr-core.workspace = true
 frr-src.workspace = true

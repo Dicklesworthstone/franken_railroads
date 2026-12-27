@@ -1,0 +1,510 @@
+//! BD-0032.3.1: the legacy EP 724 parser, layout 1.0 (the consolidated
+//! workbook), over a small workbook built here. Tests 1-4 and 6-8 of the
+//! bead; test 5 (CPKC's restated weeks) needs the carrier-workbook layout.
+//!
+//! The golden rows in fixtures/ingest/SRC-US-041/1.0 were computed from the
+//! same fixture by an independent Python implementation of the period, value,
+//! segment and gap rules, with BLAKE3 from b3sum; FIXTURE below must stay in
+//! step with it.
+
+use std::io::Write as _;
+
+use frr_core::time::CivilDate;
+use frr_ingest::{
+    ep724::{self, Days, Ep724Row, PeriodBasis, ReportKind, Revision, ValueCounts, ValueState},
+    golden::Golden,
+    xlsx::{self, Workbook, XlsxError},
+};
+
+const GOLDEN_DIGEST: &str = include_str!("../../../fixtures/ingest/SRC-US-041/1.0/expected.digest");
+const GOLDEN_ROWS: &str =
+    include_str!("../../../fixtures/ingest/SRC-US-041/1.0/expected_rows.jsonl");
+
+fn day(y: i32, m: u8, d: u8) -> CivilDate {
+    CivilDate::new(y, m, d).unwrap()
+}
+
+fn filings() -> [CivilDate; 3] {
+    [day(2026, 10, 28), day(2026, 11, 4), day(2026, 11, 11)]
+}
+
+#[derive(Clone, Copy)]
+enum F {
+    N(&'static str),
+    S(&'static str),
+    Blank,
+    Absent,
+}
+
+#[derive(Clone)]
+struct R {
+    reporter: &'static str,
+    item: u8,
+    measure: &'static str,
+    var: &'static str,
+    subvar: &'static str,
+    filings: [F; 3],
+}
+
+const SPEED: &str = "Average Train Speed  (MPH)";
+const HELD: &str = "Weekly Average Number of Loaded and Empty Cars in Revenue Service That Have Not Moved 48 Hours Or Greater";
+const COAL: &str = "Coal Unit Train Loadings or Carloadings by Coal Production Region (Count)";
+
+fn r(
+    reporter: &'static str,
+    item: u8,
+    measure: &'static str,
+    var: &'static str,
+    subvar: &'static str,
+    filings: [F; 3],
+) -> R {
+    R {
+        reporter,
+        item,
+        measure,
+        var,
+        subvar,
+        filings,
+    }
+}
+
+fn fixture() -> Vec<R> {
+    use F::{Absent, Blank, N, S};
+    vec![
+        r(
+            "BNSF",
+            1,
+            SPEED,
+            "Intermodal",
+            "",
+            [N("32.700000000000003"), N("31.6"), N("0")],
+        ),
+        r(
+            "BNSF",
+            11,
+            "Weekly Carloads By 22 Commodity Categories",
+            "Chemicals",
+            "Originated",
+            [N("100"), N("101"), N("102")],
+        ),
+        r(
+            "BNSF",
+            10,
+            "Average Grain Shuttle Turns per Month By Region",
+            "Average Turns",
+            "",
+            [N("0"), N("0"), N("2.29")],
+        ),
+        r(
+            "CSX",
+            1,
+            SPEED,
+            "Intermodal",
+            "",
+            [N("30.2"), N("29"), N("31.1")],
+        ),
+        r(
+            "CSX",
+            6,
+            HELD,
+            "All Other",
+            "Loaded",
+            [N("1600"), N("1610"), N("1620")],
+        ),
+        r(
+            "CSX",
+            6,
+            HELD,
+            "Chemical or Allied Products",
+            "Loaded",
+            [Blank, N("490"), N("495")],
+        ),
+        r(
+            "CSX",
+            4,
+            "Average Dwell Time at Origin for Unit Train Shipments (Hours)",
+            "Automotive unit",
+            "",
+            [S("N/A"), S(" "), N("13.84")],
+        ),
+        r(
+            "NS",
+            3,
+            "Cars On Line (Count)",
+            "Box",
+            "",
+            [Blank, N("0"), Absent],
+        ),
+        r("UP", 9, COAL, "", "Loadings Plan", [N("1"), N("2"), N("3")]),
+        r("UP", 9, COAL, "", "Loadings Plan", [N("4"), N("5"), N("6")]),
+        r(
+            "Chicago",
+            1,
+            "Average Daily Car Counts By Terminal Yard For The Reporting Week",
+            "Barr",
+            "",
+            [N("100"), N("110"), N("120")],
+        ),
+    ]
+}
+
+fn col(c: u32) -> char {
+    char::from(b'A' + u8::try_from(c - 1).unwrap())
+}
+
+fn text(at: &str, s: &str) -> String {
+    format!(
+        r#"<c r="{at}" t="inlineStr"><is><t xml:space="preserve">{}</t></is></c>"#,
+        s.replace('&', "&amp;").replace('<', "&lt;")
+    )
+}
+
+fn serial(d: CivilDate) -> i64 {
+    d.days_since_unix_epoch() + 25_569
+}
+
+fn sheet_xml(measure_label: &str, rows: &[R]) -> String {
+    let mut x = String::from(
+        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c>"#,
+    );
+    for (c, label) in (2..).zip([
+        "Category No.",
+        "Sub-Category",
+        measure_label,
+        "Variable",
+        "Sub-Variable",
+    ]) {
+        x += &text(&format!("{}1", col(c)), label);
+    }
+    for (c, d) in (7..).zip(filings()) {
+        x += &format!(r#"<c r="{}1"><v>{}</v></c>"#, col(c), serial(d));
+    }
+    x += "</row>";
+    for (idx, row) in (2..).zip(rows) {
+        x += &format!(r#"<row r="{idx}">"#);
+        x += &text(&format!("A{idx}"), row.reporter);
+        x += &format!(r#"<c r="B{idx}"><v>{}</v></c>"#, row.item);
+        for (c, s) in [(4, row.measure), (5, row.var), (6, row.subvar)] {
+            if !s.is_empty() {
+                x += &text(&format!("{}{idx}", col(c)), s);
+            }
+        }
+        for (c, f) in (7..).zip(row.filings) {
+            let at = format!("{}{idx}", col(c));
+            match f {
+                F::N(n) => x += &format!(r#"<c r="{at}"><v>{n}</v></c>"#),
+                F::S(s) => x += &text(&at, s),
+                F::Blank => x += &format!(r#"<c r="{at}" s="3"/>"#),
+                F::Absent => {}
+            }
+        }
+        x += "</row>";
+    }
+    x + "</sheetData></worksheet>"
+}
+
+/// A zip of stored (`false`) or deflated (`true`) members.
+fn zip(members: &[(&str, &[u8], bool)]) -> Vec<u8> {
+    let mut out = Vec::new();
+    let mut central = Vec::new();
+    for &(name, data, deflate) in members {
+        let mut crc = flate2::Crc::new();
+        crc.update(data);
+        let body = if deflate {
+            let mut e =
+                flate2::write::DeflateEncoder::new(Vec::new(), flate2::Compression::default());
+            e.write_all(data).unwrap();
+            e.finish().unwrap()
+        } else {
+            data.to_vec()
+        };
+        let method: u16 = if deflate { 8 } else { 0 };
+        let offset = u32::try_from(out.len()).unwrap();
+        let sizes = [
+            crc.sum().to_le_bytes(),
+            u32::try_from(body.len()).unwrap().to_le_bytes(),
+            u32::try_from(data.len()).unwrap().to_le_bytes(),
+        ]
+        .concat();
+        let name_len = u16::try_from(name.len()).unwrap().to_le_bytes();
+        out.extend_from_slice(b"PK\x03\x04\x14\x00\x00\x00");
+        out.extend_from_slice(&method.to_le_bytes());
+        out.extend_from_slice(&[0; 4]);
+        out.extend_from_slice(&sizes);
+        out.extend_from_slice(&name_len);
+        out.extend_from_slice(&[0; 2]);
+        out.extend_from_slice(name.as_bytes());
+        out.extend_from_slice(&body);
+        central.extend_from_slice(b"PK\x01\x02\x14\x00\x14\x00\x00\x00");
+        central.extend_from_slice(&method.to_le_bytes());
+        central.extend_from_slice(&[0; 4]);
+        central.extend_from_slice(&sizes);
+        central.extend_from_slice(&name_len);
+        central.extend_from_slice(&[0; 12]);
+        central.extend_from_slice(&offset.to_le_bytes());
+        central.extend_from_slice(name.as_bytes());
+    }
+    let count = u16::try_from(members.len()).unwrap().to_le_bytes();
+    let cd_offset = u32::try_from(out.len()).unwrap().to_le_bytes();
+    let cd_size = u32::try_from(central.len()).unwrap().to_le_bytes();
+    out.extend_from_slice(&central);
+    out.extend_from_slice(b"PK\x05\x06\x00\x00\x00\x00");
+    out.extend_from_slice(&count);
+    out.extend_from_slice(&count);
+    out.extend_from_slice(&cd_size);
+    out.extend_from_slice(&cd_offset);
+    out.extend_from_slice(&[0; 2]);
+    out
+}
+
+const NS_MAIN: &str = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+const NS_REL: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+
+fn workbook(sheet: &str, extra_sheet: bool) -> Vec<u8> {
+    let extra = if extra_sheet {
+        r#"<sheet name="Notes" sheetId="2" r:id="rId3"/>"#
+    } else {
+        ""
+    };
+    let book = format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="{NS_MAIN}" xmlns:r="{NS_REL}"><workbookPr/><sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/>{extra}</sheets></workbook>"#
+    );
+    let rels = format!(
+        r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="{NS_REL}/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="{NS_REL}/sharedStrings" Target="sharedStrings.xml"/><Relationship Id="rId3" Type="{NS_REL}/worksheet" Target="/xl/worksheets/sheet2.xml"/></Relationships>"#
+    );
+    let shared = format!(
+        r#"<sst xmlns="{NS_MAIN}" count="1" uniqueCount="1"><si><t>Railroad/_x000D_&#10;Region</t></si></sst>"#
+    );
+    let notes = format!(r#"<worksheet xmlns="{NS_MAIN}"><sheetData/></worksheet>"#);
+    zip(&[
+        ("xl/workbook.xml", book.as_bytes(), false),
+        ("xl/_rels/workbook.xml.rels", rels.as_bytes(), false),
+        ("xl/sharedStrings.xml", shared.as_bytes(), true),
+        ("xl/worksheets/sheet1.xml", sheet.as_bytes(), true),
+        ("xl/worksheets/sheet2.xml", notes.as_bytes(), false),
+    ])
+}
+
+fn interpreted() -> ep724::Interpreted {
+    ep724::consolidated(&workbook(&sheet_xml("Measure", &fixture()), false)).unwrap()
+}
+
+fn filed(row: &Ep724Row) -> CivilDate {
+    let Revision::Consolidated { filed, .. } = row.key.revision;
+    filed
+}
+
+/// The first-occurrence row of `reporter`'s `item` with variable `var`, filed on `on`.
+fn cell<'a>(
+    rows: &'a [Ep724Row],
+    reporter: &str,
+    item: u8,
+    var: &str,
+    on: CivilDate,
+) -> &'a Ep724Row {
+    let mut found = rows.iter().filter(|row| {
+        row.key.reporter == reporter
+            && row.key.item == item
+            && row.key.series[1] == var
+            && row.key.occurrence == 1
+            && filed(row) == on
+    });
+    let row = found.next().expect("fixture row");
+    assert!(found.next().is_none(), "one row per key");
+    row
+}
+
+fn days(start: CivilDate, end: CivilDate) -> Days {
+    Days { start, end }
+}
+
+#[test]
+fn xlsx_reads_shared_inline_and_deflated_parts() {
+    let bytes = workbook(&sheet_xml("Measure", &fixture()), false);
+    let book = Workbook::open(&bytes).unwrap();
+    assert_eq!(book.sheet_names(), ["Sheet1"]);
+    assert!(!book.date1904());
+    let sheet = book.sheet("Sheet1").unwrap();
+    let header = &sheet.rows[0];
+    assert_eq!(
+        header.get(1).unwrap().value,
+        Some(xlsx::Value::Text("Railroad/\r\nRegion".into()))
+    );
+    assert_eq!(
+        header.get(7).unwrap().value,
+        Some(xlsx::Value::Number("46323".into()))
+    );
+    // NS's third filing is absent; its first is a cell written with no value.
+    let ns = &sheet.rows[8];
+    assert_eq!(ns.get(9), None);
+    assert_eq!(ns.get(7).unwrap().value, None);
+    assert_eq!(book.sheet("Missing").unwrap_err(), XlsxError::NoSheet);
+}
+
+#[test]
+fn xlsx_rejects_a_corrupt_member() {
+    let mut bytes = workbook(&sheet_xml("Measure", &fixture()), false);
+    let at = bytes.windows(6).position(|w| w == b"Sheet1").unwrap();
+    bytes[at] = b'X';
+    assert_eq!(Workbook::open(&bytes).err(), Some(XlsxError::Corrupt));
+    assert_eq!(
+        Workbook::open(b"not a workbook").err(),
+        Some(XlsxError::NotZip)
+    );
+}
+
+/// Test 1: a speed item is a Saturday-Friday week, a carloads item a Sunday-Saturday week.
+#[test]
+fn ep724_week_basis() {
+    let t = interpreted().table;
+    let [_, _, w3] = filings();
+    let speed = cell(&t.rows, "BNSF", 1, "Intermodal", w3);
+    assert_eq!(speed.key.period.basis, PeriodBasis::SaturdayFriday);
+    assert_eq!(
+        speed.key.period.days,
+        days(day(2026, 10, 31), day(2026, 11, 7))
+    );
+    let carloads = cell(&t.rows, "BNSF", 11, "Chemicals", w3);
+    assert_eq!(carloads.key.period.basis, PeriodBasis::SundaySaturday);
+    assert_eq!(
+        carloads.key.period.days,
+        days(day(2026, 11, 1), day(2026, 11, 8))
+    );
+    assert_eq!(speed.key.kind, ReportKind::Weekly);
+    let chicago = cell(&t.rows, ep724::CHICAGO, 1, "Barr", w3);
+    assert_eq!(chicago.key.period, speed.key.period);
+}
+
+/// Test 2: grain shuttle turns cover the previous calendar month.
+#[test]
+fn ep724_grain_monthly() {
+    let t = interpreted().table;
+    let [_, w2, w3] = filings();
+    let october = cell(&t.rows, "BNSF", 10, "Average Turns", w3);
+    assert_eq!(october.key.kind, ReportKind::Monthly);
+    assert_eq!(october.key.period.basis, PeriodBasis::PreviousMonth);
+    assert_eq!(
+        october.key.period.days,
+        days(day(2026, 10, 1), day(2026, 11, 1))
+    );
+    assert_eq!(october.value, ValueState::Value("2.29".into()));
+    // Filed 2026-11-04, its week ends 2026-10-30: September, reported as zero.
+    let september = cell(&t.rows, "BNSF", 10, "Average Turns", w2);
+    assert_eq!(
+        september.key.period.days,
+        days(day(2026, 9, 1), day(2026, 10, 1))
+    );
+    assert_eq!(september.value, ValueState::Zero);
+}
+
+/// Test 3: CSXT's week ending 2026-10-30 excludes 2026-10-27..2026-10-29.
+#[test]
+fn csxt_partial_week() {
+    let i = interpreted();
+    let [w1, w2, w3] = filings();
+    let partial = cell(&i.table.rows, "CSX", 1, "Intermodal", w2);
+    assert_eq!(
+        partial.key.period.days,
+        days(day(2026, 10, 24), day(2026, 10, 31))
+    );
+    assert_eq!(
+        partial.gap,
+        Some(days(day(2026, 10, 27), day(2026, 10, 30)))
+    );
+    for on in [w1, w3] {
+        assert_eq!(cell(&i.table.rows, "CSX", 1, "Intermodal", on).gap, None);
+    }
+    assert_eq!(cell(&i.table.rows, "NS", 3, "Box", w2).gap, None);
+    assert!(i.receipt.gaps.iter().any(|g| g.reporter == "CSX"));
+}
+
+/// Test 4: a blank cell, a zero and a missing value stay distinct.
+#[test]
+fn blank_zero_missing() {
+    let i = interpreted();
+    let [w1, w2, w3] = filings();
+    let rows = &i.table.rows;
+    assert_eq!(cell(rows, "NS", 3, "Box", w1).value, ValueState::Blank);
+    assert_eq!(cell(rows, "NS", 3, "Box", w2).value, ValueState::Zero);
+    assert_eq!(
+        cell(rows, "NS", 3, "Box", w3).value,
+        ValueState::Missing { marker: None }
+    );
+    assert_eq!(
+        cell(rows, "CSX", 4, "Automotive unit", w1).value,
+        ValueState::Missing {
+            marker: Some("N/A".into())
+        }
+    );
+    assert_eq!(
+        cell(rows, "CSX", 4, "Automotive unit", w2).value,
+        ValueState::Blank
+    );
+    assert_eq!(
+        i.receipt.counts,
+        ValueCounts {
+            value: 24,
+            zero: 4,
+            blank: 3,
+            missing: 2
+        }
+    );
+}
+
+/// Test 6: Sub-No. 5's chemical category starts a new segment of the cars-held metric.
+#[test]
+fn subno5_new_segment() {
+    let i = interpreted();
+    let [w1, w2, w3] = filings();
+    let rows = &i.table.rows;
+    assert_eq!(cell(rows, "CSX", 6, "All Other", w1).key.segment, 1);
+    assert_eq!(cell(rows, "CSX", 6, "All Other", w2).key.segment, 2);
+    assert_eq!(
+        cell(rows, "CSX", 6, "Chemical or Allied Products", w3)
+            .key
+            .segment,
+        2
+    );
+    assert_eq!(cell(rows, "NS", 3, "Box", w3).key.segment, 1);
+    assert_eq!(i.receipt.segment_starts.get("CSX"), Some(&w2));
+}
+
+/// Test 7: a workbook whose column or sheet map, or item, is unregistered is refused.
+#[test]
+fn unknown_layout_refused() {
+    let detail = |bytes: Vec<u8>| ep724::consolidated(&bytes).unwrap_err().detail;
+    assert!(
+        detail(workbook(&sheet_xml("Metric", &fixture()), false)).starts_with("layout: column map")
+    );
+    assert!(
+        detail(workbook(&sheet_xml("Measure", &fixture()), true)).starts_with("layout: sheet map")
+    );
+    let mut rows = fixture();
+    rows[0].item = 12;
+    assert!(
+        detail(workbook(&sheet_xml("Measure", &rows), false)).starts_with("labels: item number")
+    );
+    assert!(detail(b"PK not a zip".to_vec()).starts_with("xlsx:"));
+}
+
+/// Test 8: the parsed table matches the golden digest and rows.
+#[test]
+fn legacy_golden() {
+    let i = interpreted();
+    Golden::load(GOLDEN_DIGEST, GOLDEN_ROWS)
+        .unwrap()
+        .check(&i.table)
+        .unwrap();
+    assert_eq!(i.table.rows.len(), 33);
+    assert_eq!(i.receipt.filings, 3);
+    assert_eq!(i.receipt.through, day(2026, 11, 11));
+    assert_eq!(i.receipt.repeated_labels, 1);
+    assert_eq!(
+        i.table
+            .rows
+            .iter()
+            .filter(|r| r.key.occurrence == 2)
+            .count(),
+        3
+    );
+}
