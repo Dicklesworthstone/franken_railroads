@@ -131,7 +131,7 @@ fn infra_provenance_header() {
 fn routability_checked() {
     let (store, world) = sample();
     let net = &materialized(&store, &world).network;
-    let ids = identities().unwrap();
+    let ids = identities("gen:shortline/v1").unwrap();
     let mut local = permissions::Local {
         net,
         ids: &ids,

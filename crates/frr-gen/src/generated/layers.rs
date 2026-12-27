@@ -13,14 +13,19 @@ use std::collections::BTreeMap;
 
 // Slots are bookkeeping for Entities. Only role and stable serial contribute
 // to the lifecycle (neither vector position nor allocation order does).
-struct Keys {
+pub(super) struct Keys {
     entities: Entities,
     kinds: &'static EntityKindRegistry,
     slot: u32,
 }
 
 impl Keys {
-    fn mint(&mut self, kind: u8, role: &str, serial: u128) -> Result<EntityKey, WorldError> {
+    pub(super) fn mint(
+        &mut self,
+        kind: u8,
+        role: &str,
+        serial: u128,
+    ) -> Result<EntityKey, WorldError> {
         self.slot += 1;
         let kind = self
             .kinds
@@ -364,6 +369,11 @@ pub(super) fn draw(
         .map(|f| (f, Money::new(25_000_000, Currency::Usd)))
         .collect();
     GeneratedTables {
+        hump: family
+            .hump
+            .as_ref()
+            .map(|recipe| recipe.rows(&mut keys, net.seed, spec.epoch))
+            .transpose()?,
         network: net,
         yard: registration.yard,
         infra,

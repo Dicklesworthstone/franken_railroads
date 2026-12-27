@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
-# BD-0082.2, physical cases 2 and 5 of the Shortline suite. This child run
-# covers two artifacts. The seven-step parent needs the other world cards.
-# Supply the physical_cards test executable from the current Cargo build.
+# BD-0082.2 and BD-0082.4. Exercise the two generated approaches, the
+# physical cards, the sealed hump workload and the substituted-card control.
+# This five-step child run does not qualify the complete BD-0082 cards.
+# The harness reserves world_digest for Cab. Record the identical
+# world_commitment after checking equality in each generator report.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=lib/runner.sh
@@ -14,6 +16,7 @@ esac
 binary_path() {
     case "$1" in /*) printf '%s\n' "$1" ;; *) printf '%s/%s\n' "$PWD" "$1" ;; esac
 }
+generator="$(binary_path "${XTASK_BIN:-${CARGO_TARGET_DIR:-$E2E_REPO/target}/debug/xtask}")"
 normal="$(binary_path "${FRR_SHORTLINE_CARDS_BIN:-missing-physical-cards-test}")"
 tamper="$normal"
 if [[ "${E2E_PLANT:-}" == "tampered_card_loads" ]]; then
@@ -25,17 +28,32 @@ export FRR_SHORTLINE_PHYSICS_OUT="$E2E_RUN_DIR"
 # Keep the reader live while feeding the plan. Under pipe pressure on
 # macOS Bash can block writing a large here-document before exec.
 e2e_plan --spec - < <(printf '%s\n' '{
-    "bead":"BD-0082.2",
-    "breakdown":{"family":"Generated","setup":"Shortline-1 synthetic physical cards, no real network claim"},
+    "bead":"BD-0082.4",
+    "breakdown":{"family":"Generated","setup":"BD-0082.2 physical cards and BD-0082.4 hump fixture on synthetic layouts, no real network claim"},
     "steps":[
+        {"step":"shortline_layout","kind":"artifact_step","required":true,"object":"shortline_layout.json",
+         "predicate":"child_exit == 0 && status == \"built\" && card == \"gen:shortline/v1\" && reality == \"synthetic\" && len(claims) == 0 && len(world_digest) == 64 && world_digest == world_commitment && len(yard_digest) == 64 && yard_digest == fx_flat_1_digest && yard_digest == table_digests.yard",
+         "record":["card","world_commitment","yard_digest","fx_flat_1_digest"]},
         {"step":"physical_cards","kind":"artifact_step","required":true,"object":"balance.json",
          "predicate":"child_exit == 0 && synthetic == true && basis == \"TARGET\" && len(davis) == 64 && len(tedb) == 64 && len(profile) == 64 && v >= 11.07 && v <= 11.09 && duty_mm_s == 11000 && gross_kg == 2760000 && grade_ppm == 12000 && one_loco_fails == true && two_locos_pass == true",
          "record":["davis","tedb","profile","v","fixed_mm_s","one_loco_mm_s","duty_mm_s","one_loco_fails","two_locos_pass","grade_ppm","gross_kg"]},
+        {"step":"mini_layout","kind":"artifact_step","required":true,"object":"mini_layout.json",
+         "predicate":"child_exit == 0 && status == \"built\" && card == \"gen:shortline-mini/v1\" && reality == \"synthetic\" && len(claims) == 0 && len(world_digest) == 64 && world_digest == world_commitment && len(yard_digest) == 64 && yard_digest == fx_flat_1_digest && yard_digest == table_digests.yard",
+         "record":["card","world_commitment","yard_digest","fx_flat_1_digest"]},
+        {"step":"hump_fixture","kind":"artifact_step","required":true,"object":"hump_fixture.json",
+         "predicate":"child_exit == 0 && status == \"built\" && card == \"gen:hump-fixture/v1\" && reality == \"synthetic\" && len(claims) == 0 && len(world_digest) == 64 && world_digest == world_commitment && len(yard_digest) == 64 && yard_digest == fx_hump_1_digest && yard_digest == table_digests.yard && hump.load_per_mille == 800 && hump.arrivals_per_day == 48 && len(table_digests.yard_opening) == 64 && len(table_digests.yard_schedule) == 64",
+         "record":["card","world_commitment","yard_digest","fx_hump_1_digest","hump"]},
         {"step":"tampered_card","kind":"artifact_step","required":true,"object":"tamper.json",
          "predicate":"child_exit == 0 && synthetic == true && checked == 3 && len(rejected) == 3 && refused == true && card_refusal_code == 540 && refusal_exit == 8 && loaded_cards == 0",
          "record":["checked","rejected","refused","card_refusal_code","refusal_exit","loaded_cards"]}
     ]
 }')
+e2e_artifact_step shortline_layout shortline_layout.json sha256 -- \
+    "$generator" gen-world --card gen:shortline/v1 --seed 42 --report "$E2E_RUN_DIR/shortline_layout.json"
 e2e_artifact_step physical_cards balance.json sha256 -- "$normal" --exact balancing_speed_11_08 --nocapture
+e2e_artifact_step mini_layout mini_layout.json sha256 -- \
+    "$generator" gen-world --card gen:shortline-mini/v1 --seed 42 --report "$E2E_RUN_DIR/mini_layout.json"
+e2e_artifact_step hump_fixture hump_fixture.json sha256 -- \
+    "$generator" gen-world --card gen:hump-fixture/v1 --seed 42 --report "$E2E_RUN_DIR/hump_fixture.json"
 e2e_artifact_step tampered_card tamper.json sha256 -- "$tamper" --exact card_digest_mismatch_refused --nocapture
 e2e_finish

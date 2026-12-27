@@ -15,12 +15,14 @@ determinism = "D0"
 blake3.workspace = true
 frr-core.workspace = true
 frr-net-schema.workspace = true
+frr-yard.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 toml.workspace = true
 sha2.workspace = true
 
 [dev-dependencies]
+syn.workspace = true
 trybuild.workspace = true
 
 [features]
@@ -33,6 +35,8 @@ mut-prorate-whole-span = []
 # BD-0082.2, §39.6. Only the mutation lane enables these defects.
 mut-tedb-max-not-min = []
 mut-card-digest-skip = []
+# BD-0082.4, §39.6. Accept a substituted yard in the mutation lane.
+mut-hump-skip-digest = []
 # BD-0329. Bypass the verbatim projection check after a real render.
 mut-answer-key-leak = []
 

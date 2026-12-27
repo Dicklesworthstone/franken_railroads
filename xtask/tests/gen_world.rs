@@ -460,3 +460,32 @@ fn family_agnostic_closure() {
     eprintln!("receipt-free movement source {files:?}");
     closure_rule_34();
 }
+
+#[test]
+fn hump_card_builds_and_refuses_unregistered_loads() {
+    let dir = fresh("hump");
+    let digest = frr_core::Digest::hash(include_bytes!("../../fixtures/yard/fx-hump-1.toml"));
+    let mut worlds = std::collections::BTreeSet::new();
+    for (name, load, expected) in [("light", "600", 36), ("busy", "950", 57)] {
+        run(
+            command(&dir, "gen:hump-fixture/v1", name).args(["--load-per-mille", load]),
+            0,
+        );
+        let v = read(&dir.join(name));
+        assert_eq!(v["status"], "built");
+        assert_eq!(v["fx_hump_1_digest"], digest.to_string());
+        assert_eq!(v["yard_digest"], v["fx_hump_1_digest"]);
+        assert_eq!(v["table_digests"]["yard"], v["yard_digest"]);
+        assert_eq!(v["hump"]["arrivals_per_day"], expected);
+        assert_eq!(v["world_commitment"], v["world_digest"]);
+        assert!(worlds.insert(v["world_digest"].as_str().unwrap().to_owned()));
+        eprintln!("load={load} world={} yard={digest}", v["world_digest"]);
+    }
+    for (card, load, exit) in [("hump-fixture/v1", "610", 1), ("shortline/v1", "600", 2)] {
+        run(
+            command(&dir, card, "missing").args(["--load-per-mille", load]),
+            exit,
+        );
+        assert!(!dir.join("missing").exists());
+    }
+}

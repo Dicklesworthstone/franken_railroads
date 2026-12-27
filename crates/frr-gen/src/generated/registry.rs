@@ -197,16 +197,27 @@ pub fn validate_registry(
 }
 
 pub(super) fn lookup(id: &str) -> Result<Registered, WorldError> {
+    registration(id, None)
+}
+
+/// Use the same generated geometry, profile and exclusions with a different
+/// terminal. The flat yard is not part of the hump scenario's card set.
+pub(super) fn hump(id: &str, yard: Digest, variant: Digest) -> Result<Registered, WorldError> {
+    registration(id, Some((yard, variant)))
+}
+
+fn registration(id: &str, hump: Option<(Digest, Digest)>) -> Result<Registered, WorldError> {
     let card = Card::resolve(id).ok_or_else(|| invalid("unknown generated parameter card"))?;
     let r = checked_registry(REGISTRY, YARD, PROFILE)?;
     let policy = root("frr.gen.resample/v1", &r.resample)?;
+    let yard = hump.map_or(r.yard_digest, |(digest, _)| digest);
     let base = root(
         "frr.gen.card-set/v1",
         (
             r.rules,
             card.digest(),
             r.profile,
-            r.yard_digest,
+            yard,
             r.exclusions.digest,
             policy,
         ),
@@ -227,11 +238,15 @@ pub(super) fn lookup(id: &str) -> Result<Registered, WorldError> {
     } else {
         let profile =
             ShortlineProfile::load().map_err(|_| invalid("invalid Shortline rail profile"))?;
-        (profile, r.profile, None, base)
+        let scenario = match hump {
+            Some((_, variant)) => root("frr.gen.hump-scenario/v1", (base, variant))?,
+            None => base,
+        };
+        (profile, r.profile, None, scenario)
     };
     Ok(Registered {
         card,
-        yard: r.yard_digest,
+        yard,
         profile,
         rail,
         physical,

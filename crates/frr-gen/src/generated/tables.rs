@@ -176,6 +176,7 @@ pub struct FirmType {
 pub struct GeneratedTables {
     pub network: GeneratedTopology,
     pub yard: Digest,
+    pub(super) hump: Option<super::hump::HumpSetup>,
     pub infra: InfraTable,
     pub resources: Vec<Row<Resource>>,
     pub vehicles: Vec<Row<Vehicle>>,
@@ -218,6 +219,23 @@ pub(crate) fn table<T: Serialize>(name: &str, rows: &[Row<T>]) -> Result<Digest,
 }
 
 impl GeneratedTables {
+    /// Verify the terminal rows against this world's operating table before
+    /// exposing the snapshot or allowing a scorer to start the yard.
+    pub fn hump_setup(
+        &self,
+        operating: &OperatingSetup,
+    ) -> Result<&super::hump::HumpSetup, WorldError> {
+        let setup = self
+            .hump
+            .as_ref()
+            .ok_or_else(|| invalid("no hump in this world"))?;
+        let base = table("frr.gen.resources/v1", &self.resources)?;
+        if setup.resources(base, self.yard, operating.epoch, |_, h| h)? != operating.resources {
+            return Err(invalid("terminal resource commitment mismatch"));
+        }
+        Ok(setup)
+    }
+
     pub(super) fn write(
         self,
         streams: &WorldStreams,
@@ -277,6 +295,11 @@ impl GeneratedTables {
             "initial_cash",
             root("frr.gen.cash/v1", (SCHEMA_VERSION, balances))?,
         );
+        let base = table("frr.gen.resources/v1", &self.resources)?;
+        let resources = match &self.hump {
+            Some(setup) => setup.resources(base, self.yard, epoch, &mut record)?,
+            None => base,
+        };
         let data = Realization {
             topology: NetworkRealization {
                 graph,
@@ -288,7 +311,7 @@ impl GeneratedTables {
                 ..RightsRealization::default()
             },
             operating: OperatingSetup {
-                resources: record("resources", table("frr.gen.resources/v1", &self.resources)?),
+                resources: record("resources", resources),
                 consists_and_schedule: record(
                     "consists_and_schedule",
                     root(

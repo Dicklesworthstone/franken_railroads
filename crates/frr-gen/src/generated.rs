@@ -1,6 +1,7 @@
 //! Assemble an inspectable, synthetic Shortline world without any source
 //! adapters (BD-0328). This path opens no run and confers no qualification.
 mod fingerprints;
+pub mod hump;
 mod layers;
 mod permissions;
 mod physical;
@@ -42,10 +43,10 @@ struct Identities {
 
 // Stable role identities within the family. Individual sites, trains, crews,
 // vehicles and installations use the store's lifecycle mint.
-fn identities() -> Result<Identities, WorldError> {
+fn identities(family: &'static str) -> Result<Identities, WorldError> {
     Ok(Identities {
-        family: TruthFamilyId::new_checked("gen:shortline/v1")
-            .map_err(|_| invalid("Shortline family"))?,
+        family: TruthFamilyId::new_checked(family)
+            .map_err(|_| invalid("generated truth family"))?,
         railroad: RailroadId::new_checked(1),
         parties: [PartyId::new_checked(1), PartyId::new_checked(2)],
         firms: [FirmId::new_checked(1), FirmId::new_checked(2)],
@@ -76,6 +77,8 @@ pub struct GenerationReport {
     /// The full world binds the Shortline-1 models. The mini is a separate layout.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub physical_cards: Option<PhysicalDigests>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hump: Option<hump::HumpReport>,
     pub table_digests: BTreeMap<&'static str, Digest>,
     pub resampling_rule: Digest,
     pub failed_generation_count: usize,
@@ -94,6 +97,7 @@ struct Family {
     grant_end: Tick,
     /// Controlled intervention for the paired known-answer fixture only.
     first_condition_ppm: Option<u32>,
+    hump: Option<hump::HumpCard>,
 }
 
 impl TruthFamily for Family {
@@ -126,6 +130,9 @@ pub fn generate_world(
     card: &str,
     seed: u64,
 ) -> Result<GeneratedWorld, WorldError> {
+    if matches!(card, hump::ID | "hump-fixture/v1") {
+        return hump::HumpCard::load(None)?.generate(store, seed);
+    }
     build(store, registry::lookup(card)?, seed, Tick::new(GRANT_END))
 }
 
@@ -135,7 +142,7 @@ fn build(
     seed: u64,
     grant_end: Tick,
 ) -> Result<GeneratedWorld, WorldError> {
-    assemble(store, registered, seed, grant_end, None, None)
+    assemble(store, registered, seed, grant_end, None, None, None)
 }
 
 /// Generate an inspectable synthetic world for exposure scoring using the
@@ -154,6 +161,7 @@ pub fn generate_with_hazard(
         Tick::new(GRANT_END),
         None,
         Some(hazard),
+        None,
     )
 }
 
@@ -197,6 +205,7 @@ fn twins(
             Tick::new(GRANT_END),
             Some((mirror, condition)),
             hazard,
+            None,
         )
     };
     Ok([draw(980_000)?, draw(820_000)?])
@@ -209,8 +218,13 @@ fn assemble(
     grant_end: Tick,
     pair: Option<(&crate::disclosure::DisclosureMirror, u32)>,
     hazard: Option<&HazardCard>,
+    hump: Option<hump::HumpCard>,
 ) -> Result<GeneratedWorld, WorldError> {
-    let ids = identities()?;
+    let ids = identities(if hump.is_some() {
+        hump::ID
+    } else {
+        "gen:shortline/v1"
+    })?;
     let card = registered.card;
     let context = DrawContext {
         records: vec![("grant-window".into(), root("frr.gen.window/v1", grant_end)?)],
@@ -226,7 +240,9 @@ fn assemble(
     };
     let manifest = FamilyManifest {
         id: ids.family.clone(),
-        implementation: if pair.is_some() {
+        implementation: if hump.is_some() {
+            Digest::hash(b"frr.gen.hump-writer/v1")
+        } else if pair.is_some() {
             Digest::hash(b"frr.gen.shortline-condition-pair/v1")
         } else {
             Digest::hash(b"frr.gen.shortline-writer/v1")
@@ -269,6 +285,7 @@ fn assemble(
         manifest,
         grant_end,
         first_condition_ppm: pair.map(|(_, ppm)| ppm),
+        hump,
     };
     let mut failures = Vec::new();
     let policy = family.registered.policy;
@@ -326,7 +343,11 @@ fn assemble(
         };
         let report = GenerationReport {
             schema_version: SCHEMA_VERSION,
-            card: card.id,
+            card: if family.hump.is_some() {
+                hump::ID
+            } else {
+                card.id
+            },
             world_commitment: sealed.commitment().digest(),
             lineage: GeneratedLineage {
                 grammar: *grammar,
@@ -334,6 +355,7 @@ fn assemble(
             },
             yard_digest: written.tables.yard,
             physical_cards: family.registered.physical,
+            hump: written.tables.hump.as_ref().map(|setup| setup.report),
             table_digests: written.digests.clone(),
             resampling_rule: policy,
             failed_generation_count: failures.len(),

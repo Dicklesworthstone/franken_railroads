@@ -1,21 +1,29 @@
 //! Build a generated world. No adapter is loaded, and this tool cannot
 //! issue evidence for a public network or start a sealed run.
-use frr_gen::{generated::generate_world, world::Evaluator};
+use frr_gen::{
+    generated::{
+        generate_world,
+        hump::{self, HumpCard},
+    },
+    world::Evaluator,
+};
 use serde_json::json;
 use std::{fs::File, io::Write, path::Path, process::ExitCode};
 
-const USAGE: &str = "cargo xtask gen-world --card <shortline-mini/v1|shortline/v1> [--seed <u64>] [--claim public-network] --report <path>";
+const USAGE: &str = "cargo xtask gen-world --card <shortline-mini/v1|shortline/v1|hump-fixture/v1> [--seed <u64>] [--load-per-mille <600..950 in steps of 50>] [--claim public-network] --report <path>";
 
 struct Options<'a> {
     card: &'a str,
     report: &'a Path,
     seed: u64,
+    load: Option<u16>,
     public_network: bool,
 }
 
 fn parse(args: &[String]) -> Result<Options<'_>, String> {
     let mut args = args.iter().map(String::as_str);
     let (mut card, mut seed, mut report, mut public_network) = (None, None, None, false);
+    let mut load = None;
     while let Some(flag) = args.next() {
         let value = args
             .next()
@@ -26,13 +34,25 @@ fn parse(args: &[String]) -> Result<Options<'_>, String> {
             "--seed" if seed.is_none() => {
                 seed = Some(value.parse().map_err(|_| "expected an unsigned seed")?)
             }
+            "--load-per-mille" if load.is_none() => {
+                load = Some(
+                    value
+                        .parse()
+                        .map_err(|_| "expected an unsigned load per mille")?,
+                )
+            }
             "--report" if report.is_none() => report = Some(Path::new(value)),
             "--claim" if !public_network && value == "public-network" => public_network = true,
             _ => return Err(format!("unsupported or repeated option {flag} {value}")),
         }
     }
+    let card = card.ok_or("--card is required")?;
+    if load.is_some() && !matches!(card, hump::ID | "hump-fixture/v1") {
+        return Err("--load-per-mille is only valid for the hump fixture".into());
+    }
     Ok(Options {
-        card: card.ok_or("--card is required")?,
+        card,
+        load,
         report: report.ok_or("--report is required")?,
         seed: seed.unwrap_or(42),
         public_network,
@@ -41,7 +61,13 @@ fn parse(args: &[String]) -> Result<Options<'_>, String> {
 
 fn build(opt: &Options<'_>) -> Result<ExitCode, String> {
     let mut store = Evaluator::default();
-    let world = match generate_world(&mut store, opt.card, opt.seed) {
+    let generated = match opt.load {
+        None => generate_world(&mut store, opt.card, opt.seed),
+        Some(load) => {
+            HumpCard::load(Some(load)).and_then(|card| card.generate(&mut store, opt.seed))
+        }
+    };
+    let world = match generated {
         Ok(world) => world,
         Err(error) => {
             if let Some(exit) = error
@@ -58,6 +84,15 @@ fn build(opt: &Options<'_>) -> Result<ExitCode, String> {
     let mut report = serde_json::to_value(&world.report).map_err(|e| e.to_string())?;
     report["reality"] = json!("synthetic");
     report["built"] = json!(true);
+    report["status"] = json!("built");
+    report["world_digest"] = json!(world.report.world_commitment);
+    if let Some(hump) = world.report.hump {
+        report["fx_hump_1_digest"] = json!(hump.fx_hump_1_digest);
+    } else {
+        report["fx_flat_1_digest"] = json!(frr_core::Digest::hash(include_bytes!(
+            "../../fixtures/yard/fx-flat-1.toml"
+        )));
+    }
     report["seed"] = json!(opt.seed);
     report["lineage"]["kind"] = json!("Generated");
     report["claims"] = json!([]);
