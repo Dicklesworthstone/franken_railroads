@@ -213,6 +213,17 @@ fn disposition_json(d: DurableDisposition) -> Value {
     }
 }
 
+/// The scope check, which `mut-opstatus-scope-by-key-only` drops.
+fn scope_by_key_only() -> bool {
+    let on = cfg!(feature = "mut-opstatus-scope-by-key-only");
+    if on {
+        eprintln!(
+            "MUTANT_ACTIVATED: mut-opstatus-scope-by-key-only (op.status ignored the caller's scope)"
+        );
+    }
+    on
+}
+
 fn unresolved(reason: &'static str) -> OpStatus {
     OpStatus::Unresolved {
         reason,
@@ -396,7 +407,8 @@ impl Ledger {
         input: &Value,
     ) -> Result<OpStatus, Failure> {
         let owned = |scope: &KeyScope| {
-            scope.principal == caller.principal && scope.compartment == caller.compartment
+            scope_by_key_only()
+                || (scope.principal == caller.principal && scope.compartment == caller.compartment)
         };
         let foreign = || {
             Failure::refused(
@@ -456,6 +468,20 @@ impl Ledger {
             };
         }
         match row.disp {
+            DurableDisposition::InProgress
+                if cfg!(feature = "mut-opstatus-witness-from-reader") =>
+            {
+                eprintln!(
+                    "MUTANT_ACTIVATED: mut-opstatus-witness-from-reader (the reader issued FinalNoMutation)"
+                );
+                OpStatus::Resolved {
+                    found,
+                    disposition: DurableDisposition::FinalNoMutation {
+                        witness: Digest::hash(row.request_ref.as_bytes()),
+                    },
+                    receipt_utf8: None,
+                }
+            }
             DurableDisposition::InProgress => OpStatus::Unresolved {
                 reason: IN_PROGRESS,
                 found: Some(found),

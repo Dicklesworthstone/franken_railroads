@@ -625,9 +625,22 @@ impl Listener {
 
     /// Accept one connection and run the peer check on it before reading anything.
     pub async fn accept(&self, daemon: &DaemonRegion, stats: &mut Stats) -> io::Result<Accepted> {
-        let (stream, _addr) = self.inner.accept().await?;
+        let (mut stream, _addr) = self.inner.accept().await?;
         let uid = stream.peer_cred()?.uid;
         if !self.profile.admits(uid) {
+            if cfg!(feature = "mut-socket-parse-then-check") {
+                eprintln!(
+                    "MUTANT_ACTIVATED: mut-socket-parse-then-check (a refused peer's first envelope was parsed)"
+                );
+                let mut buf = vec![0_u8; 8192];
+                if let Ok(n) = stream.read(&mut buf).await
+                    && n > 0
+                {
+                    stats.lines += 1;
+                    let _ = parse_line(registry(), buf[..n].trim_ascii());
+                    stats.parsed += 1;
+                }
+            }
             stats.rejected += 1;
             // Dropping the stream closes it either way; shutdown makes the close explicit.
             let _ = stream.shutdown(Shutdown::Both);

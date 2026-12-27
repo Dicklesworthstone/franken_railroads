@@ -2186,3 +2186,38 @@ package = "frr-gen"
 test = "hump_fixture"
 kills = ["hump_spec_digest_pinned"]
 bead = "BD-0082.4"
+
+[[mutant]]
+id = "mut-socket-parse-then-check"
+package = "frr-daemon"
+test = "socket"
+kills = ["socket_rejects_unregistered_peer"]
+bead = "BD-0164.1"
+
+[[mutant]]
+id = "mut-hello-uid-principal"
+package = "frr-daemon"
+test = "lib:session::tests"
+kills = ["session::tests::hello_other_scope_refused"]
+bead = "BD-0164.2"
+
+[[mutant]]
+id = "mut-admit-inline-fallback"
+package = "frr-daemon"
+test = "lib:admit::tests"
+kills = ["admit::tests::admit_rate_token_before_alloc", "admit::tests::admit_no_inline_fallback"]
+bead = "BD-0164.3"
+
+[[mutant]]
+id = "mut-opstatus-witness-from-reader"
+package = "frr-daemon"
+test = "lib:opstatus::tests"
+kills = ["opstatus::tests::opstatus_unresolved_inprogress", "opstatus::tests::opstatus_final_no_mutation_after_fence", "opstatus::tests::opstatus_late_original_cannot_commit"]
+bead = "BD-0164.5"
+
+[[mutant]]
+id = "mut-opstatus-scope-by-key-only"
+package = "frr-daemon"
+test = "lib:opstatus::tests"
+kills = ["opstatus::tests::opstatus_other_principal_refused", "opstatus::tests::opstatus_bare_key_multi_match"]
+bead = "BD-0164.5"

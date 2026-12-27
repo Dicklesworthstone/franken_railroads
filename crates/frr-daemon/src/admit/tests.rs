@@ -212,6 +212,26 @@ fn admit_interactive_protected() {
         .expect("the interactive pool is protected");
 }
 
+/// Test 5. A denied request never runs inline instead: under repeated rate denials through the
+/// gate, the inner dispatcher has run only the one admitted request.
+#[test]
+fn admit_no_inline_fallback() {
+    let mut config = AdmissionConfig::reference_default();
+    config.principal_quota.rate_tokens_per_window = 1;
+    let (gate, token) = gate(config);
+    let admitted = serve(&gate, &pending("q:1", Some(token.as_str())));
+    assert_eq!(admitted["event"], "test.ok/1");
+    for n in 2..=4 {
+        let denied = serve(&gate, &pending(&format!("q:{n}"), Some(token.as_str())));
+        assert_eq!(code(&denied), "RC-617");
+    }
+    assert_eq!(
+        gate.inner().calls.get(),
+        1,
+        "the inline-execution counter counts only the admitted call"
+    );
+}
+
 /// Test 6. A verb whose row declares a terminal code gets that code, not a retryable RC-617.
 #[test]
 fn admit_terminal_code_per_registry() {

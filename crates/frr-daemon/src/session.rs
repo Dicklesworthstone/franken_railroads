@@ -345,7 +345,7 @@ impl Sessions {
             Some(Value::String(g)) => Some(g.as_str()),
             Some(_) => return Err(Failure::Usage("`grant` must be a string".into())),
         };
-        let (grant, consume) = match presented {
+        let (mut grant, consume) = match presented {
             Some(secret) => {
                 let digest = Digest::hash(secret.as_bytes());
                 let Some(grant) = self.grants.get(&digest) else {
@@ -371,6 +371,20 @@ impl Sessions {
                 None,
             ),
         };
+        if cfg!(feature = "mut-hello-uid-principal") {
+            eprintln!(
+                "MUTANT_ACTIVATED: mut-hello-uid-principal (principal selected from the uid)"
+            );
+            let first = self
+                .grants
+                .values()
+                .filter(|g| g.peer_uid == peer.uid)
+                .min_by_key(|g| g.principal);
+            if let Some(first) = first {
+                grant.principal = first.principal;
+                grant.compartment = first.compartment.clone();
+            }
+        }
         let caps = narrowed(&grant, body)?;
         match principals.caps(grant.principal, &grant.compartment) {
             Some(entitled) if caps.is_subset(entitled) => {}
@@ -844,7 +858,15 @@ impl<D: Dispatch> Dispatch for Gate<D> {
         let Some(admission) = &self.admission else {
             return self.inner.admit(peer, request);
         };
-        admission.borrow_mut().reserve(session, request, now)?;
+        if let Err(denied) = admission.borrow_mut().reserve(session, request, now) {
+            if cfg!(feature = "mut-admit-inline-fallback") {
+                eprintln!(
+                    "MUTANT_ACTIVATED: mut-admit-inline-fallback (a denied request ran inline)"
+                );
+                let _ = self.inner.call(peer, request);
+            }
+            return Err(denied);
+        }
         let admitted = self.inner.admit(peer, request);
         if admitted.is_err() {
             admission.borrow_mut().settle(None, now);
