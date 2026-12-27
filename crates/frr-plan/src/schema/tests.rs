@@ -347,3 +347,60 @@ fn claim_source_m1_variants() {
     assert!(serde_json::from_str::<ClaimSource>(r#"{"Reservation":{}}"#).is_err());
     eprintln!("claimants limited to dated occurrences and incumbent commitments");
 }
+
+/// This test target links only the schema side of replay. Type equality
+/// is checked at compile time, including names re-exported by a leaf.
+#[test]
+fn shared_types_single_owner() {
+    macro_rules! same {
+        ($owner:path, $exposed:path) => {
+            let _: fn($owner) -> $owner = std::convert::identity::<$exposed>;
+        };
+    }
+    same!(frr_core::key::EventKey, frr_crew::hos::EventKey);
+    same!(frr_core::key::EntityKey, frr_crew::hos::EntityKey);
+    same!(frr_core::key::SegId, frr_crew::hos::SegId);
+    same!(frr_core::key::BlockId, super::BlockId);
+    same!(frr_core::key::LeadId, super::LeadId);
+    same!(frr_core::key::TrackId, super::TrackId);
+    same!(frr_core::key::TrackEnd, super::TrackEnd);
+    same!(frr_core::key::YardId, super::YardId);
+    same!(frr_core::service::AssignmentRef, frr_crew::AssignmentRef);
+    same!(frr_core::service::ServiceRun, super::ServiceRun);
+    same!(frr_core::service::ServiceSymbol, super::ServiceSymbol);
+    same!(frr_core::service::ServiceDate, super::ServiceDate);
+    same!(frr_core::service::PlanId, super::PlanId);
+    same!(frr_core::service::WeekTime, super::WeekTime);
+    same!(
+        frr_core::service::BlockTrackAssignment,
+        super::BlockTrackAssignment
+    );
+    same!(frr_core::service::CustodyOn, super::CustodyOn);
+    same!(frr_core::service::HandoffState, super::HandoffState);
+    same!(frr_core::service::IndustryStop, super::IndustryStop);
+    same!(frr_core::service::LocalService, super::LocalService);
+    same!(frr_core::service::OwnerClass, super::OwnerClass);
+    same!(frr_crew::CrewPlanRef, super::CrewPlanRef);
+    same!(frr_crew::hos::LocRef, super::LocRef);
+    same!(frr_net_schema::ConstraintId, super::ConstraintId);
+    same!(frr_core::quantity::Determinism, super::Determinism);
+    same!(frr_core::rng::StreamNamespace, super::StreamNamespace);
+    same!(frr_core::time::EventBudget, super::EventBudget);
+    same!(frr_core::Blake3, super::PlanDigest);
+    same!(frr_core::quantity::ReportUnit, super::UnitTag);
+    same!(
+        frr_claim::scope::CalibrationStatus,
+        super::CalibrationStatus
+    );
+    same!(frr_claim::scope::EvidenceColour, super::EvidenceColour);
+    let oracle: &dyn ReplayOracle = &TestReplayOracle::fixtures();
+    let req = request();
+    let result = oracle.replay(&req).unwrap();
+    assert_eq!(result.request, req.digest());
+    assert_eq!(result.incumbent, req.incumbent.body.reference());
+    assert_eq!(result.determinism, frr_core::quantity::Determinism::D0);
+    eprintln!(
+        "shared keys, service, crew and replay types compiled with the schema test oracle. Trace {:?}",
+        result.trace
+    );
+}
