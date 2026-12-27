@@ -793,6 +793,7 @@ dependencies = [
  "asupersync",
  "frr-core",
  "frr-runtime",
+ "frr-store",
  "frr-verbs",
  "serde_json",
 ]

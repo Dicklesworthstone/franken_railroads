@@ -10,9 +10,13 @@
 //!   `frr.session.renew/1` handshake, tokens bound to principal, compartment, capabilities and
 //!   peer, the durable session journal, and [`session::Gate`], which checks a token before any
 //!   verb request reaches the dispatcher behind it.
-//! - Admission (BD-0164.3) and verb dispatch (BD-0164.4) arrive behind [`socket::Dispatch`]; the
-//!   listener never interprets a verb itself.
+//! - [`admit`] (BD-0164.3): the runtime's admission controller at the session boundary. Rate
+//!   token and permits come before any work; a denial is RC-617 or the verb's terminal code, and a
+//!   mutating verb on a read-only store is RC-612.
+//! - Verb dispatch (BD-0164.4) arrives behind [`socket::Dispatch`]; the listener never interprets
+//!   a verb itself.
 #![forbid(unsafe_code)]
 
+pub mod admit;
 pub mod session;
 pub mod socket;

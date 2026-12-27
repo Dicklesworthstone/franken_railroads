@@ -27,8 +27,10 @@ use std::path::{Path, PathBuf};
 
 use frr_core::digest::Digest;
 use frr_core::ids::{Mode, PrincipalId};
+use frr_runtime::admission::SessionSurface;
 use serde_json::{Value, json};
 
+use crate::admit::Admit;
 use crate::socket::{
     Dispatch, JobHandle, Peer, ProfileKind, Protocol, Request, Usage, envelope, refusal_reply,
     usage_reply, verb_mode,
@@ -110,6 +112,9 @@ pub struct SessionRecord {
     pub caps: BTreeSet<String>,
     /// The protocol version hello selected.
     pub v: u64,
+    /// The client surface hello named (`cli` when it named none). Admission quotas key on the
+    /// principal, so a second surface does not multiply them.
+    pub surface: SessionSurface,
     pub token_digest: Digest,
     pub expires_ms: u64,
 }
@@ -326,6 +331,12 @@ impl Sessions {
         now_ms: u64,
     ) -> Result<Opened, Failure> {
         let v = common_version(body)?;
+        let surface = match body.get("surface") {
+            None => SessionSurface::Cli,
+            Some(name) => name.as_str().and_then(surface_from).ok_or_else(|| {
+                Failure::Usage("`surface` is one of `cli`, `tui` or `mcp`".into())
+            })?,
+        };
         let presented = match body.get("grant") {
             None => None,
             Some(Value::String(g)) => Some(g.as_str()),
@@ -373,6 +384,7 @@ impl Sessions {
             compartment: grant.compartment,
             caps,
             v,
+            surface,
             token_digest: Digest::hash(token.as_bytes()),
             expires_ms: now_ms.saturating_add(self.ttl_ms),
         };
@@ -611,6 +623,23 @@ fn narrowed(grant: &Grant, body: &Value) -> Result<BTreeSet<String>, Failure> {
     Ok(caps)
 }
 
+fn surface_from(name: &str) -> Option<SessionSurface> {
+    match name {
+        "cli" => Some(SessionSurface::Cli),
+        "tui" => Some(SessionSurface::Tui),
+        "mcp" => Some(SessionSurface::Mcp),
+        _ => None,
+    }
+}
+
+fn surface_name(surface: SessionSurface) -> &'static str {
+    match surface {
+        SessionSurface::Cli => "cli",
+        SessionSurface::Tui => "tui",
+        SessionSurface::Mcp => "mcp",
+    }
+}
+
 fn profile_name(profile: ProfileKind) -> &'static str {
     match profile {
         ProfileKind::Development => "development",
@@ -639,6 +668,7 @@ fn session_json(s: &SessionRecord) -> Value {
         "compartment": s.compartment,
         "caps": s.caps,
         "v": s.v,
+        "surface": surface_name(s.surface),
         "token_digest": s.token_digest.to_string(),
         "expires_ms": s.expires_ms,
     })
@@ -705,6 +735,12 @@ fn session_from_json(v: &Value) -> Result<SessionRecord, String> {
         compartment: str_field(v, "compartment")?.to_owned(),
         caps: caps_field(v)?,
         v: u64_field(v, "v")?,
+        surface: match v.get("surface").and_then(Value::as_str) {
+            None => SessionSurface::Cli,
+            Some(name) => {
+                surface_from(name).ok_or_else(|| format!("unknown journal surface `{name}`"))?
+            }
+        },
         token_digest: parse_digest(str_field(v, "token_digest")?)?,
         expires_ms: u64_field(v, "expires_ms")?,
     })
@@ -717,6 +753,7 @@ fn opened_reply(req: &str, event: &str, opened: &Opened) -> Value {
         "token": opened.token,
         "expires_ms": s.expires_ms,
         "v": s.v,
+        "surface": surface_name(s.surface),
         "principal": s.principal.get(),
         "compartment": s.compartment,
         "caps": s.caps,
@@ -725,10 +762,12 @@ fn opened_reply(req: &str, event: &str, opened: &Opened) -> Value {
 }
 
 /// The session layer in front of an inner dispatcher. It answers hello and renew, and passes a
-/// verb request on only with a live token whose scope covers it.
+/// verb request on only with a live token whose scope covers it and, when an [`Admit`] step is
+/// installed, only once that step reserved its permits (BD-0164.3).
 pub struct Gate<D> {
     sessions: RefCell<Sessions>,
     principals: RefCell<Principals>,
+    admission: Option<RefCell<Box<dyn Admit>>>,
     inner: D,
     clock: Box<dyn Fn() -> u64>,
 }
@@ -744,9 +783,25 @@ impl<D: Dispatch> Gate<D> {
         Self {
             sessions: RefCell::new(sessions),
             principals: RefCell::new(principals),
+            admission: None,
             inner,
             clock: Box::new(clock),
         }
+    }
+
+    /// Run `admission` after the token check and before the call.
+    pub fn with_admission(mut self, admission: impl Admit + 'static) -> Self {
+        self.admission = Some(RefCell::new(Box::new(admission)));
+        self
+    }
+
+    /// Job `job` finished with `reply` (or was abandoned): release its admission ticket. False
+    /// when no admission step is installed or it held nothing for `job`.
+    pub fn finish_job(&self, job: &str, reply: Option<&Value>) -> bool {
+        let now = (self.clock)();
+        self.admission
+            .as_ref()
+            .is_some_and(|a| a.borrow_mut().finish(job, reply, now))
     }
 
     pub fn sessions(&self) -> RefMut<'_, Sessions> {
@@ -767,18 +822,33 @@ impl<D: Dispatch> Dispatch for Gate<D> {
         let now = (self.clock)();
         let principals = self.principals.borrow();
         let sessions = self.sessions.borrow();
-        if let Err(failure) = sessions.admit(&principals, peer, request, now) {
-            return Err(failure.reply(&request.req, verb_mode(request.entry)));
+        let session = sessions
+            .admit(&principals, peer, request, now)
+            .map_err(|failure| failure.reply(&request.req, verb_mode(request.entry)))?;
+        let Some(admission) = &self.admission else {
+            return self.inner.admit(peer, request);
+        };
+        admission.borrow_mut().reserve(session, request, now)?;
+        let admitted = self.inner.admit(peer, request);
+        if admitted.is_err() {
+            admission.borrow_mut().settle(None, now);
         }
-        self.inner.admit(peer, request)
+        admitted
     }
 
     fn call(&self, peer: Peer, request: &Request<'_>) -> Value {
-        self.inner.call(peer, request)
+        let reply = self.inner.call(peer, request);
+        if let Some(admission) = &self.admission {
+            admission.borrow_mut().settle(Some(&reply), (self.clock)());
+        }
+        reply
     }
 
     fn submit(&self, peer: Peer, handle: &JobHandle, request: &Request<'_>) {
         self.inner.submit(peer, handle, request);
+        if let Some(admission) = &self.admission {
+            admission.borrow_mut().hold(&handle.id);
+        }
     }
 
     fn protocol(&self, peer: Peer, message: &Protocol) -> Value {
