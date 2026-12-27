@@ -1,0 +1,2 @@
+x86_64-linux [mutants] mut-drift-float: Killed (failed=["drift_value_exact"], activation=2)
+aarch64-macos [mutants] mut-drift-float: Killed (failed=["drift_value_exact"], activation=2)

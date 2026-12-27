@@ -1,0 +1,62 @@
+{
+  "bead": "BD-0021.2",
+  "kind": "e2e",
+  "date": "2026-12-27",
+  "commit": "339bc6b1343fe52741c4b0ce435539c0785c2d11",
+  "lane": "x86_64-linux",
+  "runner": "e2e/lib/runner.sh",
+  "run_dir_digest": "sha256:4149232b4ca9fb4bdd514f4c34b5fb3c095270ef1380efd75646d6a4453fa5f5",
+  "summary": {
+    "script": "e2e/m0_claim_lint.sh",
+    "green": {
+      "tag": "summary",
+      "ts_utc": "2026-12-27T10:54:12.754Z",
+      "run_id": "20261227T105412Z-28203",
+      "script": "m0_claim_lint",
+      "denominator": 9,
+      "passed": 9,
+      "failed": 0,
+      "skipped": 0,
+      "unexecuted": 0,
+      "first_failing": null,
+      "run_manifest": "run_manifest.json",
+      "bead": "BD-0021.2",
+      "replay_refs": [],
+      "faults": 0,
+      "runner": "frr-harness-e2e/1",
+      "budget": {
+        "byte_budget": 1048576,
+        "bytes_used": 8730,
+        "summary_reserve_bytes": 4096,
+        "interruption_reserve_bytes": 4096,
+        "sampled_bytes_admitted": 3223,
+        "truncated": false
+      }
+    },
+    "plants": {
+      "tampered_bundle": 2
+    },
+    "ci": {
+      "workflow": "E2E (.github/workflows/e2e.yml)",
+      "run_id": 52089295120,
+      "job_id": 161076849914
+    }
+  },
+  "tests": [],
+  "artifacts": [
+    {
+      "path": "e2e/m0_claim_lint.sh",
+      "sha256": "sha256:c0e373264246d6db1ef4008547c2ac90380a9bc24572d60390452abf7f3e0b60"
+    },
+    {
+      "path": "e2e/lib/runner.sh",
+      "sha256": "sha256:b7dac742217a2fba7d98d89ff27297d2b26249f7b118e461a883479a28cd6f65"
+    },
+    {
+      "path": "docs/evidence/BD-0021.2/2026-12-27/e2e-52089295120-m0_claim_lint.txt",
+      "sha256": "sha256:493f3f31988821695576e7499e76aba1ff99b7805aeb1af96667a9ff1d27608b"
+    }
+  ],
+  "scope": "One CI run of e2e/m0_claim_lint.sh on a GitHub-hosted x86_64 Linux runner at the commit, plus its planted runs. The run directory stayed on the runner; run_dir_digest is the log.jsonl sha256 the job printed, and the evidence file holds the job-log lines for this script (exit, run id, log digest, summary record, plant exits).",
+  "verification": "Filed by the author (FoggySpring) from the CI job log. Not an independent verification: the close needs an independent check against the bead's acceptance criteria."
+}

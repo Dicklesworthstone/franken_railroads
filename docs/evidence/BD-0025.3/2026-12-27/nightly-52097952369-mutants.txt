@@ -1,0 +1,4 @@
+x86_64-linux [mutants] mut-join-drop-sharealike: Killed (failed=["internal_only", "taint_join_monotone"], activation=2)
+x86_64-linux [mutants] mut-taint-by-values-used: Killed (failed=["mutant_taint_by_values", "producer_access_open_vs_sharealike", "unused_capability_negative_control", "unused_capability_taints"], activation=15)
+aarch64-macos [mutants] mut-join-drop-sharealike: Killed (failed=["internal_only", "taint_join_monotone"], activation=2)
+aarch64-macos [mutants] mut-taint-by-values-used: Killed (failed=["mutant_taint_by_values", "producer_access_open_vs_sharealike", "unused_capability_negative_control", "unused_capability_taints"], activation=15)

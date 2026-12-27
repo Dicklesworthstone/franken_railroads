@@ -1,0 +1,154 @@
+{
+  "bead": "BD-0025.3",
+  "kind": "unit_tests",
+  "date": "2026-12-27",
+  "commit": "3aae87a062a15d0d340351930e1e88ed56282d91",
+  "lane": "x86_64-linux",
+  "runner": null,
+  "run_dir_digest": null,
+  "summary": {
+    "selected": 10,
+    "passed": 10,
+    "failed": 0,
+    "ci": {
+      "workflow": "Rust verification (.github/workflows/rust.yml)",
+      "run_id": 52081133762,
+      "job_id": 161037899994,
+      "command": "cargo test --workspace --locked --no-fail-fast"
+    },
+    "same_name_lines": {
+      "internal_only": 2,
+      "lane_order": 2,
+      "taint_join_monotone": 2
+    },
+    "mutation_lane": {
+      "workflow": "Lanes (.github/workflows/lanes.yml), nightly schedule",
+      "run_id": 52097952369,
+      "commit": "339bc6b1343fe52741c4b0ce435539c0785c2d11",
+      "jobs": {
+        "x86_64-linux": 161091915778,
+        "aarch64-macos": 161091915698
+      },
+      "command": "cargo run -p xtask -- mutants",
+      "mutants": {
+        "mut-join-drop-sharealike": {
+          "package": "frr-core",
+          "test": "taint_lattice",
+          "kills": [
+            "internal_only",
+            "taint_join_monotone"
+          ],
+          "lanes": {
+            "x86_64-linux": {
+              "verdict": "Killed",
+              "failed": [
+                "internal_only",
+                "taint_join_monotone"
+              ],
+              "activation": 2
+            },
+            "aarch64-macos": {
+              "verdict": "Killed",
+              "failed": [
+                "internal_only",
+                "taint_join_monotone"
+              ],
+              "activation": 2
+            }
+          }
+        },
+        "mut-taint-by-values-used": {
+          "package": "frr-src",
+          "test": "taint",
+          "kills": [
+            "unused_capability_taints",
+            "unused_capability_negative_control",
+            "producer_access_open_vs_sharealike",
+            "mutant_taint_by_values"
+          ],
+          "lanes": {
+            "x86_64-linux": {
+              "verdict": "Killed",
+              "failed": [
+                "mutant_taint_by_values",
+                "producer_access_open_vs_sharealike",
+                "unused_capability_negative_control",
+                "unused_capability_taints"
+              ],
+              "activation": 15
+            },
+            "aarch64-macos": {
+              "verdict": "Killed",
+              "failed": [
+                "mutant_taint_by_values",
+                "producer_access_open_vs_sharealike",
+                "unused_capability_negative_control",
+                "unused_capability_taints"
+              ],
+              "activation": 15
+            }
+          }
+        }
+      }
+    },
+    "notes": [
+      "Result lines are from the x86_64 workspace batch at the receipt commit. taint_lattice.rs is built and run twice in that job, so tests 1-3 have two ok lines each.",
+      "aarch64-macos: the mutation lane runs the whole registered target unmutated as a baseline and reports Killed only when that baseline passed (xtask/src/mutants.rs). Killed on both lanes therefore covers frr-core/taint_lattice (tests 1-3) and frr-src/taint (tests 4-6 and 8) on both ISAs at the mutation commit.",
+      "GAP: tests 7, 9 and 10 (xtask/tests/lic.rs) have x86_64-linux evidence only. No mutant targets xtask/lic, and no aarch64 workspace run is on record: the push-triggered lane-aarch64-macos jobs are cancelled by later pushes or fail on unrelated reds, and the last finished one (lanes run 52059822750 at b49511b) has an expired log.",
+      "git diff 3aae87a..339bc6b touches nothing under crates/frr-src, crates/frr-core, xtask, Cargo.toml or Cargo.lock."
+    ]
+  },
+  "tests": [
+    {
+      "name": "frr-core/tests/taint_lattice.rs::taint_join_monotone",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-core/tests/taint_lattice.rs::lane_order",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-core/tests/taint_lattice.rs::internal_only",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-src/tests/taint.rs::unused_capability_taints",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-src/tests/taint.rs::human_attestation_layers",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-src/tests/taint.rs::mixed_private_scopes",
+      "verdict": "pass"
+    },
+    {
+      "name": "xtask/tests/lic.rs::lic2_one_way_refs",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-src/tests/taint.rs::lic8_metric_unreadable",
+      "verdict": "pass"
+    },
+    {
+      "name": "xtask/tests/lic.rs::lic_enforcement_map_complete",
+      "verdict": "pass"
+    },
+    {
+      "name": "xtask/tests/lic.rs::claim_reads_lane_without_src",
+      "verdict": "pass"
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "docs/evidence/BD-0025.3/2026-12-27/ci-52081133762-tests.txt",
+      "sha256": "sha256:b0eee89f96a6fec9e8843d40bd409c4e1bb2aef42f9c88e88a741e21e8fbd532"
+    },
+    {
+      "path": "docs/evidence/BD-0025.3/2026-12-27/nightly-52097952369-mutants.txt",
+      "sha256": "sha256:ce6d5e7ae6f22651583e977539185c78b45c9a8c767fa1c244789eec8c72f6b7"
+    }
+  ],
+  "verification": "Filed by the author (FoggySpring) from CI job logs. Not an independent verification: the close needs an independent check against the bead's acceptance criteria."
+}

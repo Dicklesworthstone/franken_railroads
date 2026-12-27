@@ -1,0 +1,114 @@
+{
+  "bead": "BD-0025.2",
+  "kind": "unit_tests",
+  "date": "2026-12-27",
+  "commit": "3aae87a062a15d0d340351930e1e88ed56282d91",
+  "lane": "x86_64-linux",
+  "runner": null,
+  "run_dir_digest": null,
+  "summary": {
+    "selected": 10,
+    "passed": 10,
+    "failed": 0,
+    "ci": {
+      "workflow": "Rust verification (.github/workflows/rust.yml)",
+      "run_id": 52081133762,
+      "job_id": 161037899994,
+      "command": "cargo test --workspace --locked --no-fail-fast"
+    },
+    "same_name_lines": {},
+    "mutation_lane": {
+      "workflow": "Lanes (.github/workflows/lanes.yml), nightly schedule",
+      "run_id": 52097952369,
+      "commit": "339bc6b1343fe52741c4b0ce435539c0785c2d11",
+      "jobs": {
+        "x86_64-linux": 161091915778,
+        "aarch64-macos": 161091915698
+      },
+      "command": "cargo run -p xtask -- mutants",
+      "mutants": {
+        "mut-drift-float": {
+          "package": "frr-src",
+          "test": "custody",
+          "kills": [
+            "drift_value_exact"
+          ],
+          "lanes": {
+            "x86_64-linux": {
+              "verdict": "Killed",
+              "failed": [
+                "drift_value_exact"
+              ],
+              "activation": 2
+            },
+            "aarch64-macos": {
+              "verdict": "Killed",
+              "failed": [
+                "drift_value_exact"
+              ],
+              "activation": 2
+            }
+          }
+        }
+      }
+    },
+    "notes": [
+      "Unit tests 1-10 all live in crates/frr-src/tests/custody.rs. Their result lines are from the x86_64 workspace batch at the receipt commit.",
+      "aarch64-macos: the mutation lane runs the whole registered target unmutated as a baseline and reports Killed only when that baseline passed (xtask/src/mutants.rs). mut-drift-float Killed on both lanes therefore means frr-src/custody, tests 1-10 included, passed on x86_64-linux and aarch64-macos at the mutation commit.",
+      "git diff 3aae87a..339bc6b touches nothing under crates/frr-src, crates/frr-core, xtask, Cargo.toml or Cargo.lock."
+    ]
+  },
+  "tests": [
+    {
+      "name": "frr-src/tests/custody.rs::snapshotid_binds_retrieval",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-src/tests/custody.rs::table_digest_row_order",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-src/tests/custody.rs::interpretation_on_reparse",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-src/tests/custody.rs::synthetic_origin_refused",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-src/tests/custody.rs::drift_verdict_all_kinds",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-src/tests/custody.rs::drift_value_exact",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-src/tests/custody.rs::visibility_cursor_xor_dated",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-src/tests/custody.rs::availability_evidence_kinds",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-src/tests/custody.rs::staging_unreadable",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-src/tests/custody.rs::fetch_feature_isolation",
+      "verdict": "pass"
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "docs/evidence/BD-0025.2/2026-12-27/ci-52081133762-tests.txt",
+      "sha256": "sha256:4dcf7d7f9521242eebb086402348d339fd82d237ddf2bd7451cb807a3b371e9f"
+    },
+    {
+      "path": "docs/evidence/BD-0025.2/2026-12-27/nightly-52097952369-mutants.txt",
+      "sha256": "sha256:0ab05487a7f340f174bb0dfadee808bad67dbe25142cba597aab1eefa4ade5ac"
+    }
+  ],
+  "verification": "Filed by the author (FoggySpring) from CI job logs. Not an independent verification: the close needs an independent check against the bead's acceptance criteria."
+}
