@@ -61,6 +61,7 @@ pub struct RegimeCard {
 #[serde(deny_unknown_fields)]
 pub struct PinnedManifest {
     pub id: SnapshotId,
+    #[serde(with = "frr_src::custody::archive")]
     pub manifest: AcquisitionManifest,
 }
 
