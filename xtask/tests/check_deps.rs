@@ -1116,6 +1116,95 @@ train = { package = "frr-kernel", path = "../frr-kernel", optional = true }
     }
 }
 
+/// BD-0095.1 case 5. Check declarations even when Cargo's selected graph
+/// omits an optional edge, then walk resolved package IDs through aliases.
+#[test]
+fn no_domain_crate_edge() {
+    use xtask::caps::core_frr_deps_via_metadata as reachable;
+
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    let config = deps::load_rules(&repo.join("registries/closure_rules.toml")).unwrap();
+    let foundation = config
+        .layer
+        .iter()
+        .find(|l| l.name == "foundation")
+        .unwrap();
+    for home in ["frr-core::key", "frr-core::service"] {
+        assert!(
+            foundation.modules.iter().any(|module| module == home),
+            "{home}"
+        );
+    }
+    let rules = deps::rules(&config).unwrap();
+    let ban = &rules
+        .iter()
+        .find(|r| r.rule.name() == "ban/core-domain")
+        .unwrap()
+        .rule;
+    let declared = |ws: &deps::Workspace| ban.check_declared(&ws.declared, &ws.packages);
+    let live = deps::metadata(
+        repo,
+        &CargoEnv {
+            locked: true,
+            ..CargoEnv::default()
+        },
+    )
+    .unwrap();
+    assert!(live.members.contains_key("frr-core"));
+    let findings = declared(&live);
+    assert!(findings.is_empty(), "{findings:?}");
+    for all in [false, true] {
+        let linked = reachable(repo, all).unwrap();
+        eprintln!(
+            "foundation {:?}, all_features={all}, reachable={linked:?}",
+            foundation.modules
+        );
+        assert!(linked.is_empty(), "upward dependency: {linked:?}");
+    }
+
+    let ws = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!(
+        "core-domain-{}-{}",
+        std::process::id(),
+        N.fetch_add(1, Ordering::SeqCst)
+    ));
+    fs::create_dir_all(&ws).unwrap();
+    fs::write(
+        ws.join("Cargo.toml"),
+        "[workspace]\nmembers = [\"crates/*\"]\nresolver = \"3\"\n",
+    )
+    .unwrap();
+    for name in ["frr-core", "bridge", "frr-regime", "frr-yard"] {
+        let dir = ws.join("crates").join(name);
+        fs::create_dir_all(dir.join("src")).unwrap();
+        fs::write(dir.join("src/lib.rs"), "").unwrap();
+        fs::write(dir.join("Cargo.toml"),
+            format!("[package]\nname = \"{name}\"\nversion = \"0.1.0\"\nedition = \"2024\"\n[dependencies]\n")
+        ).unwrap();
+    }
+    edit(&ws, "crates/frr-core/Cargo.toml", |s| {
+        s + "bridge = { path = \"../bridge\" }\n"
+    });
+    assert!(declared(&deps::metadata(&ws, &CargoEnv::default()).unwrap()).is_empty());
+    assert!(reachable(&ws, true).unwrap().is_empty());
+
+    edit(&ws, "crates/frr-core/Cargo.toml", |s| {
+        s + "law = { package = \"frr-regime\", path = \"../frr-regime\", optional = true }\n"
+    });
+    let planted = declared(&deps::metadata(&ws, &CargoEnv::default()).unwrap());
+    assert_eq!(planted.len(), 1, "{planted:?}");
+    assert_eq!(planted[0].detail, "declared edge frr-core -> frr-regime");
+    assert!(reachable(&ws, false).unwrap().is_empty());
+    edit(&ws, "crates/bridge/Cargo.toml", |s| {
+        s + "shop = { package = \"frr-yard\", path = \"../frr-yard\" }\n"
+    });
+    assert_eq!(reachable(&ws, false).unwrap(), ["frr-yard"]);
+    assert_eq!(reachable(&ws, true).unwrap(), ["frr-regime", "frr-yard"]);
+    eprintln!(
+        "{} caught disabled law, metadata caught bridge -> shop",
+        ban.name()
+    );
+}
+
 /// BD-0124. Ask the same check that CI uses and require a clean, eligible
 /// closure before and after planting. A build error cannot count as detection.
 #[test]

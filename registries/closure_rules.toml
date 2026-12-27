@@ -27,6 +27,8 @@
 [[layer]]
 name = "foundation"
 crates = ["frr-core", "frr-claim", "frr-store", "frr-authz"]
+# §15.3, §35.2. One home for shared identities and service data (BDX-0011, BD-0095.1).
+modules = ["frr-core::key", "frr-core::service"]
 
 [[layer]]
 name = "source"
@@ -57,6 +59,13 @@ crates = ["frr-runtime", "frr-fa-bridge", "frr-daemon", "frr-cli", "frr-tui", "f
 [[layer]]
 name = "proof"
 crates = ["frr-harness", "frr-bench"]
+
+[[rule]]
+name = "ban/core-domain"
+kind = "forbid-edge"
+from = ["frr-core"]
+to = ["frr-*"]
+note = "The shared type root has no domain dependencies, even within foundation or behind an inactive feature."
 
 [[rule]]
 name = "ban/generated-topology-adapters"

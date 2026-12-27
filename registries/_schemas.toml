@@ -77,12 +77,13 @@ type = "rows"
 absent_ok = true
 id = "name"
 required = { name = "string", crates = "string-array" }
+optional = { modules = "string-array" }
 [registry.section.rule]
 type = "rows"
 absent_ok = true
 id = "name"
 required = { name = "string", kind = "string" }
-optional = { from = "string-array", from_layers = "string-array", to = "string-array", to_layers = "string-array", lane = "string", scope = "string", sources = "string-array", kill = "string", lift_gate = "string", note = "string" }
+optional = { from = "string-array", from_layers = "string-array", to = "string-array", to_layers = "string-array", solver_features = "string-array", lane = "string", scope = "string", sources = "string-array", kill = "string", lift_gate = "string", note = "string" }
 
 [[registry]]
 name = "determinism"

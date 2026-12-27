@@ -272,6 +272,9 @@ pub struct RuleFile {
 pub struct LayerRow {
     pub name: String,
     pub crates: Vec<String>,
+    /// Shared module homes, qualified by the owning package.
+    #[serde(default)]
+    pub modules: Vec<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -330,7 +333,23 @@ type Layers = BTreeMap<String, (usize, String)>;
 
 fn layers(file: &RuleFile) -> Result<Layers, String> {
     let mut out = Layers::new();
+    let mut homes = BTreeSet::new();
     for (i, l) in file.layer.iter().enumerate() {
+        for home in &l.modules {
+            let Some((owner, path)) = home.split_once("::") else {
+                return Err(format!("module {home} has no owning crate"));
+            };
+            if !l.crates.iter().any(|name| name == owner)
+                || path
+                    .split("::")
+                    .any(|part| syn::parse_str::<syn::Ident>(part).is_err())
+            {
+                return Err(format!("invalid module {home} in layer {}", l.name));
+            }
+            if !homes.insert(home) {
+                return Err(format!("duplicate module home {home}"));
+            }
+        }
         for c in &l.crates {
             if out.insert(c.clone(), (i, l.name.clone())).is_some() {
                 return Err(format!("crate {c} is in two layers"));
@@ -3189,6 +3208,7 @@ mod tests {
             layer: vec![LayerRow {
                 name: "shell".into(),
                 crates: vec!["frr-runtime".into()],
+                modules: vec![],
             }],
             rule: vec![],
         };

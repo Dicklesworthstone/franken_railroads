@@ -443,6 +443,31 @@ fn registry_w0_files_checked() {
     let inv = &r.files["registries/archive/week0_inventory.toml"];
     assert_eq!(inv.0, "week0-inventory");
     assert!(inv.1 > 6000, "{inv:?}");
+
+    // A valid solver feature list passed above. A scalar must still fail
+    // registry-check, independently of check-deps' own deserializer.
+    let rules = "registries/closure_rules.toml";
+    edit(&ws, rules, |s| {
+        s.lines()
+            .map(|line| {
+                if line.starts_with("solver_features = ") {
+                    r#"solver_features = "solve""#
+                } else {
+                    line
+                }
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+            + "\n"
+    });
+    let bad = reg_run(&ws);
+    assert!(
+        bad.violations
+            .iter()
+            .any(|v| v.path == rules && v.detail.contains("solver_features")),
+        "{:?}",
+        bad.violations
+    );
 }
 
 /// Case 12: `registry-check docs/delivery` writes the bytes the pre-bead
@@ -488,6 +513,56 @@ fn ledger_mode_untouched() {
             "{name}: stdout changed"
         );
     }
+}
+
+/// Registration accepts the exact field types the dependency checker reads.
+/// Keep schema errors distinct from well-typed but invalid rule semantics.
+#[test]
+fn closure_rule_schema_and_homes() {
+    use xtask::deps;
+    let path = root().join("registries/closure_rules.toml");
+    let rules = deps::load_rules(&path).unwrap();
+    assert!(deps::rules(&rules).is_ok());
+    for bad in [
+        "frr-core::service",
+        "frr-yard::service",
+        "service",
+        "frr-core::",
+    ] {
+        let mut invalid = rules.clone();
+        invalid
+            .layer
+            .iter_mut()
+            .find(|l| l.name == "foundation")
+            .unwrap()
+            .modules
+            .push(bad.into());
+        assert!(
+            matches!(deps::rules(&invalid), Err(msg) if msg.contains("module") && msg.contains(bad))
+        );
+    }
+    let mut invalid = rules.clone();
+    let purity = invalid
+        .rule
+        .iter_mut()
+        .find(|r| r.kind == "kernel-closure")
+        .unwrap();
+    purity.solver_features.retain(|f| f != "suite-solvers");
+    assert!(matches!(deps::rules(&invalid), Err(msg) if msg.contains("missing protected root")));
+    let mut invalid = rules;
+    invalid
+        .rule
+        .iter_mut()
+        .find(|r| r.name == "ban/core-domain")
+        .unwrap()
+        .solver_features
+        .push("solve".into());
+    assert!(
+        matches!(deps::rules(&invalid), Err(msg) if msg.contains("solver_features requires kernel-closure"))
+    );
+    eprintln!(
+        "duplicate, misplaced and malformed module homes and invalid solver feature rules refused"
+    );
 }
 
 /// Case 13.
