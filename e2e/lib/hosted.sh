@@ -256,6 +256,20 @@ hosted_expected_failure() {
       jq -e '.first_mismatch == "candidate" and .candidate.ok == false and
         .enrolled > 0 and .executed == .enrolled and .failed == [] and .false_successes == 0 and
         (if .checks then (.checks | del(.candidate) | all) else .immutable end)' "$dir/$step.json" ;;
+    m1_kernel_closure:rule_disabled)
+      jq -e '
+        (.records[-1] | .bead == "BD-0095.3" and .denominator == 6 and
+          .passed == 1 and .unexecuted == 4) and
+        ([.records[] | select(.tag == "artifact_step" and .verdict != "unexecuted")
+          | [.step,.verdict,.child_exit]] ==
+            [["clean-tree","pass",0],["planted-tree-1","fail",0]])' "$dir/validate_log.json" &&
+      jq -e '
+        .check == "check-deps" and .fixture == "id57/reverse" and
+        .violations == 0 and .details == [] and .ineligible == 0 and
+        (.rules | index("Pure checker profile and kernel closure") == null) and
+        (.closures | length == 1) and
+        (.closures[0] | .root == "plan" and .eligible and .evidence == "captured" and
+          any(.packages[]; startswith("frr-kernel@")))' "$dir/$step.json" ;;
     m1_ballast_battery:lost_obligation)
       jq -e '.passed == false and .lost_obligations > 0 and .orphan_publications == 0 and
         .fence_violations == 0' "$dir/restart.json" ;;
