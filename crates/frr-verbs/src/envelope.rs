@@ -290,6 +290,48 @@ impl<T> Envelope<T> {
     }
 }
 
+impl<Q: frr_claim::CanonicalQuantity> Envelope<&frr_claim::Claim<Q>> {
+    /// Render a proposed Claim document at the recipient's current cut.
+    /// Check delivery before inspecting the proposed slots. Neither the
+    /// canonical body nor a caller-supplied JSON callback crosses this path.
+    pub fn to_claim_ndjson_line(
+        &self,
+        at: &frr_claim::ClaimUse,
+        evidence: &dyn frr_claim::EvidenceRead,
+        shown: frr_claim::nl::Display<'_>,
+    ) -> Result<String, Box<frr_core::refusal::Refusal>> {
+        use frr_claim::nl::{NlRule, code_of};
+        let delivered = frr_claim::recipient::project(self.data, at, evidence)?;
+        let invalid = || {
+            frr_claim::claim::registered_refusal_by_code(
+                code_of(NlRule::Render).expect("registered renderer gate"),
+                "Claim envelope does not match the recipient projection",
+                "KILL-EPI-3",
+            )
+        };
+        let observed = shown.observed_at;
+        let document = shown.checked(self.data, Some(&delivered.assessment))?;
+        if observed != Some(delivered.observed_at)
+            || (self.reality != Reality::NoClaim
+                && self.reality != frr_claim::reality_of(&[self.data.id()], None, at, evidence))
+        {
+            return Err(invalid());
+        }
+        // A withheld result must not reappear in an omitted count,
+        // diagnostic or suggested repair outside the checked document.
+        if delivered.features.availability() == frr_claim::Availability::Redacted
+            && (!self.budget.omitted.is_empty()
+                || !self.warnings.is_empty()
+                || !self.next_actions.is_empty()
+                || self.page.next_cursor.is_some())
+        {
+            return Err(invalid());
+        }
+        let data = serde_json::to_value(document).map_err(|_| invalid())?;
+        Ok(self.to_ndjson_line(|_| data))
+    }
+}
+
 fn json_of<S: serde::Serialize>(value: &S) -> Value {
     serde_json::to_value(value).expect("frr-core id types serialize infallibly")
 }

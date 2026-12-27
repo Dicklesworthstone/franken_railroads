@@ -3,6 +3,11 @@
 //! mutants (`mut-exit-notrun-as-met`, `mut-exit-join-ignore-run-root`,
 //! `mut-exit-decision-overwrite`).
 
+#[path = "../../frr-claim/tests/common/mod.rs"]
+pub mod common;
+#[path = "../../frr-claim/tests/support/renderer.rs"]
+pub mod renderer;
+
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -109,6 +114,7 @@ struct ReceiptOpts<'a> {
     promo_lines: &'a str,
     extra_top: &'a str,
     evidence_rel: &'a str,
+    evidence_body: Option<&'a str>,
     create_evidence: bool,
 }
 
@@ -118,7 +124,9 @@ fn add_receipt(base: &Path, o: &ReceiptOpts<'_>) -> String {
     } else {
         o.evidence_rel.to_owned()
     };
-    let ev_sha = if o.create_evidence {
+    let ev_sha = if let Some(body) = o.evidence_body {
+        write_indexed(base, &ev_rel, body)
+    } else if o.create_evidence {
         write_indexed(base, &ev_rel, &format!("{{\"check\":\"{}\"}}\n", o.check))
     } else {
         format!("sha256:{}", "9".repeat(64))
@@ -1090,6 +1098,101 @@ fn exit_wrong_producer_build() {
             .iter()
             .any(|s| s.contains("aaaaaaaaaaaaaaaa"))
     );
+}
+
+/// PO-EPI-5, BD-0320 consumer. GateReceipt has an evidence reference
+/// and rational measurements. It has no inline Claim renderer. Exercise
+/// the reader on both slots without promoting an opaque link to proof.
+#[test]
+fn claim_evidence_is_not_a_receipt_measurement() {
+    use frr_claim::{Availability, ClaimValue, recipient};
+    use renderer::Sample;
+
+    let samples = [
+        Sample::issue(40, ClaimValue::Exact(42), Availability::Current),
+        Sample::issue(41, ClaimValue::Exact(42), Availability::Stale),
+        Sample::issue(42, ClaimValue::StateOnly, Availability::Redacted),
+        Sample::refused(43),
+    ];
+    for sample in &samples {
+        let delivered =
+            recipient::project(&sample.claim, &sample.request, &sample.evidence).unwrap();
+        let document = sample
+            .display()
+            .checked(&sample.claim, Some(&delivered.assessment))
+            .unwrap();
+        let evidence = serde_json::to_string(&document).unwrap();
+        for inline in [false, true] {
+            let dir = fresh_ledger("claim-evidence");
+            add_key_file(&dir, "GATE-DF-1", &[("key-a", "BD-1001")], &[]);
+            let link = "receipts/BD-1001/2026-12-03-key-a.json";
+            let extra = if inline {
+                format!(
+                    "\n[[measured]]\nname = \"claim\"\nvalue = {}",
+                    toml::Value::String(evidence.clone())
+                )
+            } else {
+                String::new()
+            };
+            let path = add_receipt(
+                &dir,
+                &ReceiptOpts {
+                    gate: "GATE-DF-1",
+                    check: "key-a",
+                    date: "2026-12-03",
+                    filer: "BD-1001",
+                    extra_top: &extra,
+                    evidence_rel: link,
+                    evidence_body: Some(&evidence),
+                    ..Default::default()
+                },
+            );
+            add_use(
+                &dir,
+                "M0-exit",
+                "GATE-DF-1",
+                r#"consumer = "M0-exit"
+gate = "GATE-DF-1"
+spec_revision = "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+trigger = "M0"
+required_keys = ["key-a"]
+rule = "all-of"
+permitted_dispositions = ["Pass"]
+fallback_witness = ""
+filer = "BD-1001"
+[scope_selector]
+Profile = "core/reference""#,
+            );
+            let report = evaluate_milestone("M0", &dir, None).unwrap();
+            let [decision] = report.uses.as_slice() else {
+                panic!("{report:?}")
+            };
+            eprintln!(
+                "Claim {:?} inline={inline}, {:?}",
+                sample.claim.id(),
+                report.verdict
+            );
+            assert_eq!(decision.met, !inline);
+            if inline {
+                let [defect] = decision.receipt_defects.as_slice() else {
+                    panic!("{decision:?}")
+                };
+                assert_eq!(defect.receipt_path, path);
+                assert_eq!(defect.filer.as_deref(), Some("BD-1001"));
+                assert_eq!(defect.defect, ReceiptDefectKind::ParseFailed);
+                assert_eq!(report.verdict, ExitVerdict::Unmet);
+            } else {
+                assert!(decision.receipt_defects.is_empty());
+                assert_eq!(report.verdict, ExitVerdict::Met);
+            }
+            assert_eq!(fs::read_to_string(dir.join(link)).unwrap(), evidence);
+            let saved: serde_json::Value = serde_json::from_str(&evidence).unwrap();
+            assert_eq!(saved["claim"], serde_json::json!(sample.claim.id()));
+            assert_eq!(saved["scope"], serde_json::json!(sample.claim.scope()));
+            assert_eq!(saved["features"], serde_json::json!(delivered.features));
+            assert!(serde_json::from_value::<frr_harness::exit::Measured>(saved).is_err());
+        }
+    }
 }
 
 /// Test 15: well-formed receipt by bead A satisfies the use while four defective
