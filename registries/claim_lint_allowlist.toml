@@ -6,7 +6,7 @@
 # location: `path#anchor`, compared byte for byte (no prefix or glob match). Anchors, as the CI driver
 # (`frr-harness claim-lint scan`) computes them:
 #   TOML      `<table>.<key>=<value>` of the nearest preceding `code`/`name`/`id`/`marker`/`key` line
-#   JSON      the document's `$id`
+#   JSON      `$id` or `sha256:<hex>:L<line>` for receipts with no ID or a reserved `sha256:` ID
 #   Markdown  the first cell of a table row, else the nearest heading's slug
 # `case` is `a_partner` (partner records, after M-P admission; check_kind `reconciliation` with a verified
 # partner binding) or `b_bookkeeping` (check_kind `integrity`). A row whose resolved kind does not match
@@ -70,4 +70,16 @@ check_kind = "integrity"
 case = "b_bookkeeping"
 context = "econ.reconcile envelope schema (generated from the verb registry)"
 location = "schemas/envelope/frr.econ.reconcile.v1.json#frr.econ.reconcile/1"
+check_kind = "integrity"
+
+[[row]]
+case = "b_bookkeeping"
+context = "BD-0023.1 case 3 (2026-12-25), an Integrity test recording the refusal to label a public score as partner evidence"
+location = "docs/delivery/receipts/BD-0023.1/2026-12-25-po_epi_05.json#sha256:72ff40e1d1059aa1cdb41aa2df68b04eccdc5607a7ccb6d2cdd6fe397f046290:L202"
+check_kind = "integrity"
+
+[[row]]
+case = "b_bookkeeping"
+context = "BD-0023.1 case 3 (2026-12-26), an Integrity test recording the refusal to label a public score as partner evidence"
+location = "docs/delivery/receipts/BD-0023.1/2026-12-26-po_epi_05.json#sha256:7902c69e9fef57f4c4cc65f11e6d998de3be4aeb74b77f235344d9f3ec891a8b:L202"
 check_kind = "integrity"

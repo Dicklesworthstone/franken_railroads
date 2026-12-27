@@ -83,3 +83,62 @@ check_kind = "integrity"
     .unwrap();
     assert_eq!(scan(&repo, 2), plain);
 }
+
+#[test]
+fn receipt_integrity_wording_is_bound_to_one_line_and_revision() {
+    let repo = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join(format!("claim-lint-immutable-{}", std::process::id()));
+    let path = "docs/delivery/receipts/negative.json";
+    let receipt = repo.join(path);
+    fs::create_dir_all(receipt.parent().unwrap()).unwrap();
+    fs::create_dir_all(repo.join("registries")).unwrap();
+    let control = "{\n\"expected\":\"reject partner reconciliation for a public score\"\n}\n";
+    let sha = frr_harness::criteria::sha256_hex(control.as_bytes());
+    let anchor = format!("sha256:{sha}:L2");
+    let allow = repo.join("registries/claim_lint_allowlist.toml");
+    let entry = format!(
+        r#"[[row]]
+case = "b_bookkeeping"
+context = "Integrity test of the public score refusal"
+location = "{path}#{anchor}"
+check_kind = "integrity"
+"#
+    );
+    fs::write(&allow, &entry).unwrap();
+    fs::write(&receipt, control).unwrap();
+    let report = scan(&repo, 0);
+    assert_eq!(report["occurrences"], 1);
+    assert_eq!(report["unused_rows"], serde_json::json!([]));
+
+    fs::write(&allow, entry.replace(":L2", ":L1")).unwrap();
+    let wrong_line = scan(&repo, 2);
+    assert_eq!(
+        wrong_line["details"][0]["location"],
+        format!("{path}#{anchor}")
+    );
+    fs::write(&allow, &entry).unwrap();
+    for (plant, count) in [
+        (control.replace("reject", "claim"), 1),
+        (control.replace("\n}", ",\n\"result\":\"reconciled\"\n}"), 2),
+        (
+            format!("{{\"$id\":\"{anchor}\",\n\"result\":\"reconcil\\u0065d\"}}"),
+            1,
+        ),
+    ] {
+        fs::write(&receipt, plant).unwrap();
+        let report = scan(&repo, 2);
+        assert_eq!(report["findings"], count);
+        assert_eq!(
+            report["unused_rows"],
+            serde_json::json!([format!("{path}#{anchor}")])
+        );
+    }
+    fs::write(&receipt, control).unwrap();
+    fs::write(receipt.with_file_name("copy.json"), control).unwrap();
+    let copy = scan(&repo, 2);
+    assert_eq!(copy["findings"], 1);
+    assert_eq!(
+        copy["details"][0]["location"],
+        format!("docs/delivery/receipts/copy.json#{anchor}")
+    );
+}

@@ -124,12 +124,25 @@ pub fn occurrences(path: &str, text: &str) -> Vec<(String, String)> {
             .ok()
             .and_then(|v| v["$id"].as_str().map(str::to_owned))
             .unwrap_or_default();
-        for line in text
-            .lines()
-            .map(json_wording)
-            .filter(|l| !reconcile_stems(l).is_empty())
-        {
-            out.push((format!("{path}#{id}"), line.into_owned()));
+        // CV-7 receipts usually have no $id. A bare fragment would allow
+        // every line, including new wording, at that path. Bind each use to
+        // the indexed bytes and its physical line. Reserve this namespace
+        // so an input $id cannot impersonate an earlier filing.
+        let by_content = path.starts_with("docs/delivery/receipts/")
+            && (id.is_empty() || id.starts_with("sha256:"));
+        let mut digest = None;
+        for (index, line) in text.lines().map(json_wording).enumerate() {
+            if reconcile_stems(&line).is_empty() {
+                continue;
+            }
+            let location = if by_content {
+                let sha =
+                    digest.get_or_insert_with(|| crate::criteria::sha256_hex(text.as_bytes()));
+                format!("{path}#sha256:{sha}:L{}", index + 1)
+            } else {
+                format!("{path}#{id}")
+            };
+            out.push((location, line.into_owned()));
         }
         return out;
     }

@@ -18,7 +18,9 @@ allowlist row names that use. The allowlist is `registries/claim_lint_allowlist.
   (BD-0021.2 test 16). The CI driver computes anchors as follows:
   - TOML: the nearest preceding `code`, `name`, `id`, `marker` or `key` line, written
     `<table>.<key>=<value>`.
-  - JSON: the document's `$id`.
+  - JSON uses the document's `$id`. A receipt without an ID uses `sha256:<hex>:L<line>`,
+    binding the exact file bytes and one physical line, counted from one. The `sha256:` prefix
+    is reserved. A receipt that supplies an ID with this prefix also uses the computed anchor.
   - Markdown: the first cell of a table row, else the slug of the nearest heading.
 - **`check_kind`** is `integrity` for case (b), meaning an engineering Integrity check with no claim
   type. For case (a) it is `reconciliation`, which also needs a verified partner binding: the execution
@@ -47,7 +49,12 @@ ID-40's rule is about labels on Claims, not about naming the type.
 
 At M0 the rows cover every use the scan finds. All are case (b): RC-314 "reconcile by key"
 (receipt-based recovery) and `econ.reconcile`, the §29 receipt-reconciliation path behind GATE-ECON-2.
-The plan lists other ID-40 case (b) contexts whose text does not exist yet:
+The two BD-0023.1 case 3 expectations record the result the engineering check requires when a
+public score is offered as partner evidence. They describe a mandatory refusal. Each row covers
+only the expectation on line 202 of one immutable receipt. An added outcome or a new filing
+needs its own review.
+
+The plan also lists ID-40 case (b) contexts whose text does not exist yet.
 
 - FA settlement;
 - cash projection versus truth cash;
