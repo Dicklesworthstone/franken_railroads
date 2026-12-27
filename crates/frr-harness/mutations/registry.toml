@@ -111,6 +111,20 @@ kills = ["runner_exit_one_rejected"]
 bead = "BD-0049"
 
 [[mutant]]
+id = "mut-ci-skip-as-green"
+package = "xtask"
+test = "gate_epi_7"
+kills = ["skipped_is_not_green"]
+bead = "BDX-0019"
+
+[[mutant]]
+id = "mut-ci-one-lane-ok"
+package = "xtask"
+test = "gate_epi_7"
+kills = ["one_lane_only_fails"]
+bead = "BDX-0019"
+
+[[mutant]]
 id = "mut-adm-prefix-capability"
 package = "xtask"
 test = "consumer_admissions"

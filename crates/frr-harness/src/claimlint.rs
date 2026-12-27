@@ -43,33 +43,61 @@ const SCAN_FILES: [&str; 4] = [
     "docs/refusals_exit_table.md",
 ];
 
-/// The files the scan covers, sorted.
+/// Best-effort listing for partial checkouts. Verification always uses the
+/// fallible walk below, never a partial result.
 pub fn scan_scope(repo: &Path) -> Vec<String> {
-    let mut out: Vec<String> = SCAN_FILES
-        .iter()
-        .filter(|f| repo.join(f).is_file())
-        .map(|f| (*f).to_owned())
-        .collect();
-    for (dir, ext) in SCAN_DIRS {
-        walk(repo, &repo.join(dir), ext, &mut out);
-    }
-    out.sort();
-    out
+    let mut paths = Vec::new();
+    let _ = collect_paths(repo, false, &mut paths);
+    paths.sort();
+    paths
 }
 
-fn walk(repo: &Path, dir: &Path, ext: &str, out: &mut Vec<String>) {
-    let Ok(rd) = fs::read_dir(dir) else { return };
-    let mut entries: Vec<PathBuf> = rd.flatten().map(|e| e.path()).collect();
-    entries.sort();
-    for p in entries {
-        if p.is_dir() {
-            walk(repo, &p, ext, out);
-        } else if p.extension().and_then(|e| e.to_str()) == Some(ext)
-            && let Ok(rel) = p.strip_prefix(repo)
-        {
-            out.push(rel.to_string_lossy().replace('\\', "/"));
+fn collect_paths(repo: &Path, required: bool, out: &mut Vec<String>) -> Result<(), String> {
+    for file in SCAN_FILES {
+        let path = repo.join(file);
+        if !required && !path.exists() {
+            continue;
+        }
+        if path.is_symlink() || !path.is_file() {
+            return Err(format!("not a regular lint input: {file}"));
+        }
+        out.push(file.to_owned());
+    }
+    for (dir, ext) in SCAN_DIRS {
+        if required || repo.join(dir).exists() {
+            walk(repo, &repo.join(dir), ext, out)?;
         }
     }
+    Ok(())
+}
+
+fn walk(repo: &Path, dir: &Path, ext: &str, out: &mut Vec<String>) -> Result<(), String> {
+    let failure = |err| format!("{}: {err}", dir.display());
+    if dir.is_symlink() {
+        return Err(format!("linked lint directory: {}", dir.display()));
+    }
+    for entry in fs::read_dir(dir).map_err(failure)? {
+        let entry = entry.map_err(failure)?;
+        let p = entry.path();
+        let kind = entry.file_type().map_err(failure)?;
+        if kind.is_symlink() {
+            return Err(format!("linked lint input: {}", p.display()));
+        }
+        if kind.is_dir() {
+            walk(repo, &p, ext, out)?;
+        } else if p.extension().and_then(|e| e.to_str()) == Some(ext) {
+            if !kind.is_file() {
+                return Err(format!("not a regular lint input: {}", p.display()));
+            }
+            let rel = p.strip_prefix(repo).map_err(|e| e.to_string())?;
+            out.push(
+                rel.to_str()
+                    .ok_or("non-UTF-8 lint path")?
+                    .replace('\\', "/"),
+            );
+        }
+    }
+    Ok(())
 }
 
 fn slug(heading: &str) -> String {
@@ -217,8 +245,14 @@ pub fn load_allowlist(repo: &Path) -> Result<(Allowlist, String), String> {
 
 /// Lint every occurrence in the scan scope.
 pub fn scan(repo: &Path) -> Result<ScanReport, String> {
+    scan_inputs(repo, false)
+}
+
+fn scan_inputs(repo: &Path, required: bool) -> Result<ScanReport, String> {
     let (allow, digest) = load_allowlist(repo)?;
-    let files = scan_scope(repo);
+    let mut files = Vec::new();
+    collect_paths(repo, required, &mut files)?;
+    files.sort();
     let (mut occ, mut findings) = (0, Vec::new());
     let mut covered = std::collections::BTreeSet::new();
     for f in &files {
@@ -352,7 +386,40 @@ fn case_report(id: &str, findings: &[LintFinding]) -> Value {
     })
 }
 
+/// Run the existing integrity case with its live inventory and potency controls.
+/// A missing root is an incomplete checkout, never a smaller clean scan.
+fn required(repo: &Path) -> Result<Value, String> {
+    use crate::criteria::{CLAIM_LINT_CRITERION_KEY, CRITERIA_REL_PATH, CriterionInventory};
+    let inventory = CriterionInventory::load_from_path(&repo.join(CRITERIA_REL_PATH))
+        .map_err(|e| e.to_string())?;
+    if !crate::week1::claim_lint_live(&inventory) {
+        return Err(format!(
+            "{CLAIM_LINT_CRITERION_KEY} is not registered as a present check"
+        ));
+    }
+    let mut report = scan_inputs(repo, true)?.to_json();
+    let bytes = fs::read(repo.join("fixtures/claim_lint/cases.json")).map_err(|e| e.to_string())?;
+    let bundle: Value = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
+    let mut controls = Vec::new();
+    for case in bundle["cases"].as_array().ok_or("missing lint controls")? {
+        let id = case["id"].as_str().ok_or("missing lint control id")?;
+        let result = case_report(id, &run_case(case)?);
+        let expect = case["expect"]
+            .as_object()
+            .ok_or("missing expected finding")?;
+        if expect.is_empty() || expect.iter().any(|(k, v)| result[k] != *v) {
+            return Err(format!("claim-lint control {id} failed: {result}"));
+        }
+        controls.push(id);
+    }
+    report["criterion"] = json!(CLAIM_LINT_CRITERION_KEY);
+    report["controls"] = json!(controls);
+    report["manifest_sha256"] = json!(crate::criteria::sha256_hex(&bytes));
+    Ok(report)
+}
+
 const CLI_HELP: &str = "\
+frr-harness claim-lint required                         verify the live GATE-EPI-7 case and controls
 frr-harness claim-lint scan [--repo DIR] [--out FILE]   lint the repository (exit 0 clean, 2 findings, 3 fault)
 frr-harness claim-lint case <bundle.json> <case-id> --out FILE
 frr-harness claim-lint manifest <bundle.json> --out FILE
@@ -377,6 +444,14 @@ fn write_out(out: Option<String>, v: &Value) -> Result<String, String> {
 pub fn run_cli_args(args: &[String]) -> (i32, String, String) {
     let fault = |m: String| (3, String::new(), format!("[frr-harness] claim-lint: {m}\n"));
     match args.first().map(String::as_str) {
+        Some("required") if args.len() == 1 => match required(Path::new(".")) {
+            Ok(v) => (
+                if v["findings"] == 0 { 0 } else { 2 },
+                format!("{v}\n"),
+                String::new(),
+            ),
+            Err(e) => fault(e),
+        },
         Some("scan") => {
             let repo = PathBuf::from(flag(args, "--repo").unwrap_or_else(|| ".".into()));
             match scan(&repo) {

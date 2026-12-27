@@ -142,3 +142,125 @@ check_kind = "integrity"
         format!("docs/delivery/receipts/copy.json#{anchor}")
     );
 }
+
+// BDX-0019. A clean-room copy of the actual inputs lets us exercise the
+// mandatory command without putting a public mislabel in the repository.
+fn gate_repo(tag: &str) -> std::path::PathBuf {
+    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let repo = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join(format!("gate-lint-{tag}-{}", std::process::id()));
+    fs::create_dir(&repo).unwrap();
+    for file in [
+        "registries/refusals.toml",
+        "registries/verbs.toml",
+        "registries/claim_lint_allowlist.toml",
+        "docs/refusals.md",
+        "docs/refusals_exit_table.md",
+        "fixtures/claim_lint/cases.json",
+        "crates/frr-harness/data/criteria.toml",
+    ] {
+        let target = repo.join(file);
+        fs::create_dir_all(target.parent().unwrap()).unwrap();
+        fs::copy(src.join(file), target).unwrap();
+    }
+    for sub in ["docs/delivery/receipts", "docs/delivery/gates", "schemas"] {
+        fs::create_dir_all(repo.join(sub)).unwrap();
+    }
+    repo
+}
+
+fn required(repo: &Path, code: i32) -> Value {
+    let child = Command::new(env!("CARGO_BIN_EXE_frr-harness"))
+        .args(["claim-lint", "required"])
+        .current_dir(repo)
+        .output()
+        .unwrap();
+    eprintln!(
+        "required exit {:?}: {}\n{}",
+        child.status,
+        String::from_utf8_lossy(&child.stdout),
+        String::from_utf8_lossy(&child.stderr)
+    );
+    assert_eq!(child.status.code(), Some(code));
+    if code == 3 {
+        assert!(child.stdout.is_empty());
+        return Value::String(String::from_utf8(child.stderr).unwrap());
+    }
+    serde_json::from_slice(&child.stdout).unwrap()
+}
+
+fn gate_case(id: &str) -> Value {
+    let bundle: Value =
+        serde_json::from_str(include_str!("../../../fixtures/claim_lint/cases.json")).unwrap();
+    let case = bundle["cases"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["id"] == id)
+        .unwrap();
+    let actual = serde_json::to_value(frr_harness::claimlint::run_case(case).unwrap()).unwrap();
+    eprintln!("BD-0021.2 {id}: {actual}");
+    actual
+}
+
+#[test]
+fn planted_mislabel_blocks() {
+    let repo = gate_repo("mislabel");
+    let control = required(&repo, 0);
+    assert_eq!(control["criterion"], "M0.standing.GATE-EPI-7");
+    assert_eq!(control["controls"].as_array().unwrap().len(), 8);
+    assert_eq!(control["findings"], 0);
+    fs::write(
+        repo.join("docs/delivery/receipts/holdout.json"),
+        r#"{"$id":"h1","claim":"holdout reconciled within 3%"}"#,
+    )
+    .unwrap();
+    let plant = required(&repo, 2);
+    assert_eq!(plant["findings"], 1);
+    assert_eq!(
+        plant["details"][0]["location"],
+        "docs/delivery/receipts/holdout.json#h1"
+    );
+    let cases = gate_case("case2");
+    assert_eq!(cases.as_array().unwrap().len(), 1);
+    assert_eq!(cases[0]["relabel"], "validated (scoped)");
+    let registry = repo.join("crates/frr-harness/data/criteria.toml");
+    let text = fs::read_to_string(&registry).unwrap();
+    fs::write(
+        registry,
+        text.replace("check = \"claim_lint\"", "check = \"absent\""),
+    )
+    .unwrap();
+    let fault = required(&repo, 3);
+    assert!(fault.as_str().unwrap().contains("GATE-EPI-7"));
+}
+
+#[cfg(unix)]
+#[test]
+fn incomplete_scan_cannot_go_green() {
+    let repo = gate_repo("walk");
+    let nested = repo.join("docs/delivery/receipts/nested");
+    fs::create_dir(&nested).unwrap();
+    fs::write(nested.join("control.json"), "{}").unwrap();
+    assert_eq!(required(&repo, 0)["files_scanned"], 5);
+    std::os::unix::fs::symlink("missing-receipt", nested.join("broken.json")).unwrap();
+    assert!(required(&repo, 3).as_str().unwrap().contains("broken.json"));
+}
+
+#[test]
+fn bookkeeping_control_passes() {
+    assert_eq!(gate_case("case3"), serde_json::json!([]));
+}
+
+#[test]
+fn receipt_resolution_fixtures_fail() {
+    for (case, rule) in [
+        ("case1", "claim_type"),
+        ("case6", "receipt_resolution"),
+        ("case7", "receipt_resolution"),
+    ] {
+        let errors = gate_case(case);
+        assert_eq!(errors.as_array().unwrap().len(), 1, "{case}");
+        assert_eq!(errors[0]["rule"], rule, "{case}");
+    }
+}
