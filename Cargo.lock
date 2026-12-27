@@ -787,6 +787,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "frr-daemon"
+version = "0.1.0"
+dependencies = [
+ "asupersync",
+ "frr-core",
+ "frr-runtime",
+ "frr-verbs",
+ "serde_json",
+]
+
+[[package]]
 name = "frr-degrade"
 version = "0.1.0"
 dependencies = [

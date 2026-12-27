@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["xtask", "crates/frr-archive", "crates/frr-assets", "crates/frr-authz", "crates/frr-core", "crates/frr-claim", "crates/frr-store", "crates/frr-crew", "crates/frr-degrade", "crates/frr-econ", "crates/frr-kernel", "crates/frr-ledger", "crates/frr-net-schema", "crates/frr-net", "crates/frr-gen", "crates/frr-plan", "crates/frr-plan-solve", "crates/frr-runtime", "crates/frr-harness", "crates/frr-verbs", "crates/frr-bench", "crates/frr-cli", "crates/frr-src", "crates/frr-ingest", "crates/frr-regime", "crates/frr-yard"]
+members = ["xtask", "crates/frr-archive", "crates/frr-assets", "crates/frr-authz", "crates/frr-core", "crates/frr-claim", "crates/frr-store", "crates/frr-crew", "crates/frr-degrade", "crates/frr-econ", "crates/frr-kernel", "crates/frr-ledger", "crates/frr-net-schema", "crates/frr-net", "crates/frr-gen", "crates/frr-plan", "crates/frr-plan-solve", "crates/frr-runtime", "crates/frr-harness", "crates/frr-verbs", "crates/frr-bench", "crates/frr-cli", "crates/frr-src", "crates/frr-ingest", "crates/frr-regime", "crates/frr-yard", "crates/frr-daemon"]
 
 [workspace.package]
 edition = "2024"
@@ -24,6 +24,7 @@ frr-authz = { path = "crates/frr-authz" }
 frr-claim = { path = "crates/frr-claim" }
 frr-core = { path = "crates/frr-core" }
 frr-crew = { path = "crates/frr-crew" }
+frr-daemon = { path = "crates/frr-daemon" }
 frr-econ = { path = "crates/frr-econ" }
 frr-gen = { path = "crates/frr-gen" }
 frr-harness = { path = "crates/frr-harness" }
