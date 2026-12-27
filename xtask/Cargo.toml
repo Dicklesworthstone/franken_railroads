@@ -34,6 +34,8 @@ syn.workspace = true
 toml.workspace = true
 
 [features]
+# BD-0095.3 e2e negative control. Only affects generated ID-57 fixtures.
+plant-kernel-closure-off = []
 # BD-0028. Check the live source against the reviewed declaration digests.
 mut-adr-digest-from-table = []
 mut-additive-allow-rename = []

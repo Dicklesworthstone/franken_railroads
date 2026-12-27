@@ -608,6 +608,7 @@ fn list_problems(list: &List) -> Vec<String> {
                 | "licence-positions"
                 | "policy-matrix"
                 | "generated-topology"
+                | "plan-constraints"
                 | "movement-truth"
                 | "lic-enforcement",
             ) => {
@@ -684,6 +685,9 @@ fn family_rows(repo: &Path, rel: &str, validator: &str) -> Result<usize, String>
                 &read("crates/frr-gen/cards/profile-sl1-v1.toml")?,
                 &bytes,
             )
+        }
+        ("plan-constraints", "registries/plan_constraints.toml") => {
+            return frr_plan::check::validate_constraints(&text);
         }
         ("movement-truth", "registries/movement_truth.toml") => frr_gen::tyc5::validate_registry(
             &text,
@@ -847,12 +851,12 @@ pub fn run_with_as_of(opt: &Options, as_of: Option<&str>) -> Result<Report, (u8,
                         crate::verbs::check_policy_matrix(&repo, rel, &mut cx.out)
                     }
                     Some("lic-enforcement") => crate::lic::check(&repo, rel, &mut cx.out),
-                    Some(validator @ ("generated-topology" | "movement-truth")) => {
-                        family_rows(&repo, rel, validator).unwrap_or_else(|e| {
-                            cx.v("registry/schema", rel, e);
-                            0
-                        })
-                    }
+                    Some(
+                        validator @ ("generated-topology" | "movement-truth" | "plan-constraints"),
+                    ) => family_rows(&repo, rel, validator).unwrap_or_else(|e| {
+                        cx.v("registry/schema", rel, e);
+                        0
+                    }),
                     _ => check_declared(&mut cx, &repo, rel, reg),
                 };
                 report.files.insert(rel.clone(), (reg.name.clone(), rows));

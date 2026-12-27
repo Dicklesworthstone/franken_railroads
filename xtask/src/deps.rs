@@ -43,6 +43,7 @@ use sha2::{Digest, Sha256};
 
 mod draw_key;
 mod movement;
+mod pure;
 pub use draw_key::check_draw_key;
 pub use movement::check_movement_conduit;
 
@@ -295,6 +296,9 @@ pub struct RuleRow {
     /// `fsim-ban`: package-source substrings that identify the banned repository.
     #[serde(default)]
     pub sources: Vec<String>,
+    /// Features reserved for solvers in the selected target closure.
+    #[serde(default)]
+    pub solver_features: Vec<String>,
     /// `fsim-ban`: the kill the failure names.
     #[serde(default)]
     pub kill: String,
@@ -387,6 +391,14 @@ fn path_to<'a>(
     start: &'a PackageId,
     to: &Matcher,
 ) -> Option<Vec<&'a PackageId>> {
+    path_matching(adj, start, |m| to.hit(c.name(m)))
+}
+
+fn path_matching<'a>(
+    adj: &BTreeMap<&'a PackageId, Vec<&'a PackageId>>,
+    start: &'a PackageId,
+    hit: impl Fn(&PackageId) -> bool,
+) -> Option<Vec<&'a PackageId>> {
     let mut parent: BTreeMap<&PackageId, &PackageId> = BTreeMap::new();
     let mut seen = BTreeSet::from([start]);
     let mut q = VecDeque::from([start]);
@@ -396,7 +408,7 @@ fn path_to<'a>(
                 continue;
             }
             parent.insert(m, n);
-            if to.hit(c.name(m)) {
+            if hit(m) {
                 let mut path = vec![m];
                 let mut cur = m;
                 while let Some(&p) = parent.get(cur) {
@@ -1305,7 +1317,14 @@ pub fn rules(file: &RuleFile) -> Result<Vec<Registered>, String> {
                 ));
             }
         };
+        if r.kind != "kernel-closure" && !r.solver_features.is_empty() {
+            return Err(format!(
+                "rule {}: solver_features requires kernel-closure",
+                r.name
+            ));
+        }
         let rule: Box<dyn ClosureRule> = match r.kind.as_str() {
+            "kernel-closure" if scope == Scope::Target => Box::new(pure::Rule::new(r, from, to)?),
             "forbid-path" if !from.is_empty() => Box::new(ForbidPath {
                 name: r.name.clone(),
                 from,
@@ -1347,7 +1366,7 @@ pub fn rules(file: &RuleFile) -> Result<Vec<Registered>, String> {
             }
             k => {
                 return Err(format!(
-                    "rule {}: kind {k:?} with these fields is not one of forbid-path / forbid-edge / forbid-rust-edge (target only) / fa-confinement (from, to), forbid-inbound / forbid-link (to; forbid-link takes an optional lane), fsim-ban (to, sources, kill; optional lift_gate)",
+                    "rule {}: kind {k:?} with these fields is not one of forbid-path / forbid-edge / forbid-rust-edge (target only) / fa-confinement / kernel-closure (from, to), forbid-inbound / forbid-link (to; forbid-link takes an optional lane), fsim-ban (to, sources, kill; optional lift_gate)",
                     r.name
                 ));
             }
@@ -1376,6 +1395,8 @@ pub struct Workspace {
     /// Member name -> package ID.
     pub members: BTreeMap<String, PackageId>,
     pub declared: Vec<DeclaredEdge>,
+    /// Feature names defined by each member, including inactive ones.
+    pub declared_features: BTreeMap<PackageId, BTreeSet<String>>,
     /// Non-test targets, including explicit paths outside a member's src/.
     pub source_roots: BTreeMap<PackageId, BTreeSet<PathBuf>>,
     /// Every resolved edge (`cargo metadata` resolve nodes), all kinds and platforms.
@@ -1435,7 +1456,26 @@ impl CargoEnv {
 }
 
 pub fn metadata(ws: &Path, env: &CargoEnv) -> Result<Workspace, String> {
+    metadata_for(ws, env, None)
+}
+
+fn metadata_for(
+    ws: &Path,
+    env: &CargoEnv,
+    selection: Option<&RootSpec>,
+) -> Result<Workspace, String> {
     let mut cmd = env.command(ws, &["metadata", "--format-version", "1"]);
+    if let Some(root) = selection {
+        for feature in &root.features {
+            // Run from the virtual workspace root, not the member directory.
+            let flag = if feature.contains('/') {
+                feature.clone()
+            } else {
+                format!("{}/{feature}", root.package)
+            };
+            cmd.arg("--features").arg(flag);
+        }
+    }
     let out = cmd.output().map_err(|e| format!("cargo metadata: {e}"))?;
     if !out.status.success() {
         return Err(format!(
@@ -1497,6 +1537,8 @@ pub fn metadata(ws: &Path, env: &CargoEnv) -> Result<Workspace, String> {
             continue;
         }
         let features = p["features"].as_object().cloned().unwrap_or_default();
+        w.declared_features
+            .insert(from.clone(), features.keys().cloned().collect());
         for d in p["dependencies"].as_array().into_iter().flatten() {
             let Some(to) = d["path"]
                 .as_str()
@@ -2111,6 +2153,52 @@ pub fn closure(
         .cloned()
         .unwrap_or(PackageId(root.package.clone()));
     let ru = units.get(receipt.root_unit.as_str()).copied();
+    if units.len() != receipt.units.len() {
+        v.push(unit_violation(
+            "units/incomplete-evidence",
+            root,
+            w,
+            "ambiguous duplicate unit ID".into(),
+        ));
+    }
+    // IDs and lanes may label the same build differently. A different
+    // target, profile or feature set can change every edge below it.
+    let selected = &receipt.root;
+    if selected.package != root.package
+        || selected.target != root.target
+        || selected.profile != root.profile
+        || selected.features.iter().collect::<BTreeSet<_>>()
+            != root.features.iter().collect::<BTreeSet<_>>()
+        || (root.test && (!selected.test || ru.is_some_and(|u| !u.test)))
+    {
+        v.push(unit_violation(
+            "units/incomplete-evidence",
+            root,
+            w,
+            format!("receipt selection differs from requested build: {selected:?}"),
+        ));
+    }
+    if let Some(unit) = ru {
+        let matches_target = match root.target.strip_prefix("bin:") {
+            Some(bin) => unit.kind == "bin" && unit.crate_name == bin.replace('-', "_"),
+            None => root.target == "lib" && matches!(unit.kind.as_str(), "lib" | "rlib"),
+        };
+        let missing = root
+            .features
+            .iter()
+            .find(|f| !f.contains('/') && !unit.features.contains(f));
+        if !matches_target || missing.is_some() {
+            v.push(unit_violation(
+                "units/incomplete-evidence",
+                root,
+                w,
+                format!(
+                    "unit {} does not prove selected target {} and features {:?}",
+                    unit.id, root.target, root.features
+                ),
+            ));
+        }
+    }
     match ru {
         None => v.push(unit_violation(
             "units/incomplete-evidence",
@@ -2175,6 +2263,14 @@ pub fn closure(
         ));
     }
     for u in &receipt.units {
+        if !w.packages.contains_key(&u.package) {
+            v.push(unit_violation(
+                "units/incomplete-evidence",
+                root,
+                w,
+                format!("unit {} has unknown package identity {}", u.id, u.package.0),
+            ));
+        }
         if !u.invoked {
             v.push(unit_violation(
                 "units/incomplete-evidence",
@@ -2491,7 +2587,7 @@ pub fn run(opt: &Options) -> Result<Report, (u8, String)> {
             ));
         }
     }
-    let w = metadata(&opt.workspace, &opt.cargo).map_err(|e| (EXIT_USAGE, e))?;
+    let mut w = metadata(&opt.workspace, &opt.cargo).map_err(|e| (EXIT_USAGE, e))?;
     let triple = host_triple().map_err(|e| (EXIT_IO, e))?;
     let receipts_dir = opt.out.join("receipts");
     let build_dir = opt.out.join("build");
@@ -2577,6 +2673,20 @@ pub fn run(opt: &Options) -> Result<Report, (u8, String)> {
                 continue;
             }
         };
+        // Default metadata omits non-members activated only by a selected
+        // feature. Resolve those identities before matching names. Never use
+        // the union of metadata edges as the linked target graph.
+        if !root.features.is_empty()
+            && receipt
+                .units
+                .iter()
+                .any(|u| !w.packages.contains_key(&u.package))
+        {
+            match metadata_for(&opt.workspace, &opt.cargo, Some(root)) {
+                Ok(selected) => w.packages.extend(selected.packages),
+                Err(e) => eprintln!("check-deps: metadata for {}: {e}", root.id),
+            }
+        }
         let text =
             serde_json::to_string_pretty(&receipt).map_err(|e| (EXIT_IO, e.to_string()))? + "\n";
         let path = receipts_dir.join(format!("{}.json", root.id));
@@ -2587,7 +2697,19 @@ pub fn run(opt: &Options) -> Result<Report, (u8, String)> {
             binary_sha256: receipt.binary_sha256.clone(),
         };
         index.push(json!({"root": root.id, "receipt": evidence.path, "sha256": evidence.sha256, "binary": receipt.binary, "binary_sha256": evidence.binary_sha256}));
-        let (c, unit_v) = closure(root, &receipt, evidence, &w);
+        let (mut c, mut unit_v) = closure(root, &receipt, evidence, &w);
+        if receipt.target != triple {
+            c.eligible = false;
+            unit_v.push(unit_violation(
+                "units/incomplete-evidence",
+                root,
+                &w,
+                format!(
+                    "receipt target {} is not the selected target {}",
+                    receipt.target.0, triple.0
+                ),
+            ));
+        }
         for v in &unit_v {
             report
                 .findings
@@ -2685,6 +2807,9 @@ pub fn run_fixture_variant(req: &FixtureRun<'_>) -> Result<Report, (u8, String)>
     }
     if !is_safe_segment(variant) {
         return Err((EXIT_USAGE, format!("invalid --variant name {variant:?}")));
+    }
+    if fixture == "id57" {
+        return pure::fixtures::run(req);
     }
     let candidate_a = base_dir.join("xtask/fixtures").join(fixture);
     let candidate_b = base_dir.join("fixtures").join(fixture);
