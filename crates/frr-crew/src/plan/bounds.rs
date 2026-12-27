@@ -59,11 +59,10 @@ impl Check {
         let id = rule.id;
         let report = &tour.report;
         let at = member.at.t;
-        let prefix = &p.log.intervals[..tour.rows.start];
         match rule.rule {
             HosRule::MinOffDutyInPrior24h { min } => match report.prior_rest_ms {
                 Balance::Known(rest) if rest >= time(min) => self.slack(id, rest - time(min)),
-                Balance::Known(_) => self.rest(id, report, trailing(prefix, false), time(min), at),
+                Balance::Known(_) => self.rest(id, report, report.continuous_off_ms, time(min), at),
                 Balance::Unsupported => {
                     self.unsupported.insert(id);
                 }
@@ -74,13 +73,13 @@ impl Check {
                 } else if report.required_ms > base && report.fresh_start == Some(false) {
                     // The extra rest is owed *in addition* to the ordinary
                     // break. Both portions have to precede this report.
-                    let actual = trailing(prefix, false);
+                    let actual = report.continuous_off_ms;
                     if actual < report.required_ms {
                         self.rest(id, report, actual, report.required_ms, at);
                     }
                 }
             }
-            HosRule::ConsecutiveDays { at_home, .. } => match report.days_satisfied {
+            HosRule::ConsecutiveDays { .. } => match report.days_satisfied {
                 None => {
                     self.unsupported.insert(id);
                 }
@@ -89,15 +88,15 @@ impl Check {
                     self.rest(
                         id,
                         report,
-                        trailing(prefix, at_home),
+                        if report.home_only {
+                            report.continuous_home_ms
+                        } else {
+                            report.continuous_off_ms
+                        },
                         report.home_required_ms,
                         at,
                     );
-                    if at_home
-                        && !prefix.last().is_some_and(|row| {
-                            matches!(row.class, DutyClass::OffDuty { home: true, .. })
-                        })
-                    {
+                    if report.home_only && report.continuous_home_ms == 0 {
                         self.failed.insert(id, None);
                     }
                 }
@@ -120,18 +119,6 @@ impl Check {
         // The rolling emergency allowance is checked independently.
         self.slack(id, time(limit) - prior - tour.duty_ms + tour.emergency_ms);
     }
-}
-
-fn trailing(intervals: &[DutyInterval], home: bool) -> i128 {
-    intervals
-        .iter()
-        .rev()
-        .take_while(|r| {
-            matches!(r.class,
-        DutyClass::OffDuty { home: here, .. } if !home || here)
-        })
-        .map(|r| time(r.to) - time(r.from))
-        .sum()
 }
 
 pub(super) fn missing(member: &Member<'_>, r: &HosRegime) -> BTreeSet<ClauseId> {

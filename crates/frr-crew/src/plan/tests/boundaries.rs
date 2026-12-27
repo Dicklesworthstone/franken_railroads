@@ -204,3 +204,133 @@ fn tick_oracle_matches_the_two_adjacent_completions() {
     }
     eprintln!("exhaustive 10ms horizon: {probes} remaining service and required-tail probes");
 }
+
+#[test]
+fn opening_rest_is_part_of_the_same_uninterrupted_break() {
+    let p = person(7);
+    let prefix = [rest(p, -2 * H, 0)];
+    let h = seed(t(-2 * H), &[(A2, t(0)), (A3, t(7 * H))]);
+    let result = assess(
+        &[view(&prefix)],
+        &proposal(&[released(work(p, 0, H))]),
+        &with_rest(),
+        &[],
+        &Variants::default(),
+        &[evidence(p, &h)],
+    )
+    .unwrap();
+    let entry = &result.deadlines.per_employee[0];
+    eprintln!("7h evidenced before the journal and 2h recorded leave one hour of rest: {entry:?}");
+    assert_eq!(
+        entry.start,
+        StartDecision::Refused {
+            clause: A3,
+            earliest: Some(t(H))
+        }
+    );
+    assert!(entry.margins.contains(&(A3, t(-H))));
+}
+
+#[test]
+fn even_an_immediate_stop_may_be_infeasible() {
+    let p = person(7);
+    let prefix = worked(p, 710 * M);
+    for tail in [10 * M, 10 * M + 1] {
+        let mut journal = view(&prefix);
+        journal.through.phase = Phase::Crew;
+        let mut suffix = proposal(&[work(p, 0, 1), released(secure(p, 1, 1 + tail))]);
+        suffix.at = journal.through;
+        let result = deadline(&[journal], &suffix, &regime(), &[], &Variants::default());
+        let entry = &result.per_employee[0];
+        eprintln!("10 minutes left and a {tail}ms mandatory tail: {entry:?}");
+        assert_eq!(
+            entry.start,
+            StartDecision::Refused {
+                clause: A2,
+                earliest: None
+            }
+        );
+        if tail == 10 * M {
+            assert_eq!((stop(entry), release(entry)), (t(0), t(tail)));
+        } else {
+            assert!(entry.operating.is_none() && entry.final_release.is_none());
+        }
+    }
+}
+
+#[test]
+fn cannot_jump_over_an_uncovered_millisecond() {
+    let p = person(7);
+    let prefix = worked(p, 12 * H);
+    let mut r = regime();
+    r.clauses.push(rule(
+        D,
+        HosRule::EmergencyExtension {
+            extra: t(4 * H),
+            per: t(24 * H),
+            applies_to: CrewRoleSet(1),
+        },
+    ));
+    let event = |n: i64| Cause {
+        source: ExoEventId::try_from(EventKey {
+            phase: Phase::Exogenous,
+            t: t(-n),
+            ..at()
+        })
+        .unwrap(),
+        reference: CauseRef(frr_core::Digest::hash(&n.to_le_bytes())),
+        kind: ExceptionKind::WreckOrReliefTrain,
+        prevented_advance: true,
+        unforeseeable: true,
+        cleared: None,
+    };
+    let committed = [event(1), event(2)];
+    let declaration = |e: Cause, a, b| HosException {
+        source: e.source,
+        kind: e.kind,
+        crews: CrewSelector::Employees(vec![p]),
+        window: (t(a), t(b)),
+        ended_by: None,
+    };
+    let ex = [
+        declaration(committed[0], 0, 30),
+        declaration(committed[1], 0, 7),
+        declaration(committed[1], 8, 30),
+    ];
+    let h = seed(prefix[0].from, &[(A2, t(0)), (D, t(0))]);
+    let mut input = evidence(p, &h);
+    input.facts.roles = Some(CrewRoleSet(1));
+    input.facts.committed = &committed;
+    let result = |ms| {
+        let mut movement = work(p, 0, ms);
+        movement.cause = Some(committed[0].reference);
+        let mut tail = released(secure(p, ms, ms + 1));
+        tail.cause = Some(committed[1].reference);
+        assess(
+            &[view(&prefix)],
+            &proposal(&[movement, tail]),
+            &r,
+            &ex,
+            &Variants::default(),
+            &[input],
+        )
+        .unwrap()
+    };
+    let first = result(1);
+    let entry = &first.deadlines.per_employee[0];
+    eprintln!("one millisecond of securement crosses a gap at 7ms: {entry:?}");
+    assert_eq!(stop(entry), t(6));
+    assert_eq!(release(entry), t(7));
+    assert_eq!(
+        result(6).deadlines.per_employee[0].start,
+        StartDecision::Permitted
+    );
+    assert!(matches!(
+        result(7).deadlines.per_employee[0].start,
+        StartDecision::Refused { clause: A2, .. }
+    ));
+    assert_eq!(
+        result(8).deadlines.per_employee[0].start,
+        StartDecision::Permitted
+    );
+}

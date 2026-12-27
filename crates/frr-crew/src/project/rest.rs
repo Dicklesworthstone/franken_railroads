@@ -9,6 +9,11 @@ use std::ops::Range;
 pub struct Report {
     pub at: Tick,
     pub previous_release: Option<Tick>,
+    /// Current uninterrupted break, including a proven carried portion.
+    /// This can differ from the longest break in the prior day.
+    pub continuous_off_ms: i128,
+    pub continuous_home_ms: i128,
+    pub home_only: bool,
     pub prior_rest_ms: Balance,
     pub required_ms: i128,
     pub fresh_start: Option<bool>,
@@ -192,6 +197,7 @@ pub(super) fn tours(
             _ => None,
         };
         let home_required_ms = series.owed;
+        let home_only = series.home;
         let days_satisfied = daily.and_then(|clause| {
             let valid = series.advance(&clause.rule, &rest, previous.map(|t| at - time(t)));
             (opening.get(clause.id) != Balance::Unsupported).then_some(valid)
@@ -199,6 +205,9 @@ pub(super) fn tours(
         let report = Report {
             at: first.from,
             previous_release: previous,
+            continuous_off_ms: rest.off,
+            continuous_home_ms: rest.home,
+            home_only,
             prior_rest_ms,
             required_ms,
             fresh_start,

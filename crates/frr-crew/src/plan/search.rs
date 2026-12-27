@@ -10,6 +10,7 @@ use crate::{
     hos::*,
     project::{Projection, time},
 };
+use std::collections::BTreeSet;
 
 pub(super) struct Limit {
     pub delta: i128,
@@ -45,6 +46,12 @@ impl Search<'_, '_> {
             // actually documented as rest is available to a longer tour.
             next.from = shifted(next.from, delta)?;
         }
+        if trial[self.pivot].to == trial[self.pivot].from {
+            // A stop at the cut can still have mandatory work left.
+            // Keep every required interval, omitting only the zero-width
+            // hypothetical movement.
+            trial.remove(self.pivot);
+        }
         bounds::inspect(m, self.regime, &trial, self.before)
     }
 
@@ -69,6 +76,62 @@ impl Search<'_, '_> {
             max = max.min(time(until) - time(release));
         }
         Ok((min, max.max(0)))
+    }
+
+    /// Feasibility can disappear and return when the moving tail crosses
+    /// a break in coverage. Never bisect across such a break: test both
+    /// sides of each change of evidence, scope or civil accounting period.
+    fn bracket(
+        &self,
+        mut good: i128,
+        high: i128,
+        known: Option<&Check>,
+    ) -> Result<Option<(i128, i128, Check)>, Error> {
+        let m = self.member;
+        let mut cuts = BTreeSet::from([high]);
+        let facts = &m.facts;
+        let mut edges = Vec::new();
+        for (_, ex) in facts.exceptions {
+            edges.extend([ex.window.0, ex.window.1, ex.source.key().t]);
+        }
+        for event in facts.committed {
+            if let Some(end) = event.cleared {
+                edges.push(end.key().t);
+            }
+        }
+        for facility in facts.facilities {
+            edges.extend([facility.from, facility.to]);
+        }
+        for row in &m.rows[self.pivot..=m.release] {
+            // Every shifted start equals the preceding shifted end.
+            let origin = time(row.to);
+            let mut split = |edge: i128| {
+                for delta in [edge - origin - 1, edge - origin, edge - origin + 1] {
+                    if delta > good && delta <= high {
+                        cuts.insert(delta);
+                    }
+                }
+            };
+            for &edge in &edges {
+                split(time(edge));
+            }
+            if let Some(clock) = facts.calendar {
+                for edge in clock.cuts(shifted(row.to, good)?, shifted(row.to, high)?)? {
+                    split(edge);
+                }
+            }
+        }
+        for next in cuts {
+            let trial = match known {
+                Some(known) if next == high => known.clone(),
+                _ => self.probe(next)?,
+            };
+            if !trial.legal() {
+                return Ok(Some((good, next, trial)));
+            }
+            good = next;
+        }
+        Ok(None)
     }
 
     // Keep a legal lower endpoint and the set of witnesses at the first
@@ -119,14 +182,35 @@ pub(super) fn find(
         }
         let smallest = search.probe(min)?;
         if !smallest.legal() {
-            // Even one millisecond of this work is inadmissible. The
-            // existing cut may be legal, but it authorizes no movement.
+            // Do not certify a fictitious release when even the required
+            // tail cannot fit. With no tail and no later work, a zero
+            // continuation is the current cut only at an exact limit.
+            let pivot = &member.rows[pivot];
+            let zero = time(pivot.from) - time(pivot.to);
+            if min != zero + 1 || !smallest.unsupported.is_empty() {
+                return Ok(None);
+            }
+            let fits = if search.pivot < member.release {
+                search.probe(zero)?.legal()
+            } else {
+                member.release + 1 == member.rows.len()
+                    && smallest
+                        .failed
+                        .keys()
+                        .all(|id| smallest.margins.get(id) == Some(&-1))
+            };
+            if !fits {
+                return Ok(None);
+            }
             return Ok(Some(Limit {
-                delta: min - 1,
+                delta: zero,
                 clauses: smallest.failed.into_keys().collect(),
             }));
         }
-        return search.narrow(min, 0, actual.clone());
+        return match search.bracket(min, 0, Some(actual))? {
+            Some((a, b, violation)) => search.narrow(a, b, violation),
+            None => Ok(None),
+        };
     }
     if max == 0 {
         return Ok(None);
@@ -154,9 +238,8 @@ pub(super) fn find(
         if next == good {
             next += 1;
         }
-        let probe = search.probe(next)?;
-        if !probe.legal() {
-            return search.narrow(good, next, probe);
+        if let Some((a, b, violation)) = search.bracket(good, next, None)? {
+            return search.narrow(a, b, violation);
         }
         good = next;
         if good == max {

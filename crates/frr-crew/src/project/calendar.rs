@@ -43,6 +43,17 @@ impl Calendar<'_> {
         Ok(())
     }
 
+    /// Give the guard the same civil cut points used by the counters.
+    /// A shifted release can cross one before the proposed limit.
+    pub(crate) fn cuts(self, from: Tick, to: Tick) -> Result<Vec<i128>, ProjectionError> {
+        Ok(self
+            .pieces(from, to)?
+            .into_iter()
+            .skip(1)
+            .map(|p| p.from)
+            .collect())
+    }
+
     /// Split before the dated US-C1 change as well as at civil month
     /// boundaries. The offset in force *before* the next transition is
     /// sufficient, even when the next midnight is ambiguous or absent.
