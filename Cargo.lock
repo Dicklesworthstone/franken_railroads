@@ -757,6 +757,7 @@ version = "0.1.0"
 dependencies = [
  "frr-core",
  "frr-ingest",
+ "frr-regime",
  "frr-runtime",
  "frr-verbs",
  "serde_json",
@@ -927,10 +928,12 @@ version = "0.1.0"
 dependencies = [
  "frr-claim",
  "frr-core",
+ "frr-net-schema",
  "frr-src",
  "frr-store",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
 ]
 
 [[package]]

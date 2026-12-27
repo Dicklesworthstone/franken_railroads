@@ -14,8 +14,10 @@ determinism = "D0"
 [dependencies]
 frr-claim.workspace = true
 frr-core.workspace = true
+frr-net-schema.workspace = true
 frr-src.workspace = true
 serde.workspace = true
+sha2.workspace = true
 
 [dev-dependencies]
 frr-store.workspace = true
@@ -28,6 +30,10 @@ mut-interim-not-operative = []
 mut-ignore-valid-window = []
 mut-stay-edits-in-place = []
 mut-loader-warns-not-refuses = []
+mut-clause-edit-in-place = []
+mut-orphan-code-list = []
+mut-receipt-ref-over-partial-encoding = []
+mut-outside-scope-as-unresolved = []
 
 [lints]
 workspace = true

@@ -56,6 +56,19 @@ text_ref!(
     DocketRef
 );
 
+text_ref!(
+    /// A printed identifier within one version of a provision, e.g. `213.9(a)`.
+    ClauseRef
+);
+text_ref!(
+    /// A version-specific name. Amendments issue new lists.
+    CodeListId
+);
+text_ref!(
+    /// Registered path name for a hypothetical regime branch (§14).
+    RegimePathId
+);
+
 /// One docket action's id within the register.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(transparent)]

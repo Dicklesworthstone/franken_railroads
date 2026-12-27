@@ -1,0 +1,58 @@
+[
+  {
+    "evidence": "HYPOTHESIS synthetic",
+    "source": "SRC-US-070",
+    "list": {
+      "id": "US-213.v1",
+      "defined_by": [1, "213.9(a) + Subpart G"],
+      "kind": "TrackClass",
+      "codes": [
+        {"code": {"list": "US-213.v1", "code": "X"}, "label": "Excepted track", "flags": {"excepted": true, "higher_class_subpart": false}},
+        {"code": {"list": "US-213.v1", "code": "1"}, "label": "Class 1", "flags": {"excepted": false, "higher_class_subpart": false}},
+        {"code": {"list": "US-213.v1", "code": "2"}, "label": "Class 2", "flags": {"excepted": false, "higher_class_subpart": false}},
+        {"code": {"list": "US-213.v1", "code": "3"}, "label": "Class 3", "flags": {"excepted": false, "higher_class_subpart": false}},
+        {"code": {"list": "US-213.v1", "code": "4"}, "label": "Class 4", "flags": {"excepted": false, "higher_class_subpart": false}},
+        {"code": {"list": "US-213.v1", "code": "5"}, "label": "Class 5", "flags": {"excepted": false, "higher_class_subpart": false}},
+        {"code": {"list": "US-213.v1", "code": "6"}, "label": "Class 6", "flags": {"excepted": false, "higher_class_subpart": true}},
+        {"code": {"list": "US-213.v1", "code": "7"}, "label": "Class 7", "flags": {"excepted": false, "higher_class_subpart": true}},
+        {"code": {"list": "US-213.v1", "code": "8"}, "label": "Class 8", "flags": {"excepted": false, "higher_class_subpart": true}},
+        {"code": {"list": "US-213.v1", "code": "9"}, "label": "Class 9", "flags": {"excepted": false, "higher_class_subpart": true}}
+      ]
+    }
+  },
+  {
+    "evidence": "HYPOTHESIS synthetic, OPEN-SRC-6",
+    "source": "SRC-CA-019",
+    "list": {
+      "id": "CA-RTS.v1",
+      "defined_by": [2, "Rules Respecting Track Safety"],
+      "kind": "TrackClass",
+      "codes": [
+        {"code": {"list": "CA-RTS.v1", "code": "X"}, "label": "Excepted track", "flags": {"excepted": true, "higher_class_subpart": false}},
+        {"code": {"list": "CA-RTS.v1", "code": "1"}, "label": "Class 1", "flags": {"excepted": false, "higher_class_subpart": false}},
+        {"code": {"list": "CA-RTS.v1", "code": "2"}, "label": "Class 2", "flags": {"excepted": false, "higher_class_subpart": false}},
+        {"code": {"list": "CA-RTS.v1", "code": "3"}, "label": "Class 3", "flags": {"excepted": false, "higher_class_subpart": false}},
+        {"code": {"list": "CA-RTS.v1", "code": "4"}, "label": "Class 4", "flags": {"excepted": false, "higher_class_subpart": false}},
+        {"code": {"list": "CA-RTS.v1", "code": "5"}, "label": "Class 5", "flags": {"excepted": false, "higher_class_subpart": false}}
+      ]
+    }
+  },
+  {
+    "evidence": "HYPOTHESIS synthetic",
+    "source": "SRC-MX-010",
+    "list": {
+      "id": "MX-NOM-003.v1",
+      "defined_by": [3, "NOM-003-ARTF-2023 + 5.1 Tabla 13"],
+      "kind": "TrackClass",
+      "codes": [
+        {"code": {"list": "MX-NOM-003.v1", "code": "X"}, "label": "Vía de excepción", "flags": {"excepted": true, "higher_class_subpart": false}},
+        {"code": {"list": "MX-NOM-003.v1", "code": "1"}, "label": "Clase 1", "flags": {"excepted": false, "higher_class_subpart": false}},
+        {"code": {"list": "MX-NOM-003.v1", "code": "2"}, "label": "Clase 2", "flags": {"excepted": false, "higher_class_subpart": false}},
+        {"code": {"list": "MX-NOM-003.v1", "code": "3"}, "label": "Clase 3", "flags": {"excepted": false, "higher_class_subpart": false}},
+        {"code": {"list": "MX-NOM-003.v1", "code": "4"}, "label": "Clase 4", "flags": {"excepted": false, "higher_class_subpart": false}},
+        {"code": {"list": "MX-NOM-003.v1", "code": "5"}, "label": "Clase 5", "flags": {"excepted": false, "higher_class_subpart": false}},
+        {"code": {"list": "MX-NOM-003.v1", "code": "6"}, "label": "Clase 6", "flags": {"excepted": false, "higher_class_subpart": false}}
+      ]
+    }
+  }
+]

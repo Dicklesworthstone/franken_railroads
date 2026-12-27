@@ -307,7 +307,7 @@ fn sample_control_state() -> ControlState {
         protection: Dim {
             value: Known::Known(BlockProtection::Automatic),
             status: OperatingStatus::Degraded {
-                instrument: Some(ScopedRuleReceiptRef::new(hash(b"cror-507"))),
+                instrument: Some(ScopedRuleReceiptRef::new(sha(b"cror-507"))),
             },
             evidence: vec![claim_id(b"prot-ev")],
             valid: w,
@@ -329,7 +329,7 @@ fn sample_control_state() -> ControlState {
                 ptc: PtcEvidence {
                     installed: Tri::Yes,
                     operational: Tri::Yes,
-                    approved_for: Some(ScopedRuleReceiptRef::new(hash(b"ptc-approved"))),
+                    approved_for: Some(ScopedRuleReceiptRef::new(sha(b"ptc-approved"))),
                 },
                 cab_ats_atc: Tri::No,
             }),

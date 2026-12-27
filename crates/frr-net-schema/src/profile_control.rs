@@ -9,7 +9,7 @@ use frr_claim::{MethodCardId, ValidWindow};
 use frr_core::{
     ContentHash,
     ids::ClaimId,
-    key::{AssetId, SnapshotId},
+    key::{AssetId, Sha256, SnapshotId},
     refusal::RefusalCode,
 };
 
@@ -394,12 +394,18 @@ impl RailProfile {
 // ------------------------------------------------------------ §13.8 ControlState family (OR1-09)
 
 /// Content-addressed reference to a scoped rule receipt (e.g. PTC approval or
-/// signal-withdrawal instrument; §13.8).
+/// signal-withdrawal instrument; §13.8). This is SHA-256 over the canonical
+/// Rule Book receipt, independent of the network's BLAKE3 object addresses.
+///
+/// ```compile_fail
+/// use frr_net_schema::ScopedRuleReceiptRef;
+/// let _ = ScopedRuleReceiptRef::new(frr_core::ContentHash::hash(b"rule"));
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct ScopedRuleReceiptRef(pub ContentHash);
+pub struct ScopedRuleReceiptRef(pub Sha256);
 
 impl ScopedRuleReceiptRef {
-    pub const fn new(digest: ContentHash) -> Self {
+    pub const fn new(digest: Sha256) -> Self {
         Self(digest)
     }
 }
@@ -444,7 +450,7 @@ impl PtcEvidence {
         self.installed.write(out);
         self.operational.write(out);
         wire::put_opt(out, self.approved_for.as_ref(), |r, b| {
-            b.extend_from_slice(r.0.as_bytes());
+            b.extend_from_slice(&r.0.to_bytes());
         });
     }
 
@@ -452,7 +458,7 @@ impl PtcEvidence {
         Ok(Self {
             installed: Tri::read(r)?,
             operational: Tri::read(r)?,
-            approved_for: r.opt(|rd| Ok(ScopedRuleReceiptRef(rd.digest()?)))?,
+            approved_for: r.opt(|rd| Ok(ScopedRuleReceiptRef(rd.sha256()?)))?,
         })
     }
 }
@@ -628,7 +634,7 @@ impl OperatingStatus {
             Self::Degraded { instrument } => {
                 out.push(1);
                 wire::put_opt(out, instrument.as_ref(), |r, b| {
-                    b.extend_from_slice(r.0.as_bytes());
+                    b.extend_from_slice(&r.0.to_bytes());
                 });
             }
             Self::OutOfService => out.push(2),
@@ -640,7 +646,7 @@ impl OperatingStatus {
         match r.byte()? {
             0 => Ok(Self::InService),
             1 => Ok(Self::Degraded {
-                instrument: r.opt(|rd| Ok(ScopedRuleReceiptRef(rd.digest()?)))?,
+                instrument: r.opt(|rd| Ok(ScopedRuleReceiptRef(rd.sha256()?)))?,
             }),
             2 => Ok(Self::OutOfService),
             3 => Ok(Self::Unknown),

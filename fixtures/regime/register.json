@@ -1,0 +1,262 @@
+{
+  "synthetic": true,
+  "as_of": {"year": 2026, "month": 12, "day": 1},
+  "cut": "d8da7f2bdb359377310e8108c4cc5c46e2645c7dc038440ba980a0b20bf58d6a",
+  "snapshots": [
+    {
+      "id": "203dc0fef0abefb3681cf189c486692ebb7cc51d226b042f353b70a4564611e0",
+      "manifest": {
+        "source": "SRC-US-041",
+        "entry_version": 1,
+        "schema": {
+          "source": "SRC-US-041",
+          "major": 1,
+          "minor": 0
+        },
+        "retrieved_at": 1795132800000,
+        "retrieval": {
+          "Archive": {
+            "origin": "synthetic"
+          }
+        },
+        "raw": [
+          "0816e675fb93952dccf24549f8023c741140556908850715179a9309781acde2"
+        ],
+        "upstream": "Absent",
+        "published": null,
+        "data_period": {
+          "from": {"year": 2026, "month": 11, "day": 20},
+          "to": {"year": 2026, "month": 11, "day": 20}
+        },
+        "licence_evidence": "IsEvidence",
+        "lane": "Open",
+        "acquisition": "CompleteUnpinned"
+      }
+    },
+    {
+      "id": "46e565cc348bdcf7b3986668699cdde6bddb9df3ab0d0f534c017fc2fb61eaa3",
+      "manifest": {
+        "source": "SRC-US-041",
+        "entry_version": 1,
+        "schema": {
+          "source": "SRC-US-041",
+          "major": 1,
+          "minor": 0
+        },
+        "retrieved_at": 1795132800000,
+        "retrieval": {
+          "Archive": {
+            "origin": "synthetic"
+          }
+        },
+        "raw": [
+          "48ae3c1f026be06c86b30fc16c3db0527e25e4090e68753b5bdb6d6b37acfe58"
+        ],
+        "upstream": "Absent",
+        "published": null,
+        "data_period": {
+          "from": {"year": 2026, "month": 11, "day": 20},
+          "to": {"year": 2026, "month": 11, "day": 20}
+        },
+        "licence_evidence": "IsEvidence",
+        "lane": "Open",
+        "acquisition": "CompleteUnpinned"
+      }
+    }
+  ],
+  "laws": [
+    {
+      "id": 1144,
+      "jurisdiction": "Us",
+      "instrument": "Rule",
+      "citation": "49 CFR Part 1144",
+      "provision": "49 CFR Part 1144",
+      "status": "InForce",
+      "valid": {
+        "start": {"bound_kind": "exact", "payload": 1577836800000},
+        "end": {"bound_kind": "exact", "payload": 1893456000000}
+      },
+      "sources": [
+        {
+          "url": "fixture:private-row",
+          "retrieved": {"year": 2026, "month": 11, "day": 20},
+          "digest": "0816e675fb93952dccf24549f8023c741140556908850715179a9309781acde2"
+        }
+      ],
+      "verified_on": {"year": 2026, "month": 11, "day": 27},
+      "text_policy": "ModelOnly",
+      "limits": []
+    },
+    {
+      "id": 1145,
+      "jurisdiction": "Us",
+      "instrument": "Rule",
+      "citation": "49 CFR Part 1145",
+      "provision": "49 CFR Part 1145",
+      "status": {
+        "Vacated": {
+          "court": "7th Circuit",
+          "date": {"year": 2025, "month": 7, "day": 8},
+          "cite": "24-1811",
+          "remand": {
+            "Pending": {
+              "docket": "24-1811"
+            }
+          }
+        }
+      },
+      "valid": {
+        "start": {"bound_kind": "exact", "payload": 1577836800000},
+        "end": {"bound_kind": "exact", "payload": 1893456000000}
+      },
+      "sources": [
+        {
+          "url": "fixture:private-row",
+          "retrieved": {"year": 2026, "month": 11, "day": 20},
+          "digest": "0816e675fb93952dccf24549f8023c741140556908850715179a9309781acde2"
+        }
+      ],
+      "verified_on": {"year": 2026, "month": 11, "day": 27},
+      "text_policy": "ModelOnly",
+      "limits": []
+    }
+  ],
+  "actions": [
+    {
+      "id": 788,
+      "docket": "STB EP 788",
+      "targets": [1144],
+      "kind": "ProposedRepeal",
+      "status": {
+        "Open": {
+          "comments_close": null
+        }
+      },
+      "date": {"year": 2026, "month": 1, "day": 9},
+      "sources": [
+        {
+          "url": "fixture:private-notice",
+          "retrieved": {"year": 2026, "month": 11, "day": 20},
+          "digest": "48ae3c1f026be06c86b30fc16c3db0527e25e4090e68753b5bdb6d6b37acfe58"
+        }
+      ],
+      "verified_on": {"year": 2026, "month": 11, "day": 27}
+    }
+  ],
+  "previous_verifications": [
+    {
+      "id": 1144,
+      "jurisdiction": "Us",
+      "instrument": "Rule",
+      "citation": "49 CFR Part 1144",
+      "provision": "49 CFR Part 1144",
+      "status": "InForce",
+      "valid": {
+        "start": {"bound_kind": "exact", "payload": 1577836800000},
+        "end": {"bound_kind": "exact", "payload": 1893456000000}
+      },
+      "sources": [
+        {
+          "url": "fixture:private-row",
+          "retrieved": {"year": 2026, "month": 11, "day": 20},
+          "digest": "0816e675fb93952dccf24549f8023c741140556908850715179a9309781acde2"
+        }
+      ],
+      "verified_on": {"year": 2026, "month": 11, "day": 22},
+      "text_policy": "ModelOnly",
+      "limits": []
+    }
+  ],
+  "cards": [
+    {
+      "card": "recorded",
+      "usage": "Current",
+      "effective": {"year": 2026, "month": 12, "day": 1},
+      "cut": "d8da7f2bdb359377310e8108c4cc5c46e2645c7dc038440ba980a0b20bf58d6a",
+      "branches": [
+        {
+          "basis": "Recorded",
+          "instruments": [1145],
+          "weight": null
+        }
+      ]
+    },
+    {
+      "card": "scenario",
+      "usage": "Current",
+      "effective": {"year": 2026, "month": 12, "day": 1},
+      "cut": "d8da7f2bdb359377310e8108c4cc5c46e2645c7dc038440ba980a0b20bf58d6a",
+      "branches": [
+        {
+          "basis": {
+            "Hypothetical": {
+              "branch": "scenario-restore-1145"
+            }
+          },
+          "instruments": [1145],
+          "weight": {
+            "Estimated": {
+              "numerator": 1,
+              "denominator": 4,
+              "premise": "Synthetic prior"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "card": "historical",
+      "usage": "Historical",
+      "effective": {"year": 2026, "month": 12, "day": 1},
+      "cut": "d8da7f2bdb359377310e8108c4cc5c46e2645c7dc038440ba980a0b20bf58d6a",
+      "branches": [
+        {
+          "basis": "Recorded",
+          "instruments": [1144],
+          "weight": null
+        }
+      ]
+    },
+    {
+      "card": "mixed",
+      "usage": "Current",
+      "effective": {"year": 2026, "month": 12, "day": 1},
+      "cut": "d8da7f2bdb359377310e8108c4cc5c46e2645c7dc038440ba980a0b20bf58d6a",
+      "branches": [
+        {
+          "basis": {
+            "Hypothetical": {
+              "branch": "scenario-restore-1145"
+            }
+          },
+          "instruments": [1145],
+          "weight": {
+            "Estimated": {
+              "numerator": 1,
+              "denominator": 4,
+              "premise": "Synthetic prior"
+            }
+          }
+        },
+        {
+          "basis": "Recorded",
+          "instruments": [1145],
+          "weight": null
+        }
+      ]
+    },
+    {
+      "card": "needs-review",
+      "usage": "Current",
+      "effective": {"year": 2026, "month": 12, "day": 1},
+      "cut": "d8da7f2bdb359377310e8108c4cc5c46e2645c7dc038440ba980a0b20bf58d6a",
+      "branches": [
+        {
+          "basis": "Recorded",
+          "instruments": [1144],
+          "weight": null
+        }
+      ]
+    }
+  ]
+}

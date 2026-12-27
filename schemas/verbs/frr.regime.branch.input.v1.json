@@ -3,11 +3,16 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "properties": {
-    "key": {
-      "minLength": 1,
+    "blobs": {
+      "type": "string"
+    },
+    "card": {
       "type": "string"
     },
     "premise": {
+      "type": "string"
+    },
+    "register": {
       "type": "string"
     },
     "row": {
@@ -17,9 +22,7 @@
       "type": "string"
     }
   },
-  "required": [
-    "key"
-  ],
+  "required": [],
   "title": "regime.branch input",
   "type": "object"
 }

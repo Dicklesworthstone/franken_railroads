@@ -17,6 +17,7 @@ mod interpret;
 pub mod journal;
 pub mod meta;
 mod out;
+mod regime;
 mod table;
 
 use std::panic::{AssertUnwindSafe, catch_unwind};

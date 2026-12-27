@@ -106,7 +106,14 @@ class CabEvidence(unittest.TestCase):
     def test_roster_complete(self):
         rows = [(r["verb"], r["kind"]) for r in self.groups["roster"]]
         evidence.roster_complete(rows)
-        self.assertEqual(evidence.Counter(k for _, k in rows), {"unserved": 55, "refused": 32, "release": 7})
+        self.assertEqual(evidence.Counter(k for _, k in rows), {"unserved": 56, "refused": 31, "release": 7})
+        self.assertIn("regime.branch", evidence.BASELINE["refused"])
+        self.assertIn(("regime.branch", "unserved"), rows)
+        for verb, kind in (("regime.branch", "refused"), ("world.new", "unserved"),
+                           ("regime.show", "refused"), ("regime.branch", "served")):
+            changed = [(v, kind if v == verb else k) for v, k in rows]
+            with self.assertRaisesRegex(evidence.Mismatch, "row identities"):
+                evidence.roster_complete(changed)
         rows[rows.index(("release.list", "release"))] = ("world.list", "unserved")
         self.assertEqual(len(rows), 94)
         with self.assertRaisesRegex(evidence.Mismatch, "row identities"):

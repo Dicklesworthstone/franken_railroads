@@ -268,3 +268,101 @@ const fn docket_kind_tag(kind: DocketKind) -> u8 {
         DocketKind::Determination => 8,
     }
 }
+
+// The predicate names the exact successful check, including the observation
+// being compared with the permitted maximum. The scoped receipt then names
+// that predicate (or the reason no predicate was established).
+impl crate::ScopedRuleReceipt {
+    fn put_scope(&self, out: &mut Out) {
+        out.u32(self.rule.0.get());
+        out.text(self.rule.1.as_str());
+        match self.authority {
+            Some(id) => {
+                out.u8(1);
+                out.0.extend_from_slice(id.0.as_bytes());
+            }
+            None => out.u8(0),
+        }
+        out.window(&self.window);
+        let span = self.span.canonical_bytes();
+        out.count(span.len());
+        out.0.extend_from_slice(&span);
+        out.count(self.operation.movement_kinds.len());
+        for kind in &self.operation.movement_kinds {
+            out.text(kind);
+        }
+        match self.operation.max_speed_kmh {
+            Some(speed) => {
+                out.u8(1);
+                out.0.extend_from_slice(&speed.to_be_bytes());
+            }
+            None => out.u8(0),
+        }
+        for conditions in [&self.operation.conditions, &self.conditions] {
+            out.count(conditions.len());
+            for id in conditions {
+                out.0.extend_from_slice(id.0.as_bytes());
+            }
+        }
+    }
+
+    pub(crate) fn predicate_ref(
+        &self,
+        clause: &crate::ClauseEntry,
+        request: crate::Operation<'_>,
+    ) -> crate::PredicateReceiptRef {
+        let mut out = Out(b"frr.regime.predicate.v1\0".to_vec());
+        self.put_scope(&mut out);
+        out.0.extend_from_slice(&clause.snapshot.0.to_bytes());
+        out.0.extend_from_slice(clause.text_digest.as_bytes());
+        out.0.extend_from_slice(&request.at.get().to_be_bytes());
+        out.text(request.kind);
+        match request.speed_kmh {
+            Some(speed) => {
+                out.u8(1);
+                out.0.extend_from_slice(&speed.to_be_bytes());
+            }
+            None => out.u8(0),
+        }
+        out.0.extend_from_slice(&self.cut.to_bytes());
+        crate::PredicateReceiptRef(Digest::hash(&out.0))
+    }
+
+    /// §26.3, in declaration order, using the row encoding above and
+    /// Fieldbook's canonical SpanRef. The last 32 bytes identify the cut.
+    pub fn canonical_bytes(&self) -> Vec<u8> {
+        let mut out = Out(b"frr.regime.scoped_rule.v1\0".to_vec());
+        self.put_scope(&mut out);
+        match &self.verdict {
+            crate::Applicability::Applies { proof } => {
+                out.u8(0);
+                out.0.extend_from_slice(proof.0.as_bytes());
+            }
+            crate::Applicability::OutsideScope => out.u8(1),
+            crate::Applicability::Unresolved { missing } => {
+                out.u8(2);
+                out.count(missing.len());
+                for premise in missing {
+                    out.text(premise.as_str());
+                }
+            }
+        }
+        out.0.extend_from_slice(&self.cut.to_bytes());
+        out.0
+    }
+
+    pub fn receipt_ref(&self) -> crate::ScopedRuleReceiptRef {
+        use frr_core::key::Sha256;
+        use sha2::Digest as _;
+        let bytes = self.canonical_bytes();
+        let input = if cfg!(feature = "mut-receipt-ref-over-partial-encoding") {
+            eprintln!("MUTANT_ACTIVATED: mut-receipt-ref-over-partial-encoding (omitted cut)");
+            bytes
+                .strip_suffix(self.cut.to_bytes().as_slice())
+                .expect("cut suffix")
+        } else {
+            bytes.as_slice()
+        };
+        crate::ScopedRuleReceiptRef::new(Sha256(sha2::Sha256::digest(input).into()))
+    }
+}

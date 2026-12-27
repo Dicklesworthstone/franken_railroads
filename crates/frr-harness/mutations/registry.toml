@@ -2221,3 +2221,31 @@ package = "frr-daemon"
 test = "lib:opstatus::tests"
 kills = ["opstatus::tests::opstatus_other_principal_refused", "opstatus::tests::opstatus_bare_key_multi_match"]
 bead = "BD-0164.5"
+
+[[mutant]]
+id = "mut-clause-edit-in-place"
+package = "frr-regime"
+test = "clauses"
+kills = ["clause_pins_text"]
+bead = "BD-0087.3"
+
+[[mutant]]
+id = "mut-orphan-code-list"
+package = "frr-regime"
+test = "clauses"
+kills = ["code_list_from_clause"]
+bead = "BD-0087.3"
+
+[[mutant]]
+id = "mut-receipt-ref-over-partial-encoding"
+package = "frr-regime"
+test = "clauses"
+kills = ["receipt_ref_sha256"]
+bead = "BD-0087.3"
+
+[[mutant]]
+id = "mut-outside-scope-as-unresolved"
+package = "frr-regime"
+test = "clauses"
+kills = ["outside_scope_distinct"]
+bead = "BD-0087.3"

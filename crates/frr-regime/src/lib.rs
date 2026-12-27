@@ -1,4 +1,4 @@
-//! Rule Book register rows (BD-0087.1; plan §26.3).
+//! Rule Book rows, clause pins and read-only Cab views (BD-0087.1, BD-0087.3).
 //!
 //! Law and docket are two types (C-B5-04). A `LawVersion` is one version of one provision with its own
 //! status and valid time, and `operative` decides operation from those alone. A `DocketAction` is a
@@ -16,17 +16,24 @@
 //! `Jurisdiction` is declared once, in `frr-core` beside `Currency` (§35.1), because `frr-core`'s border
 //! values need it and `frr-core` cannot depend on this crate. It is re-exported here.
 
+mod cab;
+mod clauses;
 mod encode;
 mod load;
+mod receipt;
 mod row;
 
+pub use cab::*;
+pub use clauses::*;
 pub use frr_core::key::LawVersionId;
 pub use frr_core::money::Jurisdiction;
+pub use frr_net_schema::ScopedRuleReceiptRef;
 pub use frr_src::custody::{SnapshotIndex, SourceRef};
 pub use frr_src::types::RegimeId;
 pub use load::{Register, Row, RowId, RowLoadError, load_rows};
+pub use receipt::*;
 pub use row::{
-    DocketAction, DocketActionId, DocketKind, DocketRef, DocketStatus, LawStatus, LawVersion,
-    LegalInstrumentKind, LimitBasis, PremiseRef, ProvisionRef, RefError, RemandState, TextPolicy,
-    operative,
+    ClauseRef, CodeListId, DocketAction, DocketActionId, DocketKind, DocketRef, DocketStatus,
+    LawStatus, LawVersion, LegalInstrumentKind, LimitBasis, PremiseRef, ProvisionRef, RefError,
+    RegimePathId, RemandState, TextPolicy, operative,
 };

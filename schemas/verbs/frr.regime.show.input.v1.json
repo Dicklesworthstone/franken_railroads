@@ -3,10 +3,16 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "properties": {
+    "blobs": {
+      "type": "string"
+    },
     "jurisdiction": {
       "type": "string"
     },
     "register": {
+      "type": "string"
+    },
+    "row": {
       "type": "string"
     },
     "scope": {

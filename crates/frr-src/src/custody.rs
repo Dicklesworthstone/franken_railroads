@@ -24,7 +24,8 @@ use crate::types::SchemaVersion;
 
 /// How the bytes were obtained. An automated retrieval names a generic tool client, never a
 /// browser-style identity.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub enum Retrieval {
     Automated {
         client: String,
@@ -40,7 +41,8 @@ pub enum Retrieval {
 }
 
 /// The upstream change marker the source exposes.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub enum UpstreamMeta {
     ArcGisEditDate(UtcMillis),
     SocrataRowsUpdatedAt(UtcMillis),
@@ -50,7 +52,8 @@ pub enum UpstreamMeta {
 }
 
 /// Whether the acquisition is complete.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub enum AcquisitionDisposition {
     Complete { pinned_cut: UtcMillis },
     CompleteUnpinned,
@@ -59,7 +62,8 @@ pub enum AcquisitionDisposition {
 }
 
 /// Where the licence evidence for this snapshot comes from.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub enum LicenceEvidenceRef {
     /// The licence text was captured as its own snapshot.
     Captured(SnapshotId),
@@ -68,14 +72,18 @@ pub enum LicenceEvidenceRef {
 }
 
 /// What the data cover (not when they were "updated"). HYPOTHESIS shape: inclusive civil dates.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct DataPeriod {
     pub from: CivilDate,
     pub to: CivilDate,
 }
 
 /// Every `Snapshot` field except `id`: what `SnapshotId` is computed over.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// Readers deserialize the manifest and reseal it with [`Snapshot::seal`].
+/// The transport encoding never supplies a trusted snapshot identity.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct AcquisitionManifest {
     pub source: SrcId,
     pub entry_version: u32,

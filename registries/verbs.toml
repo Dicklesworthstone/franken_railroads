@@ -1024,12 +1024,13 @@ modes = ["sim", "replay"]
 input = "frr.regime.show.input/1"
 output = "frr.regime.show.output/1"
 event = "frr.regime.show/1"
+refusals = [{ code = 613, exit = 5 }]
 takes_key = false
 projection = "actor"
 surfaces = { cli = true, mcp = true, tui = true, annex = true }
 capability = "M1.exit.GATE-REG-3"
-provenance = { origin = "owner-proposed", owner = "BD-0087", label = "HYPOTHESIS" }
-flags = ["--jurisdiction", "--scope", "--register"]
+provenance = { origin = "plan", owner = "BD-0087.3", label = "DESIGN" }
+flags = ["--jurisdiction", "--scope", "--register", "--row", "--blobs"]
 
 [[verb]]
 name = "regime.audit"
@@ -1049,19 +1050,19 @@ provenance = { origin = "owner-proposed", owner = "BD-0087", label = "HYPOTHESIS
 [[verb]]
 name = "regime.branch"
 cluster = "regime"
-kind = "run"
-caps = ["regime:run"]
+kind = "read"
+caps = ["regime:read"]
 modes = ["sim", "replay"]
 input = "frr.regime.branch.input/1"
 output = "frr.regime.branch.output/1"
 event = "frr.regime.branch/1"
-refusals = [{ code = 617, exit = 4 }]
-takes_key = true
+refusals = [{ code = 258, exit = 3 }, { code = 613, exit = 5 }]
+takes_key = false
 projection = "actor"
 surfaces = { cli = true, mcp = true, tui = true, annex = true }
 capability = "M1.exit.GATE-REG-3"
-provenance = { origin = "owner-proposed", owner = "BD-0087", label = "HYPOTHESIS" }
-flags = ["--row", "--premise", "--use"]
+provenance = { origin = "plan", owner = "BD-0087.3", label = "DESIGN" }
+flags = ["--row", "--premise", "--use", "--register", "--card", "--blobs"]
 
 [[verb]]
 name = "regime.resolve"

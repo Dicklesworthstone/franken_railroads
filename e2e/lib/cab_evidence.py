@@ -89,9 +89,15 @@ def write(path, raw):
         stream.write(raw)
 
 
+def expected_roster():
+    # §26.10 / BD-0087.3 corrects the seed class of exactly one row.
+    # A bare probe still has no register to read and must return served=false.
+    return Counter((v, "unserved" if v == "regime.branch" else kind)
+                   for kind, names in BASELINE.items() for v in names)
+
+
 def roster_complete(rows):
-    expected = Counter((v, kind) for kind, names in BASELINE.items() for v in names)
-    check(Counter(rows) == expected, "registry row identities and classes")
+    check(Counter(rows) == expected_roster(), "registry row identities and classes")
 
 
 def classify(v):
@@ -238,7 +244,7 @@ def plan(groups):
     inputs = inventory()
     breakdown = dict(inputs=inputs, requests=requests, input_sha256=sha([inputs, requests]),
                      case_count=len(requests), cases=Counter(c["kind"] for c in requests.values()),
-                     registry={kind: len(rows) for kind, rows in BASELINE.items()},
+                     registry=dict(Counter(kind for _, kind in expected_roster().elements())),
                      variants=list(CASES), plant=plant, plant_step=PLANTS.get(plant))
     return dict(bead="BDX-0045", steps=steps, frr_binary=os.environ["FRR_BIN"], breakdown=breakdown)
 
