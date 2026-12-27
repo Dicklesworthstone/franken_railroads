@@ -1,5 +1,6 @@
 //! Build a generated world. No adapter is loaded, and this tool cannot
 //! issue evidence for a public network or start a sealed run.
+mod mini;
 mod shortline;
 
 use frr_gen::{
@@ -123,6 +124,13 @@ fn build(opt: &Options<'_>) -> Result<ExitCode, String> {
     let mut report = serde_json::to_value(&world.report).map_err(|e| e.to_string())?;
     if world.report.card == "gen:shortline/v1" {
         report["shortline"] = shortline::check(&store, &world)?;
+    } else if world.report.card == frr_gen::generated::mini::ID {
+        mini::check(
+            &mut store,
+            &world,
+            &mut report,
+            opt.rotation.map(|_| opt.seed),
+        )?;
     }
     if opt.rotation.is_some() {
         report["use_case"] = json!("discovery");

@@ -77,6 +77,14 @@ pub struct Assignment {
     pub turnaround_ms: u64,
 }
 
+impl super::ShortlineCards {
+    /// Both Shortline layouts use the same authored synthetic tour and
+    /// daily credential terms. The mini supplies its own call lead and board.
+    pub fn crew_terms(&self) -> (TourTerms, Assignment) {
+        (self.operating.card.tour, self.operating.card.assignment)
+    }
+}
+
 impl Assignment {
     fn validate(self) -> Result<(), WorldError> {
         if self.carrier.get() == 0
@@ -453,6 +461,14 @@ impl Bound {
 
     pub(super) fn release_time(&self) -> Tick {
         Tick::new(i64::from(self.card.assembly_minutes[2]) * MINUTE)
+    }
+
+    pub(super) fn mini_local(
+        &self,
+        t: &GeneratedTables,
+        keys: &mut Keys,
+    ) -> Result<local::LocalSetup, WorldError> {
+        local::build(t, keys, self.card.switching)
     }
 
     fn blocks(&self, t: &GeneratedTables) -> Result<Vec<BlockWindow>, WorldError> {

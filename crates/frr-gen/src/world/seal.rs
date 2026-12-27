@@ -1,6 +1,8 @@
 //! Store ownership is a capability. Matching a digest in another store
 //! never entitles that store's scorer to resolve this handle.
+mod mini;
 use super::*;
+pub use mini::*;
 use std::{
     collections::BTreeMap,
     sync::{Arc, Weak},

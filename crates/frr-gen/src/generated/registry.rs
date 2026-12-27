@@ -57,6 +57,7 @@ pub(super) struct Registered {
     pub physical: Option<PhysicalDigests>,
     pub fx: crate::card::FxPathCard,
     pub shortline: Option<super::shortline::Bound>,
+    pub mini: Option<super::mini::MiniCard>,
     pub exclusions: super::fingerprints::Index,
     pub attempts: u8,
     pub policy: Digest,
@@ -143,6 +144,9 @@ fn registration(id: &str, hump: Option<(Digest, Digest)>) -> Result<Registered, 
             policy,
         ),
     )?;
+    let mini = (card.id == super::mini::ID && hump.is_none())
+        .then(|| super::mini::MiniCard::load(card, yard))
+        .transpose()?;
     // The parameter identity remains the topology producer's. The world
     // additionally binds its yard, physical inputs and operating choices.
     let (rail, profile, physical, fx, shortline, scenario) = if card.id == "gen:shortline/v1" {
@@ -166,13 +170,19 @@ fn registration(id: &str, hump: Option<(Digest, Digest)>) -> Result<Registered, 
             ShortlineProfile::load().map_err(|_| invalid("invalid Shortline rail profile"))?;
         let scenario = match hump {
             Some((_, variant)) => root("frr.gen.hump-scenario/v1", (base, variant))?,
-            None => base,
+            None => mini
+                .as_ref()
+                .ok_or_else(|| invalid("unknown flat-yard layout"))?
+                .bind(base)?,
         };
         (
             profile,
             r.profile,
             None,
-            crate::card::FxPathCard { series: Vec::new() },
+            mini.as_ref().map_or_else(
+                || crate::card::FxPathCard { series: Vec::new() },
+                |m| m.fx.clone(),
+            ),
             None,
             scenario,
         )
@@ -185,6 +195,7 @@ fn registration(id: &str, hump: Option<(Digest, Digest)>) -> Result<Registered, 
         physical,
         fx,
         shortline,
+        mini,
         attempts: r.resample.attempts,
         policy,
         exclusions: super::fingerprints::Index::from_registry(

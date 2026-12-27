@@ -37,6 +37,9 @@ mut-prorate-whole-span = []
 # BD-0082.2, §39.6. Only the mutation lane enables these defects.
 mut-tedb-max-not-min = []
 mut-card-digest-skip = []
+# BD-0082.3. Separate faults in offer timing and law inheritance.
+mut-mini-third-rfq = []
+mut-mini-own-hazard-card = []
 # BD-0082.4, §39.6. Accept a substituted yard in the mutation lane.
 mut-hump-skip-digest = []
 # BD-0329. Bypass the verbatim projection check after a real render.

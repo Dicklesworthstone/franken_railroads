@@ -109,7 +109,7 @@ pub struct Vehicle {
     pub initial_resource: EntityKey,
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 pub struct Schedule {
     pub symbol: String,
     pub vehicles: Vec<EntityKey>,
@@ -179,6 +179,9 @@ pub struct GeneratedTables {
     pub fx: crate::card::FxPathCard,
     pub(super) shortline: Option<super::shortline::ShortlineSetup>,
     pub(super) hump: Option<super::hump::HumpSetup>,
+    pub(super) mini: Option<super::mini::MiniCard>,
+    pub(super) mini_local: Option<super::shortline::local::LocalSetup>,
+    pub(super) mini_spares: Option<Row<super::shortline::TrackResource>>,
     pub infra: InfraTable,
     pub resources: Vec<Row<Resource>>,
     pub vehicles: Vec<Row<Vehicle>>,
@@ -317,7 +320,7 @@ impl GeneratedTables {
         let resources = match (&self.hump, &self.shortline) {
             (Some(setup), None) => setup.resources(base, self.yard, epoch, &mut record)?,
             (None, Some(setup)) => setup.resources(base, self.yard, epoch)?,
-            (None, None) => base,
+            (None, None) => self.mini_resources(base, epoch)?,
             (Some(_), Some(_)) => return Err(invalid("two terminal setups in one world")),
         };
         let data = Realization {
@@ -360,7 +363,10 @@ impl GeneratedTables {
                 ),
             },
             crews: CrewScenario {
-                boards: record("boards", table("frr.gen.boards/v1", &self.boards)?),
+                boards: record(
+                    "boards",
+                    self.crew_board_digest(table("frr.gen.boards/v1", &self.boards)?)?,
+                ),
                 employees: record("employees", table("frr.gen.employees/v1", &self.employees)?),
             },
             firms: SealedFirmTypes::from_root(record(

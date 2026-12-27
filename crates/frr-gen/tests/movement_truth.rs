@@ -102,38 +102,68 @@ fn authorized_setouts_and_exact_exposure() {
         let t = key.generated.unwrap();
         let table = key.movements.unwrap();
         let mut movements = table.rows().iter();
-        let mut expected_mass = 180_000
-            + t.orders
-                .iter()
-                .map(|o| 30_000 + u64::from(o.value.load_kg))
-                .sum::<u64>();
-        let mut length: u64 = t.vehicles.iter().map(|v| v.value.length_mm).sum();
+        let mut jobs: Vec<_> = t.schedules.iter().collect();
+        // Movement truth sorts by train identity, then entry time. Neither
+        // inactive yard stock nor another day's loads belong in the consist.
+        jobs.sort_unstable_by_key(|row| row.key);
+        let mut delivered = std::collections::BTreeSet::new();
         let mut kg_mm = 0;
-        for (svc, leg) in t.services.iter().zip(&t.legs) {
-            let service = &svc.value;
-            for span in &leg.spec().route {
-                let m = movements.next().expect("service traversal omitted");
-                assert_eq!((m.train, m.service), (service.train, svc.key));
-                assert_eq!(m.passage.span, span.span);
-                assert!(
-                    service.window.start <= m.passage.enter
-                        && m.passage.clear <= service.window.end
-                );
-                assert_eq!(m.gross_mass.get(), expected_mass);
-                assert_eq!(m.length.get(), length);
-                kg_mm += i128::from(expected_mass) * i128::from(span.span.length().get());
-            }
-            for order in t
+        let mut calls = 0;
+        for job in jobs {
+            let vehicles = &job.value.vehicles;
+            let orders = t
                 .orders
                 .iter()
-                .filter(|r| r.value.destination == service.destination)
-            {
-                expected_mass -= 30_000 + u64::from(order.value.load_kg);
-                length -= 18_000;
+                .filter(|o| vehicles.contains(&o.value.car))
+                .collect::<Vec<_>>();
+            assert_eq!(vehicles.len(), 1 + orders.len());
+            let mut expected_mass = 180_000
+                + orders
+                    .iter()
+                    .map(|o| 30_000 + u64::from(o.value.load_kg))
+                    .sum::<u64>();
+            let mut length: u64 = t
+                .vehicles
+                .iter()
+                .filter(|v| vehicles.contains(&v.key))
+                .map(|v| v.value.length_mm)
+                .sum();
+            for key in &job.value.legs {
+                let (svc, leg) = t
+                    .services
+                    .iter()
+                    .zip(&t.legs)
+                    .find(|(s, _)| s.key == *key)
+                    .unwrap();
+                let service = &svc.value;
+                calls += 1;
+                assert_eq!(service.train, job.key);
+                for span in &leg.spec().route {
+                    let m = movements.next().expect("service traversal omitted");
+                    assert_eq!((m.train, m.service), (service.train, svc.key));
+                    assert_eq!(m.passage.span, span.span);
+                    assert!(
+                        service.window.start <= m.passage.enter
+                            && m.passage.clear <= service.window.end
+                    );
+                    assert_eq!(m.gross_mass.get(), expected_mass);
+                    assert_eq!(m.length.get(), length);
+                    kg_mm += i128::from(expected_mass) * i128::from(span.span.length().get());
+                }
+                for order in orders
+                    .iter()
+                    .filter(|r| r.value.destination == service.destination)
+                {
+                    assert!(delivered.insert(order.key), "duplicate delivery");
+                    expected_mass -= 30_000 + u64::from(order.value.load_kg);
+                    length -= 18_000;
+                }
             }
+            assert_eq!((expected_mass, length), (180_000, 22_000));
         }
+        assert_eq!(calls, t.services.len());
+        assert_eq!(delivered.len(), t.orders.len());
         assert!(movements.next().is_none());
-        assert_eq!((expected_mass, length), (180_000, 22_000));
         assert_eq!(table.mass_distance(), KgMm::new(kg_mm));
         let totals = table
             .totals_by_coverage(t.network.mileage_supports(7))

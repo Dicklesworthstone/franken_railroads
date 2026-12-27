@@ -26,6 +26,7 @@ frr-plan-solve.workspace = true
 frr-runtime.workspace = true
 frr-store.workspace = true
 frr-verbs.workspace = true
+frr-yard.workspace = true
 quote.workspace = true
 serde.workspace = true
 serde_json.workspace = true

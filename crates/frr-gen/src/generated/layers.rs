@@ -238,7 +238,10 @@ pub(super) fn draw(
             .value = ppm;
     }
     let prefix = format!("GEN-{:016X}", net.seed);
-    let stops = stops(&net, &mut keys, &distances, &prefix)?;
+    let mut stops = stops(&net, &mut keys, &distances, &prefix)?;
+    if registration.mini.is_some() {
+        stops.itinerary.push(net.yard);
+    }
     let mut firms = Vec::new();
     for (serial, &id) in family.ids.firms.iter().enumerate() {
         let key = keys.mint(1, "firm", serial as u128)?;
@@ -306,7 +309,12 @@ pub(super) fn draw(
                 destination: site,
                 car,
                 load_kg: 30_000 + word % 50_001,
-                due: Tick::new(spec.horizon_ms),
+                due: Tick::new(
+                    registration
+                        .mini
+                        .as_ref()
+                        .map_or(spec.horizon_ms, |m| i64::from(m.rfq_days[0]) * super::DAY),
+                ),
                 rate_minor: if let Some(bound) = &registration.shortline {
                     bound.card.intake.booked_cents((serial + 1) as u32)
                 } else {
@@ -341,7 +349,11 @@ pub(super) fn draw(
     let disruption = streams.draws(Process::Disruptions)?.word(incident, 0)?;
     // HYPOTHESIS: disruptions delay the local by up to ten hours, including
     // draws that miss the carrier's operating window and require a new build.
-    let ready = Tick::new(i64::from(planned.max(available) + incident_ms(disruption)));
+    let mut ready = Tick::new(i64::from(planned.max(available) + incident_ms(disruption)));
+    if let Some(mini) = &registration.mini {
+        // Allow every opening turn its full availability window before call.
+        ready = Tick::new(ready.get().max(900_000) + mini.call_lead_ms);
+    }
     let mut local = permissions::Local {
         net: &net,
         ids: &family.ids,
@@ -396,6 +408,12 @@ pub(super) fn draw(
                 .checked_sub(car.value.length_mm)
                 .ok_or_else(|| invalid("invalid Shortline setout"))?;
         }
+        if registration.mini.is_some() && net.customers.contains(&from) {
+            local.train_mm = local
+                .train_mm
+                .checked_sub(super::mini::CAR_MM)
+                .ok_or_else(|| invalid("invalid mini setout"))?;
+        }
         let leg = local.leg(from, to, begin)?;
         let window = leg.spec().window;
         let key = keys.mint(1, "service", serial as u128)?;
@@ -437,6 +455,7 @@ pub(super) fn draw(
         .collect();
     let mut tables = GeneratedTables {
         shortline: None,
+        mini: registration.mini.clone(),
         fx: registration.fx.clone(),
         hump: family
             .hump
@@ -445,6 +464,8 @@ pub(super) fn draw(
             .transpose()?,
         network: net,
         yard: registration.yard,
+        mini_spares: None,
+        mini_local: None,
         infra,
         resources: plant.resources,
         vehicles,
@@ -483,6 +504,16 @@ pub(super) fn draw(
             recovery.ok_or_else(|| invalid("missing Shortline dispatch"))?,
             &registration.rail,
         )?);
+    }
+    if tables.mini.is_some() {
+        super::mini::complete_week(
+            &mut tables,
+            family,
+            spec.epoch,
+            &mut keys,
+            streams,
+            &stops.itinerary,
+        )?;
     }
     tables.write(streams, spec.epoch, interchange, opening)
 }

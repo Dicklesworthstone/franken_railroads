@@ -236,3 +236,62 @@ fn no_projection_receipt_in_lineage() {
         parameters.digest()
     );
 }
+
+#[test]
+fn reused_local_power_must_clear_and_return() {
+    use crate::movement::inference::{MovementInputs, MovementLeg};
+
+    let (store, world) = sample();
+    let t = materialized(&store, &world);
+    let streams = &store.mirror_scope(&world.sealed).unwrap().1.streams;
+    let mut legs: Vec<_> = t
+        .services
+        .iter()
+        .zip(&t.legs)
+        .map(|(s, leg)| MovementLeg {
+            key: s.key,
+            train: s.value.train,
+            origin: s.value.origin,
+            destination: s.value.destination,
+            window: s.value.window,
+            route: &leg.spec().route,
+            sidings: &[],
+        })
+        .collect();
+    let check = |schedules: &[Row<Schedule>], legs: &[MovementLeg<'_>]| {
+        MovementInputs {
+            graph: &t.network.graph,
+            infra: &t.infra,
+            vehicles: &t.vehicles,
+            schedules,
+            legs,
+            sites: &t.sites,
+            orders: &t.orders,
+            demand: &t.demand,
+        }
+        .generate(streams)
+        .map(|_| ())
+    };
+    let mut schedules = t.schedules.clone();
+    let engine = schedules[0].value.vehicles[0];
+    assert_eq!(engine, schedules[2].value.vehicles[0]);
+    schedules[0].value.vehicles.push(engine);
+    assert_eq!(
+        check(&schedules, &legs),
+        Err(invalid("duplicate, misplaced or empty vehicle"))
+    );
+    schedules[0].value.vehicles.pop();
+    let clear = legs[4].window.end;
+    schedules[2].value.ready = Tick::new(clear.get() - 1);
+    let bad = || Err(invalid("overlapping or disconnected locomotive turns"));
+    assert_eq!(check(&schedules, &legs), bad());
+    schedules[2].value.ready = clear;
+    assert_eq!(check(&schedules, &legs), Ok(()));
+    assert_eq!(schedules[0].value.legs.pop(), Some(legs.remove(4).key));
+    assert_eq!(
+        check(&schedules, &legs),
+        bad(),
+        "power stranded at the interchange"
+    );
+    eprintln!("checked duplicate power, one-tick overlap, exact release and missing return");
+}

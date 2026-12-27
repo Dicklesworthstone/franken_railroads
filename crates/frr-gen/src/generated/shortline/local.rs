@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 
 pub use exchange::{ExchangeOrder, ExchangeReceipt, ExchangeTerms};
 pub use replay::{CompletedWork, DeliveryRun};
-pub use witness::Request;
+pub use witness::{Request, SwitchingCut};
 pub use yard::Classified;
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
@@ -102,6 +102,12 @@ pub struct LocalSetup {
     helper: EntityKey,
     switcher: EntityKey,
     control_track: TrackId,
+}
+
+impl LocalSetup {
+    pub fn sort_cut(&self) -> frr_yard::CutId {
+        frr_yard::CutId(self.sort)
+    }
 }
 
 /// A siding flanks a junction only if its two endpoints connect the

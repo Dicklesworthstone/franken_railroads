@@ -70,6 +70,11 @@ role = "mint"
 note = "BD-0082.1 binds synthetic shipper, site, RFQ and industry track ordinals to generated spurs. Industry and bypass tracks are separate from the flat yard."
 
 [[site]]
+site = "xtask::gen_world::mini::switching::classify"
+role = "mint"
+note = "BD-0082.3 assigns each mini customer a dated flat-yard block by sealed spur ordinal before checking the single-car work plan."
+
+[[site]]
 site = "frr_gen::generated::shortline::recovery::recover"
 role = "mint"
 note = "BD-0082.1 assigns road units by canonical link order beyond the yard's range before admitting the local through track work."

@@ -122,6 +122,13 @@ impl<'a> Network<'a> {
     }
 }
 
+struct Turn {
+    start: Tick,
+    clear: Tick,
+    from: EntityKey,
+    to: EntityKey,
+}
+
 pub(super) fn prepare<'a>(
     input: &MovementInputs<'a>,
     streams: &WorldStreams,
@@ -129,7 +136,10 @@ pub(super) fn prepare<'a>(
 ) -> Result<Vec<Run<'a>>, WorldError> {
     let net = Network::new(input)?;
     let vehicles = index(input.vehicles)?;
-    let mut assigned = BTreeSet::new();
+    // Cars have a single placement in this projection. A locomotive can work
+    // another service after its preceding itinerary physically releases it.
+    let mut cars = BTreeSet::new();
+    let mut turns = BTreeMap::<EntityKey, Vec<Turn>>::new();
     let mut legs = BTreeMap::new();
     for &leg in input.legs {
         if leg.window.is_empty() || legs.insert(leg.key, leg).is_some() {
@@ -151,18 +161,19 @@ pub(super) fn prepare<'a>(
     let mut runs = Vec::new();
     for (train, schedule) in index(input.schedules)? {
         let mut consist = Vec::new();
-        let mut power = false;
+        let mut power = BTreeSet::new();
         for key in &schedule.vehicles {
             let v = vehicles
                 .get(key)
                 .ok_or_else(|| invalid("missing scheduled vehicle"))?;
-            if !assigned.insert(*key)
-                || v.initial_resource != schedule.initial_resource
-                || v.length_mm == 0
-            {
+            let fresh = if v.locomotive {
+                power.insert(*key)
+            } else {
+                cars.insert(*key)
+            };
+            if !fresh || v.initial_resource != schedule.initial_resource || v.length_mm == 0 {
                 return Err(invalid("duplicate, misplaced or empty vehicle"));
             }
-            power |= v.locomotive;
             let load = cargo.remove(key);
             if v.locomotive && load.is_some() {
                 return Err(invalid("shipment assigned to power"));
@@ -178,15 +189,17 @@ pub(super) fn prepare<'a>(
                 .map_err(|_| invalid("car mass overflow"))?;
             consist.push((load, mass, Mm::new(v.length_mm)));
         }
-        if !power || schedule.legs.is_empty() {
+        if power.is_empty() || schedule.legs.is_empty() {
             return Err(invalid("movement lacks power or itinerary"));
         }
+        let mut origin = None;
         let mut previous = None;
         let mut ready = schedule.ready;
         for (n, key) in schedule.legs.iter().enumerate() {
             let leg = legs
                 .remove(key)
                 .ok_or_else(|| invalid("missing or reused service"))?;
+            origin.get_or_insert(leg.origin);
             if leg.train != train
                 || leg.window.start < ready
                 || previous.is_some_and(|site| site != leg.origin)
@@ -213,6 +226,27 @@ pub(super) fn prepare<'a>(
         }
         if consist.iter().any(|(order, _, _)| order.is_some()) {
             return Err(invalid("undelivered movement order"));
+        }
+        let (Some(from), Some(to)) = (origin, previous) else {
+            return Err(invalid("empty power itinerary"));
+        };
+        for key in power {
+            turns.entry(key).or_default().push(Turn {
+                start: schedule.ready,
+                clear: ready,
+                from,
+                to,
+            });
+        }
+    }
+    // Input order is stable train identity, not chronological use of power.
+    for duty in turns.values_mut() {
+        duty.sort_unstable_by_key(|r| r.start);
+        if duty
+            .windows(2)
+            .any(|w| w[0].clear > w[1].start || w[0].to != w[1].from)
+        {
+            return Err(invalid("overlapping or disconnected locomotive turns"));
         }
     }
     if runs.is_empty() || !legs.is_empty() || !cargo.is_empty() {

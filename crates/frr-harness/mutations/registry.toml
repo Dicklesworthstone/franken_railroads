@@ -1658,6 +1658,21 @@ test = "physical_cards"
 kills = ["card_digest_mismatch_refused"]
 bead = "BD-0082.2"
 
+# BD-0082.3. Preserve the commercial decision count and the shared intensity law.
+[[mutant]]
+id = "mut-mini-third-rfq"
+package = "frr-gen"
+test = "shortline_mini"
+kills = ["mini_rfq_schedule"]
+bead = "BD-0082.3"
+
+[[mutant]]
+id = "mut-mini-own-hazard-card"
+package = "frr-gen"
+test = "shortline_mini"
+kills = ["mini_hazard_inherited"]
+bead = "BD-0082.3"
+
 [[mutant]]
 id = "mut-answer-key-leak"
 package = "frr-gen"

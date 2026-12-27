@@ -3011,6 +3011,7 @@ dependencies = [
  "frr-src",
  "frr-store",
  "frr-verbs",
+ "frr-yard",
  "quote",
  "rustix",
  "serde",

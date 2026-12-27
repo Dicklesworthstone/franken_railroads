@@ -62,10 +62,19 @@ impl Request {
         yard: &Classified<'_>,
         plan: Option<&LocalWorkPlan>,
     ) -> Result<AdmittedLocal, ManeuverRefusal> {
-        if yard.at != self.rules.cut {
+        self.check_at(&yard.state, yard.at, plan)
+    }
+
+    pub fn check_at(
+        &self,
+        yard: &YardState,
+        at: frr_yard::EventKey,
+        plan: Option<&LocalWorkPlan>,
+    ) -> Result<AdmittedLocal, ManeuverRefusal> {
+        if at != self.rules.cut {
             return Err(ManeuverRefusal::NoEscape { step: 0 });
         }
-        self.admit(&mut yard.state.clone(), plan)
+        self.admit(&mut yard.clone(), plan)
     }
 
     pub fn legal(&self, yard: &Classified<'_>) -> bool {
@@ -264,6 +273,93 @@ impl Classified<'_> {
     }
 
     pub(super) fn prepare(&self, visit: Visit<'_>) -> Result<Request, LocalError> {
+        let spare = self
+            .setup
+            .yard()
+            .spec
+            .bowl
+            .iter()
+            .find(|b| {
+                b.id != visit.home && !self.setup.blocks.iter().any(|r| r.classify.track == b.id)
+            })
+            .map(|b| b.id);
+        SwitchingCut {
+            at: self.at,
+            yard: &self.state,
+            lead: self.setup.lead.lead,
+            symbol: self.setup.lead.service.service,
+            engine: self.setup.local.road_engine,
+        }
+        .propose(
+            &self.setup.local,
+            visit,
+            spare,
+            |when| weekly(self.setup, when),
+            |cars| self.length(cars),
+        )
+    }
+}
+
+/// Observed position immediately before a switch. Both sizes of local
+/// use one plan builder, including measured bypass clearance and rates.
+pub struct SwitchingCut<'a> {
+    pub at: frr_yard::EventKey,
+    pub yard: &'a YardState,
+    pub lead: frr_core::key::LeadId,
+    pub symbol: frr_core::service::ServiceSymbol,
+    pub engine: EntityKey,
+}
+
+impl SwitchingCut<'_> {
+    /// Single-car service on the fixed-day mini clock. Only the as-drawn
+    /// and reverse approaches preserve the real yard and assigned power.
+    pub fn spot(
+        &self,
+        local: &LocalSetup,
+        spur: &Spur,
+        home: TrackId,
+        depart: Tick,
+        reverse: bool,
+        epoch: frr_core::time::ScenarioEpoch,
+    ) -> Result<Request, LocalError> {
+        let clock = |tick| {
+            let t = epoch.at(tick).map_err(|_| Invalid("mini clock overflow"))?;
+            let ms = (t.get() + 3 * 86_400_000).rem_euclid(7 * 86_400_000);
+            WeekTime::new(ms as u32).map_err(|_| Invalid("bad mini weekday"))
+        };
+        let cut = self
+            .yard
+            .tracks
+            .iter()
+            .find(|r| r.track == home && r.cars.len() == 1)
+            .ok_or(Invalid("expected one classified car"))?;
+        let visit = Visit {
+            home,
+            spur,
+            depart,
+            approach: if reverse {
+                Approach::Reverse
+            } else {
+                Approach::AsDrawn
+            },
+            order: Order::Spot { count: 1 },
+        };
+        self.propose(local, visit, None, clock, |cars| {
+            if cars != cut.cars {
+                return Err(Invalid("wrong mini cut"));
+            }
+            Ok(cut.used_mm)
+        })
+    }
+
+    fn propose(
+        &self,
+        local: &LocalSetup,
+        visit: Visit<'_>,
+        spare: Option<TrackId>,
+        clock: impl Fn(Tick) -> Result<WeekTime, LocalError>,
+        length: impl Fn(&[EntityKey]) -> Result<u64, LocalError>,
+    ) -> Result<Request, LocalError> {
         let Visit {
             home,
             spur,
@@ -271,19 +367,18 @@ impl Classified<'_> {
             depart,
             order,
         } = visit;
-        let lead = self.setup.lead.lead;
-        let local = &self.setup.local;
+        let lead = self.lead;
         let rates = local.switching;
         let track = spur.track;
         let end = depart
             .checked_add(DurationMs::new(300_000))
             .map_err(|_| Invalid("local window overflow"))?;
-        let local_time = weekly(self.setup, depart)?;
+        let local_time = clock(depart)?;
         let stop = IndustryStop {
             customer: spur.customer,
             tracks: vec![track],
             capacity_mm: spur.clear_mm,
-            window: (local_time, weekly(self.setup, end)?),
+            window: (local_time, clock(end)?),
             switch_time: rates.placement()?,
         };
         let pickup = matches!(order, Order::Pull(_));
@@ -293,11 +388,11 @@ impl Classified<'_> {
             version: 1,
         };
         let job_id = JobId(u64::from(serial));
-        let symbol = self.setup.lead.service.service;
+        let symbol = self.symbol;
         let engine = match approach {
             Approach::CustomerSwitcher => local.switcher,
             Approach::SecondEngine => local.helper,
-            _ => local.road_engine,
+            _ => self.engine,
         };
         let job = YardJob {
             id: job_id,
@@ -314,14 +409,14 @@ impl Classified<'_> {
         };
         let service = LocalService {
             symbol,
-            home: self.state.spec,
+            home: self.yard.spec,
             days: ServiceDays::new(127).map_err(|_| Invalid("invalid service days"))?,
             on_duty: local_time,
             stops: vec![stop],
             max_cars: 6,
             assignment,
         };
-        let mut engines = BTreeMap::from([(local.road_engine, local.engine_mm)]);
+        let mut engines = BTreeMap::from([(self.engine, local.engine_mm)]);
         if approach == Approach::SecondEngine {
             engines.insert(local.helper, rates.helper_mm);
         }
@@ -398,11 +493,19 @@ impl Classified<'_> {
         let mut cuts = BTreeMap::new();
         let mut steps = Vec::new();
         let slot = CutId(local.cut);
-        let cars = self.cars(home)?;
+        let on = |id| {
+            self.yard
+                .tracks
+                .iter()
+                .find(|r| r.track == id)
+                .map(|r| r.cars.as_slice())
+                .ok_or(Invalid("unknown switching track"))
+        };
+        let cars = on(home)?;
         let mut requested = Vec::new();
         let (start, finish, action) = match order {
             Order::Pull(standing) => {
-                if !cars.is_empty() || standing.is_empty() || self.cars(track)? != standing {
+                if !cars.is_empty() || standing.is_empty() || on(track)? != standing {
                     return Err(Invalid("pickup differs from customer inventory"));
                 }
                 let cut = CutId(local.pickup);
@@ -440,7 +543,7 @@ impl Classified<'_> {
                     _ => spur.facing,
                 };
                 if facing {
-                    start.insert(0, local.road_engine);
+                    start.insert(0, self.engine);
                 } else {
                     start.push(engine);
                 }
@@ -448,27 +551,12 @@ impl Classified<'_> {
                 if approach == Approach::SecondEngine {
                     // Leave the road engine on an empty bowl track. The rear
                     // helper now controls the shove. Recover both after work.
-                    let park = self
-                        .setup
-                        .yard()
-                        .spec
-                        .bowl
-                        .iter()
-                        .find(|b| {
-                            b.id != home
-                                && !self
-                                    .setup
-                                    .blocks
-                                    .iter()
-                                    .any(|row| row.classify.track == b.id)
-                        })
-                        .ok_or(Invalid("no spare bowl for relief engine"))?
-                        .id;
+                    let park = spare.ok_or(Invalid("no spare bowl for relief engine"))?;
                     reserved.push(park);
                     start.push(engine);
                     let relief = line(park, A, 0);
                     routes.extend(relief.alignments());
-                    cuts.insert(slot, vec![local.road_engine]);
+                    cuts.insert(slot, vec![self.engine]);
                     steps.extend([
                         relief.away(MoveMode::Pull),
                         Uncouple {
@@ -486,7 +574,7 @@ impl Classified<'_> {
                         },
                         relief.back(),
                     ]);
-                    finish.insert(0, local.road_engine);
+                    finish.insert(0, self.engine);
                 } else if approach == Approach::SplitAndDouble {
                     let via = bypass.ok_or(Invalid("no splitting track"))?.track;
                     if count != cars.len() || count < 2 {
@@ -500,7 +588,7 @@ impl Classified<'_> {
                     });
                     steps.push(Around {
                         via,
-                        cut_mm: self.length(first)?,
+                        cut_mm: length(first)?,
                     });
                     customer.drop_cut(&mut steps, first)?;
                     steps.push(Couple {
@@ -509,7 +597,7 @@ impl Classified<'_> {
                     });
                     steps.push(Around {
                         via,
-                        cut_mm: self.length(second)?,
+                        cut_mm: length(second)?,
                     });
                     customer.drop_cut(&mut steps, second)?;
                     requested.extend(first.iter().rev().chain(second.iter().rev()).copied());
@@ -531,7 +619,7 @@ impl Classified<'_> {
                         let via = bypass.ok_or(Invalid("no facing runaround"))?.track;
                         steps.push(Around {
                             via,
-                            cut_mm: self.length(cars)?,
+                            cut_mm: length(cars)?,
                         });
                     }
                     customer.drop_cut(&mut steps, cut)?;

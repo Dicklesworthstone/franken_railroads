@@ -3,6 +3,7 @@
 mod fingerprints;
 pub mod hump;
 mod layers;
+pub mod mini;
 mod permissions;
 mod physical;
 mod registry;
@@ -257,6 +258,11 @@ fn assemble(
             1,
         )
     };
+    let days = registered.mini.as_ref().map_or(days, |m| u32::from(m.days));
+    let horizon_ms = registered
+        .mini
+        .as_ref()
+        .map_or(DAY, |m| i64::from(m.days) * DAY);
     let fx_path_digest = registered
         .fx
         .validate(first, days, &[])
@@ -309,7 +315,7 @@ fn assemble(
             b"synthetic-local/v1",
         ))],
         epoch,
-        horizon_ms: DAY,
+        horizon_ms,
         disclosure: pair.map_or_else(
             || DisclosureMirrorId::from_digest(Digest::hash(b"synthetic-no-reports/v1")),
             |(mirror, _)| mirror.id(),
@@ -342,7 +348,7 @@ fn assemble(
             firm: family.ids.firms[0],
             valid: TickInterval {
                 start: carrier_start,
-                end: Tick::new(DAY),
+                end: Tick::new(horizon_ms),
             },
         })?;
         if let Some(bound) = &family.registered.shortline {

@@ -224,6 +224,12 @@ fn discovery_seeds_stay_out_of_gen_world_reports() {
         }
         assert_eq!(report["seed"], 42);
         assert_eq!(report["use_case"], "discovery");
+        assert_eq!(report["yard_digest"], report["shortline_yard_digest"]);
+        assert_eq!(report["hazard_digest"].as_str().unwrap().len(), 64);
+        assert_eq!(report["hazard_digest"], report["shortline_hazard_digest"]);
+        assert_eq!(report["mini"]["horizon_ms"], 604_800_000);
+        assert_eq!(report["mini"]["hazmat_car_mm"], 0);
+        assert!(!report.to_string().contains("loaded_car_mm"));
         assert_eq!(report["claims"], serde_json::json!([]));
         commitments.push(report["world_commitment"].clone());
     }
@@ -264,6 +270,14 @@ fn clean_checkout_builds() {
         reports.push(v);
     }
     assert!(reports[0].get("shortline").is_none());
+    let mini = &reports[0];
+    assert!(mini.get("hazard_digest").is_none());
+    assert!(mini.get("shortline_hazard_digest").is_none());
+    assert_eq!(mini["mini"]["rfq_days"], serde_json::json!([1, 4]));
+    assert_eq!(mini["mini"]["crew_leaves"], 128);
+    assert_eq!(mini["mini"]["return_jobs"], 7);
+    assert_eq!(mini["mini"]["witnessed_orders"], 6);
+    assert_eq!(mini["mini"]["trajectory_upper_bound"], 8_388_608);
     let full = &reports[1];
     assert_eq!(full["shortline"]["customers"], 12);
     assert_eq!(full["shortline"]["blocks"], 2);

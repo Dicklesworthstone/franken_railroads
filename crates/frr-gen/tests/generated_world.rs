@@ -96,18 +96,84 @@ fn schemas_versioned_keys_stable() {
         assert!(answer.topology.inherited.is_none());
         assert_eq!(answer.topology.infra, inputs.infra.digest().unwrap());
         assert_eq!(answer.topology.graph, inputs.network.graph.digest());
-        assert_eq!(inputs.orders.len(), customers);
-        assert_eq!(inputs.demand.len(), customers);
-        assert_eq!(inputs.vehicles.len(), customers + 1);
-        assert_eq!(inputs.services.len(), customers + 1);
+        let mini = id == CARDS[0];
+        let (orders, vehicles, jobs, calls) = if mini {
+            (6, 32, 7, 5)
+        } else {
+            (customers, customers + 1, 1, customers + 1)
+        };
+        assert_eq!(inputs.orders.len(), orders);
+        assert_eq!(inputs.demand.len(), orders);
+        assert_eq!(inputs.vehicles.len(), vehicles);
+        assert_eq!(inputs.schedules.len(), jobs);
+        assert_eq!(inputs.services.len(), jobs * calls);
         assert_eq!(inputs.legs.len(), inputs.services.len());
         assert_eq!(answer.rights.interchanges.len(), 1);
         assert_eq!(answer.initial_cash.opening_cash.len(), 2);
         assert_eq!(keys(&inputs.infra.rows), keys(&inputs.resources));
         assert_eq!(keys(&inputs.assets), keys(&inputs.condition_ppm));
         let train = &inputs.schedules[0];
-        assert_eq!(train.value.legs, keys(&inputs.services));
-        assert_eq!(train.value.vehicles, keys(&inputs.vehicles));
+        assert_eq!(
+            inputs
+                .schedules
+                .iter()
+                .flat_map(|s| s.value.legs.iter().copied())
+                .collect::<Vec<_>>(),
+            keys(&inputs.services)
+        );
+        if mini {
+            let spare = inputs.mini_spares(answer.operating).unwrap();
+            assert_eq!(spare.value.cars.len(), 24);
+            assert_eq!(spare.value.lengths_mm.iter().sum::<u64>(), 432_000);
+            assert!(spare.value.clear_mm >= 432_000);
+            assert_eq!(inputs.employees.len(), 4);
+            for (day, job) in inputs.schedules.iter().enumerate() {
+                let chunk = day * calls..(day + 1) * calls;
+                let stops = &inputs.services[chunk.clone()];
+                assert_eq!(job.value.legs.len(), calls);
+                assert_eq!(job.value.ready.get() / 86_400_000, day as i64);
+                assert_eq!(stops[0].value.origin, stops[calls - 1].value.destination);
+                assert!(stops.iter().all(|s| s.value.train == job.key));
+                assert!(inputs.employees.iter().any(|e| e.key==job.value.crew && e.value.available_at<=job.value.ready));
+                let loaded = matches!(day, 0 | 3);
+                assert_eq!(job.value.vehicles.len(), if loaded { 4 } else { 1 });
+                assert!(
+                    inputs
+                        .vehicles
+                        .iter()
+                        .any(|v| v.key == job.value.vehicles[0] && v.value.locomotive)
+                );
+                for (stop, leg) in inputs.legs[chunk].iter().enumerate() {
+                    use frr_net_schema::rights::OperatingAction;
+                    let action = if !loaded || stop == 4 {
+                        OperatingAction::Transit
+                    } else if stop == 3 {
+                        OperatingAction::Interchange
+                    } else {
+                        OperatingAction::Setout
+                    };
+                    assert_eq!(leg.spec().action, action);
+                }
+            }
+            for v in &inputs.vehicles {
+                let uses = inputs
+                    .schedules
+                    .iter()
+                    .filter(|s| s.value.vehicles.contains(&v.key))
+                    .count();
+                if v.value.locomotive {
+                    assert!(matches!(uses, 3 | 4));
+                } else if v.value.initial_resource == spare.key {
+                    assert_eq!(uses, 0);
+                    assert!(spare.value.cars.contains(&v.key));
+                } else {
+                    assert_eq!(uses, 1);
+                }
+            }
+        } else {
+            assert_eq!(train.value.vehicles, keys(&inputs.vehicles));
+            assert_eq!(train.value.legs, keys(&inputs.services));
+        }
         assert_eq!(train.value.crew, inputs.employees[0].key);
         assert!(inputs.employees[0].value.available_at <= train.value.ready);
         let occupying: Vec<_> = inputs
@@ -139,7 +205,7 @@ fn schemas_versioned_keys_stable() {
                     && p[0].value.window.end < p[1].value.window.start)
         );
         eprintln!(
-            "{id}: two isolated stores, {customers} orders, 15 nonempty keyed tables, scorer custody and service joins"
+            "{id}: two isolated stores, {customers} customers, {orders} orders, {jobs} locals, 15 nonempty keyed tables, scorer custody and service joins"
         );
     }
 }

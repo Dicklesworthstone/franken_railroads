@@ -135,15 +135,27 @@ impl Local<'_> {
         to: AnchorId,
         start: Tick,
     ) -> Result<OperatingLeg, WorldError> {
+        let action = if to == self.net.yard {
+            OperatingAction::Transit
+        } else if to == self.net.interchange {
+            OperatingAction::Interchange
+        } else {
+            OperatingAction::Setout
+        };
+        self.authorize(from, to, start, action)
+    }
+
+    pub(super) fn authorize(
+        &self,
+        from: AnchorId,
+        to: AnchorId,
+        start: Tick,
+        action: OperatingAction,
+    ) -> Result<OperatingLeg, WorldError> {
         let route = route(self.net, from, to)?;
         let endpoints = EndpointPair {
             origin: FacilityId::new(from.get()),
             destination: FacilityId::new(to.get()),
-        };
-        let action = if to == self.net.interchange {
-            OperatingAction::Interchange
-        } else {
-            OperatingAction::Setout
         };
         let carrier = self.ids.railroad;
         let declaration = root(
