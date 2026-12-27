@@ -446,3 +446,37 @@ fn may_board(
         Err(_) => false,
     }
 }
+
+#[derive(Debug, Clone)]
+pub struct DatedTrip {
+    pub trip: CheckedTrip,
+    pub receipt: frr_plan::check::dated::DatedReceipt,
+}
+
+#[derive(Debug, Clone, Eq, PartialEq)]
+pub enum DatedSearchFault {
+    Schedule(frr_plan::check::dated::ScheduleFault),
+    Graph(frr_plan::check::dated::GraphFault),
+    Search(SearchFault),
+}
+
+/// Build the dated input from the issuing body, then search and recertify
+/// against the exact same occurrences. Callers supply no synthetic cutoff
+/// or departure to this entry point.
+pub fn earliest_dated_itinerary(
+    body: &frr_plan::schema::OperatingPlanBody,
+    horizon: frr_core::time::TickInterval,
+    pin: &frr_plan::check::dated::CalendarPin<'_>,
+    input: &frr_plan::check::dated::DatedInput<'_>,
+    built_at: Tick,
+    revision: u16,
+) -> Result<DatedTrip, DatedSearchFault> {
+    use frr_plan::check::{self, dated::DatedGraph};
+    let runs = check::expand_runs(body, horizon, pin).map_err(DatedSearchFault::Schedule)?;
+    let graph = DatedGraph::build(&runs, input).map_err(DatedSearchFault::Graph)?;
+    let trip =
+        earliest_itinerary(&graph.input(), built_at, revision).map_err(DatedSearchFault::Search)?;
+    let receipt = check::check_itinerary(&trip.trip, &graph, &trip.witnesses)
+        .map_err(|e| DatedSearchFault::Search(SearchFault::Checker(e)))?;
+    Ok(DatedTrip { trip, receipt })
+}
