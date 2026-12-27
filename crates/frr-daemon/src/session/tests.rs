@@ -342,6 +342,37 @@ fn grant_not_in_argv_or_env() {
     assert_eq!(read_grant(fd).expect("read through /dev/fd"), leaked);
 }
 
+/// §37.4's launcher (BD-0164.2 declares it): a grant lives `grant_ttl_ms` from provisioning,
+/// and its channel names the descriptor variable, never the grant.
+#[test]
+fn launcher_bounds_grant_life() {
+    let launcher = BootstrapLauncher::new(
+        Digest::hash(b"frr-launch"),
+        GrantChannel::InheritedFd,
+        5_000,
+    )
+    .expect("a launcher");
+    assert_eq!(launcher.channel().variable(), BOOTSTRAP_FD_VAR);
+    assert_eq!(
+        BootstrapLauncher::new(Digest::hash(b"frr-launch"), GrantChannel::InheritedFd, 0),
+        Err(frr_runtime::launch::LauncherError::ZeroGrantTtl)
+    );
+    let p = principals();
+    let mut s = deployed(TOKEN_TTL_MS);
+    let late = s
+        .provision_by(&launcher, 1_000, grant(A, "ca", &["desk:read"]))
+        .expect("provision");
+    assert_eq!(code(s.hello(&p, ME, &hello(&late), 6_000)), Some(302));
+    assert!(!s.is_consumed(&late), "a refused hello consumes nothing");
+    let fresh = s
+        .provision_by(&launcher, 1_000, grant(A, "ca", &["desk:read"]))
+        .expect("provision");
+    let opened = s
+        .hello(&p, ME, &hello(&fresh), 5_999)
+        .expect("inside the grant's life");
+    assert_eq!(opened.session.principal, A);
+}
+
 /// Test 13. The journal holds digests, never token or grant bytes.
 #[test]
 fn token_not_stored_in_clear() {

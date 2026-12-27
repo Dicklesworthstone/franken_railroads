@@ -22,6 +22,7 @@ pub mod clock;
 pub mod job;
 #[cfg(test)]
 mod lab;
+pub mod launch;
 #[cfg(feature = "native-store")]
 pub mod native_store;
 pub mod region;

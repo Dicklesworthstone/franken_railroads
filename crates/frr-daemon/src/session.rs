@@ -28,6 +28,7 @@ use std::path::{Path, PathBuf};
 use frr_core::digest::Digest;
 use frr_core::ids::{Mode, PrincipalId};
 use frr_runtime::admission::SessionSurface;
+use frr_runtime::launch::{BootstrapLauncher, GrantChannel};
 use serde_json::{Value, json};
 
 use crate::admit::Admit;
@@ -42,7 +43,7 @@ pub const PROTOCOL_VERSIONS: [u64; 1] = [1];
 /// TARGET (§31.4): a session token lives 24 h unless renewed.
 pub const TOKEN_TTL_MS: u64 = 24 * 60 * 60 * 1000;
 /// The environment variable naming the inherited grant descriptor. It never holds the grant.
-pub const BOOTSTRAP_FD_VAR: &str = "FRR_BOOTSTRAP_FD";
+pub const BOOTSTRAP_FD_VAR: &str = GrantChannel::InheritedFd.variable();
 /// Every grant starts with this, so a launch check can find one wherever it leaked.
 pub const GRANT_PREFIX: &str = "frrg1.";
 const TOKEN_PREFIX: &str = "frrt1.";
@@ -322,6 +323,18 @@ impl Sessions {
         }
         self.grants.insert(digest, grant);
         Ok(secret)
+    }
+
+    /// [`Self::provision`] for `launcher`: the grant stops being presentable `grant_ttl_ms` after
+    /// `now_ms`, whatever expiry the caller set. Its secret travels only by the launcher's channel.
+    pub fn provision_by(
+        &mut self,
+        launcher: &BootstrapLauncher,
+        now_ms: u64,
+        mut grant: Grant,
+    ) -> io::Result<String> {
+        grant.expires_ms = launcher.grant_expires_ms(now_ms);
+        self.provision(grant)
     }
 
     /// `frr.session.hello/1`. The body names `versions` and either a `grant` or, in the development
