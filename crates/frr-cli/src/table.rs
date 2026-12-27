@@ -180,11 +180,17 @@ pub(crate) fn dispatch(
         ["doctor", "apply", digest] => out.emit(doctor::apply(ctx, digest)),
         ["next"] => out.emit(meta::next(ctx)),
         ["retry", request_ref] => retry(ctx, request_ref, out),
-        _ => verb(req, resolved, out, handoff),
+        _ => verb(req, resolved, out, handoff, &ctx.cwd),
     }
 }
 
-fn verb(req: &Req, resolved: Resolved, out: &mut Out, handoff: &mut Option<Input<'static>>) {
+fn verb(
+    req: &Req,
+    resolved: Resolved,
+    out: &mut Out,
+    handoff: &mut Option<Input<'static>>,
+    cwd: &std::path::Path,
+) {
     let (entry, consumed) = match resolved {
         Resolved::Verb { entry, consumed } => (entry, consumed),
         Resolved::Consolidated { spelling } => {
@@ -247,7 +253,7 @@ fn verb(req: &Req, resolved: Resolved, out: &mut Out, handoff: &mut Option<Input
     match frr_verbs::grammar::Input::parse(entry, operands, options) {
         Ok(_) if req.help => out.emit(meta::verb_help(entry)),
         Ok(input) => {
-            out.emit(run_verb(&input));
+            out.emit(run_verb(&input, cwd));
             *handoff = Some(input);
         }
         Err(detail) => usage(out, "bad_input", &detail, None),
@@ -277,8 +283,8 @@ fn reserved(req: &Req, entry: &VerbEntry, out: &mut Out) {
 
 /// Dispatch consumes only the checked request. In particular a transport
 /// cannot look up a key or operation in a second interpretation of argv.
-fn run_verb(input: &Input<'_>) -> Emit {
-    if let Some(result) = crate::regime::local(input) {
+fn run_verb(input: &Input<'_>, cwd: &std::path::Path) -> Emit {
+    if let Some(result) = crate::regime::local(input, cwd) {
         return result;
     }
     if let Some(result) = crate::interpret::local(input) {

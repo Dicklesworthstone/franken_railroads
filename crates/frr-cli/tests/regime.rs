@@ -56,6 +56,9 @@ fn cab_rows_registered() {
             .lookup(&format!("regime.{name}"))
             .unwrap();
         assert_eq!(entry.verb.kind, VerbKind::Read);
+        assert_eq!(entry.provenance.origin, "owner-proposed");
+        assert_eq!(entry.provenance.owner, "BD-0087.3");
+        assert_eq!(entry.provenance.label.as_deref(), Some("HYPOTHESIS"));
         assert!(!entry.verb.idem.takes_key);
         assert_eq!(
             entry
@@ -216,4 +219,47 @@ fn archive_rechecks_bytes_and_reviews() {
     eprintln!(
         "matching review accepted, corrupt docket bytes, amended history, forged snapshot, stale review and foreign cut rejected"
     );
+}
+
+#[test]
+fn help_runs_real_archive_reads_from_context() {
+    let ctx = frr_cli::Context {
+        stdout_tty: false,
+        frr_robot: None,
+        cwd: std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."),
+        state_home: None,
+    };
+    for (verb, expected) in [("show", [0, 0]), ("branch", [0, 3])] {
+        let run = |args: &str| {
+            frr_cli::run_guarded(
+                &args
+                    .split_whitespace()
+                    .map(str::to_owned)
+                    .collect::<Vec<_>>(),
+                &ctx,
+            )
+        };
+        let help = run(&format!("regime {verb} --help"));
+        assert_eq!(help.exit, 0);
+        let spec: Value = serde_json::from_str(&help.stdout).unwrap();
+        let examples = spec["data"]["examples"].as_array().unwrap();
+        assert_eq!(examples.len(), 2);
+        for (entry, exit) in examples.iter().zip(expected) {
+            assert_eq!(entry["source"], "fixture");
+            let argv = entry["argv"].as_str().unwrap();
+            let got = run(argv.strip_prefix("frr ").unwrap());
+            eprintln!("{argv} -> {}", got.exit);
+            assert_eq!(got.exit, exit, "{}", got.stdout);
+            let reply: Value = serde_json::from_str(&got.stdout).unwrap();
+            assert_eq!(reply["event"], format!("frr.regime.{verb}/1"));
+            assert_eq!(reply["effect"]["execution_authorized"], false);
+            if exit == 0 {
+                assert_eq!(reply["data"]["served"], true);
+                assert_eq!(reply["data"]["synthetic"], true);
+                assert!(!reply["data"]["result"].is_null());
+            } else {
+                assert_eq!(reply["refusal"]["code"], "RC-258");
+            }
+        }
+    }
 }

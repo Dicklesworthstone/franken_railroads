@@ -22,14 +22,14 @@ enum Request<'a> {
 
 fn query(
     path: &Path,
-    blobs: Option<&str>,
+    blobs: Option<std::path::PathBuf>,
     request: Request<'_>,
 ) -> Result<Value, RegisterReadError> {
     let bytes = std::fs::read(path).map_err(|_| RegisterReadError::UnreadableSnapshot)?;
     let archive: RegisterArchive =
         serde_json::from_slice(&bytes).map_err(|_| RegisterReadError::InvalidArchive)?;
     let register = archive.open()?;
-    let root = blobs.map_or_else(|| path.with_file_name("blobs"), Into::into);
+    let root = blobs.unwrap_or_else(|| path.with_file_name("blobs"));
     let read = |digest: Blake3| std::fs::read(root.join(digest.to_string())).ok();
     let result = match request {
         Request::Show(id) => json!(register.show(id, read)?),
@@ -73,7 +73,44 @@ fn render(entry: &VerbEntry, result: Result<Value, RegisterReadError>) -> Emit {
     }
 }
 
-pub(crate) fn local(input: &Input<'_>) -> Option<Emit> {
+/// File-backed reads use mutually exclusive selectors. Run the examples
+/// against the repository's synthetic archive, including one rejected card.
+pub(crate) fn help(verb: &str) -> Option<(String, Vec<Value>)> {
+    let (purpose, selector, first, second, exit, refusal) = match verb {
+        "regime.show" => (
+            "Show a dated law version, docket actions and verification history.",
+            "row",
+            "1144",
+            "1145",
+            0,
+            None,
+        ),
+        "regime.branch" => (
+            "Read a card's recorded or hypothetical basis. A current card without an operative basis returns RC-258.",
+            "card",
+            "scenario",
+            "recorded",
+            3,
+            Some("RC-258"),
+        ),
+        _ => return None,
+    };
+    let base = format!(
+        "frr {} --register fixtures/regime/register.json --{selector}",
+        crate::table::cli_words(verb)
+    );
+    Some((
+        format!(
+            "{purpose} Pass --register FILE and --{selector} ID. By default, snapshots come from the adjacent blobs directory. Run these synthetic examples from the repository root."
+        ),
+        vec![
+            json!({"argv":format!("{base} {first}"),"expect":{"exit":0,"refusal":null},"source":"fixture"}),
+            json!({"argv":format!("{base} {second} --blobs fixtures/regime/blobs --robot"),"expect":{"exit":exit,"refusal":refusal},"source":"fixture"}),
+        ],
+    ))
+}
+
+pub(crate) fn local(input: &Input<'_>, cwd: &Path) -> Option<Emit> {
     let entry = input.entry();
     let verb = entry.verb.name.0.as_str();
     if !matches!(verb, "regime.show" | "regime.branch") || input.readiness() == Readiness::Probe {
@@ -111,7 +148,10 @@ pub(crate) fn local(input: &Input<'_>) -> Option<Emit> {
                 Some(Request::Branch(key))
             };
             match request {
-                Some(request) => render(entry, query(Path::new(path), blobs, request)),
+                Some(request) => render(
+                    entry,
+                    query(&cwd.join(path), blobs.map(|dir| cwd.join(dir)), request),
+                ),
                 None => usage("--row takes a decimal law version ID"),
             }
         }

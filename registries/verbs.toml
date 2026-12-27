@@ -1029,7 +1029,7 @@ takes_key = false
 projection = "actor"
 surfaces = { cli = true, mcp = true, tui = true, annex = true }
 capability = "M1.exit.GATE-REG-3"
-provenance = { origin = "plan", owner = "BD-0087.3", label = "DESIGN" }
+provenance = { origin = "owner-proposed", owner = "BD-0087.3", label = "HYPOTHESIS" }
 flags = ["--jurisdiction", "--scope", "--register", "--row", "--blobs"]
 
 [[verb]]
@@ -1061,7 +1061,7 @@ takes_key = false
 projection = "actor"
 surfaces = { cli = true, mcp = true, tui = true, annex = true }
 capability = "M1.exit.GATE-REG-3"
-provenance = { origin = "plan", owner = "BD-0087.3", label = "DESIGN" }
+provenance = { origin = "owner-proposed", owner = "BD-0087.3", label = "HYPOTHESIS" }
 flags = ["--row", "--premise", "--use", "--register", "--card", "--blobs"]
 
 [[verb]]

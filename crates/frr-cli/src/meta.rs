@@ -182,15 +182,18 @@ pub(crate) fn verb_help(e: &VerbEntry) -> Emit {
         .into_iter()
         .map(|c| refusal_json(refusal_row(c)))
         .collect();
-    let purpose = format!(
-        "{} verb `{}` in cluster `{}`: takes {} and returns {} (purpose text is generated from the \
-         registry row; the registry carries no prose yet)",
-        kind_wire(v.kind),
-        v.name.0,
-        v.cluster.0,
-        v.input,
-        v.output
-    );
+    let (purpose, samples) = crate::regime::help(&v.name.0).unwrap_or_else(|| {
+        let purpose = format!(
+            "{} verb `{}` in cluster `{}`: takes {} and returns {} (purpose text is generated from the \
+             registry row; the registry carries no prose yet)",
+            kind_wire(v.kind),
+            v.name.0,
+            v.cluster.0,
+            v.input,
+            v.output
+        );
+        (purpose, examples(e, grammar.as_ref()))
+    });
     let authority = frr_verbs::seeds::authority_help(v);
     let mut em = Emit::ok(
         "frr.help",
@@ -202,7 +205,7 @@ pub(crate) fn verb_help(e: &VerbEntry) -> Emit {
             "output_schema": v.output.to_string(),
             "inputs": inputs,
             "flags": e.flags,
-            "examples": examples(e, grammar.as_ref()),
+            "examples": samples,
             "refusals": refusals,
             "modes": v.modes.iter().map(|m| frr_verbs::envelope::mode_wire(*m)).collect::<Vec<_>>(),
             "authority": authority,
