@@ -1,0 +1,194 @@
+{
+  "bead": "BD-0100.3",
+  "kind": "unit_tests",
+  "date": "2026-12-27",
+  "commit": "967151574e649f41afe2062a8bf72c5f27abef06",
+  "lane": "x86_64-linux",
+  "runner": null,
+  "run_dir_digest": null,
+  "summary": {
+    "suite": "frr-yard",
+    "passed": 63,
+    "failed": 0,
+    "ignored": 0,
+    "filtered": 0,
+    "named_cases": 13,
+    "start": "2026-12-27T00:43:46Z",
+    "end": "2026-12-27T00:43:51Z",
+    "exit_codes": {
+      "toolchain": 0,
+      "python": 0,
+      "unit": 0,
+      "syntax": 0,
+      "lint": 0,
+      "core": 0,
+      "lint_core": 0,
+      "brake": 0,
+      "keys": 0
+    }
+  },
+  "tests": [
+    {
+      "name": "local::tests::local_depart_unresolved_plan_fails",
+      "verdict": "pass"
+    },
+    {
+      "name": "local::tests::local_depart_records_plan",
+      "verdict": "pass"
+    },
+    {
+      "name": "local::tests::spot_up_to_free_length",
+      "verdict": "pass"
+    },
+    {
+      "name": "local::tests::pull_up_to_local_capacity",
+      "verdict": "pass"
+    },
+    {
+      "name": "local::tests::spot_completes_witness_step",
+      "verdict": "pass"
+    },
+    {
+      "name": "local::tests::constructive_placement_separate_facts",
+      "verdict": "pass"
+    },
+    {
+      "name": "local::tests::repair_only_not_spotted",
+      "verdict": "pass"
+    },
+    {
+      "name": "interchange::tests::interchange_happy_path",
+      "verdict": "pass"
+    },
+    {
+      "name": "interchange::tests::interchange_refused_and_expired",
+      "verdict": "pass"
+    },
+    {
+      "name": "interchange::tests::documentation_changes_no_occupancy",
+      "verdict": "pass"
+    },
+    {
+      "name": "interchange::tests::customs_held_not_crossed",
+      "verdict": "pass"
+    },
+    {
+      "name": "local::tests::interswitch_empty_leg_recorded",
+      "verdict": "pass"
+    },
+    {
+      "name": "no_local_service_types",
+      "file": "xtask/tests/frr_yard/unique_keys.py",
+      "verdict": "pass"
+    }
+  ],
+  "command": "rch exec --require-remote --source-content-receipt -- cargo test --locked --target x86_64-unknown-linux-gnu -p frr-yard --lib -- --nocapture --test-threads=1",
+  "source": {
+    "schema": "rch.source_content_receipt.v1",
+    "worker_id": "ovh-b",
+    "build_id": "30170088586846942",
+    "command_sha256": "ba06205c8a3bdba3c10997980b28f088d7cbf9092f5966fd0c7018b6c8d583d3",
+    "command_exit_code": 0,
+    "root_count": 1,
+    "receipt_root": "c42335fc23ef1ba0f4ee73d45702bbf780065224f3ab29bb1138d7b448643dd4",
+    "count": 2783,
+    "content_root": "2681335848bbc3b424415133747dfbd551e65d308c2f3ed85b8168eb00b2cb0b",
+    "missing": [],
+    "n_missing": 0
+  },
+  "artifacts": [
+    {
+      "path": "docs/evidence/BD-0100.3/2026-12-27/unit/unit.stdout",
+      "sha256": "sha256:5c72360903face2185d6d935641b87dc73786b827789d519764569d342c99eb6"
+    },
+    {
+      "path": "docs/evidence/BD-0100.3/2026-12-27/unit/unit.stderr",
+      "sha256": "sha256:116ce9b85c0ddb13fc3d09cf4829745d2c687e166535eac3b4a0294980d24bba"
+    },
+    {
+      "path": "docs/evidence/BD-0100.3/2026-12-27/unit/core.stdout",
+      "sha256": "sha256:204069c64b4b0e61acad7b3973e1a21804fe301d65dd0e978f3fd1306d676a2c"
+    },
+    {
+      "path": "docs/evidence/BD-0100.3/2026-12-27/unit/brake.stdout",
+      "sha256": "sha256:719614e526eac6572e74b11e97e5086985fe4079e14e5d63a407a0d0ae3f3afc"
+    },
+    {
+      "path": "docs/evidence/BD-0100.3/2026-12-27/unit/keys.stdout",
+      "sha256": "sha256:ecce34f0f4d8672b922c30bc5d9a2a3740423843f28be8027b73ce0aa344a275"
+    },
+    {
+      "path": "docs/evidence/BD-0100.3/2026-12-27/unit/toolchain.stdout",
+      "sha256": "sha256:be69adad9137eaa0bdac1dd07e2fe286b1831fc8bad193ea27806ca0c7c8e7c6"
+    }
+  ],
+  "streams": [
+    {
+      "name": "toolchain",
+      "exit": 0,
+      "stdout": "sha256:be69adad9137eaa0bdac1dd07e2fe286b1831fc8bad193ea27806ca0c7c8e7c6",
+      "stderr": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "python",
+      "exit": 0,
+      "stdout": "sha256:2d45f5c1fc339af9f3cdc0d4aa966ece9e94e45dd6c892216534b3c9fb8ace2f",
+      "stderr": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "unit",
+      "exit": 0,
+      "stdout": "sha256:287669390633a6a9e2b4f6f8ba7897ae4a4ea4b1c89bb757c6e54f5a114c4d8b",
+      "stderr": "sha256:116ce9b85c0ddb13fc3d09cf4829745d2c687e166535eac3b4a0294980d24bba"
+    },
+    {
+      "name": "syntax",
+      "exit": 0,
+      "stdout": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr": "sha256:1bf437b0fbd666cfadc6d455052909261a7322ff84c28ff16c947267da1f5d68"
+    },
+    {
+      "name": "lint",
+      "exit": 0,
+      "stdout": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr": "sha256:302d890cf77c1a0ce208937932e6be4163a5d7bcd49254af4ab96266dd01fcf5"
+    },
+    {
+      "name": "core",
+      "exit": 0,
+      "stdout": "sha256:420a4b02c27aef8111c18f2b860ee00378dc11e0d3fafafb294dd1193df172d4",
+      "stderr": "sha256:edcb59fb7e07e8724ebd2e0580cfd7da589693f61adab52ea73e10ae350a5709"
+    },
+    {
+      "name": "lint_core",
+      "exit": 0,
+      "stdout": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr": "sha256:44c6da90fd757cca1282afd688a0d26a5cb4efa5cfdd1ec887297b4aa4da7aee"
+    },
+    {
+      "name": "brake",
+      "exit": 0,
+      "stdout": "sha256:719614e526eac6572e74b11e97e5086985fe4079e14e5d63a407a0d0ae3f3afc",
+      "stderr": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "keys",
+      "exit": 0,
+      "stdout": "sha256:ecce34f0f4d8672b922c30bc5d9a2a3740423843f28be8027b73ce0aa344a275",
+      "stderr": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  ],
+  "scope": "Synthetic yard fixtures on one remote host. The kernel and the independent yard battery have separate verification.",
+  "stream_framing": [
+    {
+      "path": "docs/evidence/BD-0100.3/2026-12-27/unit/unit.stdout",
+      "source_sha256": "sha256:287669390633a6a9e2b4f6f8ba7897ae4a4ea4b1c89bb757c6e54f5a114c4d8b",
+      "restore": "Append one LF to reconstruct the original libtest stream."
+    },
+    {
+      "path": "docs/evidence/BD-0100.3/2026-12-27/unit/core.stdout",
+      "source_sha256": "sha256:420a4b02c27aef8111c18f2b860ee00378dc11e0d3fafafb294dd1193df172d4",
+      "restore": "Append one LF to reconstruct the original libtest stream."
+    }
+  ]
+}
