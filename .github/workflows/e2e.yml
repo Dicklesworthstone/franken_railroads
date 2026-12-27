@@ -371,6 +371,13 @@ jobs:
             rc=$?
             secs=$(( $(date +%s) - start ))
             echo "[e2e-ci] $name exit=$rc seconds=$secs free=$(df --output=avail -BM . | tail -n 1 | tr -d ' ')"
+            # The job log is the evidence a closer can read without the artifact: the run id,
+            # the log's digest and its last (summary) record.
+            run_dir="$(find "target/e2e/$name" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | sort | tail -n 1)"
+            if [[ -n "$run_dir" && -s "$run_dir/log.jsonl" ]]; then
+              echo "[e2e-ci] $name run=$(basename "$run_dir") log.jsonl sha256=$(sha256sum < "$run_dir/log.jsonl" | cut -d' ' -f1)"
+              echo "[e2e-ci] $name summary $(tail -n 1 "$run_dir/log.jsonl")"
+            fi
             if [[ "$name" == m0_fa_money_core_admission ]] && hosted_unfiled GATE-SUITE-1 fa-money-core; then
               # Check the earlier negative even while the filing is outstanding.
               # A pending script must never be added to passed.txt.
