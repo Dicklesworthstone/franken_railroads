@@ -400,9 +400,7 @@ impl<'a> StepFacts<'a> {
         for &key in &start.order {
             match key.kind().code() {
                 3 => cars.push(key),
-                7 if engines.insert(key) && rules.engines_mm.get(&key).is_some_and(|&n| n > 0) => {
-                    ()
-                }
+                7 if engines.insert(key) && rules.engines_mm.get(&key).is_some_and(|&n| n > 0) => {}
                 _ => return Err(invalid),
             }
         }
