@@ -877,6 +877,12 @@ impl<D: Dispatch> Dispatch for Gate<D> {
                 );
                 let _ = self.inner.call(peer, request);
             }
+            if cfg!(feature = "mut-frrd-inline-fallback") {
+                eprintln!(
+                    "MUTANT_ACTIVATED: mut-frrd-inline-fallback (a denied request let through)"
+                );
+                return self.inner.admit(peer, request);
+            }
             return Err(denied);
         }
         let admitted = self.inner.admit(peer, request);

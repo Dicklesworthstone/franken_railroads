@@ -597,3 +597,86 @@ fn frrd_restart_resumes_session() {
     let after = Ledger::open(&ledger_path, registry()).expect("the ledger reopens");
     assert_eq!(after.state_digest(), before, "op.status added a row");
 }
+
+/// BD-0164 parent test 3: an admission denial through `frrd` is typed (RC-617, exit 4,
+/// `retry: after{ms}` with ms > 0) and the denied request does not run.
+///
+/// Input deviation: `frrd` serves one connection at a time and runs no jobs yet (its dispatcher
+/// is Closed), so every admitted call settles before the next one and the per-principal inflight
+/// permit cannot saturate. The test exhausts the same principal's rate tokens instead (100 per
+/// second in `AdmissionConfig::reference_default`), which goes through the same reserve-or-deny
+/// step in front of the call.
+#[test]
+fn frrd_admission_refusal_typed() {
+    const LINES: usize = 1000;
+    let dir = scratch("admission");
+    let run = dir.join("run");
+    let _frrd = start(&run, &dir.join("state"));
+    let socket = run.join("frrd.sock");
+    let opened = exchange(&socket, &[hello("h:1")]).remove(0);
+    let token = opened["data"]["token"]
+        .as_str()
+        .expect("a token")
+        .to_owned();
+
+    // A writer thread sends while this thread drains the replies, so no socket buffer fills.
+    let stream = UnixStream::connect(&socket).expect("connect");
+    let mut writer = stream.try_clone().expect("a second handle");
+    let lines: Vec<String> = (0..LINES)
+        .map(|n| op_status(&format!("q:{n}"), Some(token.as_str())).to_string())
+        .collect();
+    let sender = thread::spawn(move || {
+        for line in lines {
+            writeln!(writer, "{line}").expect("write");
+        }
+        writer
+            .shutdown(std::net::Shutdown::Write)
+            .expect("shutdown write");
+    });
+    let replies: Vec<Value> = BufReader::new(stream)
+        .lines()
+        .map(|l| serde_json::from_str(&l.expect("a reply line")).expect("each reply is JSON"))
+        .collect();
+    sender.join().expect("the writer");
+    assert_eq!(replies.len(), LINES);
+
+    let denied: Vec<&Value> = replies
+        .iter()
+        .filter(|r| r.get("refusal").is_some())
+        .collect();
+    assert!(
+        !denied.is_empty(),
+        "{LINES} op.status lines never ran out of rate tokens"
+    );
+    for reply in &denied {
+        assert_eq!(reply["refusal"]["code"], "RC-617", "{reply}");
+        assert_eq!(reply["exit"], 4, "{reply}");
+        assert_eq!(reply["refusal"]["retry"]["kind"], "after", "{reply}");
+        let ms = reply["refusal"]["retry"]["ms"].as_u64();
+        assert!(ms.is_some_and(|ms| ms > 0), "retry after {ms:?}: {reply}");
+        assert!(
+            reply["data"]["status"].is_null(),
+            "a denied line was answered: {reply}"
+        );
+    }
+    let served = replies
+        .iter()
+        .filter(|r| r["data"]["status"] == "unresolved")
+        .count();
+    assert_eq!(
+        served + denied.len(),
+        LINES,
+        "each line is served or denied"
+    );
+    assert!(
+        served >= 100,
+        "the first window's tokens were served: {served}"
+    );
+
+    thread::sleep(Duration::from_millis(1100));
+    let again = exchange(&socket, &[op_status("q:again", Some(token.as_str()))]).remove(0);
+    assert_eq!(
+        again["data"]["status"], "unresolved",
+        "a later window admits again: {again}"
+    );
+}

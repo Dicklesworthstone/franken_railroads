@@ -30,6 +30,7 @@ mut-opstatus-scope-by-key-only = []
 mut-frrd-expiry-as-302 = []
 mut-frrd-uid-principal = []
 mut-frrd-memory-sessions = []
+mut-frrd-inline-fallback = []
 
 [lints]
 workspace = true
