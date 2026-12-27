@@ -588,8 +588,16 @@ impl Edition {
             missing: BTreeSet::new(),
             outside: false,
         };
+        // There is no single date at which to select a bundle. In particular,
+        // selecting on scope.effective here would let an unresolved citation
+        // pass a subsequent current-use check against that date alone.
         if at != scope.effective || at.start_of_day().is_err() {
-            result.missing.insert(premise("effective date"));
+            let date = premise("effective date");
+            result.missing.insert(date.clone());
+            result.applicability = Applicability::Unresolved {
+                missing: vec![date],
+            };
+            return result;
         }
         let path = if matches!(result.version.basis, RegimeBasis::Hypothetical { .. }) {
             let paths: BTreeSet<BTreeSet<_>> = self

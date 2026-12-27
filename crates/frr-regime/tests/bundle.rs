@@ -428,6 +428,42 @@ fn overlapping_interim_and_final() {
 }
 
 #[test]
+fn mismatched_dates_cannot_supply_a_reusable_bundle() {
+    let recorded = book(archive(vec![law(1, LawStatus::InForce)]), rules(1));
+    let version = applies(resolve(&recorded, &scope()));
+    assert_eq!(version.instruments, [id(1)]);
+    current(&recorded, &version).unwrap();
+
+    let disputed = recorded.resolve(&scope(), date(1), recorded.current_cut());
+    missing(disputed.1, "effective date");
+    assert!(disputed.0.instruments.is_empty());
+    assert!(disputed.0.actions.is_empty());
+    refused(
+        current(&recorded, &disputed.0).unwrap_err(),
+        "operative bundle",
+    );
+    refused(
+        recorded.historical(&disputed.0, version.cut).unwrap_err(),
+        "archived bundle",
+    );
+
+    let scenario = book(seed(), rules(1145));
+    let branch = RegimePathId::new("scenario-restore-1145").unwrap();
+    let disputed = scenario.resolve_hypothetical(&scope(), date(1), scenario.current_cut(), branch);
+    missing(disputed.1, "effective date");
+    assert!(disputed.0.instruments.is_empty());
+    assert!(disputed.0.actions.is_empty());
+    refused(
+        current(&scenario, &disputed.0).unwrap_err(),
+        "operative bundle",
+    );
+    assert_eq!(applies(resolve(&recorded, &scope())), version);
+    eprintln!(
+        "date disagreement selects no recorded or scenario instruments and cannot pass current use"
+    );
+}
+
+#[test]
 fn later_correction_visible_later() {
     let mut original = law(1, LawStatus::InForce);
     original.valid = window(-2, 9);
