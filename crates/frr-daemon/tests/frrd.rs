@@ -522,3 +522,78 @@ fn frrd_two_principals_isolated() {
     let after = Ledger::open(&ledger_path, registry()).expect("the ledger reopens");
     assert_eq!(after.state_digest(), before, "op.status changed the store");
 }
+
+/// BD-0164 parent test 2: a session, and the commit made under it, survive an `frrd` restart.
+/// After the restart the old token is still served, op.status returns the original committed
+/// disposition without adding a row, and a renew keeps the same session id.
+///
+/// `frrd` serves no committing verb yet (its dispatcher is Closed), so the commit is a row the
+/// test writes into `frrd`'s own ledger while `frrd` is stopped. Re-sending the commit itself as
+/// an exact retry waits for a committing verb.
+#[test]
+fn frrd_restart_resumes_session() {
+    let dir = scratch("restart");
+    let state = dir.join("state");
+    let (session, token, principal) = {
+        let run = dir.join("run1");
+        let _frrd = start(&run, &state);
+        let opened = exchange(&run.join("frrd.sock"), &[hello("h:1")]).remove(0);
+        assert_eq!(opened["event"], "frr.session.hello/1", "{opened}");
+        let data = &opened["data"];
+        let principal = data["principal"].as_u64().expect("a principal");
+        (
+            data["session"].as_str().expect("a session id").to_owned(),
+            data["token"].as_str().expect("a token").to_owned(),
+            PrincipalId::new(u32::try_from(principal).expect("a u32 principal")),
+        )
+    };
+
+    let ledger_path = state.join("idem.journal");
+    let before = {
+        let mut ledger = Ledger::open(&ledger_path, registry()).expect("the ledger");
+        let scope = KeyScope {
+            principal,
+            compartment: "ca".to_owned(),
+            session: session.clone(),
+            world_generation: 1,
+            verb: VerbName("decide.commit".to_owned()),
+        };
+        let receipt = json!({"event": "frr.decide.commit/1", "data": {"session": session}});
+        ledger.record(
+            &scope,
+            &idem_key("K"),
+            &Digest::hash(session.as_bytes()),
+            DurableDisposition::Committed,
+            receipt.to_string().as_bytes(),
+        );
+        ledger.state_digest()
+    };
+
+    let run = dir.join("run2");
+    let frrd = start(&run, &state);
+    let socket = run.join("frrd.sock");
+    let status = exchange(&socket, &[op_status("q:1", Some(token.as_str()))]).remove(0);
+    assert_eq!(status["data"]["status"], "resolved", "{status}");
+    assert_eq!(
+        status["data"]["request"]["session"],
+        session.as_str(),
+        "{status}"
+    );
+    assert_eq!(
+        status["data"]["disposition"]["kind"], "committed",
+        "{status}"
+    );
+    let renew = json!({"v": 1, "req": "r:1", "event": "frr.session.renew/1",
+                       "body": {"token": token}});
+    let renewed = exchange(&socket, &[renew]).remove(0);
+    assert_eq!(renewed["event"], "frr.session.renew/1", "{renewed}");
+    assert_eq!(
+        renewed["data"]["session"],
+        session.as_str(),
+        "the same session"
+    );
+
+    drop(frrd);
+    let after = Ledger::open(&ledger_path, registry()).expect("the ledger reopens");
+    assert_eq!(after.state_digest(), before, "op.status added a row");
+}

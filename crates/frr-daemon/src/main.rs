@@ -172,9 +172,14 @@ fn gate(args: &Args, owner: u32) -> Result<Gate<Closed>, String> {
         .create(&args.state_dir)
         .map_err(|e| format!("{}: {e}", args.state_dir.display()))?;
     let journal = args.state_dir.join(SESSIONS_JOURNAL);
-    let sessions = Sessions::open(ProfileKind::Development, args.token_ttl_ms, &journal)
-        .map_err(|e| format!("{}: {e}", journal.display()))?
-        .with_development_principal(owner, args.principal);
+    let sessions = if cfg!(feature = "mut-frrd-memory-sessions") {
+        eprintln!("MUTANT_ACTIVATED: mut-frrd-memory-sessions (the session table kept in memory)");
+        Sessions::in_memory(ProfileKind::Development, args.token_ttl_ms)
+    } else {
+        Sessions::open(ProfileKind::Development, args.token_ttl_ms, &journal)
+            .map_err(|e| format!("{}: {e}", journal.display()))?
+    };
+    let sessions = sessions.with_development_principal(owner, args.principal);
     let path = args.state_dir.join(LEDGER_JOURNAL);
     let ledger = Ledger::open(&path, registry()).map_err(|e| format!("{}: {e}", path.display()))?;
     let caps: BTreeSet<String> = registry()

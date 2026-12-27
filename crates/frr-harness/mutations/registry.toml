@@ -2294,3 +2294,10 @@ package = "frr-daemon"
 test = "frrd"
 kills = ["frrd_two_principals_isolated"]
 bead = "BD-0164"
+
+[[mutant]]
+id = "mut-frrd-memory-sessions"
+package = "frr-daemon"
+test = "frrd"
+kills = ["frrd_restart_resumes_session", "frrd_serves_sessions_and_op_status", "frrd_two_principals_isolated"]
+bead = "BD-0164"
