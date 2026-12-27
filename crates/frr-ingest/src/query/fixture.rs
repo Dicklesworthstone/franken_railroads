@@ -356,10 +356,14 @@ impl Fixture {
         let mut store = MemoryStore::new();
         let first = admit(&mut archive, &mut store, FIRST, time(10))?;
         let zone = ZoneRulesId::new("UTC").map_err(|_| integrity())?;
+        // Local resolution checks every possible UTC offset on both sides
+        // of each label, even in a fixed-offset zone. Pad the full range of
+        // instant(second), including its last label, by one day at each end.
+        const DAY_MS: i64 = 86_400_000;
         let utc = ZoneRules::new(
             zone.clone(),
-            UtcMillis::new(BASE - 86_400_000),
-            UtcMillis::new(BASE + 86_400_000),
+            UtcMillis::new(time(0).get() - DAY_MS),
+            UtcMillis::new(time(u8::MAX).get() + DAY_MS),
             0,
             vec![],
         )

@@ -137,6 +137,60 @@ fn evidence_cut_one_row() {
 }
 
 #[test]
+fn pinned_calendar_covers_the_full_fixture_clock() {
+    use frr_core::time::{CalendarFault, OperatingCalendar, PinnedZoneRules, UtcMillis, ZoneRules};
+
+    let mut f = Fixture::load().unwrap();
+    for second in 0..=u8::MAX {
+        assert_eq!(
+            f.instant(second).unwrap().resolve(&f.rules, &f.calendar),
+            Ok(time(second)),
+            "UTC fixture second {second}"
+        );
+    }
+
+    // Recreate the old half-open window. Forward conversion succeeds but
+    // the inverse search touches the excluded end at precisely 00:00:01.
+    let zone = f.calendar.zone_rules().clone();
+    let midnight = time(0).get();
+    let clipped = ZoneRules::new(
+        zone.clone(),
+        UtcMillis::new(midnight - 86_400_000),
+        UtcMillis::new(midnight + 86_400_000),
+        0,
+        vec![],
+    )
+    .unwrap();
+    f.rules = PinnedZoneRules::new(ContentHash::hash(b"clipped UTC"), vec![clipped]).unwrap();
+    f.calendar = OperatingCalendar::new(
+        zone,
+        f.rules.revision(),
+        f.calendar.local_day_boundary(),
+        f.calendar.boundary_resolution(),
+    );
+    assert_eq!(
+        f.instant(0).unwrap().resolve(&f.rules, &f.calendar),
+        Ok(time(0))
+    );
+    assert_eq!(
+        f.instant(1).unwrap().resolve(&f.rules, &f.calendar),
+        Err(CalendarFault::OutsideRuleRevision)
+    );
+    let change = f.correct().unwrap();
+    refused(f.dated(A, change), 250, 3);
+    let proof = f.witness().unwrap();
+    refused(
+        f.archive
+            .record_availability(f.first.admission, &proof, &f.rules, &f.calendar),
+        251,
+        3,
+    );
+    eprintln!(
+        "256 UTC labels round-tripped. Clipped rules refused desk dates and archive evidence."
+    );
+}
+
+#[test]
 fn dated_control() {
     let mut f = Fixture::load().unwrap();
     let old = f.first;
