@@ -11,6 +11,7 @@
 # trailing * is a prefix match), lane, scope ("target" default: the linked
 # closure of the emitted binary; "host": build scripts, build dependencies
 # and proc macros), note. Kinds:
+#   kernel-closure check the selected kernel and plan subgraphs for solver code
 #   forbid-path     no path in the closure from `from` to `to`
 #   forbid-edge     no direct edge from `from` to `to`, linked or declared
 #   forbid-rust-edge  forbid-edge plus imports and qualified paths in src/
@@ -91,6 +92,22 @@ kind = "forbid-path"
 from = ["frr-kernel"]
 to = ["frr-runtime", "asupersync"]
 note = "kernel -> runtime; asupersync is the async runtime itself"
+
+[[rule]]
+name = "Pure checker profile and kernel closure"
+kind = "kernel-closure"
+from = ["frr-kernel", "frr-kernel-command", "kernel-command", "frr-plan"]
+to = ["frr-plan-solve", "fsci-opt"]
+solver_features = ["solve", "solver", "solvers", "solver-only", "suite-solvers", "fsci-opt"]
+note = "ID-57: use the selected target units. A sibling solver must not enable solver code below the kernel or plan."
+
+[[rule]]
+name = "topology/kernel-import"
+kind = "forbid-rust-edge"
+from = ["frr-plan", "frr-plan-solve"]
+from_layers = ["leaves"]
+to = ["frr-kernel"]
+note = "BD-0095.3: replay enters through the schema oracle. No reverse or leaf import, including private kernel names behind cfg."
 
 [[rule]]
 name = "ban/kernel-plan-solve"

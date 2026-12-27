@@ -370,3 +370,9 @@ name = "verbs"
 files = ["registries/verbs.toml"]
 validator = "verbs"
 note = "BD-0052 Cab verb registry (frr_verbs::Registry::parse + validate + validate_links; xtask::verbs::check_registry)"
+
+[[registry]]
+name = "plan-constraints"
+files = ["registries/plan_constraints.toml"]
+validator = "plan-constraints"
+note = "BD-0096.1 constraints/units for independent static plan checks"

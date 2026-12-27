@@ -1,0 +1,88 @@
+# BD-0096.1, §16.6. The stable id names a ConstraintId in the
+# frr.plan.constraint/v1 domain. Only the owner can extend this table.
+schema_version = 1
+
+# DESIGN, local §32.2 unit registrations for plan findings.
+[units]
+count = 5632
+mm = 5633
+ms = 5634
+kg = 5635
+
+[[constraint]]
+id = "rights"
+family = "Rights"
+check = "Check each dated traversal against permissions for the leg, traffic, direction, activity, endpoints, host and time."
+data_owner = "Roadbed and Rule Book §12.7"
+
+[[constraint]]
+id = "train-length"
+family = "Train length"
+check = "The maximum service length must fit every scheduled meet and every assigned departure and receiving track."
+data_owner = "Network §13 and yards §17"
+
+[[constraint]]
+id = "tonnage-and-power"
+family = "Tonnage and power"
+check = "Check gross mass against the frozen ruling grade rating and verify minimum horsepower per ton."
+data_owner = "Timetable §15.13"
+
+[[constraint]]
+id = "blocking"
+family = "Blocking"
+check = "Check carrying services at block origins, unique selector mappings along each path and dated assignments to compatible tracks and leads."
+data_owner = "Yards §17.3"
+
+[[constraint]]
+id = "connections"
+family = "Connections"
+check = "Verify readiness at the booked boarding cutoff including applicable transfer standards and handoff conditions."
+data_owner = "Yards §17.5"
+
+[[constraint]]
+id = "crew"
+family = "Crew"
+check = "Check district coverage, assignment history, hours of service and the applicable regime on each service day."
+data_owner = "Crew §20"
+
+[[constraint]]
+id = "locomotives"
+family = "Locomotives"
+check = "Check route classes, distributed power compatibility, range between fuel stops, inspection dates and shop windows."
+data_owner = "Power §15.9 and assets §18"
+
+[[constraint]]
+id = "cars"
+family = "Cars"
+check = "Check an order against the car suitability rule and require route compatibility for the actual consist and lading."
+data_owner = "Equipment §12, §13.8 and §18.3"
+
+[[constraint]]
+id = "hazmat-placement"
+family = "Hazmat placement"
+check = "Apply rule:hazmat-placement-synthetic/v1 to the ordered consist and refuse an H1 in a protected position or next to H2."
+data_owner = "Synthetic rule §26"
+
+[[constraint]]
+id = "interchange"
+family = "Interchange"
+check = "Delivery must fit the receiving carrier's window and the remaining length of its receiving track."
+data_owner = "Interchange §16.9 and §22"
+
+[[constraint]]
+id = "customer"
+family = "Customer"
+check = "The local service must cover the customer's frequency and switching windows."
+data_owner = "Service commitments §22"
+
+[[constraint]]
+id = "conservation"
+family = "Conservation"
+check = "Allow at most one active trip per car and balance the flow at every time-expanded node."
+data_owner = "Trip Plan §16.6"
+
+[[constraint]]
+id = "dated-resource-occupancy"
+family = "Dated resource occupancy"
+check = "Check combined dated runs and surviving commitments against capacity and verify continuity of mobile resources."
+data_owner = "Movement §15, yards §17 and crew §20"
