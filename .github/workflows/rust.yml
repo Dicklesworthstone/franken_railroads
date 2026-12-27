@@ -13,6 +13,12 @@ permissions:
 env:
   # frankensqlite is a 772 MB clone; Cargo's built-in Git client took 6.5 minutes over it.
   CARGO_NET_GIT_FETCH_WITH_CLI: "true"
+  # At 4861120 the runner disk filled during the workspace batch: rust-lld died with SIGBUS
+  # (signal 7) linking frr-runtime's doctests, on both attempts of run 52033027921. Line tables
+  # keep file:line backtraces at a fraction of full debug info, and no step reuses incremental
+  # state. Set for the whole job so every step shares one set of artifacts.
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
+  CARGO_INCREMENTAL: "0"
 
 # Consumer: core, kernel and archive changes on main.
 # Gates: deterministic value contracts and archive custody behavior.
@@ -124,4 +130,6 @@ jobs:
       # reports every test binary, even when an earlier step failed.
       - name: Run the workspace regression batch
         if: ${{ !cancelled() && github.event_name != 'schedule' }}
-        run: rch exec -- cargo test --workspace --locked --no-fail-fast
+        run: |
+          df -h "$RUNNER_TEMP" /tmp
+          rch exec -- cargo test --workspace --locked --no-fail-fast
