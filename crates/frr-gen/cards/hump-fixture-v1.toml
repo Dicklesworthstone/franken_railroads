@@ -1,0 +1,20 @@
+# BD-0082.4. HYPOTHESIS synthetic terminal workload on the Mini approach.
+# One lead serves one cut at a time. The two push engines share that lead.
+schema_version = 1
+id = "gen:hump-fixture/v1"
+layout = "gen:shortline-mini/v1"
+parameters = "a276f64f2bc43ad4754131677df0797c0052d398a4f7e0d3c84dcd33e16c36ba"
+yard = "fx-hump-1"
+yard_digest = "41fd5bbb2ecc2d4b530f28122cc06cd6d720549b9f92afa246908be078ff57fd"
+basis = "Synthetic"
+cars_per_train = 80
+car_length_mm = 18000
+nominal_sort_ms = 18000
+shift_ms = 28800000
+opening_track = 1
+
+# The opening train is work carried in from the preceding shift.
+# Arrivals are centered in equal windows, departures due at the last
+# millisecond of each window. No completed departure is implied.
+default_per_mille = 800
+loads_per_mille = [600, 650, 700, 750, 800, 850, 900, 950]
