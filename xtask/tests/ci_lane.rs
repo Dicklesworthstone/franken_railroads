@@ -178,7 +178,7 @@ fn verify_planted_det_report(report: &LaneReport) -> Result<(), String> {
 
 /// Case 1: `lane-x86_64-linux` and `lane-aarch64-macos` share the exact same
 /// ordered step list (`fmt`, `clippy`, nine xtask checks, `test-debug`,
-/// `test-release`, the BDX-0002 wrapper slot and two freight runs), and all later §35.4 lanes
+/// `test-release`, the BDX-0002 wrapper slot, freight runs and claim lint), and all later §35.4 lanes
 /// exist with empty step lists and owners.
 #[test]
 fn ci_lane_definitions_match() {
@@ -208,6 +208,7 @@ fn ci_lane_definitions_match() {
         WRAPPER_SCRIPT,
         "freight-journey-debug",
         "freight-journey-release",
+        "claim_lint",
     ];
     assert_eq!(names, expected, "unexpected step order in per-change lanes");
     eprintln!(
@@ -826,49 +827,9 @@ fn ci_report_separates_infrastructure() {
     assert_eq!(local.rch_version, None);
 }
 
-fn synthetic_report(lane_id: &str, commit: &str, steps: Vec<StepRecord>) -> LaneReport {
-    let any_red = steps.iter().any(|s| s.status == StepStatus::Red);
-    let (status, verdict) = if steps.is_empty() {
-        ("empty".to_string(), LaneVerdict::Empty)
-    } else if any_red {
-        ("red".to_string(), LaneVerdict::Red)
-    } else {
-        ("green".to_string(), LaneVerdict::Green)
-    };
-    LaneReport {
-        schema: REPORT_SCHEMA.to_string(),
-        commit: commit.to_string(),
-        lane: lane_id.to_string(),
-        status,
-        owners: vec!["BD-0004".to_string()],
-        toolchain: ci_lane::ToolchainInfo {
-            rustc: "rustc 1.100.0".to_string(),
-            cargo: "cargo 1.100.0".to_string(),
-        },
-        host: ci_lane::HostInfo {
-            hostname: "ci-host".to_string(),
-            os: "linux".to_string(),
-            arch: "x86_64".to_string(),
-        },
-        allocation: ci_lane::AllocationInfo {
-            scheduled_cores: 4,
-            source: "available_parallelism".to_string(),
-            observed_load_1m: Some(1.0),
-            recorded_at: "2026-12-01T00:00:00Z".to_string(),
-        },
-        steps,
-        executions: Vec::new(),
-        infrastructure: ci_lane::InfrastructureInfo {
-            runner: "local".to_string(),
-            runner_name: None,
-            runner_os: None,
-            image_os: None,
-            via_rch: false,
-            rch_version: None,
-        },
-        verdict,
-    }
-}
+#[path = "ci_lane/claim.rs"]
+mod claim_fixture;
+use claim_fixture::synthetic_report;
 
 fn step_green(name: &str) -> StepRecord {
     StepRecord {
@@ -1342,7 +1303,23 @@ fn ci_clean_commit_green() {
                 s.failed_tests
             );
         }
-        reports.push(report);
+        // Run the real mandatory case from the workspace. The scratch
+        // wrapper fixture does not carry receipts, inventory or allowlist.
+        let lint = ci_lane::run_steps_for_lane(
+            def,
+            &[StepSpec::from(&ci_lane::claim::STEP)],
+            &test_run_options(root(), commit),
+        )
+        .expect("execute mandatory claim lint");
+        assert_eq!(lint.verdict, LaneVerdict::Green, "{lint:?}");
+        assert_eq!(lint.executions.len(), 1);
+        let mut combined = report;
+        combined.steps.extend(lint.steps);
+        combined.executions.extend(lint.executions);
+        // Like the two logical lane ids above, this tests the merge schema
+        // on one local host. It supplies no live two-host evidence.
+        claim_fixture::project_host(&mut combined);
+        reports.push(combined);
     }
 
     let empty_registry = ci_lane::load_expected_red(&root().join(DEFAULT_EXPECTED_RED))

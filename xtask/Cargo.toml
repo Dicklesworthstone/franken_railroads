@@ -69,6 +69,9 @@ mut-claim-dup-claimtype = []
 # BD-0061 (KILL-KERN-FSDEP) planted potency mutants: fsim-dep-ban ignoring dev and build edges, and matching names only.
 mut-fw-normal-deps-only = []
 mut-fw-name-match-only = []
+# BDX-0019. Negatives in the same per-commit evaluator as the M0 extract.
+mut-ci-skip-as-green = []
+mut-ci-one-lane-ok = []
 
 [dev-dependencies]
 frr-src.workspace = true

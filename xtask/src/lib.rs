@@ -315,6 +315,12 @@ pub const CHECKS: &[Check] = &[
         run: Some(ci_lane::check_merge),
     },
     Check {
+        name: "gate-epi-7",
+        owner: "BDX-0019",
+        about: "verify mandatory claim-lint wiring and evaluate both-ISA lane reports over a first-parent Git window",
+        run: Some(ci_lane::claim::check),
+    },
+    Check {
         name: "mutants",
         owner: "BD-0047",
         about: "run registered §39.6 feature-gated potency mutants and write frr-mutation-report/1",

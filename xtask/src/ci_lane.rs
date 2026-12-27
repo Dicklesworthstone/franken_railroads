@@ -8,6 +8,7 @@
 //! infrastructure), and evaluates the both-lanes merge rule against
 //! `registries/ci_expected_red.toml`.
 
+pub mod claim;
 mod freight;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -154,6 +155,7 @@ pub const PER_CHANGE_PURE_STEPS: &[StepDef] = &[
         name: "freight-journey-release",
         kind: StepKindDef::FreightJourney("release"),
     },
+    claim::STEP,
 ];
 
 /// Every §35.4 CI lane definition.
@@ -306,6 +308,9 @@ pub struct StepRecord {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ExecutionRecord {
+    /// Captured from the required checker. A zero exit alone is insufficient.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub claim_lint: Option<claim::Evidence>,
     pub step: String,
     pub command: String,
     pub started_at: String,
@@ -324,6 +329,10 @@ pub struct InfrastructureInfo {
     pub runner_os: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub image_os: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run_id: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run_attempt: Option<u32>,
     pub via_rch: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rch_version: Option<String>,
@@ -448,6 +457,9 @@ pub fn merge_reports(reports: &[LaneReport], registry: &ExpectedRedRegistry) -> 
     let mut blocking = Vec::new();
     let mut allowed = Vec::new();
 
+    if !claim::not_expected_red(registry) {
+        blocking.push("GATE-EPI-7 claim_lint must never be expected red".into());
+    }
     for report in reports {
         if report.schema != REPORT_SCHEMA {
             blocking.push(format!(
@@ -506,6 +518,9 @@ pub fn merge_reports(reports: &[LaneReport], registry: &ExpectedRedRegistry) -> 
         if freight_enrolled {
             freight::check_profile_coverage(report, &mut blocking);
         }
+        if let Err(reason) = claim::verify_lane(report) {
+            blocking.push(format!("lane `{req}` step `claim_lint`: {reason}"));
+        }
         if report.steps.is_empty() {
             blocking.push(format!(
                 "required per-change lane `{req}` reported zero steps (status `{}`)",
@@ -519,6 +534,10 @@ pub fn merge_reports(reports: &[LaneReport], registry: &ExpectedRedRegistry) -> 
                 continue;
             }
             saw_red_step = true;
+            if step.name == claim::STEP.name {
+                // The mandatory case was checked above, regardless of red allowances.
+                continue;
+            }
             match match_expected_red(req, step, registry) {
                 ExpectedRedMatch::Covered(entries) => allowed.extend(entries),
                 ExpectedRedMatch::Uncovered { unregistered_rules } => {
@@ -1100,6 +1119,8 @@ where
         runner_name: clean("RUNNER_NAME"),
         runner_os: clean("RUNNER_OS"),
         image_os: clean("ImageOS"),
+        run_id: clean("GITHUB_RUN_ID").and_then(|v| v.parse().ok()),
+        run_attempt: clean("GITHUB_RUN_ATTEMPT").and_then(|v| v.parse().ok()),
         via_rch,
         rch_version,
     }
@@ -1423,6 +1444,23 @@ where
         ),
     };
 
+    let mut claim_lint = None;
+    let mut exit_code = exit_code;
+    if spec.name == claim::STEP.name {
+        match serde_json::from_str::<claim::Evidence>(&stdout) {
+            Ok(evidence) if exit_code == 0 && evidence.valid() => {
+                claim_lint = Some(evidence);
+            }
+            _ => {
+                eprintln!(
+                    "GATE-EPI-7: missing or failed claim_lint check (exit {exit_code})\n{stdout}\n{stderr}"
+                );
+                if exit_code == 0 {
+                    exit_code = i32::from(EXIT_VIOLATIONS);
+                }
+            }
+        }
+    }
     if matches!(&spec.kind, StepSpecKind::Cargo(_)) {
         profiles.observe(&spec.name, &display_cmd, exit_code, &stdout, &stderr);
     }
@@ -1453,6 +1491,7 @@ where
         owner,
     };
     let exec_rec = ExecutionRecord {
+        claim_lint,
         step: spec.name.clone(),
         command: display_cmd,
         started_at,
@@ -1579,16 +1618,24 @@ pub fn check_lane(args: &[String]) -> ExitCode {
 pub fn check_merge(args: &[String]) -> ExitCode {
     if args.is_empty() {
         eprintln!(
-            "usage: cargo xtask ci-merge <report>... [--expected-red {DEFAULT_EXPECTED_RED}] [--out <json>]"
+            "usage: cargo xtask ci-merge <report>... [--commit SHA] [--expected-red {DEFAULT_EXPECTED_RED}] [--out <json>]"
         );
         return ExitCode::from(EXIT_USAGE);
     }
     let mut report_paths: Vec<PathBuf> = Vec::new();
     let mut expected_red_path = PathBuf::from(DEFAULT_EXPECTED_RED);
+    let mut commit = None;
     let mut out_path: Option<PathBuf> = None;
     let mut it = args.iter();
     while let Some(arg) = it.next() {
         match arg.as_str() {
+            "--commit" if commit.is_none() => {
+                let Some(value) = it.next().filter(|v| claim::is_sha(v)) else {
+                    eprintln!("ci-merge: --commit needs a full commit SHA");
+                    return ExitCode::from(EXIT_USAGE);
+                };
+                commit = Some(value.as_str());
+            }
             "--expected-red" => {
                 let Some(v) = it.next() else {
                     eprintln!("ci-merge: --expected-red needs a value");
@@ -1642,7 +1689,41 @@ pub fn check_merge(args: &[String]) -> ExitCode {
         reports.push(report);
     }
 
-    let decision = merge_reports(&reports, &registry);
+    let mut decision = merge_reports(&reports, &registry);
+    if let Some(expected) = commit {
+        if decision.commit.as_deref() != Some(expected) {
+            decision
+                .blocking_reasons
+                .push(format!("lane reports do not bind candidate {expected}"));
+        }
+        if std::env::var("GITHUB_ACTIONS").as_deref() == Ok("true") {
+            let run = std::env::var("GITHUB_RUN_ID")
+                .ok()
+                .and_then(|id| id.parse::<u64>().ok());
+            let attempt = std::env::var("GITHUB_RUN_ATTEMPT")
+                .ok()
+                .and_then(|n| n.parse::<u32>().ok())
+                .unwrap_or(0);
+            if run.unwrap_or(0) == 0
+                || reports.iter().any(|r| {
+                    r.infrastructure.run_id != run
+                        || r.infrastructure.runner != "github-actions"
+                        || !r
+                            .infrastructure
+                            .run_attempt
+                            .is_some_and(|n| n > 0 && n <= attempt)
+                })
+            {
+                decision
+                    .blocking_reasons
+                    .push("lane reports do not belong to the current Actions run".into());
+            }
+        }
+        if !decision.blocking_reasons.is_empty() {
+            decision.verdict = "block".into();
+            decision.exit = EXIT_VIOLATIONS;
+        }
+    }
     let json = match serde_json::to_string_pretty(&decision) {
         Ok(s) => format!("{s}\n"),
         Err(e) => {
