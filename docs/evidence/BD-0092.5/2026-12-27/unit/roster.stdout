@@ -1,0 +1,27 @@
+
+running 23 tests
+test roster::tests::blanket_invalidation_mutant_fails ... ok
+test roster::tests::callback_disruption_and_recovery ... ok
+test roster::tests::candidates_at_the_same_report_are_not_interchangeable ... ok
+test roster::tests::check_order ... ok
+test roster::tests::crossing_preserves_member_margins_and_rows ... ok
+test roster::tests::crossing_run_binds_earliest_regime ... ok
+test roster::tests::crossing_run_needs_ca_cert ... ok
+test roster::tests::dated_size_exception ... ok
+test roster::tests::delivered_facts_round_trip_and_reject_wrong_cuts ... ok
+test roster::tests::delivery_and_lead_are_counted_once ... ok
+test roster::tests::duplicate_member ... ok
+test roster::tests::duplicate_role ... ok
+test roster::tests::hos_through_final_release ... ok
+test roster::tests::incomplete_crew ... ok
+test roster::tests::missing_clock_route_and_balances_fail_closed ... ok
+test roster::tests::publication_day_switch_mutant_fails ... ok
+test roster::tests::reserved_by_other_action ... ok
+test roster::tests::rest_not_complete ... ok
+test roster::tests::s6_one_day_less ... ok
+test roster::tests::s6_twelve_months ... ok
+test roster::tests::single_predicate_scan ... ok
+test roster::tests::territory_expired ... ok
+test roster::tests::third_anniversary_and_operative_version ... ok
+
+test result: ok. 23 passed; 0 failed; 0 ignored; 0 measured; 59 filtered out; finished in 0.49s

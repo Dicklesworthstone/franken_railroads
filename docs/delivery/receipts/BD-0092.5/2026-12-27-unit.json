@@ -1,0 +1,284 @@
+{
+  "bead": "BD-0092.5",
+  "kind": "unit_tests",
+  "date": "2026-12-27",
+  "commit": "7e4ce72b9766306911db23d5de385d50d5f8d10a",
+  "lane": "x86_64-linux",
+  "runner": null,
+  "run_dir_digest": null,
+  "summary": {
+    "suite": "frr-crew",
+    "additional_checks": {
+      "roster": {
+        "passed": 23,
+        "filtered": 59
+      },
+      "kernel": {
+        "passed": 45,
+        "filtered": 14
+      },
+      "dispatch": {
+        "passed": 10,
+        "filtered": 0
+      },
+      "mutants": [
+        {
+          "id": "mut-crew-publication-switch",
+          "activation": 1,
+          "tests": [
+            "roster::tests::publication_day_switch_mutant_fails"
+          ]
+        },
+        {
+          "id": "mut-crew-invalidate-carried",
+          "activation": 4,
+          "tests": [
+            "roster::tests::blanket_invalidation_mutant_fails",
+            "roster::tests::s6_one_day_less",
+            "roster::tests::s6_twelve_months",
+            "roster::tests::third_anniversary_and_operative_version"
+          ]
+        },
+        {
+          "id": "mut-crew-first-regime",
+          "activation": 9,
+          "tests": [
+            "roster::tests::crossing_preserves_member_margins_and_rows",
+            "roster::tests::crossing_run_binds_earliest_regime"
+          ]
+        }
+      ]
+    },
+    "passed": 140,
+    "failed": 0,
+    "ignored": 0,
+    "filtered": 0,
+    "named_cases": 15,
+    "start": "2026-12-27T03:17:47Z",
+    "end": "2026-12-27T03:18:01Z",
+    "exit_codes": {
+      "toolchain": 0,
+      "python": 0,
+      "baseline": 0,
+      "check": 0,
+      "roster": 0,
+      "crew": 0,
+      "kernel": 0,
+      "dispatch": 0,
+      "lint": 0,
+      "caps": 0,
+      "loc": 0,
+      "det": 0,
+      "mutation": 0
+    }
+  },
+  "tests": [
+    {
+      "name": "roster::tests::s6_twelve_months",
+      "verdict": "pass"
+    },
+    {
+      "name": "roster::tests::s6_one_day_less",
+      "verdict": "pass"
+    },
+    {
+      "name": "roster::tests::publication_day_switch_mutant_fails",
+      "verdict": "pass"
+    },
+    {
+      "name": "roster::tests::blanket_invalidation_mutant_fails",
+      "verdict": "pass"
+    },
+    {
+      "name": "roster::tests::incomplete_crew",
+      "verdict": "pass"
+    },
+    {
+      "name": "roster::tests::duplicate_role",
+      "verdict": "pass"
+    },
+    {
+      "name": "roster::tests::duplicate_member",
+      "verdict": "pass"
+    },
+    {
+      "name": "roster::tests::check_order",
+      "verdict": "pass"
+    },
+    {
+      "name": "roster::tests::territory_expired",
+      "verdict": "pass"
+    },
+    {
+      "name": "roster::tests::reserved_by_other_action",
+      "verdict": "pass"
+    },
+    {
+      "name": "roster::tests::rest_not_complete",
+      "verdict": "pass"
+    },
+    {
+      "name": "roster::tests::hos_through_final_release",
+      "verdict": "pass"
+    },
+    {
+      "name": "roster::tests::crossing_run_needs_ca_cert",
+      "verdict": "pass"
+    },
+    {
+      "name": "roster::tests::crossing_run_binds_earliest_regime",
+      "verdict": "pass"
+    },
+    {
+      "name": "roster::tests::single_predicate_scan",
+      "verdict": "pass"
+    }
+  ],
+  "command": "rch exec --require-remote --source-content-receipt -- cargo test --locked --target x86_64-unknown-linux-gnu -p frr-crew --tests -- --test-threads=1",
+  "source": {
+    "schema": "rch.source_content_receipt.v1",
+    "worker_id": "vmi1264463",
+    "build_id": "30170088586847651",
+    "command_sha256": "c1860c66c44b4e20e42497a7d071ee0ba0e3c23bf332dcf825fccf64a61c1326",
+    "command_exit_code": 0,
+    "root_count": 1,
+    "receipt_root": "8586557d12033c402c258509a9f106286e5831a1928404648e80cf72d4dcc102",
+    "count": 2840,
+    "content_root": "e6674aaf43bd40bfdeb74543d5abcb2193425abd376b21f6649529e11f259a73",
+    "missing": [],
+    "n_missing": 0
+  },
+  "artifacts": [
+    {
+      "path": "docs/evidence/BD-0092.5/2026-12-27/unit/crew.stdout",
+      "sha256": "sha256:bf4835cb16bd0cd36bc35d3b7f22ce10a2ea96a1153f618b3a19a07ec4b49ca4"
+    },
+    {
+      "path": "docs/evidence/BD-0092.5/2026-12-27/unit/roster.stdout",
+      "sha256": "sha256:3205f471f5050c4ed07f32f72a4408915cc08ae660ef105a20d076b6e53c7d1b"
+    },
+    {
+      "path": "docs/evidence/BD-0092.5/2026-12-27/unit/kernel.stdout",
+      "sha256": "sha256:874a066d26ae17a3bdf47682315b2f84811302940a4eca7dc219a8501025fb9d"
+    },
+    {
+      "path": "docs/evidence/BD-0092.5/2026-12-27/unit/dispatch.stdout",
+      "sha256": "sha256:c5cd647cf274b4b33cb2fc3f949215230af4567a0f08f80ea5ec0cb16621289d"
+    },
+    {
+      "path": "docs/evidence/BD-0092.5/2026-12-27/unit/mutation.stdout",
+      "sha256": "sha256:8dea639cab09ba0e280e65874dd10d530e8dcf1ee4a16703f399a79a5a591c6d"
+    },
+    {
+      "path": "docs/evidence/BD-0092.5/2026-12-27/unit/report.json",
+      "sha256": "sha256:f9d2036a29ca0afaa57a53a116de91fe392d7fb5b36a143aa62bc322b6dc9146"
+    },
+    {
+      "path": "docs/evidence/BD-0092.5/2026-12-27/unit/toolchain.stdout",
+      "sha256": "sha256:be69adad9137eaa0bdac1dd07e2fe286b1831fc8bad193ea27806ca0c7c8e7c6"
+    }
+  ],
+  "streams": [
+    {
+      "name": "toolchain",
+      "exit": 0,
+      "stdout": "sha256:be69adad9137eaa0bdac1dd07e2fe286b1831fc8bad193ea27806ca0c7c8e7c6",
+      "stderr": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "python",
+      "exit": 0,
+      "stdout": "sha256:2d45f5c1fc339af9f3cdc0d4aa966ece9e94e45dd6c892216534b3c9fb8ace2f",
+      "stderr": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "baseline",
+      "exit": 0,
+      "stdout": "sha256:a6ac0789cd84fd6e094b7989bac5ac471614eef84088eab764eafb73c7e4fe20",
+      "stderr": "sha256:c9c703c4b174a1348639c7b8458f24fa4a1a1fc95987aa0f135424f598f9de35"
+    },
+    {
+      "name": "check",
+      "exit": 0,
+      "stdout": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr": "sha256:592cef532bb24b9dc869a2d6d4b1bea76c888355815de88bd2d7cb0f4c70421b"
+    },
+    {
+      "name": "roster",
+      "exit": 0,
+      "stdout": "sha256:525a7691711e4577d8664ab63305b435ed26824a9a5d2ddf29dca512a344a1db",
+      "stderr": "sha256:ecc97216df43f4525a5eccb8a7766971769790f6116883b685a02e0f68766f23"
+    },
+    {
+      "name": "crew",
+      "exit": 0,
+      "stdout": "sha256:850676e82d78523e4ff73cdabe7b0f0625d04797c43e93469df7c832a8a42541",
+      "stderr": "sha256:77fe94933a2a2132602cb58412dd92032551332a25629544e30e8d915b2c9642"
+    },
+    {
+      "name": "kernel",
+      "exit": 0,
+      "stdout": "sha256:7c3b2cea67c74f27b84e858f4e9ecafec15b8334ac3762ad726c86fb27eb8fa4",
+      "stderr": "sha256:2fa8dda3979977b487d169f67b50fabefa05b1200d71440a624684fe726f26f5"
+    },
+    {
+      "name": "dispatch",
+      "exit": 0,
+      "stdout": "sha256:be4792769daa9106b843529e510619f3444ab8019aebe4462b32b9352921d364",
+      "stderr": "sha256:b357b37aa58fd107faf577958a94708ddacc1eaa76a6c37f87e721a246446c95"
+    },
+    {
+      "name": "lint",
+      "exit": 0,
+      "stdout": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr": "sha256:3cea2a252d9501c670b1996090bb960e42e9302b98f7d587f8c74a44da3dc3c3"
+    },
+    {
+      "name": "caps",
+      "exit": 0,
+      "stdout": "sha256:5d12a8e7b743ff3d5bb56408d35cb45b45e14a7953fe3a9bd9958bf04ed99974",
+      "stderr": "sha256:747dd8c3c5015d681f0a3cf936f76232b50eb23e572fa6e5105a275137e357d0"
+    },
+    {
+      "name": "loc",
+      "exit": 0,
+      "stdout": "sha256:712fdc760698457913da680b50cdd92baa7d8caef4fc0e7358a58468c878565f",
+      "stderr": "sha256:f78b2984bff312f7000a7ad60315a3d7d261c77033f3e13a2e062d5c44eb06c4"
+    },
+    {
+      "name": "det",
+      "exit": 0,
+      "stdout": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr": "sha256:9dceb64e311e63617a458777046c152a2a66c750871716266446eb7c6263a23c"
+    },
+    {
+      "name": "mutation",
+      "exit": 0,
+      "stdout": "sha256:8dea639cab09ba0e280e65874dd10d530e8dcf1ee4a16703f399a79a5a591c6d",
+      "stderr": "sha256:0c74aae378f455292ff4ca6c9def48d18ba7d848aeb843332ee16c4594c96af3"
+    }
+  ],
+  "scope": "Synthetic fixtures on one remote Linux worker. The 23 roster tests are a subset of the 140 crew tests. Kernel replay runs only the crew filter. The independent PO-CREW-6 differential test remains with BD-0175. No claim of compliance on a real railroad.",
+  "stream_framing": [
+    {
+      "path": "docs/evidence/BD-0092.5/2026-12-27/unit/crew.stdout",
+      "source_sha256": "sha256:850676e82d78523e4ff73cdabe7b0f0625d04797c43e93469df7c832a8a42541",
+      "restore": "Append one LF to reconstruct the original libtest stream."
+    },
+    {
+      "path": "docs/evidence/BD-0092.5/2026-12-27/unit/roster.stdout",
+      "source_sha256": "sha256:525a7691711e4577d8664ab63305b435ed26824a9a5d2ddf29dca512a344a1db",
+      "restore": "Append one LF to reconstruct the original libtest stream."
+    },
+    {
+      "path": "docs/evidence/BD-0092.5/2026-12-27/unit/kernel.stdout",
+      "source_sha256": "sha256:7c3b2cea67c74f27b84e858f4e9ecafec15b8334ac3762ad726c86fb27eb8fa4",
+      "restore": "Append one LF to reconstruct the original libtest stream."
+    },
+    {
+      "path": "docs/evidence/BD-0092.5/2026-12-27/unit/dispatch.stdout",
+      "source_sha256": "sha256:be4792769daa9106b843529e510619f3444ab8019aebe4462b32b9352921d364",
+      "restore": "Append one LF to reconstruct the original libtest stream."
+    }
+  ]
+}

@@ -1,0 +1,3 @@
+[mutants] mut-crew-publication-switch: Killed (failed=["roster::tests::publication_day_switch_mutant_fails"], activation=1)
+[mutants] mut-crew-invalidate-carried: Killed (failed=["roster::tests::blanket_invalidation_mutant_fails", "roster::tests::s6_one_day_less", "roster::tests::s6_twelve_months", "roster::tests::third_anniversary_and_operative_version"], activation=4)
+[mutants] mut-crew-first-regime: Killed (failed=["roster::tests::crossing_preserves_member_margins_and_rows", "roster::tests::crossing_run_binds_earliest_regime"], activation=9)

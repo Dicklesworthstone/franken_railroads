@@ -1,0 +1,14 @@
+
+running 10 tests
+test adding_a_complete_relief_pair_restores_the_faster_run_at_its_published_capacity ... ok
+test call_binds_terminal_to_terminal_even_if_the_freight_only_uses_middle_stops ... ok
+test curtailed_rest_or_incomplete_credentials_cannot_staff_an_entire_train ... ok
+test dated_service_carrier_selects_only_its_authorized_crew_board ... ok
+test malformed_regime_is_input_error_even_without_eligible_candidates ... ok
+test ordinary_freight_command_honors_the_same_crew_calls_and_bookings ... ok
+test reserved_crews_and_expired_qualifications_reroute_freight_to_relief ... ok
+test rolling_work_history_blocks_the_only_qualified_relief_engineer ... ok
+test unknown_or_missing_call_evidence_is_an_input_error ... ok
+test zero_published_slots_cannot_be_repaired_by_staffing_the_run ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.49s

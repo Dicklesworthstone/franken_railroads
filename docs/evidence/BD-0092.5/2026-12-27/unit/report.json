@@ -1,0 +1,85 @@
+{
+  "schema": "frr-mutation-report/1",
+  "commit": "7e4ce72b9766306911db23d5de385d50d5f8d10a",
+  "host": {
+    "os": "linux",
+    "arch": "x86_64"
+  },
+  "baselines": [
+    {
+      "package": "frr-crew",
+      "test": "lib:roster::tests",
+      "ok": true,
+      "exit_code": 0,
+      "duration_ms": 656,
+      "reason": null
+    }
+  ],
+  "mutants": [
+    {
+      "id": "mut-crew-publication-switch",
+      "package": "frr-crew",
+      "test": "lib:roster::tests",
+      "bead": "BD-0092.5",
+      "kills": [
+        "roster::tests::publication_day_switch_mutant_fails"
+      ],
+      "failed": [
+        "roster::tests::publication_day_switch_mutant_fails"
+      ],
+      "activation": 1,
+      "exit_code": 101,
+      "verdict": "Killed",
+      "reason": null,
+      "duration_ms": 12786
+    },
+    {
+      "id": "mut-crew-invalidate-carried",
+      "package": "frr-crew",
+      "test": "lib:roster::tests",
+      "bead": "BD-0092.5",
+      "kills": [
+        "roster::tests::s6_twelve_months",
+        "roster::tests::s6_one_day_less",
+        "roster::tests::blanket_invalidation_mutant_fails",
+        "roster::tests::third_anniversary_and_operative_version"
+      ],
+      "failed": [
+        "roster::tests::blanket_invalidation_mutant_fails",
+        "roster::tests::s6_one_day_less",
+        "roster::tests::s6_twelve_months",
+        "roster::tests::third_anniversary_and_operative_version"
+      ],
+      "activation": 4,
+      "exit_code": 101,
+      "verdict": "Killed",
+      "reason": null,
+      "duration_ms": 12068
+    },
+    {
+      "id": "mut-crew-first-regime",
+      "package": "frr-crew",
+      "test": "lib:roster::tests",
+      "bead": "BD-0092.5",
+      "kills": [
+        "roster::tests::crossing_run_binds_earliest_regime",
+        "roster::tests::crossing_preserves_member_margins_and_rows"
+      ],
+      "failed": [
+        "roster::tests::crossing_preserves_member_margins_and_rows",
+        "roster::tests::crossing_run_binds_earliest_regime"
+      ],
+      "activation": 9,
+      "exit_code": 101,
+      "verdict": "Killed",
+      "reason": null,
+      "duration_ms": 12424
+    }
+  ],
+  "summary": {
+    "registered": 286,
+    "killed": 3,
+    "survived": 0,
+    "invalid_run": 0
+  }
+}

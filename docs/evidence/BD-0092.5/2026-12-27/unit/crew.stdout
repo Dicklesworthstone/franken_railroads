@@ -1,0 +1,169 @@
+
+running 82 tests
+test hos::tests::assignment_ref_is_core_reexport ... ok
+test hos::tests::calendar_zone_never_defaults_utc ... ok
+test hos::tests::district_basis_and_colour_separate ... ok
+test hos::tests::duty_history_missing_names_clause ... ok
+test hos::tests::evidenced_bounds_non_negative ... ok
+test hos::tests::hos_is_schema_only ... ok
+test hos::tests::no_std_time_reachable ... ok
+test hos::tests::planned_assignment_orders_by_service_run ... ok
+test hos::tests::round_trip_all_types ... ok
+test plan::tests::boundaries::a_closed_month_can_no_longer_bind_the_new_report ... ok
+test plan::tests::boundaries::a_gap_before_a_fixed_commitment_is_not_rest ... ok
+test plan::tests::boundaries::additional_rest_carries_across_report ... ok
+test plan::tests::boundaries::an_open_activity_counts_once_without_a_release ... ok
+test plan::tests::boundaries::cannot_jump_over_an_uncovered_millisecond ... ok
+test plan::tests::boundaries::even_an_immediate_stop_may_be_infeasible ... ok
+test plan::tests::boundaries::invalid_prefix_or_suffix_is_never_a_successful_empty_crew ... ok
+test plan::tests::boundaries::opening_rest_is_part_of_the_same_uninterrupted_break ... ok
+test plan::tests::boundaries::tick_oracle_matches_the_two_adjacent_completions ... ok
+test plan::tests::boundaries::unknown_anchors_do_not_create_credit ... ok
+test plan::tests::deterministic_output ... ok
+test plan::tests::history_plus_commitments ... ok
+test plan::tests::inclusive_boundary ... ok
+test plan::tests::missing_history_refused ... ok
+test plan::tests::mutant_single_deadline_minus_securement_fails ... ok
+test plan::tests::projected_through_final_release ... ok
+test plan::tests::regained_eligibility_permitted ... ok
+test plan::tests::rest_start_refused ... ok
+test plan::tests::same_tick_envelope ... ok
+test plan::tests::securement_proof_activities_count ... ok
+test plan::tests::tied_clauses_preserved ... ok
+test plan::tests::two_member_limiting ... ok
+test plan::tests::us_d_extension_scoped ... ok
+test project::tests::boundaries::a_later_fragment_does_not_supply_an_unknown_extension_balance ... ok
+test project::tests::boundaries::enforcement_discretion_cannot_clear_a_counter ... ok
+test project::tests::boundaries::extension_cannot_reset_at_release ... ok
+test project::tests::boundaries::malformed_inputs_and_missing_pins_are_not_totals ... ok
+test project::tests::boundaries::one_cited_event_overlapping_windows_partial_credit ... ok
+test project::tests::boundaries::release_survives_split_but_not_a_location_change ... ok
+test project::tests::boundaries::sixth_away_seventh_and_home_obligations ... ok
+test project::tests::boundaries::synthetic_anchored_and_sliding_caps ... ok
+test project::tests::contiguity_property ... ok
+test project::tests::crossing_crew_split ... ok
+test project::tests::deadhead_purpose_decides ... ok
+test project::tests::exception_needs_exogenous_source ... ok
+test project::tests::fra_example_14_5_2_5_2_5 ... ok
+test project::tests::gb_crew_3_known_answer ... ok
+test project::tests::history_seeding ... ok
+test project::tests::interim_release_4h ... ok
+test project::tests::interim_rest_excused_causes ... ok
+test project::tests::literal_variant_sensitivity ... ok
+test project::tests::month_split ... ok
+test project::tests::per_carrier_276 ... ok
+test project::tests::project_importers_scan ... ok
+test project::tests::securement_is_duty ... ok
+test project::tests::us_a3_fresh_start ... ok
+test project::tests::us_a4_day_boundary ... ok
+test project::tests::us_c1_historical_cap ... ok
+test project::tests::us_c2_excused_c4_due ... ok
+test project::tests::us_d_window ... ok
+test roster::tests::blanket_invalidation_mutant_fails ... ok
+test roster::tests::callback_disruption_and_recovery ... ok
+test roster::tests::candidates_at_the_same_report_are_not_interchangeable ... ok
+test roster::tests::check_order ... ok
+test roster::tests::crossing_preserves_member_margins_and_rows ... ok
+test roster::tests::crossing_run_binds_earliest_regime ... ok
+test roster::tests::crossing_run_needs_ca_cert ... ok
+test roster::tests::dated_size_exception ... ok
+test roster::tests::delivered_facts_round_trip_and_reject_wrong_cuts ... ok
+test roster::tests::delivery_and_lead_are_counted_once ... ok
+test roster::tests::duplicate_member ... ok
+test roster::tests::duplicate_role ... ok
+test roster::tests::hos_through_final_release ... ok
+test roster::tests::incomplete_crew ... ok
+test roster::tests::missing_clock_route_and_balances_fail_closed ... ok
+test roster::tests::publication_day_switch_mutant_fails ... ok
+test roster::tests::reserved_by_other_action ... ok
+test roster::tests::rest_not_complete ... ok
+test roster::tests::s6_one_day_less ... ok
+test roster::tests::s6_twelve_months ... ok
+test roster::tests::single_predicate_scan ... ok
+test roster::tests::territory_expired ... ok
+test roster::tests::third_anniversary_and_operative_version ... ok
+
+test result: ok. 82 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.23s
+
+
+running 18 tests
+test a_later_fixed_job_keeps_its_rolling_duty_budget ... ok
+test an_intervening_job_must_return_people_to_the_next_jobs_origin ... ok
+test batch_backtracks_complete_pairs_in_global_call_order ... ok
+test batch_can_return_employees_before_an_existing_future_call ... ok
+test batch_exhaustion_and_invalid_later_jobs_are_not_infeasibility ... ok
+test batch_reservation_is_atomic_for_duplicate_and_stale_choices ... ok
+test calendar_cannot_reserve_or_restore_a_foreign_operator_pair ... ok
+test fixed_input_permutations_keep_firstout_turns_and_future_commitments ... ok
+test invalid_empty_calendars_and_malformed_jobs_are_errors_not_waits ... ok
+test markoff_qualifications_and_rest_evidence_remain_authoritative ... ok
+test one_dual_qualified_employee_cannot_fill_two_positions ... ok
+test preview_tries_alternate_pairs_to_preserve_named_future_calls ... ok
+test returning_crews_need_release_and_rest_at_call_not_just_at_report ... ok
+test shared_budget_charges_failed_branches_before_backtracking ... ok
+test shared_budget_counts_infeasible_and_successful_candidate_previews ... ok
+test shared_budget_does_not_charge_fixed_calls_or_empty_batches ... ok
+test shared_operator_authorization_keeps_one_history_and_location_per_employee ... ok
+test stale_previews_are_rechecked_atomically_and_assignment_ids_are_unique ... ok
+
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.16s
+
+
+running 5 tests
+test an_open_overrun_is_visible_at_the_first_illegal_tick_and_matches_closed_replay ... ok
+test history_and_call_interruptions_are_independently_reconstructed_at_report ... ok
+test missing_rolling_exposure_keeps_a_proved_tour_violation ... ok
+test open_service_alone_can_prove_an_overrun_despite_wholly_missing_prehistory ... ok
+test same_input_deadlines_agree_on_last_legal_completions_and_adjacent_ticks ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+
+running 11 tests
+test a_reported_clause_does_not_rearm_but_a_new_clause_still_has_a_due_cut ... ok
+test a_start_finding_is_not_an_alarm_but_does_not_suppress_later_counted_work ... ok
+test even_a_closed_or_uncharged_prefix_is_validated_before_returning_no_alarm ... ok
+test every_charged_open_activity_can_become_due ... ok
+test first_illegal_tick_does_not_change_the_observed_facts ... ok
+test last_clock_tick_can_be_due_but_there_is_no_tick_beyond_it ... ok
+test missing_history_preserves_future_positive_findings_without_certifying_a_clean_prefix ... ok
+test prior_duty_aging_out_changes_the_rolling_crossing ... ok
+test the_full_signed_clock_span_and_u64_caps_do_not_overflow ... ok
+test tied_clauses_share_one_due_cut_and_do_not_repeat ... ok
+test uncharged_waiting_never_creates_future_duty_or_rolling_exposure ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+
+running 10 tests
+test a_budget_exceeded_before_the_cut_reports_the_observed_balance_at_the_cut ... ok
+test exact_rolling_horizons_agree_with_tick_by_tick_enumeration ... ok
+test exact_tied_limits_clock_edges_and_individual_history ... ok
+test first_illegal_cut_wins_across_clauses_inside_a_long_record ... ok
+test inclusive_movement_requires_the_actual_securement_and_mandatory_tail ... ok
+test interrupted_rest_limbo_and_regained_eligibility ... ok
+test missing_history_can_describe_an_undocumented_interval_without_becoming_malformed ... ok
+test rolling_exposure_peaks_before_release_and_distinguishes_operation_and_release_horizons ... ok
+test rolling_search_finds_the_first_hump_even_when_a_later_hump_is_higher ... ok
+test typed_complete_history_prevents_unknown_time_becoming_rest_or_zero_duty ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+
+running 14 tests
+test crew_job_wire_preserves_identity_and_all_duty_fields ... ok
+test dual_qualified_employee_yields_the_first_complete_board_pair_and_one_duty_each ... ok
+test each_entered_jurisdiction_and_full_route_qualification_are_required ... ok
+test fifo_release_turn_follows_waiting_employees_before_returned_duty_pair ... ok
+test firstout_and_named_calls_require_the_actual_operating_carrier ... ok
+test firstout_matches_all_distinct_pairs_on_small_boards ... ok
+test gaps_need_authored_rest_and_lead_starts_at_delivery ... ok
+test held_job_leaves_single_dual_certified_employee_available_for_later_turn ... ok
+test invalid_or_duplicate_rules_fail_even_on_an_empty_board ... ok
+test lookahead_includes_securement_and_handover_under_every_profile ... ok
+test named_refusal_is_atomic_and_checks_crew_before_qualifications ... ok
+test operator_wire_defaults_preserve_owner_bytes_and_explicit_authorizations ... ok
+test reserve_until_release_then_rest_at_call_and_rejoin_the_destination_board ... ok
+test roster_reports_the_first_breached_profile_inside_the_same_long_work_interval ... ok
+
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s
