@@ -12,11 +12,15 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use frr_daemon::opstatus::Ledger;
-use frr_daemon::socket::registry;
-use frr_verbs::idem::conformance;
+use frr_core::digest::Digest;
+use frr_core::ids::PrincipalId;
+use frr_daemon::opstatus::{Ledger, idem_key};
+use frr_daemon::session::{Grant, Sessions, TOKEN_TTL_MS};
+use frr_daemon::socket::{ProfileKind, registry};
+use frr_verbs::VerbName;
+use frr_verbs::idem::{DurableDisposition, IdemStore, KeyScope, conformance};
 use serde_json::{Value, json};
 
 fn scratch(name: &str) -> PathBuf {
@@ -417,4 +421,104 @@ fn frrd_no_exit_1() {
         exits.contains(&2) && exits.contains(&7),
         "both usage and refusal paths were reached: {exits:?}"
     );
+}
+
+/// BD-0164 parent test 1 (PO-CAB-9): two grants on one uid open two sessions with their own
+/// principal and compartment. Under one key each sees only its own row; asking for the other's
+/// request is RC-302 at exit 7; and the store is unchanged.
+#[test]
+fn frrd_two_principals_isolated() {
+    let dir = scratch("two");
+    let state = dir.join("state");
+    fs::create_dir_all(&state).expect("state directory");
+    let uid = fs::metadata(&state).expect("metadata").uid();
+    let caps: BTreeSet<String> = registry()
+        .verbs
+        .iter()
+        .flat_map(|entry| entry.verb.caps.0.iter().cloned())
+        .collect();
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .expect("a clock after 1970")
+        .as_millis();
+    let expires_ms = u64::try_from(now).expect("milliseconds fit") + 600_000;
+    let (a, b) = (PrincipalId::new(1), PrincipalId::new(2));
+
+    // The launcher's side, before frrd starts: one grant per principal on this uid, and one
+    // committed row per scope under the same key.
+    let secrets = {
+        let journal = state.join("sessions.journal");
+        let mut sessions = Sessions::open(ProfileKind::Development, TOKEN_TTL_MS, &journal)
+            .expect("the session journal");
+        [(a, "ca"), (b, "cb")].map(|(principal, compartment)| {
+            let grant = Grant {
+                peer_uid: uid,
+                principal,
+                compartment: compartment.to_owned(),
+                profile: ProfileKind::Development,
+                caps: caps.clone(),
+                expires_ms,
+            };
+            sessions.provision(grant).expect("a grant")
+        })
+    };
+    let ledger_path = state.join("idem.journal");
+    let before = {
+        let mut ledger = Ledger::open(&ledger_path, registry()).expect("the ledger");
+        for (principal, compartment, session) in [(a, "ca", "s:a"), (b, "cb", "s:b")] {
+            let scope = KeyScope {
+                principal,
+                compartment: compartment.to_owned(),
+                session: session.to_owned(),
+                world_generation: 1,
+                verb: VerbName("decide.commit".to_owned()),
+            };
+            let receipt = json!({"event": "frr.decide.commit/1", "data": {"session": session}});
+            ledger.record(
+                &scope,
+                &idem_key("K"),
+                &Digest::hash(session.as_bytes()),
+                DurableDisposition::Committed,
+                receipt.to_string().as_bytes(),
+            );
+        }
+        ledger.state_digest()
+    };
+
+    let run = dir.join("run");
+    let frrd = start_with(&run, &state, &["--entitle", "2:cb"]);
+    let socket = run.join("frrd.sock");
+    let open = |req: &str, grant: &str| {
+        let line = json!({"v": 1, "req": req, "event": "frr.session.hello/1",
+                          "body": {"versions": [1], "grant": grant}});
+        exchange(&socket, &[line]).remove(0)
+    };
+    let (ha, hb) = (open("h:a", &secrets[0]), open("h:b", &secrets[1]));
+    for (hello, principal, compartment) in [(&ha, 1, "ca"), (&hb, 2, "cb")] {
+        assert_eq!(hello["event"], "frr.session.hello/1", "{hello}");
+        assert_eq!(hello["data"]["principal"], principal, "{hello}");
+        assert_eq!(hello["data"]["compartment"], compartment, "{hello}");
+    }
+    let ta = ha["data"]["token"].as_str().expect("A's token");
+    let tb = hb["data"]["token"].as_str().expect("B's token");
+
+    let ra = exchange(&socket, &[op_status("q:a", Some(ta))]).remove(0);
+    let rb = exchange(&socket, &[op_status("q:b", Some(tb))]).remove(0);
+    for (reply, session) in [(&ra, "s:a"), (&rb, "s:b")] {
+        assert_eq!(reply["data"]["status"], "resolved", "{reply}");
+        assert_eq!(reply["data"]["request"]["session"], session, "{reply}");
+    }
+    let theirs = ra["data"]["request"]["request_ref"]
+        .as_str()
+        .expect("A's request reference");
+    let cross = json!({"v": 1, "req": "q:x", "verb": "op.status",
+                       "input": {"request_ref": theirs}, "token": tb});
+    let cross = exchange(&socket, &[cross]).remove(0);
+    assert_eq!(cross["refusal"]["code"], "RC-302", "{cross}");
+    assert_eq!(cross["exit"], 7, "{cross}");
+    assert!(!cross.to_string().contains("s:a"), "{cross}");
+
+    drop(frrd);
+    let after = Ledger::open(&ledger_path, registry()).expect("the ledger reopens");
+    assert_eq!(after.state_digest(), before, "op.status changed the store");
 }

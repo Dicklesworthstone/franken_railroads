@@ -371,10 +371,16 @@ impl Sessions {
                 None,
             ),
         };
-        if cfg!(feature = "mut-hello-uid-principal") {
-            eprintln!(
-                "MUTANT_ACTIVATED: mut-hello-uid-principal (principal selected from the uid)"
-            );
+        // One mutation under two IDs: BD-0164.2's unit kill and BD-0164's frrd kill.
+        let uid_principal = if cfg!(feature = "mut-hello-uid-principal") {
+            Some("mut-hello-uid-principal")
+        } else if cfg!(feature = "mut-frrd-uid-principal") {
+            Some("mut-frrd-uid-principal")
+        } else {
+            None
+        };
+        if let Some(id) = uid_principal {
+            eprintln!("MUTANT_ACTIVATED: {id} (principal selected from the uid)");
             let first = self
                 .grants
                 .values()

@@ -1,7 +1,7 @@
 //! `frrd`, the Ballast daemon process (BD-0164), in the development profile.
 //!
 //! `frrd --runtime-dir <dir> --state-dir <dir> --compartment <name>... [--principal <n>]
-//! [--token-ttl-ms <ms>]` binds
+//! [--entitle <principal>:<compartment>]... [--token-ttl-ms <ms>]` binds
 //! `frrd.sock` in the runtime directory (0700, socket 0600). It keeps the session journal and
 //! the idempotency ledger in the state directory, so sessions and dispositions survive a restart,
 //! and it serves one connection at a time until it is killed. `--token-ttl-ms` shortens a token's
@@ -9,7 +9,9 @@
 //!
 //! A session opens with a development hello naming one of the compartments. In each of them the
 //! owner's one principal holds every capability the registry names (HYPOTHESIS: the plan fixes no
-//! development entitlement). Requests pass the token check and admission; `op.status` is then
+//! development entitlement). `--entitle` gives another principal the same capabilities in one
+//! compartment; such a principal opens a session only with a grant its launcher provisioned in the
+//! session journal. Requests pass the token check and admission; `op.status` is then
 //! answered from the ledger, and every other verb is refused with RC-333 until gym serving
 //! (BD-0164.4) is wired. The deployed profile waits on a grant-provisioning launcher.
 
@@ -37,7 +39,8 @@ use frr_store::memory::MemoryStore;
 use serde_json::Value;
 
 const USAGE: &str = "usage: frrd --runtime-dir <dir> --state-dir <dir> --compartment <name> \
-                     [--compartment <name>]... [--principal <n>] [--token-ttl-ms <ms>]";
+                     [--compartment <name>]... [--principal <n>] [--entitle <principal>:<compartment>]... \
+                     [--token-ttl-ms <ms>]";
 /// The session journal, in the state directory.
 pub const SESSIONS_JOURNAL: &str = "sessions.journal";
 /// The idempotency ledger, in the state directory.
@@ -54,6 +57,7 @@ struct Args {
     compartments: Vec<String>,
     principal: PrincipalId,
     token_ttl_ms: u64,
+    entitlements: Vec<(PrincipalId, String)>,
 }
 
 fn parse(argv: &[String]) -> Result<Args, String> {
@@ -62,6 +66,7 @@ fn parse(argv: &[String]) -> Result<Args, String> {
     let mut compartments = Vec::new();
     let mut principal = PrincipalId::new(1);
     let mut token_ttl_ms = TOKEN_TTL_MS;
+    let mut entitlements = Vec::new();
     let mut it = argv.iter();
     while let Some(flag) = it.next() {
         let mut value = || {
@@ -79,6 +84,17 @@ fn parse(argv: &[String]) -> Result<Args, String> {
                     .parse()
                     .map_err(|_| format!("`--principal` takes a number, not `{n}`"))?;
                 principal = PrincipalId::new(n);
+            }
+            "--entitle" => {
+                let v = value()?;
+                let scope = v.split_once(':').and_then(|(p, c)| {
+                    let p = p.parse::<u32>().ok()?;
+                    (!c.is_empty()).then(|| (PrincipalId::new(p), c.to_owned()))
+                });
+                let scope = scope.ok_or_else(|| {
+                    format!("`--entitle` takes <principal>:<compartment>, not `{v}`")
+                })?;
+                entitlements.push(scope);
             }
             "--token-ttl-ms" => {
                 let n = value()?;
@@ -106,6 +122,7 @@ fn parse(argv: &[String]) -> Result<Args, String> {
         compartments,
         principal,
         token_ttl_ms,
+        entitlements,
     })
 }
 
@@ -168,6 +185,9 @@ fn gate(args: &Args, owner: u32) -> Result<Gate<Closed>, String> {
     let mut principals = Principals::default();
     for compartment in &args.compartments {
         principals.entitle(args.principal, compartment, caps.iter().cloned());
+    }
+    for (principal, compartment) in &args.entitlements {
+        principals.entitle(*principal, compartment, caps.iter().cloned());
     }
     // HYPOTHESIS: admission keeps its reservations in memory until the durable store is wired.
     let cell = CellId::from_digest(Digest::hash(b"frrd-admission-ledger"));

@@ -2287,3 +2287,10 @@ package = "frr-daemon"
 test = "frrd"
 kills = ["frrd_expired_token"]
 bead = "BD-0164"
+
+[[mutant]]
+id = "mut-frrd-uid-principal"
+package = "frr-daemon"
+test = "frrd"
+kills = ["frrd_two_principals_isolated"]
+bead = "BD-0164"
