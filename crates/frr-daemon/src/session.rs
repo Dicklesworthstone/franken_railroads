@@ -473,6 +473,12 @@ impl Sessions {
         };
         let session = self.lookup(peer, token)?;
         if now_ms >= session.expires_ms {
+            if cfg!(feature = "mut-frrd-expiry-as-302") {
+                eprintln!(
+                    "MUTANT_ACTIVATED: mut-frrd-expiry-as-302 (an expired token refused as a breach)"
+                );
+                return Err(Failure::refused(302, "the session token expired"));
+            }
             return Err(Failure::refused(313, "the session token expired"));
         }
         let Some(entitled) = principals.caps(session.principal, &session.compartment) else {

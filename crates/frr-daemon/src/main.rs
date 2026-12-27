@@ -1,9 +1,11 @@
 //! `frrd`, the Ballast daemon process (BD-0164), in the development profile.
 //!
-//! `frrd --runtime-dir <dir> --state-dir <dir> --compartment <name>... [--principal <n>]` binds
+//! `frrd --runtime-dir <dir> --state-dir <dir> --compartment <name>... [--principal <n>]
+//! [--token-ttl-ms <ms>]` binds
 //! `frrd.sock` in the runtime directory (0700, socket 0600). It keeps the session journal and
 //! the idempotency ledger in the state directory, so sessions and dispositions survive a restart,
-//! and it serves one connection at a time until it is killed.
+//! and it serves one connection at a time until it is killed. `--token-ttl-ms` shortens a token's
+//! life below §31.4's 24 h; it never lengthens it.
 //!
 //! A session opens with a development hello naming one of the compartments. In each of them the
 //! owner's one principal holds every capability the registry names (HYPOTHESIS: the plan fixes no
@@ -35,7 +37,7 @@ use frr_store::memory::MemoryStore;
 use serde_json::Value;
 
 const USAGE: &str = "usage: frrd --runtime-dir <dir> --state-dir <dir> --compartment <name> \
-                     [--compartment <name>]... [--principal <n>]";
+                     [--compartment <name>]... [--principal <n>] [--token-ttl-ms <ms>]";
 /// The session journal, in the state directory.
 pub const SESSIONS_JOURNAL: &str = "sessions.journal";
 /// The idempotency ledger, in the state directory.
@@ -51,6 +53,7 @@ struct Args {
     state_dir: PathBuf,
     compartments: Vec<String>,
     principal: PrincipalId,
+    token_ttl_ms: u64,
 }
 
 fn parse(argv: &[String]) -> Result<Args, String> {
@@ -58,6 +61,7 @@ fn parse(argv: &[String]) -> Result<Args, String> {
     let mut state_dir = None;
     let mut compartments = Vec::new();
     let mut principal = PrincipalId::new(1);
+    let mut token_ttl_ms = TOKEN_TTL_MS;
     let mut it = argv.iter();
     while let Some(flag) = it.next() {
         let mut value = || {
@@ -76,6 +80,18 @@ fn parse(argv: &[String]) -> Result<Args, String> {
                     .map_err(|_| format!("`--principal` takes a number, not `{n}`"))?;
                 principal = PrincipalId::new(n);
             }
+            "--token-ttl-ms" => {
+                let n = value()?;
+                token_ttl_ms = n
+                    .parse::<u64>()
+                    .ok()
+                    .filter(|ms| (1..=TOKEN_TTL_MS).contains(ms))
+                    .ok_or_else(|| {
+                        format!(
+                            "`--token-ttl-ms` takes 1 to {TOKEN_TTL_MS} milliseconds, not `{n}`"
+                        )
+                    })?;
+            }
             other => return Err(format!("unknown argument `{other}`")),
         }
     }
@@ -89,6 +105,7 @@ fn parse(argv: &[String]) -> Result<Args, String> {
         state_dir,
         compartments,
         principal,
+        token_ttl_ms,
     })
 }
 
@@ -138,7 +155,7 @@ fn gate(args: &Args, owner: u32) -> Result<Gate<Closed>, String> {
         .create(&args.state_dir)
         .map_err(|e| format!("{}: {e}", args.state_dir.display()))?;
     let journal = args.state_dir.join(SESSIONS_JOURNAL);
-    let sessions = Sessions::open(ProfileKind::Development, TOKEN_TTL_MS, &journal)
+    let sessions = Sessions::open(ProfileKind::Development, args.token_ttl_ms, &journal)
         .map_err(|e| format!("{}: {e}", journal.display()))?
         .with_development_principal(owner, args.principal);
     let path = args.state_dir.join(LEDGER_JOURNAL);

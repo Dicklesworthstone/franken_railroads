@@ -2280,3 +2280,10 @@ test = "evidence_cut"
 features = ["fixture-adapter"]
 kills = ["grant_withdrawal_warm_hit"]
 bead = "BD-0029.4"
+
+[[mutant]]
+id = "mut-frrd-expiry-as-302"
+package = "frr-daemon"
+test = "frrd"
+kills = ["frrd_expired_token"]
+bead = "BD-0164"

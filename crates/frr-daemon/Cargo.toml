@@ -27,6 +27,7 @@ mut-hello-uid-principal = []
 mut-admit-inline-fallback = []
 mut-opstatus-witness-from-reader = []
 mut-opstatus-scope-by-key-only = []
+mut-frrd-expiry-as-302 = []
 
 [lints]
 workspace = true

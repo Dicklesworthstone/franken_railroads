@@ -42,12 +42,17 @@ impl Drop for Frrd {
 }
 
 fn start(run: &Path, state: &Path) -> Frrd {
+    start_with(run, state, &[])
+}
+
+fn start_with(run: &Path, state: &Path, extra: &[&str]) -> Frrd {
     let child = Command::new(env!("CARGO_BIN_EXE_frrd"))
         .arg("--runtime-dir")
         .arg(run)
         .arg("--state-dir")
         .arg(state)
         .args(["--compartment", "ca"])
+        .args(extra)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .spawn()
@@ -230,4 +235,78 @@ fn frrd_one_asupersync_package() {
         BTreeSet::from(["asupersync v0.7.0".to_owned()]),
         "frrd's closure: {ids:?}"
     );
+}
+
+fn hello(req: &str) -> Value {
+    json!({"v": 1, "req": req, "event": "frr.session.hello/1",
+           "body": {"versions": [1], "compartment": "ca"}})
+}
+
+/// BD-0164 parent test 4: an expired token is RC-313 with the renew-or-bootstrap intent, never
+/// RC-302, and cannot renew; a renew while the token is current keeps the session and replaces
+/// the token.
+#[test]
+fn frrd_expired_token() {
+    let dir = scratch("expiry");
+    let run = dir.join("run");
+    let _frrd = start_with(&run, &dir.join("state"), &["--token-ttl-ms", "1500"]);
+    let socket = run.join("frrd.sock");
+
+    let first = exchange(&socket, &[hello("h:1")]);
+    let old = first[0]["data"]["token"]
+        .as_str()
+        .expect("a token")
+        .to_owned();
+    thread::sleep(Duration::from_millis(2000));
+    let renew_old = json!({"v": 1, "req": "r:1", "event": "frr.session.renew/1",
+                           "body": {"token": old}});
+    let expired = exchange(&socket, &[op_status("q:1", Some(old.as_str())), renew_old]);
+    assert_eq!(expired.len(), 2, "{expired:?}");
+    for reply in &expired {
+        assert_eq!(reply["refusal"]["code"], "RC-313", "{reply}");
+        assert_eq!(reply["exit"], 7, "{reply}");
+    }
+    let intent = &expired[0]["next_actions"][0];
+    assert_eq!(intent["intent"], "renew_or_bootstrap", "{}", expired[0]);
+    assert_eq!(
+        intent["events"],
+        json!(["frr.session.renew/1", "frr.session.hello/1"])
+    );
+
+    let fresh = exchange(&socket, &[hello("h:2")]);
+    let (session, token) = (
+        fresh[0]["data"]["session"].clone(),
+        fresh[0]["data"]["token"]
+            .as_str()
+            .expect("a token")
+            .to_owned(),
+    );
+    let renew = json!({"v": 1, "req": "r:2", "event": "frr.session.renew/1",
+                       "body": {"token": token}});
+    let renewed = exchange(&socket, &[renew]);
+    assert_eq!(renewed[0]["event"], "frr.session.renew/1", "{}", renewed[0]);
+    assert_eq!(renewed[0]["data"]["session"], session, "the same session");
+    let new = renewed[0]["data"]["token"].as_str().expect("a new token");
+    assert_ne!(new, token);
+    let served = exchange(&socket, &[op_status("q:2", Some(new))]);
+    assert_eq!(served[0]["data"]["status"], "unresolved", "{}", served[0]);
+}
+
+#[test]
+fn frrd_refuses_a_token_ttl_beyond_a_day() {
+    for ttl in ["0", "86400001", "soon"] {
+        let status = Command::new(env!("CARGO_BIN_EXE_frrd"))
+            .args(["--runtime-dir", "/nonexistent-frrd-run", "--state-dir"])
+            .arg("/nonexistent-frrd-state")
+            .args(["--compartment", "ca", "--token-ttl-ms", ttl])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .status()
+            .expect("frrd runs");
+        assert_eq!(
+            status.code(),
+            Some(2),
+            "--token-ttl-ms {ttl} is a usage error"
+        );
+    }
 }
