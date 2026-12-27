@@ -1,0 +1,7 @@
+test train_grade_mass_weighted ... ok
+test train_grade_unsupported_if_any_car ... ok
+test support_mapping_d3 ... ok
+test correlated_error_not_independent ... ok
+test two_mass_50j_stored ... ok
+test two_mass_load_unload_cycle ... ok
+test two_mass_closed_form_1e9 ... ok

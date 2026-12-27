@@ -1,0 +1,60 @@
+{
+  "bead": "BD-0085.2",
+  "kind": "unit_tests",
+  "date": "2026-12-27",
+  "commit": "39ecdac03ba03dd0e65c641be1922a38f895d2c2",
+  "lane": "x86_64-linux",
+  "runner": null,
+  "run_dir_digest": null,
+  "summary": {
+    "target": "frr-micro/tests/ltd.rs",
+    "selected": 7,
+    "passed": 7,
+    "failed": 0,
+    "ci": {
+      "workflow": "Rust verification (.github/workflows/rust.yml)",
+      "run_id": 52122372321,
+      "job_id": 161169975011,
+      "command": "cargo test --workspace --locked --no-fail-fast"
+    },
+    "same_name_lines": {}
+  },
+  "tests": [
+    {
+      "name": "frr-micro/tests/ltd.rs::train_grade_mass_weighted",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-micro/tests/ltd.rs::train_grade_unsupported_if_any_car",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-micro/tests/ltd.rs::support_mapping_d3",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-micro/tests/ltd.rs::correlated_error_not_independent",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-micro/tests/ltd.rs::two_mass_50j_stored",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-micro/tests/ltd.rs::two_mass_load_unload_cycle",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-micro/tests/ltd.rs::two_mass_closed_form_1e9",
+      "verdict": "pass"
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "docs/evidence/BD-0085.2/2026-12-27/ci-52122372321-tests.txt",
+      "sha256": "sha256:342ac8c74e45d9a983fa0faf8ade3b41af971c2b581988a262685f036cc1d487"
+    }
+  ],
+  "scope": "The workspace batch on a GitHub-hosted x86_64 Linux runner at the commit; the artifact holds the libtest result lines for the named tests from that job's log.",
+  "verification": "Filed by the author (FoggySpring) from CI results. Not an independent verification: the close needs an independent check against the bead's acceptance criteria."
+}

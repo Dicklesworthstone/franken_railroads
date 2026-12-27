@@ -1,0 +1,156 @@
+{
+  "bead": "BD-0055",
+  "kind": "unit_tests",
+  "date": "2026-12-27",
+  "commit": "937179ef31541fb27f29da3272a397969b60fd04",
+  "lane": "x86_64-linux",
+  "runner": null,
+  "run_dir_digest": null,
+  "summary": {
+    "selected": 6,
+    "passed": 6,
+    "failed": 0,
+    "ci": {
+      "workflow": "Rust verification (.github/workflows/rust.yml), run attempt 2",
+      "run_id": 52129068094,
+      "job_id": 161318830450,
+      "command": "cargo test --workspace --locked --no-fail-fast"
+    },
+    "same_name_lines": {
+      "closed_stdout_not_exit_one": 2,
+      "exit_table_matches_registry": 2,
+      "panic_maps_to_543": 2,
+      "fuzz_seed_replay": 2,
+      "nonzero_exit_has_code": 2,
+      "fuzz_no_exit_one": 2
+    },
+    "mutation_lane": {
+      "workflow": "Lanes (.github/workflows/lanes.yml), nightly schedule",
+      "run_id": 52097952369,
+      "commit": "339bc6b1343fe52741c4b0ce435539c0785c2d11",
+      "jobs": {
+        "x86_64-linux": 161091915778,
+        "aarch64-macos": 161091915698
+      },
+      "command": "cargo run -p xtask -- mutants",
+      "mutants": {
+        "mut-anyhow-main-exit-1": {
+          "package": "frr-cli",
+          "test": "fuzz",
+          "kills": [
+            "fuzz_no_exit_one",
+            "fuzz_seed_replay"
+          ],
+          "lanes": {
+            "x86_64-linux": {
+              "verdict": "Killed",
+              "failed": [
+                "fuzz_no_exit_one",
+                "fuzz_seed_replay"
+              ],
+              "activation": 859
+            },
+            "aarch64-macos": {
+              "verdict": "Killed",
+              "failed": [
+                "fuzz_no_exit_one",
+                "fuzz_seed_replay"
+              ],
+              "activation": 859
+            }
+          }
+        },
+        "mut-panic-default-101": {
+          "package": "frr-cli",
+          "test": "fuzz",
+          "kills": [
+            "fuzz_no_exit_one",
+            "panic_maps_to_543"
+          ],
+          "lanes": {
+            "x86_64-linux": {
+              "verdict": "Killed",
+              "failed": [
+                "fuzz_no_exit_one",
+                "panic_maps_to_543"
+              ],
+              "activation": 23
+            },
+            "aarch64-macos": {
+              "verdict": "Killed",
+              "failed": [
+                "fuzz_no_exit_one",
+                "panic_maps_to_543"
+              ],
+              "activation": 23
+            }
+          }
+        },
+        "mut-wrong-exit-for-609": {
+          "package": "frr-cli",
+          "test": "fuzz",
+          "kills": [
+            "exit_table_matches_registry"
+          ],
+          "lanes": {
+            "x86_64-linux": {
+              "verdict": "Killed",
+              "failed": [
+                "exit_table_matches_registry"
+              ],
+              "activation": 1
+            },
+            "aarch64-macos": {
+              "verdict": "Killed",
+              "failed": [
+                "exit_table_matches_registry"
+              ],
+              "activation": 1
+            }
+          }
+        }
+      }
+    },
+    "notes": [
+      "PO-CAB-4: fuzz_no_exit_one (seeded, per-merge count) shows no exit-1 case at 937179ef; nonzero_exit_has_code, exit_table_matches_registry, panic_maps_to_543 (exit 8 / RC-543), closed_stdout_not_exit_one and fuzz_seed_replay are ok.",
+      "mut-anyhow-main-exit-1 failed {fuzz_no_exit_one, fuzz_seed_replay} (activation 859); mut-panic-default-101 failed {fuzz_no_exit_one, panic_maps_to_543}; mut-wrong-exit-for-609 failed {exit_table_matches_registry}. Each is Killed on x86_64-linux and aarch64-macos with failed == registered kills."
+    ]
+  },
+  "tests": [
+    {
+      "name": "frr-cli/tests/fuzz.rs::fuzz_no_exit_one",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-cli/tests/fuzz.rs::nonzero_exit_has_code",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-cli/tests/fuzz.rs::exit_table_matches_registry",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-cli/tests/fuzz.rs::panic_maps_to_543",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-cli/tests/fuzz.rs::closed_stdout_not_exit_one",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-cli/tests/fuzz.rs::fuzz_seed_replay",
+      "verdict": "pass"
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "docs/evidence/BD-0055/2026-12-27/fuzz_no_exit_one/ci-52129068094-tests.txt",
+      "sha256": "sha256:8970e4994d070ffaa1f60af72a4b9b420cb01226d53e66b63667a6b9d850eb97"
+    },
+    {
+      "path": "docs/evidence/BD-0055/2026-12-27/fuzz_no_exit_one/nightly-52097952369-mutants.txt",
+      "sha256": "sha256:05d3a80455f6866b56bb02bf4163cb96c25f1e7f386d53aa38b9a84397fcc8f2"
+    }
+  ],
+  "verification": "Verified by FoggySpring (orchestrator) from the raw CI job logs against the bead's acceptance criteria; the author is RainyOak (inactive since 2026-12-20)."
+}

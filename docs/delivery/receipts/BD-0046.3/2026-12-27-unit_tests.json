@@ -1,0 +1,173 @@
+{
+  "bead": "BD-0046.3",
+  "kind": "unit_tests",
+  "date": "2026-12-27",
+  "commit": "024809db5785ac11e2e08c489529fbaf9e814238",
+  "lane": "x86_64-linux",
+  "runner": null,
+  "run_dir_digest": null,
+  "summary": {
+    "selected": 12,
+    "passed": 12,
+    "failed": 0,
+    "ci": {
+      "workflow": "CI lanes (.github/workflows/lanes.yml), push, job lane-x86_64-linux, step 'Verify native crash recovery, request retries, sweep retirement and Train Sheet clock isolation'",
+      "run_id": 52118153749,
+      "job_id": 161156511820,
+      "command": "cargo test --locked -p frr-runtime --features native-store --lib -- job::rt1_drain:: lab::rt4:: native_store::tests::sweep_store_ native_store::rt2:: lab::rt3:: native_store::restart:: --test-threads=1 --show-output"
+    },
+    "same_name_lines": {},
+    "mutation_lane": {
+      "workflow": "Lanes (.github/workflows/lanes.yml), nightly schedule",
+      "run_id": 52097952369,
+      "commit": "339bc6b1343fe52741c4b0ce435539c0785c2d11",
+      "jobs": {
+        "x86_64-linux": 161091915778,
+        "aarch64-macos": 161091915698
+      },
+      "command": "cargo run -p xtask -- mutants",
+      "mutants": {
+        "mut-rt1-premature-permit-release": {
+          "package": "frr-runtime",
+          "test": "lib:job::rt1_drain::tests",
+          "kills": [
+            "job::rt1_drain::tests::cancel_running_job",
+            "job::rt1_drain::tests::client_timeout_during_drain"
+          ],
+          "lanes": {
+            "x86_64-linux": {
+              "verdict": "Killed",
+              "failed": [
+                "job::rt1_drain::tests::cancel_running_job",
+                "job::rt1_drain::tests::client_timeout_during_drain"
+              ],
+              "activation": 2
+            },
+            "aarch64-macos": {
+              "verdict": "Killed",
+              "failed": [
+                "job::rt1_drain::tests::cancel_running_job",
+                "job::rt1_drain::tests::client_timeout_during_drain"
+              ],
+              "activation": 2
+            }
+          }
+        },
+        "mut-rt1-inline-fallback": {
+          "package": "frr-runtime",
+          "test": "lib:job::rt1_drain::tests",
+          "kills": [
+            "job::rt1_drain::tests::cancel_queued_job"
+          ],
+          "lanes": {
+            "x86_64-linux": {
+              "verdict": "Killed",
+              "failed": [
+                "job::rt1_drain::tests::cancel_queued_job"
+              ],
+              "activation": 1
+            },
+            "aarch64-macos": {
+              "verdict": "Killed",
+              "failed": [
+                "job::rt1_drain::tests::cancel_queued_job"
+              ],
+              "activation": 1
+            }
+          }
+        },
+        "mut-rt4-deadline-advances-tick": {
+          "package": "frr-runtime",
+          "test": "lib:lab::rt4::tests",
+          "kills": [
+            "lab::rt4::tests::po_rt4_replay_invariance"
+          ],
+          "lanes": {
+            "x86_64-linux": {
+              "verdict": "Killed",
+              "failed": [
+                "lab::rt4::tests::po_rt4_replay_invariance"
+              ],
+              "activation": 1
+            },
+            "aarch64-macos": {
+              "verdict": "Killed",
+              "failed": [
+                "lab::rt4::tests::po_rt4_replay_invariance"
+              ],
+              "activation": 1
+            }
+          }
+        }
+      }
+    },
+    "notes": [
+      "Cases 1-5 (six saturate_<bound> tests, one per SweepLimits field, plus cancel_queued_job, cancel_running_job, client_timeout_during_drain, retained_results_after_retirement) and cases 7, 9 ran with --features native-store, so the drivers! macro exercised both the memory and the native driver in each case (x86_64-linux, 024809db, step result 52 passed / 0 failed).",
+      "Memory driver only, the same suites also passed on x86_64-linux in rust.yml 52122372321 job 161169975011 at 39ecdac0.",
+      "aarch64-macos: the mutation lane ran the whole lib:job::rt1_drain::tests and lib:lab::rt4::tests suites as an unmutated baseline at 339bc6b1 (no features, memory driver). A red baseline would make every mutant InvalidRun, so the three Killed verdicts imply those suites were green there. The native driver has no aarch64 run on record: the lanes aarch64 job 161156512013 at 024809db did not reach its lane steps, and later push runs were cancelled.",
+      "Cases 6 and 8: each mutant failed exactly its registered kills set on both lanes.",
+      "Implementation commits 182198a8 and d6f3864a are ancestors of 339bc6b1, 024809db and 39ecdac0."
+    ]
+  },
+  "tests": [
+    {
+      "name": "frr-runtime/src/lib.rs::job::rt1_drain::tests::saturate_active_worlds",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-runtime/src/lib.rs::job::rt1_drain::tests::saturate_events_per_world",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-runtime/src/lib.rs::job::rt1_drain::tests::saturate_queued_worlds",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-runtime/src/lib.rs::job::rt1_drain::tests::saturate_retained_results",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-runtime/src/lib.rs::job::rt1_drain::tests::saturate_wall_limit_ms",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-runtime/src/lib.rs::job::rt1_drain::tests::saturate_working_bytes",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-runtime/src/lib.rs::job::rt1_drain::tests::cancel_queued_job",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-runtime/src/lib.rs::job::rt1_drain::tests::cancel_running_job",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-runtime/src/lib.rs::job::rt1_drain::tests::client_timeout_during_drain",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-runtime/src/lib.rs::job::rt1_drain::tests::retained_results_after_retirement",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-runtime/src/lib.rs::lab::rt4::tests::po_rt4_replay_invariance",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-runtime/src/lib.rs::lab::rt4::tests::committed_keys_strictly_increase",
+      "verdict": "pass"
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "docs/evidence/BD-0046.3/2026-12-27/ci-52118153749-tests.txt",
+      "sha256": "sha256:e3dcf67ba07c7142f3a14bf8b7fad793c8c60fa81335b43873b72e8a4958a479"
+    },
+    {
+      "path": "docs/evidence/BD-0046.3/2026-12-27/nightly-52097952369-mutants.txt",
+      "sha256": "sha256:1530bfaf0f13a6e6bc9653fba06a8a7ff94e3957ba526b818440bdb724533389"
+    }
+  ],
+  "verification": "Verified by FoggySpring (orchestrator) from the raw CI job logs against the bead's acceptance criteria; the author is PeachOrchid."
+}

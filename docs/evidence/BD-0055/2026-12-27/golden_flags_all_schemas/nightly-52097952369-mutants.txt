@@ -1,0 +1,2 @@
+x86_64-linux [mutants] mut-flag-setter: Killed (failed=["golden_flags_all_schemas"], activation=1)
+aarch64-macos [mutants] mut-flag-setter: Killed (failed=["golden_flags_all_schemas"], activation=1)

@@ -1,0 +1,2 @@
+x86_64-linux [mutants] mut-socket-parse-then-check: Killed (failed=["socket_rejects_unregistered_peer"], activation=1)
+aarch64-macos [mutants] mut-socket-parse-then-check: Killed (failed=["socket_rejects_unregistered_peer"], activation=1)

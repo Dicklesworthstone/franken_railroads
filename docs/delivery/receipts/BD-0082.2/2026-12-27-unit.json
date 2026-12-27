@@ -1,0 +1,152 @@
+{
+  "bead": "BD-0082.2",
+  "kind": "unit_tests",
+  "date": "2026-12-27",
+  "commit": "39ecdac03ba03dd0e65c641be1922a38f895d2c2",
+  "lane": "x86_64-linux",
+  "runner": null,
+  "run_dir_digest": null,
+  "summary": {
+    "selected": 10,
+    "passed": 10,
+    "failed": 0,
+    "ci": {
+      "workflow": "Rust verification (.github/workflows/rust.yml)",
+      "run_id": 52122372321,
+      "job_id": 161169975011,
+      "command": "cargo test --workspace --locked --no-fail-fast"
+    },
+    "same_name_lines": {
+      "davis_negative_b_case_present": 2,
+      "card_digest_mismatch_refused": 2,
+      "balancing_speed_11_08": 2,
+      "tedb_min_of_three": 2,
+      "davis_integer_units": 2,
+      "db_taper_3_to_10_kmh": 2,
+      "level_bridge_declared": 2,
+      "profile_bounds": 2,
+      "profile_elevation_integrates": 2,
+      "profile_digest_is_bd0327s": 2
+    },
+    "mutation_lane": {
+      "workflow": "Lanes (.github/workflows/lanes.yml), nightly schedule",
+      "run_id": 52097952369,
+      "commit": "339bc6b1343fe52741c4b0ce435539c0785c2d11",
+      "jobs": {
+        "x86_64-linux": 161091915778,
+        "aarch64-macos": 161091915698
+      },
+      "command": "cargo run -p xtask -- mutants",
+      "mutants": {
+        "mut-tedb-max-not-min": {
+          "package": "frr-gen",
+          "test": "physical_cards",
+          "kills": [
+            "tedb_min_of_three",
+            "balancing_speed_11_08"
+          ],
+          "lanes": {
+            "x86_64-linux": {
+              "verdict": "Killed",
+              "failed": [
+                "balancing_speed_11_08",
+                "tedb_min_of_three"
+              ],
+              "activation": 16
+            },
+            "aarch64-macos": {
+              "verdict": "Killed",
+              "failed": [
+                "balancing_speed_11_08",
+                "tedb_min_of_three"
+              ],
+              "activation": 16
+            }
+          }
+        },
+        "mut-card-digest-skip": {
+          "package": "frr-gen",
+          "test": "physical_cards",
+          "kills": [
+            "card_digest_mismatch_refused"
+          ],
+          "lanes": {
+            "x86_64-linux": {
+              "verdict": "Killed",
+              "failed": [
+                "card_digest_mismatch_refused"
+              ],
+              "activation": 6
+            },
+            "aarch64-macos": {
+              "verdict": "Killed",
+              "failed": [
+                "card_digest_mismatch_refused"
+              ],
+              "activation": 6
+            }
+          }
+        }
+      }
+    },
+    "notes": [
+      "Implementation commits aef13c0d and 284688cf are ancestors of both 339bc6b1 (mutation lane) and 39ecdac0 (unit tests).",
+      "Both mutation jobs concluded failure because of other mutants; the two BD-0082.2 rows are Killed with failed set equal to the registered kills set on each lane.",
+      "The three card digests (davis, tedb, profile sl1-synthetic/v1) are committed in crates/frr-gen/cards/shortline-v1.toml at HEAD 937179ef.",
+      "Synthetic cards: no physical or real-world claim is qualified by this receipt."
+    ]
+  },
+  "tests": [
+    {
+      "name": "frr-gen/tests/shortline_performance.rs::davis_integer_units",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-gen/tests/davis_sensitivity.rs::davis_negative_b_case_present",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-gen/tests/physical_cards.rs::tedb_min_of_three",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-gen/tests/shortline_performance.rs::db_taper_3_to_10_kmh",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-gen/tests/shortline_profile.rs::profile_bounds",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-gen/tests/shortline_profile.rs::profile_elevation_integrates",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-gen/tests/shortline_profile.rs::level_bridge_declared",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-gen/tests/physical_cards.rs::balancing_speed_11_08",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-gen/tests/physical_cards.rs::card_digest_mismatch_refused",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-gen/tests/shortline_profile.rs::profile_digest_is_bd0327s",
+      "verdict": "pass"
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "docs/evidence/BD-0082.2/2026-12-27/ci-52122372321-tests.txt",
+      "sha256": "sha256:513b9dca5f53140b0eae71a61f277a7ab4e34256ab64e6fdc1ed6ec417ba72a8"
+    },
+    {
+      "path": "docs/evidence/BD-0082.2/2026-12-27/nightly-52097952369-mutants.txt",
+      "sha256": "sha256:b0eadab267362ad50001618ee91c8b2be6ee7e01cf1e828a90c83bbf8e42142a"
+    }
+  ],
+  "verification": "Verified by FoggySpring (orchestrator) from the raw CI job logs against the bead's acceptance criteria; the author is PeachOrchid."
+}

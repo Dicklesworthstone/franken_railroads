@@ -1,0 +1,163 @@
+{
+  "bead": "BD-0065.1",
+  "kind": "unit_tests",
+  "date": "2026-12-27",
+  "commit": "937179ef31541fb27f29da3272a397969b60fd04",
+  "lane": "x86_64-linux",
+  "runner": null,
+  "run_dir_digest": null,
+  "summary": {
+    "selected": 13,
+    "passed": 13,
+    "failed": 0,
+    "ci": {
+      "workflow": "Rust verification (.github/workflows/rust.yml), run attempt 2",
+      "run_id": 52129068094,
+      "job_id": 161318830450,
+      "command": "cargo test --workspace --locked --no-fail-fast"
+    },
+    "same_name_lines": {
+      "access_matrix": 2,
+      "belief_fork_cannot_advance_truth": 2,
+      "drawkey_shared_type": 3,
+      "entity_key_slot_reuse": 2,
+      "scorer_only_open": 2,
+      "hazard_card_shapes": 2,
+      "seal_commitment_covers_hazard": 2,
+      "streams_separate": 2,
+      "trainer_only_absent_in_actor_replay": 2,
+      "world_address_canonical": 2,
+      "roster_after_commit": 2,
+      "sealed_world_no_accessor": 2
+    },
+    "mutation_lane": {
+      "workflow": "Lanes (.github/workflows/lanes.yml), nightly schedule",
+      "run_id": 52097952369,
+      "commit": "339bc6b1343fe52741c4b0ce435539c0785c2d11",
+      "jobs": {
+        "x86_64-linux": 161091915778,
+        "aarch64-macos": 161091915698
+      },
+      "command": "cargo run -p xtask -- mutants",
+      "mutants": {
+        "mut-seal-truth-accessor": {
+          "package": "frr-gen",
+          "test": "sealed_world",
+          "kills": [
+            "sealed_world_no_accessor"
+          ],
+          "lanes": {
+            "x86_64-linux": {
+              "verdict": "Killed",
+              "failed": [
+                "sealed_world_no_accessor"
+              ],
+              "activation": 1
+            },
+            "aarch64-macos": {
+              "verdict": "Killed",
+              "failed": [
+                "sealed_world_no_accessor"
+              ],
+              "activation": 1
+            }
+          }
+        },
+        "mut-seal-skip-hazard": {
+          "package": "frr-gen",
+          "test": "sealed_world",
+          "kills": [
+            "seal_commitment_covers_hazard"
+          ],
+          "lanes": {
+            "x86_64-linux": {
+              "verdict": "Killed",
+              "failed": [
+                "seal_commitment_covers_hazard"
+              ],
+              "activation": 18
+            },
+            "aarch64-macos": {
+              "verdict": "Killed",
+              "failed": [
+                "seal_commitment_covers_hazard"
+              ],
+              "activation": 18
+            }
+          }
+        }
+      }
+    },
+    "notes": [
+      "Tests 1-12 in crates/frr-gen/tests/sealed_world.rs are all ok at 937179ef. drawkey_shared_type also exists in xtask/tests/check_deps_draw_key.rs, and every same-name line is ok.",
+      "check-deps (AC2): xtask plan_check_r7 closure_rule34_parser_free is ok at 937179ef. frr-gen's resolved frr-* closure is {frr-assets, frr-claim, frr-core, frr-net-schema, frr-yard}, with no frr-ingest (BD-0032) and no frr-net (BD-0036).",
+      "Rework (caps/key-construction) resolved: entity_lifecycle_mint_is_a_single_reviewed_site, open_child_region_single_site and generator_family_and_hazard_sites_are_exact are all ok at 937179ef. The only failure in the run is xtask check_deps::crate_closure (authz-gym fixture vs ban/core-domain, BD-0095.1), which is unrelated to this bead.",
+      "Mutants: mut-seal-truth-accessor failed exactly {sealed_world_no_accessor}, mut-seal-skip-hazard failed exactly {seal_commitment_covers_hazard}, on both lanes."
+    ]
+  },
+  "tests": [
+    {
+      "name": "frr-gen/tests/sealed_world.rs::sealed_world_no_accessor",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-gen/tests/sealed_world.rs::scorer_only_open",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-gen/tests/sealed_world.rs::access_matrix",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-gen/tests/sealed_world.rs::trainer_only_absent_in_actor_replay",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-gen/tests/sealed_world.rs::drawkey_shared_type",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-gen/tests/sealed_world.rs::entity_key_slot_reuse",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-gen/tests/sealed_world.rs::streams_separate",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-gen/tests/sealed_world.rs::world_address_canonical",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-gen/tests/sealed_world.rs::seal_commitment_covers_hazard",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-gen/tests/sealed_world.rs::roster_after_commit",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-gen/tests/sealed_world.rs::belief_fork_cannot_advance_truth",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-gen/tests/sealed_world.rs::hazard_card_shapes",
+      "verdict": "pass"
+    },
+    {
+      "name": "xtask/tests/plan_check_r7.rs::closure_rule34_parser_free",
+      "verdict": "pass"
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "docs/evidence/BD-0065.1/2026-12-27/ci-52129068094-tests.txt",
+      "sha256": "sha256:c1baa89ab435bc115a37879239804725bd53e2356c3284bc25ab4cbf327b2917"
+    },
+    {
+      "path": "docs/evidence/BD-0065.1/2026-12-27/nightly-52097952369-mutants.txt",
+      "sha256": "sha256:31351289eec88e4c023f2c9bf2b9be69730401359fac282e60112ff05bc49185"
+    }
+  ],
+  "verification": "Verified by FoggySpring (orchestrator) from the raw CI job logs against the bead's acceptance criteria; the author is PeachOrchid."
+}

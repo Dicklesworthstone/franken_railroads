@@ -1,0 +1,106 @@
+{
+  "bead": "BD-0164.1",
+  "kind": "unit_tests",
+  "date": "2026-12-27",
+  "commit": "39ecdac03ba03dd0e65c641be1922a38f895d2c2",
+  "lane": "x86_64-linux",
+  "runner": null,
+  "run_dir_digest": null,
+  "summary": {
+    "selected": 8,
+    "passed": 8,
+    "failed": 0,
+    "ci": {
+      "workflow": "Rust verification (.github/workflows/rust.yml)",
+      "run_id": 52122372321,
+      "job_id": 161169975011,
+      "command": "cargo test --workspace --locked --no-fail-fast"
+    },
+    "same_name_lines": {},
+    "mutation_lane": {
+      "workflow": "Lanes (.github/workflows/lanes.yml), nightly schedule",
+      "run_id": 52097952369,
+      "commit": "339bc6b1343fe52741c4b0ce435539c0785c2d11",
+      "jobs": {
+        "x86_64-linux": 161091915778,
+        "aarch64-macos": 161091915698
+      },
+      "command": "cargo run -p xtask -- mutants",
+      "mutants": {
+        "mut-socket-parse-then-check": {
+          "package": "frr-daemon",
+          "test": "socket",
+          "kills": [
+            "socket_rejects_unregistered_peer"
+          ],
+          "lanes": {
+            "x86_64-linux": {
+              "verdict": "Killed",
+              "failed": [
+                "socket_rejects_unregistered_peer"
+              ],
+              "activation": 1
+            },
+            "aarch64-macos": {
+              "verdict": "Killed",
+              "failed": [
+                "socket_rejects_unregistered_peer"
+              ],
+              "activation": 1
+            }
+          }
+        }
+      }
+    },
+    "notes": [
+      "x86_64-linux: all 8 tests in crates/frr-daemon/tests/socket.rs ok at 39ecdac0.",
+      "aarch64-macos: the mutation lane ran the whole --test socket target as a green unmutated baseline at 339bc6b1 (a red baseline makes the mutant InvalidRun).",
+      "mut-socket-parse-then-check (b49511b, an ancestor of 339bc6b1) failed exactly its registered kill set {socket_rejects_unregistered_peer} on both lanes, activation 1."
+    ]
+  },
+  "tests": [
+    {
+      "name": "frr-daemon/tests/socket.rs::socket_dev_modes",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-daemon/tests/socket.rs::socket_long_call_job_handle",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-daemon/tests/socket.rs::socket_peer_check_linux",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-daemon/tests/socket.rs::socket_rejects_unregistered_peer",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-daemon/tests/socket.rs::socket_malformed_exit2",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-daemon/tests/socket.rs::socket_unknown_verb_exit2",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-daemon/tests/socket.rs::session_gate_over_the_socket",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-daemon/tests/socket.rs::socket_ndjson_framing",
+      "verdict": "pass"
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "docs/evidence/BD-0164.1/2026-12-27/ci-52122372321-tests.txt",
+      "sha256": "sha256:92fc92232f682360c7467408341f7bcc40b884e3ab2650c3b33a4c791acdc73b"
+    },
+    {
+      "path": "docs/evidence/BD-0164.1/2026-12-27/nightly-52097952369-mutants.txt",
+      "sha256": "sha256:c2495325a609c8d3b1199f6a4c2f0a8ac5da3f81ac10d5a6252d54ad964af285"
+    }
+  ],
+  "verification": "Filed by the author (FoggySpring) from CI job logs. Not an independent verification: the close needs an independent check against the bead's acceptance criteria."
+}

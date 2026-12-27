@@ -1,0 +1,6 @@
+x86_64-linux [mutants] mut-anyhow-main-exit-1: Killed (failed=["fuzz_no_exit_one", "fuzz_seed_replay"], activation=859)
+x86_64-linux [mutants] mut-panic-default-101: Killed (failed=["fuzz_no_exit_one", "panic_maps_to_543"], activation=23)
+x86_64-linux [mutants] mut-wrong-exit-for-609: Killed (failed=["exit_table_matches_registry"], activation=1)
+aarch64-macos [mutants] mut-anyhow-main-exit-1: Killed (failed=["fuzz_no_exit_one", "fuzz_seed_replay"], activation=859)
+aarch64-macos [mutants] mut-panic-default-101: Killed (failed=["fuzz_no_exit_one", "panic_maps_to_543"], activation=23)
+aarch64-macos [mutants] mut-wrong-exit-for-609: Killed (failed=["exit_table_matches_registry"], activation=1)

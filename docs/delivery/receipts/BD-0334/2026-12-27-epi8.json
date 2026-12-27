@@ -1,0 +1,377 @@
+{
+  "bead": "BD-0334",
+  "kind": "unit_tests",
+  "date": "2026-12-27",
+  "commit": "39ecdac03ba03dd0e65c641be1922a38f895d2c2",
+  "lane": "x86_64-linux",
+  "runner": null,
+  "run_dir_digest": null,
+  "summary": {
+    "selected": 19,
+    "passed": 19,
+    "failed": 0,
+    "ci": {
+      "workflow": "Rust verification (.github/workflows/rust.yml)",
+      "run_id": 52122372321,
+      "job_id": 161169975011,
+      "command": "cargo test --workspace --locked --no-fail-fast"
+    },
+    "same_name_lines": {},
+    "mutation_lane": {
+      "workflow": "Lanes (.github/workflows/lanes.yml), nightly schedule",
+      "run_id": 52097952369,
+      "commit": "339bc6b1343fe52741c4b0ce435539c0785c2d11",
+      "jobs": {
+        "x86_64-linux": 161091915778,
+        "aarch64-macos": 161091915698
+      },
+      "command": "cargo run -p xtask -- mutants",
+      "mutants": {
+        "mut-epi8-nan-missing": {
+          "package": "frr-claim",
+          "test": "epi8_projection",
+          "kills": [
+            "epi8_vectors_isa_stable",
+            "exact_zero_vs_missing",
+            "state_only_and_refused_roundtrip"
+          ],
+          "lanes": {
+            "x86_64-linux": {
+              "verdict": "Killed",
+              "failed": [
+                "epi8_vectors_isa_stable",
+                "exact_zero_vs_missing",
+                "state_only_and_refused_roundtrip"
+              ],
+              "activation": 7
+            },
+            "aarch64-macos": {
+              "verdict": "Killed",
+              "failed": [
+                "epi8_vectors_isa_stable",
+                "exact_zero_vs_missing",
+                "state_only_and_refused_roundtrip"
+              ],
+              "activation": 7
+            }
+          }
+        },
+        "mut-epi8-r6-triple": {
+          "package": "frr-claim",
+          "test": "epi8_projection",
+          "kills": [
+            "epi8_vectors_isa_stable",
+            "equal_intervals_distinct_vectors",
+            "exact_zero_vs_missing",
+            "knowledge_tag_distinct",
+            "observation_age_and_evidence_follow_the_delivered_claim",
+            "projected_point_with_rule",
+            "state_only_and_refused_roundtrip"
+          ],
+          "lanes": {
+            "x86_64-linux": {
+              "verdict": "Killed",
+              "failed": [
+                "epi8_vectors_isa_stable",
+                "equal_intervals_distinct_vectors",
+                "exact_zero_vs_missing",
+                "knowledge_tag_distinct",
+                "observation_age_and_evidence_follow_the_delivered_claim",
+                "projected_point_with_rule",
+                "state_only_and_refused_roundtrip"
+              ],
+              "activation": 12
+            },
+            "aarch64-macos": {
+              "verdict": "Killed",
+              "failed": [
+                "epi8_vectors_isa_stable",
+                "equal_intervals_distinct_vectors",
+                "exact_zero_vs_missing",
+                "knowledge_tag_distinct",
+                "observation_age_and_evidence_follow_the_delivered_claim",
+                "projected_point_with_rule",
+                "state_only_and_refused_roundtrip"
+              ],
+              "activation": 12
+            }
+          }
+        },
+        "mut-epi8-midpoint-fill": {
+          "package": "frr-claim",
+          "test": "epi8_projection",
+          "kills": [
+            "epi8_vectors_isa_stable",
+            "equal_intervals_distinct_vectors",
+            "interval_no_point",
+            "knowledge_tag_distinct"
+          ],
+          "lanes": {
+            "x86_64-linux": {
+              "verdict": "Killed",
+              "failed": [
+                "epi8_vectors_isa_stable",
+                "equal_intervals_distinct_vectors",
+                "interval_no_point",
+                "knowledge_tag_distinct"
+              ],
+              "activation": 4
+            },
+            "aarch64-macos": {
+              "verdict": "Killed",
+              "failed": [
+                "epi8_vectors_isa_stable",
+                "equal_intervals_distinct_vectors",
+                "interval_no_point",
+                "knowledge_tag_distinct"
+              ],
+              "activation": 4
+            }
+          }
+        },
+        "mut-epi8-unregistered-summary": {
+          "package": "frr-claim",
+          "test": "epi8_projection",
+          "kills": [
+            "distribution_summary_only_by_rule"
+          ],
+          "lanes": {
+            "x86_64-linux": {
+              "verdict": "Killed",
+              "failed": [
+                "distribution_summary_only_by_rule"
+              ],
+              "activation": 1
+            },
+            "aarch64-macos": {
+              "verdict": "Killed",
+              "failed": [
+                "distribution_summary_only_by_rule"
+              ],
+              "activation": 1
+            }
+          }
+        },
+        "mut-epi8-ordinal-reuse": {
+          "package": "frr-claim",
+          "test": "epi8_projection",
+          "kills": [
+            "epi8_vectors_isa_stable",
+            "exact_zero_vs_missing",
+            "ordinals_golden"
+          ],
+          "lanes": {
+            "x86_64-linux": {
+              "verdict": "Killed",
+              "failed": [
+                "epi8_vectors_isa_stable",
+                "exact_zero_vs_missing",
+                "ordinals_golden"
+              ],
+              "activation": 14
+            },
+            "aarch64-macos": {
+              "verdict": "Killed",
+              "failed": [
+                "epi8_vectors_isa_stable",
+                "exact_zero_vs_missing",
+                "ordinals_golden"
+              ],
+              "activation": 14
+            }
+          }
+        },
+        "mut-epi8-interval-as-point": {
+          "package": "frr-claim",
+          "test": "epi8_guarantee",
+          "kills": [
+            "interval_coerced_to_point_fails"
+          ],
+          "lanes": {
+            "x86_64-linux": {
+              "verdict": "Killed",
+              "failed": [
+                "interval_coerced_to_point_fails"
+              ],
+              "activation": 3
+            },
+            "aarch64-macos": {
+              "verdict": "Killed",
+              "failed": [
+                "interval_coerced_to_point_fails"
+              ],
+              "activation": 3
+            }
+          }
+        },
+        "mut-epi8-sensitivity-confidence-wording": {
+          "package": "frr-claim",
+          "test": "epi8_guarantee",
+          "kills": [
+            "sensitivity_with_confidence_wording_fails"
+          ],
+          "lanes": {
+            "x86_64-linux": {
+              "verdict": "Killed",
+              "failed": [
+                "sensitivity_with_confidence_wording_fails"
+              ],
+              "activation": 1
+            },
+            "aarch64-macos": {
+              "verdict": "Killed",
+              "failed": [
+                "sensitivity_with_confidence_wording_fails"
+              ],
+              "activation": 1
+            }
+          }
+        },
+        "mut-epi8-reservation-loss-bound": {
+          "package": "frr-claim",
+          "test": "epi8_guarantee",
+          "kills": [
+            "reservation_loss_wording_fails"
+          ],
+          "lanes": {
+            "x86_64-linux": {
+              "verdict": "Killed",
+              "failed": [
+                "reservation_loss_wording_fails"
+              ],
+              "activation": 1
+            },
+            "aarch64-macos": {
+              "verdict": "Killed",
+              "failed": [
+                "reservation_loss_wording_fails"
+              ],
+              "activation": 1
+            }
+          }
+        },
+        "mut-epi8-strongest-headline": {
+          "package": "frr-claim",
+          "test": "epi8_guarantee",
+          "kills": [
+            "exposure_receipt_kinds",
+            "kinds_by_row"
+          ],
+          "lanes": {
+            "x86_64-linux": {
+              "verdict": "Killed",
+              "failed": [
+                "exposure_receipt_kinds",
+                "kinds_by_row"
+              ],
+              "activation": 4
+            },
+            "aarch64-macos": {
+              "verdict": "Killed",
+              "failed": [
+                "exposure_receipt_kinds",
+                "kinds_by_row"
+              ],
+              "activation": 4
+            }
+          }
+        }
+      }
+    },
+    "notes": [
+      "Fixture digests (sha256 of committed bytes at 937179ef) under fixtures/permanent/gauge/epi8/: capture.toml 54c20777711a5f986c1a5663eb3540c45963750fce55ca68ac75a62f723fa982; claims.toml 7fe5ffd1fe0af78220ab5dd4d02d30909f0edce71858eb014b6490dbd1295b34; expected.toml e0d0383c8799bc75b07ff7d2c41150485b7c092e0d23f8d1bad7f93d7523c0f9; MANIFEST.toml a3f712a194f3666aeadd1f2e2b3fcfa6112390b6fc72fed17950d66f1c8c5cd4. The fixtures/permanent/MANIFEST.toml 'gauge' entry digest is 2fc4a338c2451159982eccfdf7d674d30d84ddaf3a10b4beed56cbd0a5d0a885. These are the digests BD-0168, BD-0214.6 and BD-0367 rerun against.",
+      "x86_64-linux: all 19 tests in epi8_projection (14) and epi8_guarantee (5) ok at 39ecdac0. aarch64-macos: the mutation lane ran both whole test targets (--test epi8_projection, --test epi8_guarantee, unfiltered) as green unmutated baselines at 339bc6b1; a red baseline would have made every mutant InvalidRun.",
+      "epi8_vectors_isa_stable compares the fixture vectors with the hand-written expected.toml on each ISA, so a pass on both lanes is the determinism check.",
+      "Implementation and fixtures arrived through 077e0e06 and c736da0b (sweep commits), with the manifest pin 88555c50; all are ancestors of 339bc6b1 and 39ecdac0, and crates/frr-claim and fixtures/permanent are identical between those revisions."
+    ]
+  },
+  "tests": [
+    {
+      "name": "frr-claim/tests/epi8_projection.rs::category_code_no_number",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-claim/tests/epi8_projection.rs::equal_intervals_distinct_vectors",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-claim/tests/epi8_projection.rs::distribution_summary_only_by_rule",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-claim/tests/epi8_projection.rs::epi8_vectors_isa_stable",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-claim/tests/epi8_projection.rs::exact_zero_vs_missing",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-claim/tests/epi8_projection.rs::knowledge_tag_distinct",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-claim/tests/epi8_projection.rs::interval_no_point",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-claim/tests/epi8_projection.rs::ordinals_golden",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-claim/tests/epi8_projection.rs::observation_age_and_evidence_follow_the_delivered_claim",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-claim/tests/epi8_projection.rs::projected_point_with_rule",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-claim/tests/epi8_projection.rs::quantile_grid_three_levels",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-claim/tests/epi8_projection.rs::version_mismatch_rc620",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-claim/tests/epi8_projection.rs::state_only_and_refused_roundtrip",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-claim/tests/epi8_projection.rs::wide_quantity_cannot_be_silently_clipped",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-claim/tests/epi8_guarantee.rs::exposure_receipt_kinds",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-claim/tests/epi8_guarantee.rs::reservation_loss_wording_fails",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-claim/tests/epi8_guarantee.rs::interval_coerced_to_point_fails",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-claim/tests/epi8_guarantee.rs::sensitivity_with_confidence_wording_fails",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-claim/tests/epi8_guarantee.rs::kinds_by_row",
+      "verdict": "pass"
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "docs/evidence/BD-0334/2026-12-27/ci-52122372321-tests.txt",
+      "sha256": "sha256:9c62517147359821df4fb378a265d58d6c1e1b05bf6d1155c08811c857440f57"
+    },
+    {
+      "path": "docs/evidence/BD-0334/2026-12-27/nightly-52097952369-mutants.txt",
+      "sha256": "sha256:69521aeda3367c3a0e79d5c4124d43eb64c02abe41144e1f2de4e5025209537f"
+    }
+  ],
+  "verification": "Verified by FoggySpring (orchestrator) from the raw CI job logs against the bead's acceptance criteria; the author is PeachOrchid."
+}

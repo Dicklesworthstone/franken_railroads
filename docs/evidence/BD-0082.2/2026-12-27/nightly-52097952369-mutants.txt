@@ -1,0 +1,4 @@
+x86_64-linux [mutants] mut-tedb-max-not-min: Killed (failed=["balancing_speed_11_08", "tedb_min_of_three"], activation=16)
+x86_64-linux [mutants] mut-card-digest-skip: Killed (failed=["card_digest_mismatch_refused"], activation=6)
+aarch64-macos [mutants] mut-tedb-max-not-min: Killed (failed=["balancing_speed_11_08", "tedb_min_of_three"], activation=16)
+aarch64-macos [mutants] mut-card-digest-skip: Killed (failed=["card_digest_mismatch_refused"], activation=6)

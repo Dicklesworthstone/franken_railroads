@@ -1,0 +1,4 @@
+x86_64-linux [mutants] mut-seal-truth-accessor: Killed (failed=["sealed_world_no_accessor"], activation=1)
+x86_64-linux [mutants] mut-seal-skip-hazard: Killed (failed=["seal_commitment_covers_hazard"], activation=18)
+aarch64-macos [mutants] mut-seal-truth-accessor: Killed (failed=["sealed_world_no_accessor"], activation=1)
+aarch64-macos [mutants] mut-seal-skip-hazard: Killed (failed=["seal_commitment_covers_hazard"], activation=18)

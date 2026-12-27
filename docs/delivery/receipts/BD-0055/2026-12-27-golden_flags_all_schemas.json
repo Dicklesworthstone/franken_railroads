@@ -1,0 +1,84 @@
+{
+  "bead": "BD-0055",
+  "kind": "unit_tests",
+  "date": "2026-12-27",
+  "commit": "937179ef31541fb27f29da3272a397969b60fd04",
+  "lane": "x86_64-linux",
+  "runner": null,
+  "run_dir_digest": null,
+  "summary": {
+    "selected": 2,
+    "passed": 2,
+    "failed": 0,
+    "ci": {
+      "workflow": "Rust verification (.github/workflows/rust.yml), run attempt 2",
+      "run_id": 52129068094,
+      "job_id": 161318830450,
+      "command": "cargo test --workspace --locked --no-fail-fast"
+    },
+    "same_name_lines": {
+      "schema_const_false": 2,
+      "golden_flags_all_schemas": 2
+    },
+    "mutation_lane": {
+      "workflow": "Lanes (.github/workflows/lanes.yml), nightly schedule",
+      "run_id": 52097952369,
+      "commit": "339bc6b1343fe52741c4b0ce435539c0785c2d11",
+      "jobs": {
+        "x86_64-linux": 161091915778,
+        "aarch64-macos": 161091915698
+      },
+      "command": "cargo run -p xtask -- mutants",
+      "mutants": {
+        "mut-flag-setter": {
+          "package": "frr-verbs",
+          "test": "flags",
+          "kills": [
+            "golden_flags_all_schemas"
+          ],
+          "lanes": {
+            "x86_64-linux": {
+              "verdict": "Killed",
+              "failed": [
+                "golden_flags_all_schemas"
+              ],
+              "activation": 1
+            },
+            "aarch64-macos": {
+              "verdict": "Killed",
+              "failed": [
+                "golden_flags_all_schemas"
+              ],
+              "activation": 1
+            }
+          }
+        }
+      }
+    },
+    "notes": [
+      "PO-CAB-1: golden_flags_all_schemas (every schema id, full and minimal envelopes, four false flags) and schema_const_false ok at 937179ef.",
+      "mut-flag-setter (a planted public setter for movement authority) failed exactly {golden_flags_all_schemas} on both lanes."
+    ]
+  },
+  "tests": [
+    {
+      "name": "frr-verbs/tests/flags.rs::golden_flags_all_schemas",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-verbs/tests/flags.rs::schema_const_false",
+      "verdict": "pass"
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "docs/evidence/BD-0055/2026-12-27/golden_flags_all_schemas/ci-52129068094-tests.txt",
+      "sha256": "sha256:b13c0b8d81c5206a50145bddff70a0bd4bcd6f9e279151d350f1a141b2c90aca"
+    },
+    {
+      "path": "docs/evidence/BD-0055/2026-12-27/golden_flags_all_schemas/nightly-52097952369-mutants.txt",
+      "sha256": "sha256:409f65883a0ede394077211e0ee5d2abd6858097b71175322b7db838559d9ad2"
+    }
+  ],
+  "verification": "Verified by FoggySpring (orchestrator) from the raw CI job logs against the bead's acceptance criteria; the author is RainyOak (inactive since 2026-12-20)."
+}
