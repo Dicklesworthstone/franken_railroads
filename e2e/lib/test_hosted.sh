@@ -65,6 +65,46 @@ if hosted_unfiled GATE-SUITE-1 fa-money-core; then
 fi
 echo "Hosted prerequisites distinguish missing inputs from partial data and dangling records."
 
+# Classifier fixtures only. Never grant the missing-history exception to a
+# producer failure, a stale/forged summary or a partly filed review.
+(
+  unset FRR_EPI7_REPORTS
+  id=20261227T234500Z-123
+  dir=target/e2e/m0_gate_epi_7/$id
+  mkdir -p "$dir"
+  echo '{"gate":"GATE-EPI-7","verdict":"NotRun","error":"missing lane archive"}' > "$dir/extract.json"
+  hash="$(sha256sum < "$dir/extract.json")"
+  jq -nc --arg hash "sha256:${hash%% *}" --arg id "$id" '
+    {run_id:$id,script:"m0_gate_epi_7"} + (
+     ({tag:"artifact_step"} + (
+       (["wiring","mislabel","bookkeeping","receipts"][] | {step:.,verdict:"pass",child_exit:0}),
+       {step:"extract",digest:$hash,verdict:"fail",child_exit:2,error:"missing lane archive"},
+       {step:"records",verdict:"unexecuted",child_exit:null}
+     ) | .object = (.step + ".json")),
+     {tag:"summary",bead:"BDX-0019",denominator:6,passed:4,failed:1,first_failing:"extract",
+      faults:0,skipped:0,unexecuted:1}
+    )' > "$dir/log.jsonl"
+  jq -s '{exit_code:2, verdict:{verdict:"Valid",met:false}, plan_bead:"BDX-0019",plan_self_test:false,
+          plan_plant:null,records:.}' "$dir/log.jsonl" > "$dir/validate_log.json"
+  hosted_epi7_pending 2 "$id"
+  if hosted_epi7_pending 3 "$id" || FRR_EPI7_REPORTS="" hosted_epi7_pending 2 "$id"; then exit 1; fi
+  serial=0
+  for edit in '.records[1].verdict = "fail"' '.records[4].child_exit = 3' '.records += [.records[-1]]' \
+              '.records[4].digest = "stale"' '.records[-1].passed = 6' '.plan_plant = "mislabel"' \
+              '.records[0].run_id = "stale"' '.verdict.met = true'; do
+    other="20261227T234500Z-$((++serial))"
+    alt="target/e2e/m0_gate_epi_7/$other"
+    mkdir "$alt"
+    cp "$dir/extract.json" "$alt/"
+    jq --arg id "$other" "(.records[].run_id = \$id) | $edit" "$dir/validate_log.json" > "$alt/validate_log.json"
+    jq -c '.records[]' "$alt/validate_log.json" > "$alt/log.jsonl"
+    if hosted_epi7_pending 2 "$other"; then echo "accepted partial check for $edit" >&2; exit 1; fi
+  done
+  printf '%s\n' '{"path":"docs/delivery/uses/M0-exit/GATE-EPI-7.md"}' >> "$index"
+  if hosted_epi7_pending 2 "$id"; then exit 1; fi
+  echo "GATE-EPI-7 distinguishes an unfiled 4/6 run from a failure or partial filing."
+)
+
 # Reproduce the hosted ordering with stale, unfiled and plant runs
 # alongside the current control. No sibling may supply a missing log.
 for name in m0_store_crash_cuts gen_truth_mirror m1_gate_suite_3; do

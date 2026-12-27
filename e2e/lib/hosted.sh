@@ -175,6 +175,35 @@ hosted_run() (
   timeout "$limit" "$@" bash "e2e/$name.sh"
 )
 
+# A hosted checkout has no historical lane archive. Keep its 4/6 control
+# run visible as unmet only for this exact missing input, before any filing.
+hosted_epi7_pending() {
+  local id="$2" dir="target/e2e/m0_gate_epi_7/$2" use=docs/delivery/uses/M0-exit/GATE-EPI-7.md hash
+  [[ "$1" == 2 && -z "${FRR_EPI7_REPORTS+x}" && ! -e "$use" && ! -L "$use" &&
+     "$id" =~ ^[0-9]{8}T[0-9]{6}Z-[0-9]+$ ]] || return 1
+  hosted_unfiled GATE-EPI-7 "" || return 1
+  hash="$(sha256sum < "$dir/extract.json")" || return 1
+  jq -es --arg id "$id" --arg hash "sha256:${hash%% *}" --arg use "$use" \
+    --slurpfile log "$dir/log.jsonl" --slurpfile extract "$dir/extract.json" \
+    --slurpfile index docs/delivery/_index.jsonl '
+    length == 1 and all($index[]; .path != $use) and
+    $extract == [{"gate":"GATE-EPI-7","verdict":"NotRun","error":"missing lane archive"}] and
+    (.[0] | .records == $log and .exit_code == 2 and .verdict.verdict == "Valid" and
+      .verdict.met == false and .plan_plant == null and .plan_self_test == false and
+      .plan_bead == "BDX-0019") and
+    ($log | length == 7 and all(.[]; .script == "m0_gate_epi_7" and .run_id == $id) and
+      all(.[0:6][]; .tag == "artifact_step" and .object == (.step + ".json")) and
+      [.[0:4][].step] == ["wiring","mislabel","bookkeeping","receipts"] and
+      all(.[0:4][]; .verdict == "pass" and .child_exit == 0) and
+      (.[4] | .step == "extract" and .verdict == "fail" and .child_exit == 2 and
+        .digest == $hash and .error == "missing lane archive") and
+      (.[5] | .step == "records" and .verdict == "unexecuted" and .child_exit == null) and
+      (.[6] | .tag == "summary" and .bead == "BDX-0019" and .plant == null and
+        .denominator == 6 and .passed == 4 and .failed == 1 and .first_failing == "extract" and
+        .faults == 0 and .skipped == 0 and .unexecuted == 1))
+  ' "$dir/validate_log.json" >/dev/null
+}
+
 # This run still has exit 2. Only the missing decision after five successful
 # steps can be reported as pending. No launch, ledger or producer fault can.
 hosted_fa_pending() {
