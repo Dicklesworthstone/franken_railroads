@@ -222,6 +222,18 @@ hosted_regime_failure() {
   ' "$dir/validate_log.json"
 }
 
+# Bind each Shortline negative to the bytes measured at its planned step.
+hosted_shortline_artifact() {
+  local dir="$1" step="$2" file="$3" passed="$4" code="$5" sha
+  sha="$(sha256sum < "$dir/$file")" || return 1
+  jq -e --arg step "$step" --arg digest "sha256:${sha%% *}" \
+      --argjson passed "$passed" --argjson code "$code" '
+    (.records[-1] | .bead == "BD-0082" and .denominator == 7 and .passed == $passed) and
+    any(.records[]; .step == $step and .tag == "artifact_step" and .verdict == "fail" and
+        .digest == $digest and .child_exit == $code)
+  ' "$dir/validate_log.json"
+}
+
 # Require a valid unmet log for each named control, including evidence that
 # the intended fault, rather than an unrelated error, reached its predicate.
 hosted_expected_failure() {
@@ -281,12 +293,27 @@ hosted_expected_failure() {
         .computed == ($expected[0] | .link = ("0" * 64)) and .computed != $expected[0]
       ' "$dir/step5_golden_digests.json" ;;
     gen_shortline_worlds:tampered_card_loads)
+      hosted_shortline_artifact "$dir" tampered_card tamper.json 4 0 &&
       jq -e '.synthetic and .checked == 3 and .refused == false and
         .rejected == [] and .loaded_cards == (3 * .checked) and
         has("card_refusal_code") and .card_refusal_code == null and .refusal_exit == null' \
         "$dir/tamper.json" &&
       grep -Fq 'MUTANT_ACTIVATED: mut-card-digest-skip (accepted substituted ' \
         "$dir/steps/tampered_card/producer.diag" ;;
+    gen_shortline_worlds:omit_card_citation)
+      jq -e '
+        .citation_errors == ["gen:shortline-mini/v1.comparison"] and
+        .parent.physical == .physical and (.physical | length) == 3 and
+        .mini == (.parent | del(.physical["profile:sl1-synthetic/v1"]))
+      ' "$dir/card_citations.json" &&
+      hosted_shortline_artifact "$dir" card_citations card_citations.json 5 0 ;;
+    gen_shortline_worlds:requires_snapshot)
+      jq -e --slurpfile original "$dir/shortline_layout.json" '
+        .missing == "archive/week0_manifest.jsonl" and
+        .built == ["shortline"] and .matched == ["shortline"] and
+        .commitments == {"shortline": $original[0].world_digest}
+      ' "$dir/clean_rebuild.json" &&
+      hosted_shortline_artifact "$dir" clean_rebuild clean_rebuild.json 6 1 ;;
     gen_isolation_generated:leak_passes)
       jq -e '.trial | .copied and .issued == 1 and .delivered == 1 and .refusal == null' \
         "$dir/report_leak.json" &&

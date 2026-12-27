@@ -16,20 +16,20 @@ use frr_gen::{
 };
 use serde_json::{Value, json};
 
+fn principal() -> PrincipalRef {
+    PrincipalRef {
+        id: PrincipalId::new(1),
+        kind: PrincipalKind::Heuristic,
+        registry_head: Digest::hash(b"frr.gen.mini-check/v1"),
+    }
+}
+
 pub(super) fn check(
-    store: &mut Evaluator,
+    store: &Evaluator,
     world: &GeneratedWorld,
     report: &mut Value,
-    discovery: Option<u64>,
 ) -> Result<(), String> {
-    let scorer = store.grant(
-        PrincipalRef {
-            id: PrincipalId::new(1),
-            kind: PrincipalKind::Heuristic,
-            registry_head: Digest::hash(b"frr.gen.mini-check/v1"),
-        },
-        Role::Scorer,
-    );
+    let scorer = store.grant(principal(), Role::Scorer);
     let answer = store
         .open(&scorer, &world.sealed)
         .map_err(|_| "mini scorer grant refused")?;
@@ -65,14 +65,56 @@ pub(super) fn check(
         "days":card.days,"rfq_days":card.rfq_days,"orders":filled.len(),"witnessed_orders":ready,
         "return_jobs":week.calls.len(),"crew_leaves":crew_leaves,"trajectory_upper_bound":bound,
     });
-    if let Some(seed) = discovery {
-        let parent = generate_world(store, "gen:shortline/v1", seed).map_err(|e| e.to_string())?;
-        let paired = store
-            .mini_comparison(&scorer, &world.sealed, &parent.sealed)
-            .map_err(|e| e.to_string())?;
-        report["shortline_yard_digest"] = json!(paired.shortline_yard_digest);
-        report["hazard_digest"] = json!(paired.hazard_digest);
-        report["shortline_hazard_digest"] = json!(paired.shortline_hazard_digest);
+    Ok(())
+}
+
+/// Both entry points regenerate the other card with this evaluator and seed.
+/// Report the two sealed commitments so consumers can reject a law tag
+/// copied from a different pair, even for the same layout or rotation.
+pub(super) fn compare(
+    store: &mut Evaluator,
+    world: &GeneratedWorld,
+    seed: u64,
+    report: &mut Value,
+) -> Result<(), String> {
+    let is_mini = world.report.card == frr_gen::generated::mini::ID;
+    let peer = if is_mini {
+        "gen:shortline/v1"
+    } else {
+        frr_gen::generated::mini::ID
+    };
+    let other = generate_world(store, peer, seed).map_err(|e| e.to_string())?;
+    let (mini, parent) = if is_mini {
+        (world, &other)
+    } else {
+        (&other, world)
+    };
+    let scorer = store.grant(principal(), Role::Scorer);
+    let paired = store
+        .mini_comparison(&scorer, &mini.sealed, &parent.sealed)
+        .map_err(|e| e.to_string())?;
+    let physical = parent
+        .report
+        .physical_cards
+        .as_ref()
+        .ok_or("missing parent physical cards")?;
+    // MiniCard::bind commits the full parent's operating card, including
+    // these physical citations. Keep its topology distinct from the parent's.
+    report["comparison"] = json!({
+        "shortline_world": parent.report.world_commitment,
+        "mini_world": mini.report.world_commitment,
+        "shortline_card": parent.report.world_card_digest,
+        "mini_card": mini.report.world_card_digest,
+        "physical": physical,
+    });
+    report["shortline_yard_digest"] = json!(paired.shortline_yard_digest);
+    report["hazard_digest"] = json!(if is_mini {
+        paired.hazard_digest
+    } else {
+        paired.shortline_hazard_digest
+    });
+    report["shortline_hazard_digest"] = json!(paired.shortline_hazard_digest);
+    if is_mini {
         report["mini"]["horizon_ms"] = json!(paired.window.end.get() - paired.window.start.get());
         report["mini"]["hazmat_car_mm"] = json!(paired.hazmat_car_mm);
     }

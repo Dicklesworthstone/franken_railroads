@@ -13,6 +13,37 @@ from check_tracker import validate
 from verify_seed import INDICATOR, ORIGIN, compare_sources, read_export, validate_seed
 
 
+class ShortlineClosure(unittest.TestCase):
+    """BD-0082. Include blockers introduced only by a child of the generator."""
+
+    def test_closure_rule_34_parent(self):
+        graph = read_export(EXPORT)
+        by_ref = {r.get("external_ref"): r for r in graph}
+        parent = by_ref["frr:BD-0082"]
+        children = [by_ref[f"frr:BD-0082.{n}"] for n in range(1, 5)]
+        for child in children:
+            self.assertTrue(any(d["type"] == "parent-child" and d["depends_on_id"] == parent["id"]
+                                for d in child["dependencies"]), child["id"])
+
+        def findings(rows):
+            errors, _, _ = validate(ROOT, rows, "live")
+            return [e for e in errors if e.startswith("§44.4 rule 34: BD-0082's closure")]
+
+        self.assertEqual(findings(graph), [])
+        parser = next(r for r in graph if "wp:WP-07" in r.get("labels", [])
+                      and (r.get("external_ref") or "").startswith("frr:BD-"))
+        for child, target in zip(children, [parser, by_ref["frr:BD-0036"],
+                                             by_ref["frr:BD-0305"], parser], strict=True):
+            with self.subTest(child=child["id"], forbidden=target["id"]):
+                changed = deepcopy(child)
+                changed["dependencies"].append({"type": "blocks", "depends_on_id": target["id"]})
+                detected = findings([changed if r is child else r for r in graph])
+                self.assertEqual(len(detected), 1)
+                self.assertIn(child["external_ref"][4:], detected[0])
+                self.assertIn(target["external_ref"][4:], detected[0])
+                print(detected[0], file=sys.stderr)
+
+
 class TrackerModes(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

@@ -402,8 +402,108 @@ fn public_claim_refused_in_clean_checkout() {
     eprintln!("claim refused without emitting a claim row");
 }
 
+// BD-0082. The hosted clean build runs this same test from the export,
+// with FRR_REQUIRE_CLEAN_BUILD set. An empty cwd exercises runtime input
+// isolation on every build but cannot on its own establish build isolation.
+#[test]
+fn clean_checkout_complete_cards() {
+    let workspace = repo();
+    let manifest = fs::read(workspace.join("Cargo.toml")).unwrap();
+    let manifest_hash = xtask::ledger::sha256_hex(&manifest);
+    if std::env::var_os("FRR_REQUIRE_CLEAN_BUILD").is_some() {
+        for absent in [
+            "archive",
+            "snapshots",
+            "sources",
+            "registries/archive",
+            "crates/frr-net",
+            "crates/frr-archive",
+            "crates/frr-ingest",
+            "crates/frr-infer",
+            "crates/frr-cli",
+        ] {
+            let path = workspace.join(absent);
+            assert_eq!(
+                fs::symlink_metadata(&path).unwrap_err().kind(),
+                std::io::ErrorKind::NotFound,
+                "{path:?}"
+            );
+        }
+        eprintln!("adapter-free build manifest {manifest_hash}");
+    }
+    let dir = fresh("complete-cards");
+    assert_eq!(fs::read_dir(&dir).unwrap().count(), 0);
+    let build = |card: &str, name: &str| {
+        use std::process::Stdio;
+        let mut child = command(&dir, card, name)
+            .args(["--family-rotation", "1", "--seed", "42"])
+            .stdin(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child.stdin.take().unwrap().write_all(&[37; 32]).unwrap();
+        assert!(child.wait().unwrap().success(), "generation refused {card}");
+        let v = read(&dir.join(name));
+        assert_eq!(v["card"], card);
+        assert_eq!(v["status"], "built");
+        assert_eq!(v["use_case"], "discovery");
+        assert_eq!(v["workspace_sha256"], manifest_hash);
+        assert_eq!(v["world_digest"], v["world_commitment"]);
+        for key in [
+            "world_digest",
+            "world_card_digest",
+            "fx_path_digest",
+            "hazard_digest",
+        ] {
+            assert_eq!(v[key].as_str().unwrap().len(), 64, "{card} {key}");
+        }
+        assert_eq!(v["claims"], serde_json::json!([]));
+        eprintln!("{card} commitment {}", v["world_digest"]);
+        v
+    };
+    let full = build("gen:shortline/v1", "shortline.json");
+    let mini = build("gen:shortline-mini/v1", "mini.json");
+    assert_ne!(full["world_digest"], mini["world_digest"]);
+    assert_ne!(full["world_card_digest"], mini["world_card_digest"]);
+    assert_eq!(full["hazard_digest"], mini["hazard_digest"]);
+    let pair = &full["comparison"];
+    assert_eq!(pair, &mini["comparison"]);
+    assert_eq!(pair["shortline_world"], full["world_digest"]);
+    assert_eq!(pair["mini_world"], mini["world_digest"]);
+    assert_eq!(pair["shortline_card"], full["world_card_digest"]);
+    assert_eq!(pair["mini_card"], mini["world_card_digest"]);
+    let physical = frr_gen::generated::ShortlineCards::load()
+        .unwrap()
+        .digests();
+    assert_eq!(full["physical_cards"], serde_json::json!(physical));
+    assert_eq!(pair["physical"], full["physical_cards"]);
+}
+
+#[test]
+fn same_yard_digest_across_worlds() {
+    use frr_gen::{generated::generate_world, world::Evaluator};
+    let flat = frr_core::Digest::hash(include_bytes!("../../fixtures/yard/fx-flat-1.toml"));
+    let mut store = Evaluator::default();
+    for card in ["gen:shortline/v1", "gen:shortline-mini/v1"] {
+        let built = generate_world(&mut store, card, 42).unwrap();
+        assert_eq!(built.report.table_digests["yard"], flat, "{card}");
+        assert_eq!(built.report.yard_digest, flat, "{card}");
+        eprintln!("{card} cites the fx-flat-1 fixture and sealed yard table {flat}");
+    }
+}
+
 #[test]
 fn closure_rule_34() {
+    assert_rule_34("BD-0328");
+}
+
+#[test]
+fn closure_rule_34_parent() {
+    // The plan has a single BD-0082 row. ShortlineClosure in
+    // test_tracker_modes.py separately walks its four tracker children.
+    assert_rule_34("BD-0082");
+}
+
+fn assert_rule_34(bead: &str) {
     let out = run(
         Command::new(XTASK)
             .current_dir(repo())
@@ -430,13 +530,13 @@ fn closure_rule_34() {
             .as_array()
             .unwrap()
             .iter()
-            .any(|r| r == "BD-0328")
+            .any(|r| r == bead)
     );
     assert_eq!(rule["crates"]["workspace_checked"], true);
     let entries = rule["crates"]["present_checked"].as_array().unwrap();
     let root = entries
         .iter()
-        .find(|e| e["root"] == "BD-0328" && e["package"] == "frr-gen")
+        .find(|e| e["root"] == bead && e["package"] == "frr-gen")
         .expect("absent packages are reported, never counted as passing");
     assert_eq!(root["passed"], true);
     let closure = root["workspace_closure"].as_array().unwrap();

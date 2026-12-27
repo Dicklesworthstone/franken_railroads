@@ -162,6 +162,37 @@ for plant in missing_snapshot nonoperative_admitted stale_admitted; do
 done
 echo "Regime plant isolation checked against the paired control."
 
+# Minimal fixtures for the hosted matcher. The real generators run in e2e.
+for plant in omit_card_citation requires_snapshot; do
+  dir="target/e2e/gen_shortline_worlds/plant-$plant"
+  mkdir -p "$dir"
+  if [[ "$plant" == omit_card_citation ]]; then
+    step=card_citations pos=5 code=0
+    jq -n '{"davis":"a","tedb":"b","profile:sl1-synthetic/v1":"c"} as $p |
+      {physical:$p, parent:{physical:$p}, mini:{physical:($p|del(.["profile:sl1-synthetic/v1"]))},
+       citation_errors:["gen:shortline-mini/v1.comparison"]}' > "$dir/$step.json"
+  else
+    step=clean_rebuild pos=6 code=1
+    printf '%s\n' '{"world_digest":"first"}' > "$dir/shortline_layout.json"
+    printf '%s\n' '{"built":["shortline"],"matched":["shortline"],"commitments":{"shortline":"first"},"missing":"archive/week0_manifest.jsonl"}' > "$dir/$step.json"
+  fi
+  sha="$(sha256sum < "$dir/$step.json")"
+  jq -n --arg step "$step" --arg plant "$plant" --argjson pos "$pos" --argjson code "$code" \
+        --arg digest "sha256:${sha%% *}" '
+    {exit_code:2,verdict:{verdict:"Valid",met:false},plan_plant:$plant,records:[
+      {tag:"artifact_step",step:$step,verdict:"fail",child_exit:$code,digest:$digest},
+      {tag:"summary",script:"gen_shortline_worlds",bead:"BD-0082",plant:$plant,run_id:("plant-"+$plant),
+       first_failing:$step,denominator:7,passed:$pos,failed:1,faults:0,skipped:0,unexecuted:(6-$pos)}]}
+  ' > "$dir/validate_log.json"
+  hosted_expected_failure gen_shortline_worlds "$plant" "$step" 2
+  printf '\n' >> "$dir/$step.json"
+  if hosted_expected_failure gen_shortline_worlds "$plant" "$step" 2; then
+    echo "Shortline $plant accepted substituted bytes" >&2
+    exit 1
+  fi
+done
+echo "Shortline citation and snapshot controls bind their measured artifacts."
+
 # Exercise only the public projection. The paired benchmark runs separately.
 bench_result='{"exit_code":2,"verdict":{"verdict":"Valid","met":false},"records":[{"runs":["private"]},{"tag":"summary","bead":"BDX-0068","script":"m1_bundle_bench","denominator":11,"passed":9,"failed":1,"skipped":0,"faults":0,"unexecuted":1,"first_failing":"measured","extra":"private"}]}'
 printf '%s\n' "$bench_result" > bench.json

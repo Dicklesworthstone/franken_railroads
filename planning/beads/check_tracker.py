@@ -139,7 +139,12 @@ def validate(root, recs, epoch, baseline=None):
         hit = None
         while st and hit is None:
             x = st.pop()
-            for y in _succ(x):
+            # A consumer of BD-0082 also waits on the four card producers.
+            # _succ expands a blocker’s subtree but not the initial root's.
+            upstream = _succ(x)
+            if root == "BD-0082" and x == BY_EXT[root]:
+                upstream |= _desc(x)
+            for y in sorted(upstream):
                 if y not in seen:
                     seen.add(y)
                     prev[y] = x

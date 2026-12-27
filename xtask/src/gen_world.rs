@@ -125,15 +125,15 @@ fn build(opt: &Options<'_>) -> Result<ExitCode, String> {
     if world.report.card == "gen:shortline/v1" {
         report["shortline"] = shortline::check(&store, &world)?;
     } else if world.report.card == frr_gen::generated::mini::ID {
-        mini::check(
-            &mut store,
-            &world,
-            &mut report,
-            opt.rotation.map(|_| opt.seed),
-        )?;
+        mini::check(&store, &world, &mut report)?;
     }
     if opt.rotation.is_some() {
+        mini::compare(&mut store, &world, opt.seed, &mut report)?;
         report["use_case"] = json!("discovery");
+        // Tie a clean rerun to the workspace that compiled this executable.
+        report["workspace_sha256"] = json!(crate::ledger::sha256_hex(include_bytes!(
+            "../../Cargo.toml"
+        )));
     }
     report["reality"] = json!("synthetic");
     report["built"] = json!(true);
