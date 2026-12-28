@@ -12,6 +12,7 @@ pub mod interchange;
 pub mod local;
 pub mod maneuver;
 pub mod pull;
+pub mod queue;
 pub mod spec;
 pub mod state;
 mod work;

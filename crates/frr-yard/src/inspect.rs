@@ -296,9 +296,6 @@ pub(crate) fn dispatch(
         };
         let arrival = state.received.get(&train).ok_or(YardFault::InvalidState)?;
         let (draw, duration) = state.law.service(&state.layout, train, arrival.visit)?;
-        let finish =
-            at.t.checked_add(duration)
-                .map_err(|_| YardFault::InvalidTiming)?;
         let job = JobId(train.raw());
         let revision = arrival.visit;
         let done = JobToken {
@@ -316,7 +313,7 @@ pub(crate) fn dispatch(
                 .ok_or(YardFault::InvalidState)?
                 .through(Stage::AwaitInspect, at.t)?;
         }
-        state.servers[pool].busy_until[slot] = finish;
+        let finish = state.servers[pool].occupy(slot, at.t, duration)?;
         state.running.insert(
             done,
             Inspection {
