@@ -72,11 +72,18 @@ struct Measurements {
     backlog: Vec<[u64; 2]>,
 }
 
-fn summarize(times: &[[u64; 2]]) -> Result<Measurements, String> {
-    let (waves, remainder) = times.as_chunks::<{ N + M }>();
+// The dispatched operations and their recorded intervals have the same
+// shape. Neither side may silently drop a partial or extra wave.
+fn complete_waves<T>(items: &[T]) -> Result<&[[T; N + M]], String> {
+    let (waves, remainder) = items.as_chunks::<{ N + M }>();
     if !remainder.is_empty() || waves.len() != WAVES {
         return Err("incomplete append/query waves".into());
     }
+    Ok(waves)
+}
+
+fn summarize(times: &[[u64; 2]]) -> Result<Measurements, String> {
+    let waves = complete_waves(times)?;
     let (mut events, mut queries) = (Vec::new(), Vec::new());
     let (mut wall_ns, mut overlap) = (0, false);
     for wave in waves {
@@ -142,6 +149,7 @@ struct Receipt {
 
 pub(crate) fn verify(value: &Value) -> Result<(), String> {
     let r: Receipt = serde_json::from_value(value.clone()).map_err(|e| e.to_string())?;
+    complete_waves(&r.trace)?;
     if r.schema != SCHEMA
         || r.driver != frr_runtime::DRIVER_VERSION
         || r.arch.trim().is_empty()
@@ -221,6 +229,8 @@ pub fn measure(allocation: &host::Allocation, out: &std::path::Path) -> Result<V
         Ok(())
     }
 
+    let ops = trace(SEED);
+    let waves = complete_waves(&ops)?;
     let hc = host::capture(allocation);
     let rt = RuntimeBuilder::current_thread()
         .blocking_threads(N + M, N + M)
@@ -241,14 +251,13 @@ pub fn measure(allocation: &host::Allocation, out: &std::path::Path) -> Result<V
         (0..N).try_for_each(|lane| access(s, lane, 0, true))
     }))
     .map_err(|e| e.to_string())?;
-    let ops = trace(SEED);
     let publication = Arc::new(Mutex::new(()));
     let sample = || host::sample_load_milli().ok_or("missing backlog load");
     let mut loads = vec![sample()?];
     let mut times = Vec::new();
     let clock = MonotonicDeadlineClock::system();
     let now = || clock.uptime().as_std().as_nanos() as u64;
-    for wave in ops.chunks_exact(N + M) {
+    for wave in waves {
         let mut tasks = Vec::new();
         for &op in wave {
             let lock = publication.clone();
