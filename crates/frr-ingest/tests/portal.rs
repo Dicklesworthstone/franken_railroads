@@ -110,6 +110,19 @@ fn portal_golden() {
         .unwrap()
         .check(&chicago().table)
         .unwrap();
+    // Scope 3: each receipt names its input and the field map its header matched.
+    for (read, csv) in [(railroad(), RAILROAD), (chicago(), CHICAGO)] {
+        assert_eq!(read.receipt.input, BlobRef::for_bytes(csv.as_bytes()));
+        let header = csv.lines().next().unwrap().split(',');
+        assert!(header.eq(read.receipt.columns.iter().map(String::as_str)));
+    }
+    assert_eq!(
+        (
+            railroad().receipt.columns.len(),
+            chicago().receipt.columns.len()
+        ),
+        (25, 23)
+    );
 }
 
 /// Test 2: item 6 changes definition at Sub-No. 5. CN's cars-held rows enter

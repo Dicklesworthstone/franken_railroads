@@ -282,6 +282,11 @@ pub enum Corrections {
 pub struct PortalReceipt {
     pub layout: Layout,
     pub schema: (u16, u16),
+    /// The CSV's blob address. The series ID (which portal feed) is the
+    /// snapshot's, not the bytes': several feeds share one layout.
+    pub input: BlobRef,
+    /// The field map: the registered columns, in order, that the header matched.
+    pub columns: Vec<String>,
     pub processed: UtcMillis,
     pub records: usize,
     /// Each item's period bases as the portal states them.
@@ -580,6 +585,8 @@ pub fn portal(bytes: &[u8], processed: UtcMillis) -> Result<PortalInterpreted, P
         receipt: PortalReceipt {
             layout,
             schema: (schema.major, schema.minor),
+            input: BlobRef::for_bytes(bytes),
+            columns: layout.columns().iter().map(|c| (*c).to_owned()).collect(),
             processed,
             records: records.len(),
             items,
