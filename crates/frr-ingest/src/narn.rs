@@ -614,12 +614,18 @@ fn version() -> ParserVersion {
     ))
 }
 
-/// The raw blobs of a capture snapshot: layer description, object ids, pages.
+/// Both NARN layers use the same ordered ArcGIS capture format.
+struct CaptureBlobs {
+    layer: Vec<u8>,
+    ids: Vec<u8>,
+    pages: Vec<Vec<u8>>,
+}
+
 fn capture(
     snapshot: &Snapshot,
     blobs: &dyn BlobStore,
     schema: SchemaVersion,
-) -> Result<(Vec<u8>, Vec<u8>, Vec<Vec<u8>>), ParseRefusal> {
+) -> Result<CaptureBlobs, ParseRefusal> {
     let manifest = snapshot.manifest();
     if manifest.source != schema.source {
         return Err(refusal(None, "snapshot source is not this dataset's"));
@@ -649,7 +655,7 @@ fn capture(
     let pages = raw.split_off(2);
     let ids = raw.pop().expect("two blobs remain");
     let layer = raw.pop().expect("one blob remains");
-    Ok((layer, ids, pages))
+    Ok(CaptureBlobs { layer, ids, pages })
 }
 
 /// The SRC-NA-001 parser.
@@ -671,8 +677,8 @@ impl Parser for NarnLinesParser {
         snapshot: &Snapshot,
         blobs: &dyn BlobStore,
     ) -> Result<CanonicalTable<NarnArc>, ParseRefusal> {
-        let (layer, ids, pages) = capture(snapshot, blobs, lines_schema())?;
-        lines(&layer, &ids, &pages)
+        let raw = capture(snapshot, blobs, lines_schema())?;
+        lines(&raw.layer, &raw.ids, &raw.pages)
     }
 }
 
@@ -695,8 +701,8 @@ impl Parser for NarnNodesParser {
         snapshot: &Snapshot,
         blobs: &dyn BlobStore,
     ) -> Result<CanonicalTable<NarnNode>, ParseRefusal> {
-        let (layer, ids, pages) = capture(snapshot, blobs, nodes_schema())?;
-        nodes(&layer, &ids, &pages)
+        let raw = capture(snapshot, blobs, nodes_schema())?;
+        nodes(&raw.layer, &raw.ids, &raw.pages)
     }
 }
 

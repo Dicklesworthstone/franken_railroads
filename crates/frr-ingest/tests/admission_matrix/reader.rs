@@ -157,13 +157,20 @@ pub fn archive(readers: &BTreeMap<String, [String; 2]>) {
 }
 
 pub fn duplicate() {
-    let page = include_bytes!("../../../../fixtures/ingest/SRC-NA-001/1.0/page-1.json");
-    let error = narn::lines(
-        include_bytes!("../../../../fixtures/ingest/SRC-NA-001/1.0/layer.json"),
-        include_bytes!("../../../../fixtures/ingest/SRC-NA-001/1.0/ids.json"),
-        &[page.to_vec(), page.to_vec()],
-    )
-    .unwrap_err();
+    let layer = include_bytes!("../../../../fixtures/ingest/SRC-NA-001/1.0/layer.json");
+    let ids = include_bytes!("../../../../fixtures/ingest/SRC-NA-001/1.0/ids.json");
+    let page = include_bytes!("../../../../fixtures/ingest/SRC-NA-001/1.0/page-1.json").to_vec();
+    let pages = std::slice::from_ref(&page);
+    let original = narn::lines(layer, ids, pages).unwrap();
+    expected("SRC-NA-001", "1.0").check(&original).unwrap();
+    let swapped = narn::lines(ids, layer, pages).unwrap_err();
+    assert_eq!(swapped.code.raw(), 275);
+    assert_eq!(
+        swapped.detail,
+        "layout: the layer description is not ArcGIS JSON"
+    );
+    eprintln!("SRC-NA-001 pinned rows reproduced, swapped layer and object IDs refused");
+    let error = narn::lines(layer, ids, &[page.clone(), page]).unwrap_err();
     assert_eq!(error.code.raw(), 275);
     assert_eq!(error.detail, "coverage: two pages hold one object id");
 }
