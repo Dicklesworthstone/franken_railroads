@@ -28,7 +28,8 @@ frr-core.workspace = true
 frr-src.workspace = true
 frr-store.workspace = true
 serde.workspace = true
-serde_json.workspace = true
+# Correctly rounded float parsing: the NARN coordinates carry 17 digits (BD-0032.2).
+serde_json = { workspace = true, features = ["float_roundtrip"] }
 
 [lints]
 workspace = true

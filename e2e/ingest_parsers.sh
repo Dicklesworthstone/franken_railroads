@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # BD-0032.1. Steps 1 and 37 exercise registered synthetic bytes.
 # Source adapters add their cases between these two as they land:
+# BD-0032.2 steps 2 and 3 interpret the committed NARN lines and nodes excerpts,
 # BD-0032.3.1 step 6 interprets the committed EP 724 carrier workbook,
 # BD-0032.3.2 step 7 the committed STB portal excerpt,
 # BD-0032.3.3 steps 8-16 the committed AgTransport excerpts and
@@ -34,7 +35,8 @@ for hash in "$input" "$malformed" "$root"; do
 done
 # Each excerpt step: its name (also the parser id), source and schema directory.
 # The step reads the excerpt's pinned snapshot and golden digest.
-excerpts=("ep724.legacy SRC-US-041 2.0" "ep724.portal SRC-US-042 1.0" "form71.current SRC-US-021 1.0"
+excerpts=("narn.lines SRC-NA-001 1.0" "narn.nodes SRC-NA-002 1.0"
+  "ep724.legacy SRC-US-041 2.0" "ep724.portal SRC-US-042 1.0" "form71.current SRC-US-021 1.0"
   "form71.history SRC-US-022 1.0")
 for src in SRC-US-043 SRC-US-044 SRC-US-045 SRC-US-046 SRC-US-047 SRC-US-048 SRC-US-049 SRC-US-050 SRC-US-051; do
     excerpts+=("agtransport.$src $src 1.0")

@@ -3,7 +3,9 @@
 //! public domain), the two STB Open Data Portal EP 724 layouts, one
 //! carrier's weekly EP 724 workbook (STB, public domain), 38 current Form 71
 //! crossing records and every superseded version of eight crossings (FRA,
-//! public domain). Each excerpt's manifest is pinned in
+//! public domain), and 20 NARN arcs and 30 nodes as one query page each with
+//! their layer description and object-id list (BTS / FRA, public domain).
+//! Each excerpt's manifest is pinned in
 //! `fixtures/ingest/<SRC>/<schema>/snapshots.json` (snapshot id and blob
 //! address computed outside this crate); a mismatch is refused. Nothing here
 //! fetches, admits or publishes.
@@ -25,6 +27,7 @@ use crate::{
     carrier,
     ep724::Ep724LegacyParser,
     form71::{self, Form71CurrentParser, Form71HistoryParser},
+    narn::{self, NarnLinesParser, NarnNodesParser},
     portal::{self, Ep724PortalParser, Layout},
     refusal,
 };
@@ -40,6 +43,10 @@ pub const LEGACY: &str = "ep724.legacy";
 pub const FORM71: &str = "form71.current";
 /// The parser id of the superseded Form 71 versions (SRC-US-022 schema 1.0).
 pub const FORM71_HISTORY: &str = "form71.history";
+/// The parser id of the NARN lines layer (SRC-NA-001 schema 1.0).
+pub const NARN_LINES: &str = "narn.lines";
+/// The parser id of the NARN nodes layer (SRC-NA-002 schema 1.0).
+pub const NARN_NODES: &str = "narn.nodes";
 
 /// What reads an excerpt.
 #[derive(Clone, Copy)]
@@ -51,6 +58,8 @@ enum Reader {
     Carrier,
     Form71,
     Form71History,
+    NarnLines,
+    NarnNodes,
 }
 
 struct Excerpt {
@@ -59,14 +68,15 @@ struct Excerpt {
     schema: &'static str,
     reader: Reader,
     pins: &'static str,
-    input: &'static [u8],
+    /// The raw blobs, in manifest order.
+    inputs: &'static [&'static [u8]],
 }
 
 macro_rules! excerpt {
     ($parser:expr, $src:literal, $schema:literal, $reader:expr) => {
-        excerpt!($parser, $src, $schema, $reader, "input.csv")
+        excerpt!($parser, $src, $schema, $reader, ["input.csv"])
     };
-    ($parser:expr, $src:literal, $schema:literal, $reader:expr, $input:literal) => {
+    ($parser:expr, $src:literal, $schema:literal, $reader:expr, [$($input:literal),+]) => {
         Excerpt {
             parser: $parser,
             src: $src,
@@ -79,19 +89,19 @@ macro_rules! excerpt {
                 $schema,
                 "/snapshots.json"
             )),
-            input: include_bytes!(concat!(
+            inputs: &[$(include_bytes!(concat!(
                 "../../../fixtures/ingest/",
                 $src,
                 "/",
                 $schema,
                 "/",
                 $input
-            )),
+            ))),+],
         }
     };
 }
 
-const EXCERPTS: [Excerpt; 14] = [
+const EXCERPTS: [Excerpt; 16] = [
     excerpt!(
         "agtransport.SRC-US-043",
         "SRC-US-043",
@@ -158,9 +168,23 @@ const EXCERPTS: [Excerpt; 14] = [
         "2.0",
         Reader::Portal(Layout::Chicago)
     ),
-    excerpt!(LEGACY, "SRC-US-041", "2.0", Reader::Carrier, "input.xlsx"),
+    excerpt!(LEGACY, "SRC-US-041", "2.0", Reader::Carrier, ["input.xlsx"]),
     excerpt!(FORM71, "SRC-US-021", "1.0", Reader::Form71),
     excerpt!(FORM71_HISTORY, "SRC-US-022", "1.0", Reader::Form71History),
+    excerpt!(
+        NARN_LINES,
+        "SRC-NA-001",
+        "1.0",
+        Reader::NarnLines,
+        ["layer.json", "ids.json", "page-1.json"]
+    ),
+    excerpt!(
+        NARN_NODES,
+        "SRC-NA-002",
+        "1.0",
+        Reader::NarnNodes,
+        ["layer.json", "ids.json", "page-1.json"]
+    ),
 ];
 
 #[derive(Deserialize)]
@@ -177,6 +201,9 @@ struct Pins {
     /// capture's HTTP `Last-Modified` for a carrier workbook.
     #[serde(default)]
     last_modified: Option<String>,
+    /// The ArcGIS layer's `dataLastEditDate`, for the NARN captures.
+    #[serde(default)]
+    arcgis_edit_ms: Option<i64>,
     from: String,
     to: String,
     input: PinnedInput,
@@ -186,14 +213,28 @@ struct Pins {
 #[serde(deny_unknown_fields)]
 struct PinnedInput {
     snapshot: SnapshotId,
-    blob: BlobRef,
+    /// The one raw blob of a single-file excerpt.
+    #[serde(default)]
+    blob: Option<BlobRef>,
+    /// The raw blobs of a multi-file excerpt, in manifest order.
+    #[serde(default)]
+    blobs: Vec<BlobRef>,
 }
 
-struct Raw(&'static [u8]);
+impl PinnedInput {
+    fn raw(&self) -> Vec<BlobRef> {
+        self.blob.iter().chain(&self.blobs).copied().collect()
+    }
+}
+
+struct Raw(&'static [&'static [u8]]);
 
 impl BlobStore for Raw {
     fn read(&self, blob: &BlobRef) -> Option<Vec<u8>> {
-        (*blob == BlobRef::for_bytes(self.0)).then(|| self.0.to_vec())
+        self.0
+            .iter()
+            .find(|bytes| *blob == BlobRef::for_bytes(bytes))
+            .map(|bytes| bytes.to_vec())
     }
 }
 
@@ -214,6 +255,8 @@ impl Excerpt {
             Reader::Carrier => Ok(carrier::carrier_schema()),
             Reader::Form71 => Ok(form71::form71_schema()),
             Reader::Form71History => Ok(form71::form71_history_schema()),
+            Reader::NarnLines => Ok(narn::lines_schema()),
+            Reader::NarnNodes => Ok(narn::nodes_schema()),
             _ => agtransport::dataset(self.src)
                 .map(|d| d.schema())
                 .ok_or_else(|| refusal(None, "excerpt pins: unregistered dataset")),
@@ -221,15 +264,27 @@ impl Excerpt {
     }
 
     fn upstream(&self, pins: &Pins) -> Result<UpstreamMeta, ParseRefusal> {
-        match (self.reader, pins.rows_updated_at_ms, &pins.last_modified) {
-            (Reader::Portal(_) | Reader::Carrier, None, Some(cut)) => {
+        let (rows, cut, edit) = (
+            pins.rows_updated_at_ms,
+            &pins.last_modified,
+            pins.arcgis_edit_ms,
+        );
+        match (self.reader, rows, cut, edit) {
+            (Reader::NarnLines | Reader::NarnNodes, None, None, Some(ms)) => {
+                Ok(UpstreamMeta::ArcGisEditDate(UtcMillis::new(ms)))
+            }
+            (Reader::NarnLines | Reader::NarnNodes, ..) => Err(refusal(
+                None,
+                "excerpt pins: a NARN excerpt records its arcgis_edit_ms",
+            )),
+            (Reader::Portal(_) | Reader::Carrier, None, Some(cut), None) => {
                 Ok(UpstreamMeta::LastModified(cut.clone()))
             }
             (Reader::Portal(_) | Reader::Carrier, ..) => Err(refusal(
                 None,
                 "excerpt pins: an STB excerpt records its last_modified",
             )),
-            (_, Some(ms), None) => Ok(UpstreamMeta::SocrataRowsUpdatedAt(UtcMillis::new(ms))),
+            (_, Some(ms), None, None) => Ok(UpstreamMeta::SocrataRowsUpdatedAt(UtcMillis::new(ms))),
             _ => Err(refusal(
                 None,
                 "excerpt pins: a Socrata excerpt records its rows_updated_at_ms",
@@ -250,6 +305,8 @@ impl Excerpt {
             Reader::Carrier => Ep724LegacyParser.version(),
             Reader::Form71 => Form71CurrentParser.version(),
             Reader::Form71History => Form71HistoryParser.version(),
+            Reader::NarnLines => NarnLinesParser.version(),
+            Reader::NarnNodes => NarnNodesParser.version(),
         })
     }
 
@@ -270,6 +327,8 @@ impl Excerpt {
             Reader::Carrier => registry.register(registration, Ep724LegacyParser),
             Reader::Form71 => registry.register(registration, Form71CurrentParser),
             Reader::Form71History => registry.register(registration, Form71HistoryParser),
+            Reader::NarnLines => registry.register(registration, NarnLinesParser),
+            Reader::NarnNodes => registry.register(registration, NarnNodesParser),
         }
     }
 }
@@ -310,7 +369,7 @@ impl Excerpts {
                 retrieval: Retrieval::Archive {
                     origin: pins.origin.clone(),
                 },
-                raw: vec![pins.input.blob],
+                raw: pins.input.raw(),
                 upstream: excerpt.upstream(&pins)?,
                 published: None,
                 data_period: DataPeriod {
@@ -324,7 +383,7 @@ impl Excerpts {
             if snapshot.id() != pins.input.snapshot {
                 return Err(refusal(None, "excerpt manifest digest mismatch"));
             }
-            let id = out.snapshots.commit(snapshot, &Raw(excerpt.input))?;
+            let id = out.snapshots.commit(snapshot, &Raw(excerpt.inputs))?;
             let registration = ParserRegistration {
                 source,
                 schema,

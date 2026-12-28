@@ -13,6 +13,7 @@ pub mod excerpts;
 pub mod fixture;
 pub mod form71;
 pub mod golden;
+pub mod narn;
 pub mod portal;
 pub mod query;
 mod registry;

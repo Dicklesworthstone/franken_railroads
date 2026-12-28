@@ -1,0 +1,17 @@
+{
+  "origin": "week0 excerpt na001-lines-data 70f628f9270417bf34de91d1eb22e117e7c2ed52e78dd3cd802b8acbd8b4fb6e",
+  "source": "SRC-NA-001",
+  "schema": "1.0",
+  "retrieved_at_ms": 1796017834944,
+  "arcgis_edit_ms": 1792540079731,
+  "from": "2026-10-20",
+  "to": "2026-10-20",
+  "input": {
+    "snapshot": "329b910f81bffc0f917abf0d3e98534af7a340c4de6a91440b2dca929b2ec3f7",
+    "blobs": [
+      "e5455632001f1976ed2ce90cb2e1ed42115bd7bfb031965aa50447b2f6aa2dea",
+      "ad5d26614590c7643563a22bc3deaf962389965b6255b173c510cbb6c92d3bfe",
+      "b3115857747fd107e5ccb94706968871ee006534d841cc71fd228c2da6747d4f"
+    ]
+  }
+}

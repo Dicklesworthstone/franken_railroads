@@ -1,0 +1,17 @@
+{
+  "origin": "week0 excerpt na002-nodes-layer-data 5383df9439149d6d6b718e5900ff30c6f0befafd48479842a78ab82a0f097411",
+  "source": "SRC-NA-002",
+  "schema": "1.0",
+  "retrieved_at_ms": 1796018230215,
+  "arcgis_edit_ms": 1792540624611,
+  "from": "2026-10-20",
+  "to": "2026-10-20",
+  "input": {
+    "snapshot": "aedebbf10ade4cc875318a2f74d11a5ded2bd435cae49433f552b30665d25bab",
+    "blobs": [
+      "4ba0542a0783434ce6ed12f32b154258f89cdda6527740a8dc9302c4cbc08b32",
+      "aedf941bb7d3128687abed217b05cce457d8478535fa590c8527d214dc4c75d9",
+      "d2fd4f1483781dc0d9acbf21fd7947ca76b05b76c09b0f94a62475af9c98aa80"
+    ]
+  }
+}

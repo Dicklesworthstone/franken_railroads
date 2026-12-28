@@ -1,11 +1,11 @@
-//! BD-0032.3.1, BD-0032.3.2, BD-0032.3.3 and BD-0032.5.1: the committed
-//! AgTransport, STB portal, EP 724 carrier and Form 71 (current and history)
-//! excerpts load as pinned Archive snapshots and interpret through the
+//! BD-0032.3.1, BD-0032.3.2, BD-0032.3.3, BD-0032.5.1 and BD-0032.2: the
+//! committed AgTransport, STB portal, EP 724 carrier, Form 71 (current and
+//! history) and NARN (lines and nodes, three blobs each) excerpts load as pinned Archive snapshots and interpret through the
 //! registry to their golden digests (the path `frr src interpret` takes).
 #![cfg(feature = "fixture-adapter")]
 
 use frr_ingest::excerpts::{
-    self, Excerpts, FORM71, FORM71_HISTORY, LEGACY, PORTAL, PORTAL_CHICAGO,
+    self, Excerpts, FORM71, FORM71_HISTORY, LEGACY, NARN_LINES, NARN_NODES, PORTAL, PORTAL_CHICAGO,
 };
 use serde_json::Value;
 
@@ -33,7 +33,7 @@ macro_rules! pinned {
     };
 }
 
-const PINNED: [(&str, &str, &str, &str, &str); 14] = [
+const PINNED: [(&str, &str, &str, &str, &str); 16] = [
     pinned!("agtransport.SRC-US-043", "SRC-US-043", "1.0"),
     pinned!("agtransport.SRC-US-044", "SRC-US-044", "1.0"),
     pinned!("agtransport.SRC-US-045", "SRC-US-045", "1.0"),
@@ -48,6 +48,8 @@ const PINNED: [(&str, &str, &str, &str, &str); 14] = [
     pinned!(LEGACY, "SRC-US-041", "2.0"),
     pinned!(FORM71, "SRC-US-021", "1.0"),
     pinned!(FORM71_HISTORY, "SRC-US-022", "1.0"),
+    pinned!(NARN_LINES, "SRC-NA-001", "1.0"),
+    pinned!(NARN_NODES, "SRC-NA-002", "1.0"),
 ];
 
 #[test]
@@ -88,6 +90,9 @@ fn excerpts_refuse_unregistered_requests() {
     // A portal snapshot read with the other portal layout is refused.
     let railroad = loaded.snapshot_of(PORTAL).unwrap().0.to_string();
     assert!(loaded.interpret(&railroad, PORTAL_CHICAGO).is_err());
+    // A lines snapshot read as nodes is refused.
+    let lines = loaded.snapshot_of(NARN_LINES).unwrap().0.to_string();
+    assert!(loaded.interpret(&lines, NARN_NODES).is_err());
     assert!(
         loaded
             .interpret("../input.csv", &excerpts::parser_id("SRC-US-043"))
