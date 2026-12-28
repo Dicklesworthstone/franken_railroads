@@ -2,8 +2,9 @@
 //! version per workbook layout. Layout 1.0 is the STB's consolidated "All
 //! Class I Railroads" workbook: one sheet whose six label columns (railroad,
 //! category number, sub-category, measure, variable, sub-variable) are followed
-//! by one column per weekly filing, headed by the filing's date serial. A
-//! workbook whose sheet or column map differs is refused (CV-6), never guessed.
+//! by one column per weekly filing, headed by the filing's date serial.
+//! Layout 2.0 is one carrier's own weekly workbook ([`carrier`]). A workbook
+//! whose sheet or column map differs is refused (CV-6), never guessed.
 //!
 //! Every filing cell becomes one row keyed by reporter, item, measure, series,
 //! label occurrence, definition segment, actual reporting period, report kind
@@ -57,7 +58,7 @@ use serde::Serialize;
 
 use crate::{
     BlobRef, BlobStore, CanonicalRow, CanonicalTable, ParseRefusal, Parser, ParserVersion,
-    SchemaVersion, Snapshot, SrcId, refusal,
+    SchemaVersion, Snapshot, SrcId, carrier, refusal,
     xlsx::{self, Workbook, XlsxError},
 };
 
@@ -129,6 +130,9 @@ pub enum Revision {
     Mirror { submitted: CivilDate },
     /// A row of an STB portal dataset processed at `processed` (`data_processed`).
     Portal { processed: UtcMillis },
+    /// A carrier's own weekly workbook, by blob address: a resubmitted workbook
+    /// is another revision of the same cells.
+    Carrier { workbook: BlobRef },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -257,7 +261,7 @@ pub struct Interpreted {
     pub receipt: Receipt,
 }
 
-fn xlsx_refusal(e: XlsxError) -> ParseRefusal {
+pub(crate) fn xlsx_refusal(e: XlsxError) -> ParseRefusal {
     refusal(None, e.detail())
 }
 
@@ -327,7 +331,7 @@ pub fn value_state(cell: Option<&xlsx::Cell>) -> Result<ValueState, &'static str
 }
 
 /// 0 = Sunday … 6 = Saturday.
-fn weekday(d: CivilDate) -> i64 {
+pub(crate) fn weekday(d: CivilDate) -> i64 {
     (d.days_since_unix_epoch() + 4).rem_euclid(7)
 }
 
@@ -656,6 +660,7 @@ impl Parser for Ep724LegacyParser {
         let mut bytes = Vec::new();
         for code in [
             include_bytes!("ep724.rs").as_slice(),
+            include_bytes!("carrier.rs"),
             include_bytes!("xlsx.rs"),
         ] {
             bytes.extend_from_slice(ContentHash::hash(code).as_bytes());
@@ -683,6 +688,9 @@ impl Parser for Ep724LegacyParser {
         }
         if manifest.schema == consolidated_schema() {
             return consolidated(&bytes).map(|i| i.table);
+        }
+        if manifest.schema == carrier::carrier_schema() {
+            return carrier::carrier(&bytes, *blob).map(|i| i.table);
         }
         Err(refusal(
             None,

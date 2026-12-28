@@ -16,7 +16,7 @@ The malformed acquisition `6b4e4eec5b2c9e5cc00b15e99f68e00c6ce3a27c9dd67aac21e86
 
 ## Interpret a real excerpt
 
-The same verb reads committed excerpts of Week-0 captures: a few public-domain records copied byte for byte, each pinned in its fixture's `snapshots.json`. Pass the pinned snapshot id with the parser `ep724.portal` (STB portal, railroad layout, SRC-US-042 schema 1.0), `ep724.portal.chicago` (schema 2.0) or `agtransport.SRC-US-043` through `agtransport.SRC-US-051`. The envelope reports `synthetic: false` and `admitted: false`: the rows are real, and reading them admits nothing.
+The same verb reads committed excerpts of Week-0 captures: a few public-domain records copied byte for byte, each pinned in its fixture's `snapshots.json`. Pass the pinned snapshot id with the parser `ep724.legacy` (one carrier's weekly EP 724 workbook, SRC-US-041 schema 2.0), `ep724.portal` (STB portal, railroad layout, SRC-US-042 schema 1.0), `ep724.portal.chicago` (schema 2.0) or `agtransport.SRC-US-043` through `agtransport.SRC-US-051`. The envelope reports `synthetic: false` and `admitted: false`: the rows are real, and reading them admits nothing.
 
 ## Register an adapter
 

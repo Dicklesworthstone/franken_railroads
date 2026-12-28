@@ -7,11 +7,16 @@
 //! segment and gap rules, with BLAKE3 from b3sum; FIXTURE below must stay in
 //! step with it.
 
-use std::io::Write as _;
+use std::{collections::BTreeSet, io::Write as _};
 
 use frr_core::time::CivilDate;
 use frr_ingest::{
-    ep724::{self, Days, Ep724Row, PeriodBasis, ReportKind, Revision, ValueCounts, ValueState},
+    BlobRef, CanonicalTable, ParseRefusal,
+    carrier::{self, CarrierInterpreted, SHEETS, WeekSource},
+    ep724::{
+        self, CellKey, Days, Ep724Row, Period, PeriodBasis, ReportKind, Revision, ValueCounts,
+        ValueState,
+    },
     golden::Golden,
     xlsx::{self, Workbook, XlsxError},
 };
@@ -19,6 +24,42 @@ use frr_ingest::{
 const GOLDEN_DIGEST: &str = include_str!("../../../fixtures/ingest/SRC-US-041/1.0/expected.digest");
 const GOLDEN_ROWS: &str =
     include_str!("../../../fixtures/ingest/SRC-US-041/1.0/expected_rows.jsonl");
+
+/// Carrier workbooks as the STB published them under
+/// `https://www.stb.gov/wp-content/uploads/files/rsir/<carrier>/` (Week-0 archive, sha256):
+/// - `2.0/input.xlsx`: CPKC/CPKC Data 2025-05-14.xlsx (86f6d9c2…);
+/// - `cp-2025-05-14`: CP/CP Data 2025-05-14.xlsx (ebd5cb06…);
+/// - `ns-2026-11-18`: NS/NS Data 2026-11-18.xlsx (d8445cd3…);
+/// - `bnsf-2026-11-18`: BNSF/BNSF Data 2026-11-18.xlsx (d082d31a…).
+///
+/// The goldens are computed by an independent Python model of the layout.
+macro_rules! carrier_fixture {
+    ($dir:literal) => {
+        (
+            include_bytes!(concat!(
+                "../../../fixtures/ingest/SRC-US-041/2.0/",
+                $dir,
+                "input.xlsx"
+            ))
+            .as_slice(),
+            include_str!(concat!(
+                "../../../fixtures/ingest/SRC-US-041/2.0/",
+                $dir,
+                "expected.digest"
+            )),
+            include_str!(concat!(
+                "../../../fixtures/ingest/SRC-US-041/2.0/",
+                $dir,
+                "expected_rows.jsonl"
+            )),
+        )
+    };
+}
+const CPKC_2025_05_14: (&[u8], &str, &str) = carrier_fixture!("");
+const CP_2025_05_14: (&[u8], &str, &str) = carrier_fixture!("cp-2025-05-14/");
+const NS_2026_11_18: (&[u8], &str, &str) = carrier_fixture!("ns-2026-11-18/");
+const BNSF_2026_11_18: &[u8] =
+    include_bytes!("../../../fixtures/ingest/SRC-US-041/2.0/bnsf-2026-11-18/input.xlsx");
 
 fn day(y: i32, m: u8, d: u8) -> CivilDate {
     CivilDate::new(y, m, d).unwrap()
@@ -531,5 +572,237 @@ fn legacy_golden() {
             .filter(|r| r.key.occurrence == 2)
             .count(),
         3
+    );
+}
+
+fn carrier_book_of(bytes: &[u8]) -> Result<CarrierInterpreted, ParseRefusal> {
+    carrier::carrier(bytes, BlobRef::for_bytes(bytes))
+}
+
+/// Test 5: CP's last Sunday-week workbook and CPKC's first Saturday-week
+/// workbook both state "Railroad: CPKC", year 2025. Each cell keeps the week its
+/// workbook states, so no cell of one takes the key of a cell of the other.
+#[test]
+fn cpkc_same_key_distinct() {
+    let cp = carrier_book_of(CP_2025_05_14.0).unwrap();
+    let cpkc = carrier_book_of(CPKC_2025_05_14.0).unwrap();
+    for i in [&cp, &cpkc] {
+        assert_eq!(
+            (i.receipt.reporter.as_str(), i.receipt.year),
+            ("CPKC", 2025)
+        );
+    }
+    let week = |basis, start, end| Period {
+        basis,
+        days: days(start, end),
+    };
+    assert_eq!(
+        cp.receipt.weeks[0],
+        (
+            week(
+                PeriodBasis::SundaySaturday,
+                day(2025, 5, 4),
+                day(2025, 5, 11)
+            ),
+            WeekSource::Stated
+        )
+    );
+    assert_eq!(
+        cpkc.receipt.weeks[0],
+        (
+            week(
+                PeriodBasis::SaturdayFriday,
+                day(2025, 5, 3),
+                day(2025, 5, 10)
+            ),
+            WeekSource::Stated
+        )
+    );
+    // CP's carloads table still names CPRS; the key takes the sheets' railroad.
+    assert_eq!(
+        cp.receipt.carload_railroads,
+        BTreeSet::from(["CPRS".to_owned()])
+    );
+    let speed = |t: &CanonicalTable<Ep724Row>| {
+        t.rows
+            .iter()
+            .find(|r| r.key.item == 1 && r.key.series[1] == "Intermodal")
+            .unwrap()
+            .key
+            .clone()
+    };
+    let (a, b) = (speed(&cp.table), speed(&cpkc.table));
+    assert_eq!(
+        (&a.reporter, &a.measure, &a.series, a.occurrence),
+        (&b.reporter, &b.measure, &b.series, b.occurrence)
+    );
+    assert_ne!(a.period, b.period);
+    // Distinct even before the workbook revision tells them apart.
+    let unrevised = |k: &CellKey| {
+        let mut k = k.clone();
+        k.revision = Revision::Carrier {
+            workbook: BlobRef::for_bytes(b""),
+        };
+        serde_json::to_string(&k).unwrap()
+    };
+    let keys: BTreeSet<String> = cp
+        .table
+        .rows
+        .iter()
+        .chain(&cpkc.table.rows)
+        .map(|r| unrevised(&r.key))
+        .collect();
+    assert_eq!(keys.len(), cp.table.rows.len() + cpkc.table.rows.len());
+}
+
+/// Test 8, per-carrier half: three real carrier workbooks match their goldens.
+#[test]
+fn carrier_golden() {
+    for ((bytes, digest, rows), n) in [
+        (CPKC_2025_05_14, 502),
+        (CP_2025_05_14, 498),
+        (NS_2026_11_18, 485),
+    ] {
+        let i = carrier_book_of(bytes).unwrap();
+        Golden::load(digest, rows).unwrap().check(&i.table).unwrap();
+        assert_eq!(i.table.rows.len(), n);
+        let revision = Revision::Carrier {
+            workbook: BlobRef::for_bytes(bytes),
+        };
+        assert!(i.table.rows.iter().all(|r| r.key.revision == revision));
+    }
+    // NS states a Sunday week on its carloads sheet only, and files no item 10.
+    let ns = carrier_book_of(NS_2026_11_18.0).unwrap().receipt;
+    assert_eq!(ns.reporter, "NS");
+    assert_eq!((ns.sub_no, ns.chemicals_segment), (5, true));
+    assert_eq!(ns.items[&1], PeriodBasis::SaturdayFriday);
+    assert_eq!(ns.items[&11], PeriodBasis::SundaySaturday);
+    assert_eq!(ns.absent_items, vec![10]);
+    assert_eq!(ns.weeks[2].1, WeekSource::SheetOne);
+    assert_eq!(
+        ns.weeks[4].0.days,
+        days(day(2026, 11, 8), day(2026, 11, 15))
+    );
+    // Its "N/A" cells stay missing, never zero.
+    assert_eq!(
+        (
+            ns.counts.value,
+            ns.counts.zero,
+            ns.counts.blank,
+            ns.counts.missing
+        ),
+        (150, 24, 0, 311)
+    );
+    let cpkc = carrier_book_of(CPKC_2025_05_14.0).unwrap();
+    let turns: Vec<&Ep724Row> = cpkc
+        .table
+        .rows
+        .iter()
+        .filter(|r| r.key.item == 10)
+        .collect();
+    assert!(!turns.is_empty());
+    assert!(turns.iter().all(|r| r.key.kind == ReportKind::Monthly
+        && r.key.period
+            == Period {
+                basis: PeriodBasis::PreviousMonth,
+                days: days(day(2025, 4, 1), day(2025, 5, 1)),
+            }));
+}
+
+/// A five-sheet carrier workbook: sheet 1 states NS's week of 2026-11-07 and
+/// carries items 1 and 2, item 2's header reading `dwell`.
+fn carrier_book(dwell: &str) -> Vec<u8> {
+    let row = |r: u32, cells: &[(&str, &str)]| {
+        let mut x = format!(r#"<row r="{r}">"#);
+        for &(c, v) in cells {
+            let at = format!("{c}{r}");
+            x += &match v.parse::<f64>() {
+                Ok(_) => format!(r#"<c r="{at}"><v>{v}</v></c>"#),
+                Err(_) => text(&at, v),
+            };
+        }
+        x + "</row>"
+    };
+    let sheet = |rows: &[String]| {
+        format!(
+            r#"<worksheet xmlns="{NS_MAIN}"><sheetData>{}</sheetData></worksheet>"#,
+            rows.concat()
+        )
+    };
+    let began = serial(day(2026, 11, 7)).to_string();
+    let ended = serial(day(2026, 11, 13)).to_string();
+    let first = sheet(&[
+        row(1, &[("A", "EP 724 (Sub-No. 5) Rail Service Metrics")]),
+        row(
+            3,
+            &[
+                ("A", "Railroad: NS"),
+                ("B", "Year: 2026"),
+                ("D", "Date Week Began:"),
+                ("E", &began),
+            ],
+        ),
+        row(4, &[("D", "Date Week Ended:"), ("E", &ended)]),
+        row(6, &[("A", "1. Average Train Speed by Train Type")]),
+        row(7, &[("A", "Intermodal"), ("B", "25.1")]),
+        row(9, &[("A", "2. Weekly Average Terminal Dwell Time")]),
+        row(10, &[("A", "Terminal"), ("B", dwell)]),
+        row(11, &[("A", "Atlanta"), ("B", "24.2")]),
+    ]);
+    let labelled = sheet(&[
+        row(3, &[("D", "Date Week Began:")]),
+        row(4, &[("D", "Date Week Ended:")]),
+    ]);
+    let empty = sheet(&[]);
+    let sheets = [&first, &labelled, &empty, &labelled, &labelled];
+    let mut entries = String::new();
+    let mut rels = String::new();
+    for (i, name) in (1..).zip(SHEETS) {
+        let name = name.replace('&', "&amp;");
+        entries += &format!(r#"<sheet name="{name}" sheetId="{i}" r:id="rId{i}"/>"#);
+        rels += &format!(
+            r#"<Relationship Id="rId{i}" Type="{NS_REL}/worksheet" Target="worksheets/sheet{i}.xml"/>"#
+        );
+    }
+    let book = format!(
+        r#"<workbook xmlns="{NS_MAIN}" xmlns:r="{NS_REL}"><sheets>{entries}</sheets></workbook>"#
+    );
+    let rels = format!(
+        r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">{rels}</Relationships>"#
+    );
+    let names: Vec<String> = (1..=5)
+        .map(|i| format!("xl/worksheets/sheet{i}.xml"))
+        .collect();
+    let mut members = vec![
+        ("xl/workbook.xml", book.as_bytes(), false),
+        ("xl/_rels/workbook.xml.rels", rels.as_bytes(), false),
+    ];
+    for (name, xml) in names.iter().zip(sheets) {
+        members.push((name.as_str(), xml.as_bytes(), true));
+    }
+    zip(&members)
+}
+
+/// Test 7, per-carrier half: layouts outside the registered maps are refused.
+#[test]
+fn carrier_unknown_layout_refused() {
+    let detail = |bytes: &[u8]| carrier_book_of(bytes).unwrap_err().detail;
+    assert_eq!(
+        detail(&carrier_book("Yard Dwell")),
+        "layout: an item's header matches no registered column map"
+    );
+    // The registered header reads on, to the items sheet 1 lacks.
+    assert_eq!(
+        detail(&carrier_book("Terminal Dwell Time")),
+        "layout: a sheet lacks one of its registered items"
+    );
+    assert!(
+        detail(&workbook(&sheet_xml("Measure", &fixture()), false))
+            .starts_with("layout: sheet map")
+    );
+    // BNSF's filings name no railroad on any sheet; the reporter is not guessed.
+    assert_eq!(
+        detail(BNSF_2026_11_18),
+        "header: workbook names no railroad"
     );
 }

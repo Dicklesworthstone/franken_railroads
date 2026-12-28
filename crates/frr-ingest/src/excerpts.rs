@@ -1,7 +1,7 @@
 //! Committed excerpts of Week-0 captures, sealed as Archive snapshots so the
 //! Cab can interpret them read-only: the nine AgTransport datasets (USDA AMS,
-//! public domain) and the two STB Open Data Portal EP 724 layouts (STB, public
-//! domain). Each excerpt's manifest is pinned in
+//! public domain), the two STB Open Data Portal EP 724 layouts and one
+//! carrier's weekly EP 724 workbook (STB, public domain). Each excerpt's manifest is pinned in
 //! `fixtures/ingest/<SRC>/<schema>/snapshots.json` (snapshot id and blob
 //! address computed outside this crate); a mismatch is refused. Nothing here
 //! fetches, admits or publishes.
@@ -20,6 +20,8 @@ use crate::{
     BlobRef, BlobStore, CommittedSnapshots, Interpretation, ParseRefusal, Parser,
     ParserRegistration, ParserRegistry, SchemaVersion, Snapshot, SnapshotId, SrcId,
     agtransport::{self, AuctionBidParser, FuelSurchargeParser, MirrorParser},
+    carrier,
+    ep724::Ep724LegacyParser,
     portal::{self, Ep724PortalParser, Layout},
     refusal,
 };
@@ -28,6 +30,9 @@ use crate::{
 pub const PORTAL: &str = "ep724.portal";
 /// The parser id of the STB portal's Chicago gateway layout (SRC-US-042 schema 2.0).
 pub const PORTAL_CHICAGO: &str = "ep724.portal.chicago";
+/// The parser id of the EP 724 workbooks (SRC-US-041); the excerpt is a carrier
+/// workbook (schema 2.0).
+pub const LEGACY: &str = "ep724.legacy";
 
 /// What reads an excerpt.
 #[derive(Clone, Copy)]
@@ -36,6 +41,7 @@ enum Reader {
     AuctionBids,
     FuelSurcharges,
     Portal(Layout),
+    Carrier,
 }
 
 struct Excerpt {
@@ -49,6 +55,9 @@ struct Excerpt {
 
 macro_rules! excerpt {
     ($parser:expr, $src:literal, $schema:literal, $reader:expr) => {
+        excerpt!($parser, $src, $schema, $reader, "input.csv")
+    };
+    ($parser:expr, $src:literal, $schema:literal, $reader:expr, $input:literal) => {
         Excerpt {
             parser: $parser,
             src: $src,
@@ -66,13 +75,14 @@ macro_rules! excerpt {
                 $src,
                 "/",
                 $schema,
-                "/input.csv"
+                "/",
+                $input
             )),
         }
     };
 }
 
-const EXCERPTS: [Excerpt; 11] = [
+const EXCERPTS: [Excerpt; 12] = [
     excerpt!(
         "agtransport.SRC-US-043",
         "SRC-US-043",
@@ -139,6 +149,7 @@ const EXCERPTS: [Excerpt; 11] = [
         "2.0",
         Reader::Portal(Layout::Chicago)
     ),
+    excerpt!(LEGACY, "SRC-US-041", "2.0", Reader::Carrier, "input.xlsx"),
 ];
 
 #[derive(Deserialize)]
@@ -151,17 +162,18 @@ struct Pins {
     /// Socrata `rowsUpdatedAt`, for the AgTransport captures.
     #[serde(default)]
     rows_updated_at_ms: Option<i64>,
-    /// The archive's pinned cut, verbatim, for the portal captures.
+    /// The archive's pinned cut, verbatim, for the portal captures; the
+    /// capture's HTTP `Last-Modified` for a carrier workbook.
     #[serde(default)]
     last_modified: Option<String>,
     from: String,
     to: String,
-    input: Pin,
+    input: PinnedInput,
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Pin {
+struct PinnedInput {
     snapshot: SnapshotId,
     blob: BlobRef,
 }
@@ -188,6 +200,7 @@ impl Excerpt {
     fn schema(&self) -> Result<SchemaVersion, ParseRefusal> {
         match self.reader {
             Reader::Portal(layout) => Ok(layout.schema()),
+            Reader::Carrier => Ok(carrier::carrier_schema()),
             _ => agtransport::dataset(self.src)
                 .map(|d| d.schema())
                 .ok_or_else(|| refusal(None, "excerpt pins: unregistered dataset")),
@@ -196,10 +209,12 @@ impl Excerpt {
 
     fn upstream(&self, pins: &Pins) -> Result<UpstreamMeta, ParseRefusal> {
         match (self.reader, pins.rows_updated_at_ms, &pins.last_modified) {
-            (Reader::Portal(_), None, Some(cut)) => Ok(UpstreamMeta::LastModified(cut.clone())),
-            (Reader::Portal(_), ..) => Err(refusal(
+            (Reader::Portal(_) | Reader::Carrier, None, Some(cut)) => {
+                Ok(UpstreamMeta::LastModified(cut.clone()))
+            }
+            (Reader::Portal(_) | Reader::Carrier, ..) => Err(refusal(
                 None,
-                "excerpt pins: a portal excerpt records its last_modified cut",
+                "excerpt pins: an STB excerpt records its last_modified",
             )),
             (_, Some(ms), None) => Ok(UpstreamMeta::SocrataRowsUpdatedAt(UtcMillis::new(ms))),
             _ => Err(refusal(
@@ -219,6 +234,7 @@ impl Excerpt {
             Reader::AuctionBids => AuctionBidParser.version(),
             Reader::FuelSurcharges => FuelSurchargeParser.version(),
             Reader::Portal(layout) => Ep724PortalParser(layout).version(),
+            Reader::Carrier => Ep724LegacyParser.version(),
         })
     }
 
@@ -236,6 +252,7 @@ impl Excerpt {
             Reader::AuctionBids => registry.register(registration, AuctionBidParser),
             Reader::FuelSurcharges => registry.register(registration, FuelSurchargeParser),
             Reader::Portal(layout) => registry.register(registration, Ep724PortalParser(layout)),
+            Reader::Carrier => registry.register(registration, Ep724LegacyParser),
         }
     }
 }

@@ -4,6 +4,7 @@
 #![forbid(unsafe_code)]
 
 pub mod agtransport;
+pub mod carrier;
 pub mod csv;
 pub mod ep724;
 #[cfg(feature = "fixture-adapter")]

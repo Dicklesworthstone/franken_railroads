@@ -1,0 +1,13 @@
+{
+  "origin": "week0 excerpt us041-cpkc-cpkc-data-2025-05-14-xlsx-eb587966 86f6d9c2211336566bb39a6e3a649204b7da5eed3db51d84cdadf9e9e96fcd1f",
+  "source": "SRC-US-041",
+  "schema": "2.0",
+  "retrieved_at_ms": 1796016061087,
+  "last_modified": "Wed, 10 Dec 2025 18:47:17 GMT",
+  "from": "2025-04-01",
+  "to": "2025-05-09",
+  "input": {
+    "snapshot": "60a7cec811537b86a57845c8037655ff423e5db604cba55d84ba86c51fc7fff3",
+    "blob": "d99f4f1836e7cfa65f170ba2108215e2bc18ba1d5cee7a2bd698507fdffd528a"
+  }
+}
