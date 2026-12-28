@@ -43,6 +43,12 @@ pub struct InfraTableHeader {
 }
 
 impl InfraTableHeader {
+    /// Check the released parameter card and schema, independently of the
+    /// operating setup or the caller's infrastructure rows.
+    pub fn matches_topology_card(self, name: &str) -> bool {
+        crate::card::Card::resolve(name).is_some_and(|card| self == Self::synthetic(card.digest()))
+    }
+
     pub const fn synthetic(card: Digest) -> Self {
         Self {
             schema_version: SCHEMA_VERSION,

@@ -12,10 +12,7 @@ use frr_gen::generated::shortline::{
     local::{Classified, DeliveryRun, ExchangeReceipt},
     routes::{Dimensions, Visit},
 };
-use frr_gen::{
-    card::Card,
-    generated::{InfraTable, InfraTableHeader, SCHEMA_VERSION},
-};
+use frr_gen::generated::{InfraTable, SCHEMA_VERSION};
 use frr_net_schema::{ClearanceProfile, SpanRef, rights::TravelDirection};
 use frr_plan::check::equipment::{
     Clearance, Curve, DatedRestriction, EquipmentFault, EquipmentKind, EquipmentRatingRow,
@@ -55,8 +52,7 @@ fn row(d: &Dimensions, kind: EquipmentKind) -> Result<EquipmentRatingRow, String
 const LINE_SPEED_REVISION: u32 = 1;
 
 fn line_speed(infra: &InfraTable, full: &SpanRef) -> Result<u32, String> {
-    let card = Card::resolve("gen:shortline/v1").ok_or("missing Shortline topology card")?;
-    if infra.header != InfraTableHeader::synthetic(card.digest()) {
+    if !infra.header.matches_topology_card("gen:shortline/v1") {
         return Err("wrong Shortline infrastructure basis".into());
     }
     let hash = Digest::hash(&full.canonical_bytes());

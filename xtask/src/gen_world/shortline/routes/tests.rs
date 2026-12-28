@@ -1,5 +1,6 @@
 use super::super::{desk::Manifest, tests::inspect_tour};
 use super::*;
+use frr_gen::generated::InfraTableHeader;
 use frr_net_schema::TrackSlot;
 use frr_plan::check::equipment::EquipmentIssue;
 
@@ -102,6 +103,14 @@ fn line_speed_uses_the_topology_card_and_invalidates_stale_entry() {
             }]
         );
         let mut other = t.infra.clone();
+        assert!(other.header.matches_topology_card("gen:shortline/v1"));
+        assert!(!other.header.matches_topology_card("gen:shortline-mini/v1"));
+        assert!(!other.header.matches_topology_card("gen:shortline/v0"));
+        other.header.schema_version += 1;
+        assert_eq!(
+            line_speed(&other, full).unwrap_err(),
+            "wrong Shortline infrastructure basis"
+        );
         other.header = InfraTableHeader::synthetic(s.card);
         assert_eq!(
             line_speed(&other, full).unwrap_err(),
