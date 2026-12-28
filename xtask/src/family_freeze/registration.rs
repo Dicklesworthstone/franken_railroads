@@ -207,8 +207,14 @@ fn files(
     }
     let fixture = std::fs::read(root.join(micro::FIXTURE)).map_err(|_| Failure::Invalid)?;
     let capture = std::fs::read(root.join(micro::CAPTURE)).map_err(|_| Failure::Invalid)?;
-    let answer = micro::check(&fixture, &capture).map_err(|_| Failure::Rewrite)?;
-    let instance = receipt::definition(seal, &answer).map_err(|_| Failure::Rewrite)?;
+    // Only static diagnoses from these checks are safe to log. Keep
+    // the same public refusal and never print enrollment material.
+    let rewrite = |reason: &'static str| {
+        eprintln!("mini freeze rejected before publication: {reason}");
+        Failure::Rewrite
+    };
+    let answer = micro::check(&fixture, &capture).map_err(rewrite)?;
+    let instance = receipt::definition(seal, &answer).map_err(rewrite)?;
     let instance_digest: Digest = serde_json::from_value(instance["instance_digest"].clone())
         .map_err(|_| Failure::Invalid)?;
     let mut record = json!({

@@ -102,31 +102,23 @@ pub fn seal(request: Request, input: impl Read) -> Result<Enrollment, &'static s
     const BAD: &str = "expected separate family and address inputs of 32 bytes each";
     let mut material = Vec::with_capacity(65);
     input.take(65).read_to_end(&mut material).map_err(|_| BAD)?;
-    if material.len() != 64
-        || material[..32] == material[32..]
-        || material.chunks_exact(32).any(|b| b.iter().all(|v| *v == 0))
-    {
+    let ([family, pool], []) = material.as_chunks::<32>() else {
+        return Err(BAD);
+    };
+    if family == pool || family == &[0; 32] || pool == &[0; 32] {
         return Err(BAD);
     }
     let mut evaluator = Evaluator::default();
     evaluator
-        .seal_shortline(
-            request.rotation,
-            material[..32].try_into().map_err(|_| BAD)?,
-        )
+        .seal_shortline(request.rotation, *family)
         .map_err(|_| "Shortline law enrollment failed")?;
     let key = RequestKey {
         campaign: request.campaign,
         selection_family: request.selection_family,
         index: request.index,
     };
-    let panel = MiniPanel::seal(
-        &mut evaluator,
-        key,
-        request.evaluator,
-        material[32..].try_into().map_err(|_| BAD)?,
-    )
-    .map_err(|_| "mini panel seal failed")?;
+    let panel = MiniPanel::seal(&mut evaluator, key, request.evaluator, *pool)
+        .map_err(|_| "mini panel seal failed")?;
     if panel.intake().is_some() || panel.roster().is_some() {
         return Err("mini panel already ordered");
     }

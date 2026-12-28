@@ -36,7 +36,7 @@ e2e_plan --spec - < <(printf '%s\n' '{
         {"step":"edit","kind":"artifact_step","required":true,"object":"edit.json",
          "predicate":"child_exit == 0 && status == \"refused\" && refusal_code == 630 && retry == \"never\""},
         {"step":"fields","kind":"artifact_step","required":true,"object":"fields.json",
-         "predicate":"child_exit == 0 && horizon_ms == 604800000 && h_ext_ms == 2419200000 && budget == 8388608 && cap_ms == 3600000 && len(counting_rule) == 64 && acceptance_reading == \"full-inherited-set\" && non_enumerated == \"mask-fixed-to-default\" && rfq_markup.numerator == 1 && rfq_markup.denominator == 10 && len(time_to_place_rule) > 0"}
+         "predicate":"child_exit == 0 && horizon_ms == 604800000 && h_ext_ms == 2419200000 && budget == 8388608 && cap_ms == 3600000 && len(counting_rule) == 64 && acceptance_reading == \"full-inherited-set\" && non_enumerated == \"mask-fixed-to-default\" && rfq_markup.numerator == 1 && rfq_markup.denominator == 10 && comparison_rule == \"paired F-02\" && len(comparison.mini_world) == 64 && len(comparison.shortline_world) == 64 && len(time_to_place_rule) > 0"}
     ]
 }')
 for step in registration micro ordering edit fields; do

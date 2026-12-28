@@ -214,7 +214,16 @@ fn freeze_registered() {
         active.authorize(enrollment(48), AT + 1),
         Err(Failure::Rewrite)
     ));
-    for bad in [vec![0; 64], vec![4; 63], vec![9; 64], vec![5; 65]] {
+    for bad in [
+        vec![0; 64],
+        vec![4; 63],
+        vec![9; 64],
+        vec![5; 65],
+        [[0; 32], [5; 32]].concat(),
+        [[4; 32], [0; 32]].concat(),
+        [&[4; 32][..], &[5; 31]].concat(),
+        [&[4; 32][..], &[5; 33]].concat(),
+    ] {
         assert!(panel::seal(request(), bad.as_slice()).is_err());
     }
     eprintln!(
@@ -279,6 +288,14 @@ fn change_needs_new_version() {
     let registration = registered();
     let r = registration.record();
     registration.admit(r).unwrap();
+    // Each proposed value leaves the other part of the pairing
+    // unchanged. Both must be protected by the same version check.
+    let mut changed_rule = r.clone();
+    changed_rule["comparison_rule"] = json!("unpaired");
+    assert_eq!(registration.admit(&changed_rule), Err(Failure::Rewrite));
+    let mut changed_pair = r.clone();
+    changed_pair["comparison"]["mini_world"] = r["comparison"]["shortline_world"].clone();
+    assert_eq!(registration.admit(&changed_pair), Err(Failure::Rewrite));
     for k in r.as_object().unwrap().keys() {
         let mut proposed = r.clone();
         proposed.as_object_mut().unwrap().remove(k);
@@ -356,6 +373,14 @@ fn freeze_record_fields() {
     let registration = registered();
     let r = registration.record();
     assert_eq!(r["family"], "gen:shortline-mini/v1");
+    let manifest: Value = serde_json::from_slice(&bundle().manifest).unwrap();
+    let pair = &manifest["bindings"]["comparison"];
+    assert!(pair.is_object());
+    assert_eq!(&r["comparison"], pair);
+    assert_eq!(r["comparison_rule"], "paired F-02");
+    assert_eq!(pair["mini_card"], r["world_card_digest"]);
+    assert_eq!(pair["shortline_card"], r["regimes"]["parent_card"]);
+    eprintln!("the public v1 receipt retains both evaluator worlds and the paired F-02 rule");
     for key in [
         "instance_digest",
         "world_card_digest",

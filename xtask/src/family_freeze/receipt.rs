@@ -161,7 +161,9 @@ fn scorer(seal: &Commitments) -> Value {
         "beta": [2,25], "beta_basis":"HYPOTHESIS annual",
         "rank":"EV_H", "value_basis":"ScenarioCashUtility", "cash":"USD movements once",
         "bridge":"EnterpriseOperatingValue", "rank_accepted_only":true,
-        "comparison":"paired F-02", "failed_baseline":"report atoms and no gap",
+        // `comparison` is the sealed pair of worlds and cards. This
+        // separate scoring rule must survive the merge with that pair.
+        "comparison_rule":"paired F-02", "failed_baseline":"report atoms and no gap",
         "acceptance_reading":reading, "requirements":requirements, "margins":margins,
         "hazard_card": seal.hazard_card,
     })
