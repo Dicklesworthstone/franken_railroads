@@ -1,0 +1,54 @@
+# BD-0029.5 / BD-0073.3. The two members of a cut are always lines, nodes.
+# These are fixture acquisition numbers, not dates or publisher attestations.
+version = 1
+scope = "narn/matrix/default"
+seed = 2905
+original = 1
+successor = 2
+rival = 3
+# Start both contenders from the same head. Exercise each linearization.
+commit_orders = [[2, 3], [3, 2]]
+
+# BD-0024 PO-RT-2. Which entire cut is readable on restart, before retry?
+[crash]
+object_staging = 1
+persistence = 1
+fence_check = 1
+metadata_commit = 1
+acknowledgement = 2
+
+# Cases 39..47, 51, 53 and 55. Outcome refers to the disputed operation.
+# Both drivers replay the same inputs, including the interleaving order.
+[cases]
+exact_retry_after_head_advance = { number = 39, cuts = [2, 3, 2], outcome = "original-reply" }
+duplicate_page = { number = 40, cuts = [2, 2], outcome = "duplicate-object" }
+equal_cardinality_mixed_release = { number = 41, cuts = [2, 3], outcome = "not-coherent" }
+two_racing_successors = { number = 42, cuts = [2, 3], outcome = "one-winner" }
+interrupted_after_member_admission = { number = 43, cuts = [2], outcome = "old-head" }
+enrollment_then_promotion = { number = 44, cuts = [2], outcome = "stale-roster" }
+promotion_then_enrollment = { number = 45, cuts = [2, 3], outcome = "stale-head" }
+unchanged_reader_precedes_promotion = { number = 46, cuts = [2], outcome = "missing-reader" }
+old_cut_whole = { number = 47, cuts = [2, 3], outcome = "history-intact" }
+reference_reader_fixtures = { number = 51, cuts = [1], outcome = "pinned-tables" }
+staged_material_unreadable = { number = 53, cuts = [2], outcome = "staging-refused" }
+mutant_head_only_cas = { number = 55, cuts = [2], outcome = "stale-roster" }
+
+# One entry per committed archive excerpt. SRC-US-066 is a separate
+# synthetic parser control and is never counted as an archive source.
+[readers]
+"narn.lines" = ["SRC-NA-001", "1.0"]
+"narn.nodes" = ["SRC-NA-002", "1.0"]
+"form71.current" = ["SRC-US-021", "1.0"]
+"form71.history" = ["SRC-US-022", "1.0"]
+"ep724.legacy" = ["SRC-US-041", "2.0"]
+"ep724.portal" = ["SRC-US-042", "1.0"]
+"ep724.portal.chicago" = ["SRC-US-042", "2.0"]
+"agtransport.SRC-US-043" = ["SRC-US-043", "1.0"]
+"agtransport.SRC-US-044" = ["SRC-US-044", "1.0"]
+"agtransport.SRC-US-045" = ["SRC-US-045", "1.0"]
+"agtransport.SRC-US-046" = ["SRC-US-046", "1.0"]
+"agtransport.SRC-US-047" = ["SRC-US-047", "1.0"]
+"agtransport.SRC-US-048" = ["SRC-US-048", "1.0"]
+"agtransport.SRC-US-049" = ["SRC-US-049", "1.0"]
+"agtransport.SRC-US-050" = ["SRC-US-050", "1.0"]
+"agtransport.SRC-US-051" = ["SRC-US-051", "1.0"]

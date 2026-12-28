@@ -432,19 +432,32 @@ impl Excerpts {
         ))
     }
 
-    fn layer<P: Parser>(&self, name: &str, parser: &P) -> Result<Layer<P::Row>, ParseRefusal> {
-        let snapshot = self
-            .snapshot_of(name)
+    /// Read the typed rows of a pinned public fixture. Match the named
+    /// registration before exposing the sealed input to its parser.
+    /// Like `interpret`, this never admits the resulting table.
+    pub fn layer<P: Parser>(&self, name: &str, parser: &P) -> Result<Layer<P::Row>, ParseRefusal> {
+        let (_, snapshot, key) = self
+            .entries
+            .iter()
+            .find(|(id, ..)| *id == name)
             .ok_or_else(|| refusal(None, "unregistered excerpt parser"))?;
+        if key.source != parser.source() || key.parser != parser.version() {
+            return Err(refusal(None, "excerpt parser does not match registration"));
+        }
+        let snapshot = *snapshot;
         self.snapshots.read(snapshot, |sealed, blobs| {
             let edit = match &sealed.manifest().upstream {
                 UpstreamMeta::ArcGisEditDate(ms) => Some(*ms),
                 _ => None,
             };
+            let table = parser.parse(sealed, blobs)?;
+            if !table.verify() {
+                return Err(refusal(None, "parser digest does not match its rows"));
+            }
             Ok(Layer {
                 snapshot,
                 edit,
-                table: parser.parse(sealed, blobs)?,
+                table,
             })
         })
     }

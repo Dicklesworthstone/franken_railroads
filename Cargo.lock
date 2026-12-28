@@ -862,6 +862,7 @@ dependencies = [
  "frr-store",
  "serde",
  "serde_json",
+ "toml",
 ]
 
 [[package]]

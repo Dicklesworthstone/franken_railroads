@@ -31,9 +31,16 @@ serde.workspace = true
 # Correctly rounded float parsing: the NARN coordinates carry 17 digits (BD-0032.2).
 serde_json = { workspace = true, features = ["float_roundtrip"] }
 
+[dev-dependencies]
+toml.workspace = true
+
 [lints]
 workspace = true
 
 [[test]]
 name = "evidence_cut"
+required-features = ["fixture-adapter"]
+
+[[test]]
+name = "admission_matrix"
 required-features = ["fixture-adapter"]
