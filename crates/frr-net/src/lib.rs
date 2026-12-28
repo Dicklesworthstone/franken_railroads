@@ -9,6 +9,7 @@ use core::any::TypeId;
 pub mod carrier;
 pub mod geodesy;
 pub mod narn;
+pub mod valid_time;
 
 #[cfg(not(feature = "mut-net-wrap-schema"))]
 pub use frr_net_schema as schema;
