@@ -1,0 +1,10 @@
+# §6.6, SHA-256 over the complete Markdown owner row including its LF.
+gate = "KILL-EPI-1"
+owner_row = "sha256:9b11b1002cdaf10b6368be53eacc086eba6fb721b7d2d2af501bc005e627557a"
+
+# PO-EPI-2
+[keys.m1-check]
+filer = "BD-0071"
+kind = "Integrity"
+criterion = "A confirmed actor leak through a shared projection removes that projection from actor use. Serve the delivered-report materialization until the replacement passes the twin replay."
+since = "2026-12-28"

@@ -121,6 +121,7 @@ jobs:
           printf 'FRR_KERNEL_CLOSURE_PLANT_BIN=%s\n' "$plant" >> "$GITHUB_ENV"
           rch exec -- cargo build --locked -p xtask -p frr-harness -p frr-cli -p frr-archive -p frr-bench --features frr-bench/native-store --bins
           rch exec -- cargo build --locked -p frr-gen --example shortline_meet
+          rch exec -- cargo build --locked -p frr-harness --example obligation_evidence
           rch exec -- cargo build --locked -p frr-regime --example regime_register
           rch exec -- cargo build --locked -p xtask --example e2e_truth_mirror --features plant-truth-accessor
           plant="$RUNNER_TEMP/e2e_truth_mirror_plant"
@@ -281,6 +282,14 @@ jobs:
             bash e2e/gen_mini_freeze.sh --rehearsal "$fixture" || rc=$?
           hosted_expected_failure gen_mini_freeze unversioned_edit edit "$rc"
           echo 'BD-0273 passed its isolated controls. OPEN-GEN-4 still awaits the evaluator.' >> "$GITHUB_STEP_SUMMARY"
+      - name: Replay the Gauge gate and both consumers in isolation
+        shell: bash
+        run: |
+          set -euo pipefail
+          export XTASK_BIN="$CARGO_TARGET_DIR/debug/xtask"
+          export FRR_HARNESS_BIN="$CARGO_TARGET_DIR/debug/frr-harness"
+          export FRR_PROOF_BIN="$CARGO_TARGET_DIR/debug/examples/obligation_evidence"
+          python3 -IB e2e/lib/test_m1_gate_epi1.py
       - name: Check the stored decisions against native measurements
         shell: bash
         run: |
@@ -459,6 +468,23 @@ jobs:
             elif [[ "$name" == m0_gate_epi_7 ]] && hosted_epi7_pending "$rc" "$run_id"; then
               report_result "$rc" "$secs" "4/6 passed, GATE-EPI-7 archive unavailable and review unfiled"
               continue
+            elif [[ "$name" == m1_gate_epi1 ]] && hosted_unfiled GATE-EPI-1 "" && hosted_unfiled KILL-EPI-1 ""; then
+              # Never count the isolated pass above as live evidence. A partial filing,
+              # runner fault or any failure other than this exact absence stays red.
+              if [[ "$rc" == 2 ]] && digest="$(sha256sum < "$run_dir/temporal.json")" &&
+                jq -e '. == {"basis":"ledger","step":"temporal","verdict":"NotRun","failure":"missing GATE-EPI-1/temporal"}' "$run_dir/temporal.json" &&
+                jq -e --arg id "$run_id" --arg digest "sha256:${digest%% *}" '
+                  .exit_code == 2 and .verdict.verdict == "Valid" and .verdict.met == false and
+                  (.records[-1] | .tag == "summary" and .script == "m1_gate_epi1" and
+                    .bead == "BD-0071" and .run_id == $id and .plant == null and .denominator == 15 and
+                    .first_failing == "temporal" and .passed == 0 and .failed == 1 and
+                    .faults == 0 and .skipped == 0 and .unexecuted == 14) and
+                  any(.records[]; .step == "temporal" and .tag == "artifact_step" and
+                    .verdict == "fail" and .child_exit == 2 and .digest == $digest)
+                ' "$run_dir/validate_log.json"; then
+                report_result "$rc" "$secs" "0/15 passed, Gauge gate and kill check unfiled"
+                continue
+              fi
             elif [[ "$name" == m0_fa_money_core_admission ]] && hosted_unfiled GATE-SUITE-1 fa-money-core; then
               # Check the earlier negative even while the filing is outstanding.
               # A pending script must never be added to passed.txt.

@@ -13,6 +13,21 @@ use frr_harness::{
 };
 
 const OTHER: &str = "PO-DET-7";
+
+// A completed replay (including unresolved obligations) is a result. The
+// gate reader must check the exact PO verdicts and resolved input digests.
+pub(super) fn audit(repo: &Path, root: &Path, candidate: &str) -> Result<Value> {
+    let plan = extract_plan_obligations(&fs::read_to_string(repo.join(PLAN_DOC_REL))?);
+    let fixtures = verify_permanent_fixtures(&repo.join("fixtures/permanent"))?;
+    let report = evaluate(root, &plan, Some(&fixtures), Some(candidate.to_owned()));
+    let registry = ObligationRegistry::load_from_path(&root.join(OBLIGATIONS_REL_PATH))?;
+    let scopes = registry
+        .rows()
+        .map(|row| Ok((row.id.as_str(), scope_digest(row)?)))
+        .collect::<Result<BTreeMap<_, _>>>()?;
+    Ok(json!({"report": report, "scopes": scopes}))
+}
+
 const RECEIPTS: &str = "docs/delivery/receipts/BD-0344";
 
 struct Batch<'a> {

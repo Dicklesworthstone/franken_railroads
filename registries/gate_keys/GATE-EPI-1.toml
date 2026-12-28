@@ -1,0 +1,59 @@
+# §6.6, SHA-256 over the complete Markdown owner row including its LF.
+gate = "GATE-EPI-1"
+owner_row = "sha256:b2c989c31a233ed9ef1d2c47bc9bd9f39234f4685799795f843d2b50475f642d"
+
+# PO-EPI-1
+[keys.temporal]
+filer = "BD-0071"
+kind = "Integrity"
+criterion = "all M1 temporal, identity, information-wall and envelope fixtures pass"
+since = "2026-12-28"
+
+# PO-EPI-2
+[keys.wall]
+filer = "BD-0071"
+kind = "Integrity"
+criterion = "all M1 temporal, identity, information-wall and envelope fixtures pass"
+since = "2026-12-28"
+
+# PO-EPI-3
+[keys.identity]
+filer = "BD-0071"
+kind = "Integrity"
+criterion = "For `PO-EPI-3`, this gate requires the Gauge checks on fixed receipts."
+since = "2026-12-28"
+
+# PO-EPI-4
+[keys.envelope]
+filer = "BD-0071"
+kind = "Integrity"
+criterion = "all M1 temporal, identity, information-wall and envelope fixtures pass"
+since = "2026-12-28"
+
+# PO-EPI-5
+[keys.nl]
+filer = "BD-0071"
+kind = "Integrity"
+criterion = "all M1 temporal, identity, information-wall and envelope fixtures pass"
+since = "2026-12-28"
+
+# PO-EPI-10
+[keys.provenance-use]
+filer = "BD-0071"
+kind = "Integrity"
+criterion = "all M1 temporal, identity, information-wall and envelope fixtures pass"
+since = "2026-12-28"
+
+# PO-EPI-13
+[keys.forecast-ledger]
+filer = "BD-0071"
+kind = "Integrity"
+criterion = "all M1 temporal, identity, information-wall and envelope fixtures pass"
+since = "2026-12-28"
+
+# All seven PO mutation sets
+[keys.mutants]
+filer = "BD-0071"
+kind = "Integrity"
+criterion = "each planted mutation fails its intended check."
+since = "2026-12-28"

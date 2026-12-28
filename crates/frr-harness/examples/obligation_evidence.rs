@@ -1,5 +1,7 @@
 //! BDX-0049. Collect on each reference host, then exercise the real live
 //! resolver in private directories. No mode writes a delivery filing.
+//! `audit REPO LEDGER_ROOT CANDIDATE` replays a supplied registry against
+//! REPO's plan and verified permanent fixtures for artifact-only gate checks.
 #[path = "obligation_evidence/collect.rs"]
 mod collect;
 #[path = "obligation_evidence/controls.rs"]
@@ -147,6 +149,18 @@ fn host_name() -> String {
 fn main() -> ExitCode {
     let argv = env::args().skip(1).collect::<Vec<_>>();
     match argv.as_slice() {
+        [cmd, repo, root, revision] if cmd == "audit" => {
+            match replay::audit(Path::new(repo), Path::new(root), revision) {
+                Ok(report) => {
+                    println!("{report}");
+                    ExitCode::SUCCESS
+                }
+                Err(e) => {
+                    eprintln!("audit: {e}");
+                    ExitCode::from(3)
+                }
+            }
+        }
         [cmd, candidate, parent, dir] if cmd == "collect" => {
             match collect::run(candidate, parent, Path::new(dir)) {
                 Ok(()) => ExitCode::SUCCESS,
