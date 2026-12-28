@@ -1,0 +1,4 @@
+{"railroad":"BNSF ($3.25 strike price, 01-2022)","month":{"year":2001,"month":3},"occurrence":1,"surcharge":"zero"}
+{"railroad":"CN","month":{"year":2001,"month":1},"occurrence":1,"surcharge":{"value":"0.0793"}}
+{"railroad":"CP","month":{"year":2001,"month":1},"occurrence":1,"surcharge":"zero"}
+{"railroad":"CSXT (8661)","month":{"year":2001,"month":3},"occurrence":1,"surcharge":"zero"}

@@ -23,7 +23,9 @@
 //! before the filing: the carrier workbook CSX filed for 2026-11-18 prints
 //! "Date Week Began" 2026-11-07 and "Date Week Ended" 2026-11-13. The
 //! Sunday–Saturday week of item (a)(11) is taken the same way, as the last one
-//! ending before the filing (HYPOTHESIS: no workbook prints it). The month of
+//! ending before the filing: the AgTransport carloads mirror (SRC-US-049) dates
+//! every week by a Saturday "Week Ending Date" four days before its Wednesday
+//! "Submission Date". The month of
 //! item (a)(10) is the one before the month in which the filing's
 //! Saturday–Friday week ends. BNSF reports its turns in that filing only and
 //! zero in the others; UP and CPKC repeat the month's figure every week. Both
@@ -36,7 +38,10 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use frr_core::{digest::ContentHash, time::CivilDate};
+use frr_core::{
+    digest::ContentHash,
+    time::{CivilDate, UtcMillis},
+};
 use serde::Serialize;
 
 use crate::{
@@ -109,6 +114,10 @@ pub enum Revision {
         through: CivilDate,
         filed: CivilDate,
     },
+    /// A mirror row (an AgTransport dataset) with the submission date it states.
+    Mirror { submitted: CivilDate },
+    /// A row of an STB portal dataset processed at `processed` (`data_processed`).
+    Portal { processed: UtcMillis },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -171,17 +180,21 @@ pub struct KnownGap {
 }
 
 /// Known coverage gaps. CSXT's week ending 2026-10-30 excludes 2026-10-27..2026-10-29
-/// (STB rail service data change log, as recorded in BD-0032.3.1).
+/// (STB rail service data change log, as recorded in BD-0032.3.1). The filings
+/// and mirrors name the reporter "CSX"; the STB portal names it by its mark "CSXT".
 pub fn known_gaps() -> Vec<KnownGap> {
     let day = |y, m, d| CivilDate::new(y, m, d).expect("static date");
-    vec![KnownGap {
-        reporter: "CSX",
-        days: Days {
-            start: day(2026, 10, 27),
-            end: day(2026, 10, 30),
-        },
-        source: "STB rail service data change log: CSXT week ending 2026-10-30",
-    }]
+    ["CSX", "CSXT"]
+        .into_iter()
+        .map(|reporter| KnownGap {
+            reporter,
+            days: Days {
+                start: day(2026, 10, 27),
+                end: day(2026, 10, 30),
+            },
+            source: "STB rail service data change log: CSXT week ending 2026-10-30",
+        })
+        .collect()
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
@@ -190,6 +203,17 @@ pub struct ValueCounts {
     pub zero: u64,
     pub blank: u64,
     pub missing: u64,
+}
+
+impl ValueCounts {
+    pub fn add(&mut self, state: &ValueState) {
+        match state {
+            ValueState::Value(_) => self.value += 1,
+            ValueState::Zero => self.zero += 1,
+            ValueState::Blank => self.blank += 1,
+            ValueState::Missing { .. } => self.missing += 1,
+        }
+    }
 }
 
 /// The interpretation receipt of one workbook (BD-0032.3.1 scope 3).
@@ -228,7 +252,7 @@ fn xlsx_refusal(e: XlsxError) -> ParseRefusal {
 }
 
 /// Collapse whitespace runs (including no-break spaces and line breaks) to one space.
-fn clean(s: &str) -> String {
+pub(crate) fn clean(s: &str) -> String {
     s.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
@@ -253,6 +277,20 @@ fn decimal(s: &str) -> Option<bool> {
     Some(digits().all(|b| b == b'0'))
 }
 
+/// The value state of a cell's text: blank when only whitespace, a number as
+/// its lexeme, any other text a missing-value marker.
+pub fn text_state(text: &str) -> ValueState {
+    let t = text.trim();
+    match decimal(t) {
+        _ if t.is_empty() => ValueState::Blank,
+        Some(true) => ValueState::Zero,
+        Some(false) => ValueState::Value(t.to_owned()),
+        None => ValueState::Missing {
+            marker: Some(clean(t)),
+        },
+    }
+}
+
 /// The value state of one filing cell.
 pub fn value_state(cell: Option<&xlsx::Cell>) -> Result<ValueState, &'static str> {
     let Some(cell) = cell else {
@@ -268,16 +306,7 @@ pub fn value_state(cell: Option<&xlsx::Cell>) -> Result<ValueState, &'static str
         Some(xlsx::Value::Number(n)) => {
             number(n.as_str()).ok_or("value: numeric cell is not a number")?
         }
-        Some(xlsx::Value::Text(t)) => {
-            let t = t.trim();
-            if t.is_empty() {
-                ValueState::Blank
-            } else {
-                number(t).unwrap_or_else(|| ValueState::Missing {
-                    marker: Some(clean(t)),
-                })
-            }
-        }
+        Some(xlsx::Value::Text(t)) => text_state(t),
         Some(xlsx::Value::Error(e)) => ValueState::Missing {
             marker: Some(e.clone()),
         },
@@ -355,7 +384,7 @@ pub fn basis(reporter: &str, item: u8) -> Option<(PeriodBasis, ReportKind)> {
 }
 
 /// The part of `days` a known gap of `reporter` removes.
-fn gap_in(gaps: &[KnownGap], reporter: &str, days: Days) -> Option<Days> {
+pub fn gap_in(gaps: &[KnownGap], reporter: &str, days: Days) -> Option<Days> {
     gaps.iter()
         .filter(|g| g.reporter == reporter)
         .find_map(|g| {
@@ -541,12 +570,7 @@ pub fn consolidated(bytes: &[u8]) -> Result<Interpreted, ParseRefusal> {
         };
         for &(column, filed) in &filings {
             let value = value_state(row.get(column)).map_err(|why| refusal(at, why))?;
-            match value {
-                ValueState::Value(_) => counts.value += 1,
-                ValueState::Zero => counts.zero += 1,
-                ValueState::Blank => counts.blank += 1,
-                ValueState::Missing { .. } => counts.missing += 1,
-            }
+            counts.add(&value);
             let period = period(basis, filed)?;
             let segment = match segment_start {
                 Some(start) if filed >= start => 2,

@@ -1,0 +1,13 @@
+{
+  "origin": "week0 excerpt us044-2wy9-nmz4-data a6248237bee31f9421d430f5762f8160a0f3e3b73e9228895a76e19f1687742a",
+  "source": "SRC-US-044",
+  "schema": "1.0",
+  "retrieved_at_ms": 1796015620464,
+  "rows_updated_at_ms": 1795098246000,
+  "from": "2014-10-11",
+  "to": "2026-10-30",
+  "input": {
+    "snapshot": "9266bb6d0b271b4ae676f3840c26d060e597f0752c6d636bd03085da20673c1d",
+    "blob": "1f7f76736786e9f7382f82f84c781951a4859b3e49431908713863514fb2676d"
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "origin": "week0 excerpt us046-grdc-x6yk-data e69892a38ab5383bf7ebabb5735793f1cdd061ad9b3cd1d014ac1057f630fa1a",
+  "source": "SRC-US-046",
+  "schema": "1.0",
+  "retrieved_at_ms": 1796015678644,
+  "rows_updated_at_ms": 1795098019000,
+  "from": "2014-10-11",
+  "to": "2026-10-30",
+  "input": {
+    "snapshot": "321c62149349b52d704c3b026a6f5f80fda7002da704f580496bbbfc1db969c5",
+    "blob": "e54e7e494ef84fd3313953be496fc7a520f5644e353e4cd447ee8eaea1aa0a80"
+  }
+}

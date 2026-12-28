@@ -1,0 +1,13 @@
+{
+  "origin": "week0 excerpt us048-5pbv-pd4d-data 4efbfaada4709d411ee96128fb6f61e61cbbf9a5821a3bf0d102a0cc997c9102",
+  "source": "SRC-US-048",
+  "schema": "1.0",
+  "retrieved_at_ms": 1796015696198,
+  "rows_updated_at_ms": 1795098146000,
+  "from": "2017-03-18",
+  "to": "2026-10-30",
+  "input": {
+    "snapshot": "98cbf51273a5d12eb05428dbbbc414ff74a4cce8bc39f9cb0c47367bf4eb4679",
+    "blob": "975e3d24085c7611572655b2655df109324715256b4e6c430a74b979eb53b264"
+  }
+}

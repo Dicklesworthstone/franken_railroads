@@ -132,3 +132,26 @@ fn fixture_scope_is_read_only() {
     );
     eprintln!("Refused paths, unknown parser, duplicate flags and daemon-only requests.");
 }
+
+/// BD-0032.3.3: an AgTransport excerpt interprets through the same verb, and
+/// the envelope says the rows are real (not synthetic) and still unadmitted.
+#[test]
+fn agtransport_excerpt_interprets() {
+    let excerpts = frr_ingest::excerpts::Excerpts::load().unwrap();
+    let parser = frr_ingest::excerpts::parser_id("SRC-US-049");
+    let snapshot = excerpts.snapshot_of(&parser).unwrap().0.to_string();
+    let ok = run(&["--snapshot", &snapshot, "--parser", &parser], 0);
+    assert_eq!(ok["data"]["synthetic"], false);
+    assert_eq!(ok["data"]["admitted"], false);
+    let record = &ok["data"]["interpretation"];
+    assert_eq!(record["snapshot"], snapshot);
+    assert_eq!(record["schema"]["source"], "SRC-US-049");
+    assert_eq!(
+        record["canonical"],
+        include_str!("../../../fixtures/ingest/SRC-US-049/1.0/expected.digest").trim()
+    );
+    // An excerpt id with another dataset's parser is refused, not misread.
+    let other = frr_ingest::excerpts::parser_id("SRC-US-044");
+    let refused = run(&["--snapshot", &snapshot, "--parser", &other], 3);
+    assert_eq!(refused["data"]["parse_refusal"]["code"], "RC-275");
+}

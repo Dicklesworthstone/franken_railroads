@@ -1,0 +1,13 @@
+{
+  "origin": "week0 excerpt us042-ods-ctco-data b277aeda9eb8ca2354c83c0b07da78d8a9c0c086323eb87f612f3bfe8d6de379",
+  "source": "SRC-US-042",
+  "schema": "2.0",
+  "retrieved_at_ms": 1796017158544,
+  "last_modified": "data_processed=2026-11-20T01:00:29+00:00",
+  "from": "2017-05-28",
+  "to": "2026-06-20",
+  "input": {
+    "snapshot": "bd2973d65ff1e0947be37b19fdfeeba63fc9780dc8135bf5790bd16fc24e6b24",
+    "blob": "01d5b4f66a35170a4802df8a8542eb118d16e70c1cfe59fa41f56c9cb4c68bb2"
+  }
+}

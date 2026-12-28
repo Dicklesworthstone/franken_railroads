@@ -1,0 +1,13 @@
+{
+  "origin": "week0 excerpt us043-9z94-b4fw-data f8fa88635a357aa92c1cfd731277bc64b12ccb3c607c4be57a94da7bff6c75d8",
+  "source": "SRC-US-043",
+  "schema": "1.0",
+  "retrieved_at_ms": 1796015601508,
+  "rows_updated_at_ms": 1795098168000,
+  "from": "2021-05-15",
+  "to": "2026-10-30",
+  "input": {
+    "snapshot": "018246d97c433f6355dada81a8948be5b4025e2d150587428ff3152f5031147b",
+    "blob": "4025df789b6ebffeeda85b8e4a48304607ca249ac3ab01d1649dfbe26613a51c"
+  }
+}

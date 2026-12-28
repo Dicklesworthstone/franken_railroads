@@ -290,7 +290,9 @@ fn interpreted() -> ep724::Interpreted {
 }
 
 fn filed(row: &Ep724Row) -> CivilDate {
-    let Revision::Consolidated { filed, .. } = row.key.revision;
+    let Revision::Consolidated { filed, .. } = row.key.revision else {
+        panic!("a consolidated row");
+    };
     filed
 }
 

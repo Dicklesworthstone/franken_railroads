@@ -1,0 +1,332 @@
+//! Committed excerpts of Week-0 captures, sealed as Archive snapshots so the
+//! Cab can interpret them read-only: the nine AgTransport datasets (USDA AMS,
+//! public domain) and the two STB Open Data Portal EP 724 layouts (STB, public
+//! domain). Each excerpt's manifest is pinned in
+//! `fixtures/ingest/<SRC>/<schema>/snapshots.json` (snapshot id and blob
+//! address computed outside this crate); a mismatch is refused. Nothing here
+//! fetches, admits or publishes.
+
+use frr_core::time::{CivilDate, UtcMillis};
+use frr_src::{
+    LicenceLane,
+    custody::{
+        AcquisitionDisposition, AcquisitionManifest, DataPeriod, LicenceEvidenceRef, Retrieval,
+        UpstreamMeta,
+    },
+};
+use serde::Deserialize;
+
+use crate::{
+    BlobRef, BlobStore, CommittedSnapshots, Interpretation, ParseRefusal, Parser,
+    ParserRegistration, ParserRegistry, SchemaVersion, Snapshot, SnapshotId, SrcId,
+    agtransport::{self, AuctionBidParser, FuelSurchargeParser, MirrorParser},
+    portal::{self, Ep724PortalParser, Layout},
+    refusal,
+};
+
+/// The parser id of the STB portal's railroad layout (SRC-US-042 schema 1.0).
+pub const PORTAL: &str = "ep724.portal";
+/// The parser id of the STB portal's Chicago gateway layout (SRC-US-042 schema 2.0).
+pub const PORTAL_CHICAGO: &str = "ep724.portal.chicago";
+
+/// What reads an excerpt.
+#[derive(Clone, Copy)]
+enum Reader {
+    Mirror,
+    AuctionBids,
+    FuelSurcharges,
+    Portal(Layout),
+}
+
+struct Excerpt {
+    parser: &'static str,
+    src: &'static str,
+    schema: &'static str,
+    reader: Reader,
+    pins: &'static str,
+    input: &'static [u8],
+}
+
+macro_rules! excerpt {
+    ($parser:expr, $src:literal, $schema:literal, $reader:expr) => {
+        Excerpt {
+            parser: $parser,
+            src: $src,
+            schema: $schema,
+            reader: $reader,
+            pins: include_str!(concat!(
+                "../../../fixtures/ingest/",
+                $src,
+                "/",
+                $schema,
+                "/snapshots.json"
+            )),
+            input: include_bytes!(concat!(
+                "../../../fixtures/ingest/",
+                $src,
+                "/",
+                $schema,
+                "/input.csv"
+            )),
+        }
+    };
+}
+
+const EXCERPTS: [Excerpt; 11] = [
+    excerpt!(
+        "agtransport.SRC-US-043",
+        "SRC-US-043",
+        "1.0",
+        Reader::Mirror
+    ),
+    excerpt!(
+        "agtransport.SRC-US-044",
+        "SRC-US-044",
+        "1.0",
+        Reader::Mirror
+    ),
+    excerpt!(
+        "agtransport.SRC-US-045",
+        "SRC-US-045",
+        "1.0",
+        Reader::Mirror
+    ),
+    excerpt!(
+        "agtransport.SRC-US-046",
+        "SRC-US-046",
+        "1.0",
+        Reader::Mirror
+    ),
+    excerpt!(
+        "agtransport.SRC-US-047",
+        "SRC-US-047",
+        "1.0",
+        Reader::Mirror
+    ),
+    excerpt!(
+        "agtransport.SRC-US-048",
+        "SRC-US-048",
+        "1.0",
+        Reader::Mirror
+    ),
+    excerpt!(
+        "agtransport.SRC-US-049",
+        "SRC-US-049",
+        "1.0",
+        Reader::Mirror
+    ),
+    excerpt!(
+        "agtransport.SRC-US-050",
+        "SRC-US-050",
+        "1.0",
+        Reader::AuctionBids
+    ),
+    excerpt!(
+        "agtransport.SRC-US-051",
+        "SRC-US-051",
+        "1.0",
+        Reader::FuelSurcharges
+    ),
+    excerpt!(
+        PORTAL,
+        "SRC-US-042",
+        "1.0",
+        Reader::Portal(Layout::Railroad)
+    ),
+    excerpt!(
+        PORTAL_CHICAGO,
+        "SRC-US-042",
+        "2.0",
+        Reader::Portal(Layout::Chicago)
+    ),
+];
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Pins {
+    origin: String,
+    source: String,
+    schema: String,
+    retrieved_at_ms: i64,
+    /// Socrata `rowsUpdatedAt`, for the AgTransport captures.
+    #[serde(default)]
+    rows_updated_at_ms: Option<i64>,
+    /// The archive's pinned cut, verbatim, for the portal captures.
+    #[serde(default)]
+    last_modified: Option<String>,
+    from: String,
+    to: String,
+    input: Pin,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Pin {
+    snapshot: SnapshotId,
+    blob: BlobRef,
+}
+
+struct Raw(&'static [u8]);
+
+impl BlobStore for Raw {
+    fn read(&self, blob: &BlobRef) -> Option<Vec<u8>> {
+        (*blob == BlobRef::for_bytes(self.0)).then(|| self.0.to_vec())
+    }
+}
+
+/// The parser id of an AgTransport dataset: `agtransport.<SRC>`.
+pub fn parser_id(src: &str) -> String {
+    format!("agtransport.{src}")
+}
+
+/// Whether `parser` names one of the committed excerpts' parsers.
+pub fn handles(parser: &str) -> bool {
+    EXCERPTS.iter().any(|e| e.parser == parser)
+}
+
+impl Excerpt {
+    fn schema(&self) -> Result<SchemaVersion, ParseRefusal> {
+        match self.reader {
+            Reader::Portal(layout) => Ok(layout.schema()),
+            _ => agtransport::dataset(self.src)
+                .map(|d| d.schema())
+                .ok_or_else(|| refusal(None, "excerpt pins: unregistered dataset")),
+        }
+    }
+
+    fn upstream(&self, pins: &Pins) -> Result<UpstreamMeta, ParseRefusal> {
+        match (self.reader, pins.rows_updated_at_ms, &pins.last_modified) {
+            (Reader::Portal(_), None, Some(cut)) => Ok(UpstreamMeta::LastModified(cut.clone())),
+            (Reader::Portal(_), ..) => Err(refusal(
+                None,
+                "excerpt pins: a portal excerpt records its last_modified cut",
+            )),
+            (_, Some(ms), None) => Ok(UpstreamMeta::SocrataRowsUpdatedAt(UtcMillis::new(ms))),
+            _ => Err(refusal(
+                None,
+                "excerpt pins: an AgTransport excerpt records its rows_updated_at_ms",
+            )),
+        }
+    }
+
+    fn version(&self) -> Result<crate::ParserVersion, ParseRefusal> {
+        let dataset = || {
+            agtransport::dataset(self.src)
+                .ok_or_else(|| refusal(None, "excerpt pins: unregistered dataset"))
+        };
+        Ok(match self.reader {
+            Reader::Mirror => MirrorParser(dataset()?).version(),
+            Reader::AuctionBids => AuctionBidParser.version(),
+            Reader::FuelSurcharges => FuelSurchargeParser.version(),
+            Reader::Portal(layout) => Ep724PortalParser(layout).version(),
+        })
+    }
+
+    fn register(
+        &self,
+        registry: &mut ParserRegistry,
+        registration: ParserRegistration,
+    ) -> Result<(), ParseRefusal> {
+        let dataset = || {
+            agtransport::dataset(self.src)
+                .ok_or_else(|| refusal(None, "excerpt pins: unregistered dataset"))
+        };
+        match self.reader {
+            Reader::Mirror => registry.register(registration, MirrorParser(dataset()?)),
+            Reader::AuctionBids => registry.register(registration, AuctionBidParser),
+            Reader::FuelSurcharges => registry.register(registration, FuelSurchargeParser),
+            Reader::Portal(layout) => registry.register(registration, Ep724PortalParser(layout)),
+        }
+    }
+}
+
+fn iso(text: &str) -> Result<CivilDate, ParseRefusal> {
+    portal::iso_date(text).ok_or_else(|| refusal(None, "excerpt pins: expected a YYYY-MM-DD date"))
+}
+
+/// The committed excerpts, each registered with its parser.
+pub struct Excerpts {
+    snapshots: CommittedSnapshots,
+    registry: ParserRegistry,
+    /// Parser id, pinned snapshot and registration, in [`EXCERPTS`] order.
+    entries: Vec<(&'static str, SnapshotId, ParserRegistration)>,
+}
+
+impl Excerpts {
+    pub fn load() -> Result<Self, ParseRefusal> {
+        let mut out = Self {
+            snapshots: CommittedSnapshots::default(),
+            registry: ParserRegistry::default(),
+            entries: Vec::new(),
+        };
+        for excerpt in &EXCERPTS {
+            let pins: Pins = serde_json::from_str(excerpt.pins)
+                .map_err(|_| refusal(None, "excerpt pins: invalid JSON"))?;
+            let schema = excerpt.schema()?;
+            if pins.source != excerpt.src || pins.schema != excerpt.schema {
+                return Err(refusal(None, "excerpt pins: unexpected registration"));
+            }
+            let source = SrcId::new(excerpt.src)
+                .map_err(|_| refusal(None, "excerpt pins: unregistered dataset"))?;
+            let snapshot = Snapshot::seal(AcquisitionManifest {
+                source: source.clone(),
+                entry_version: 1,
+                schema: schema.clone(),
+                retrieved_at: UtcMillis::new(pins.retrieved_at_ms),
+                retrieval: Retrieval::Archive {
+                    origin: pins.origin.clone(),
+                },
+                raw: vec![pins.input.blob],
+                upstream: excerpt.upstream(&pins)?,
+                published: None,
+                data_period: DataPeriod {
+                    from: iso(&pins.from)?,
+                    to: iso(&pins.to)?,
+                },
+                licence_evidence: LicenceEvidenceRef::IsEvidence,
+                lane: LicenceLane::Open,
+                acquisition: AcquisitionDisposition::CompleteUnpinned,
+            });
+            if snapshot.id() != pins.input.snapshot {
+                return Err(refusal(None, "excerpt manifest digest mismatch"));
+            }
+            let id = out.snapshots.commit(snapshot, &Raw(excerpt.input))?;
+            let registration = ParserRegistration {
+                source,
+                schema,
+                parser: excerpt.version()?,
+            };
+            excerpt.register(&mut out.registry, registration.clone())?;
+            out.entries.push((excerpt.parser, id, registration));
+        }
+        Ok(out)
+    }
+
+    /// The pinned snapshot read by the parser named `parser`.
+    pub fn snapshot_of(&self, parser: &str) -> Option<SnapshotId> {
+        self.entries
+            .iter()
+            .find(|(name, ..)| *name == parser)
+            .map(|(_, snapshot, _)| *snapshot)
+    }
+
+    /// Interpret a committed excerpt with the parser named `parser`.
+    pub fn interpret(
+        &mut self,
+        snapshot: &str,
+        parser: &str,
+    ) -> Result<Interpretation, ParseRefusal> {
+        let id = SnapshotId(
+            snapshot
+                .parse()
+                .map_err(|_| refusal(None, "expected a snapshot id"))?,
+        );
+        let registration = self
+            .entries
+            .iter()
+            .find(|(name, ..)| *name == parser)
+            .map(|(_, _, registration)| registration.clone())
+            .ok_or_else(|| refusal(None, "unregistered excerpt parser"))?;
+        self.registry.interpret(&self.snapshots, id, &registration)
+    }
+}

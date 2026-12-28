@@ -1,0 +1,13 @@
+{
+  "origin": "week0 excerpt us047-nwye-ushu-data 0be13bdf4d515a0dfda50521cff8b854726f659372ab9f8353fbbb9cd31a4b51",
+  "source": "SRC-US-047",
+  "schema": "1.0",
+  "retrieved_at_ms": 1796015682027,
+  "rows_updated_at_ms": 1795098118000,
+  "from": "2015-04-18",
+  "to": "2017-04-14",
+  "input": {
+    "snapshot": "57711989c60868675ff1d3b374a85b7e23bcc4f88cb21f14e7c42883ecf3278e",
+    "blob": "02a20b2044f13b606489c3089bd0a382b02f228ea46ec36c919f3a131197ff4f"
+  }
+}

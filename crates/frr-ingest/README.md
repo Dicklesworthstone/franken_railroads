@@ -14,6 +14,10 @@ This is a local read of synthetic freight schema 0.1. It cannot authorize a subm
 
 The malformed acquisition `6b4e4eec5b2c9e5cc00b15e99f68e00c6ce3a27c9dd67aac21e86010e24346bb` contains a sub-cent charge on data row 2. The refusal reports the field and row, omits its contents and exits 3. Arbitrary filenames and URLs are never opened.
 
+## Interpret a real excerpt
+
+The same verb reads committed excerpts of Week-0 captures: a few public-domain records copied byte for byte, each pinned in its fixture's `snapshots.json`. Pass the pinned snapshot id with the parser `ep724.portal` (STB portal, railroad layout, SRC-US-042 schema 1.0), `ep724.portal.chicago` (schema 2.0) or `agtransport.SRC-US-043` through `agtransport.SRC-US-051`. The envelope reports `synthetic: false` and `admitted: false`: the rows are real, and reading them admits nothing.
+
 ## Register an adapter
 
 1. Define the `SchemaContract`, typed `CanonicalRow`, key, flags and rounding law outside adapter features. Include every field that affects meaning in the row hash. For example, `FreightRow` records rounding on mass and preserves a suspect time without altering the charge.

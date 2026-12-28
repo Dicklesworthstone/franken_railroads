@@ -3,10 +3,15 @@
 //! See the crate README for the fixture layout and verification commands.
 #![forbid(unsafe_code)]
 
+pub mod agtransport;
+pub mod csv;
 pub mod ep724;
+#[cfg(feature = "fixture-adapter")]
+pub mod excerpts;
 #[cfg(feature = "fixture-adapter")]
 pub mod fixture;
 pub mod golden;
+pub mod portal;
 pub mod query;
 mod registry;
 pub mod schema;

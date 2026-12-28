@@ -1,0 +1,13 @@
+{
+  "origin": "week0 excerpt us051-f883-g4tq-data 0afeb9273c67e111803712ccb5ba7b2a87d2d2fc6f58e265ad8ff5007231424a",
+  "source": "SRC-US-051",
+  "schema": "1.0",
+  "retrieved_at_ms": 1796016106723,
+  "rows_updated_at_ms": 1793899153000,
+  "from": "2001-01-01",
+  "to": "2001-03-31",
+  "input": {
+    "snapshot": "bad47f3b25b70c0c39df3caa4ba6845206aae7b0c9100b18427f1f7527893554",
+    "blob": "412234db78b6af811495b8346c6d58eff411b11d66b88ad33b9e224679ad5d5d"
+  }
+}

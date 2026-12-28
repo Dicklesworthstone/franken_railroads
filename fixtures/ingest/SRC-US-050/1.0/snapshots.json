@@ -1,0 +1,13 @@
+{
+  "origin": "week0 excerpt us050-cvu8-kpyk-data 50b44bb529b659963a43d845fc52732574189fbe02c07d333d6b586ef45634a5",
+  "source": "SRC-US-050",
+  "schema": "1.0",
+  "retrieved_at_ms": 1796015760291,
+  "rows_updated_at_ms": 1795626111000,
+  "from": "1997-05-03",
+  "to": "2006-03-02",
+  "input": {
+    "snapshot": "0ded023b1d54977c868b8fa89045bc99d73448dcb1471d29b055a326fad3d229",
+    "blob": "2de9b8c534ec650a9a90618f810481cdb75c64690b6634f16151cdbd1164d1a0"
+  }
+}

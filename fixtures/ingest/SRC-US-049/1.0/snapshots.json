@@ -1,0 +1,13 @@
+{
+  "origin": "week0 excerpt us049-tb7q-kn5i-data 0b43a904a257bc26f6e3fe355a1db49acf8d2360e4d3bf0570f79df1cf713cc3",
+  "source": "SRC-US-049",
+  "schema": "1.0",
+  "retrieved_at_ms": 1796015733171,
+  "rows_updated_at_ms": 1795098243000,
+  "from": "2017-03-19",
+  "to": "2026-10-31",
+  "input": {
+    "snapshot": "6e304cc1178dfcc86c14caf1c4fe56f1ffc7df17095bada501f683202b5be94d",
+    "blob": "f1b61744637708a1b145108006b3b412c1e29b420f76ca6dd50838c3b433b1da"
+  }
+}

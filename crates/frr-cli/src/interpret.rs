@@ -1,6 +1,8 @@
-//! Local, read-only interpretation of registered synthetic fixtures. No
-//! request is submitted, no journal key allocated and no admission minted.
-use frr_ingest::fixture::Fixtures;
+//! Local, read-only interpretation of registered fixtures: the synthetic
+//! freight table and the committed excerpts of Week-0 captures (AgTransport
+//! and STB portal records, public domain). No request is submitted, no
+//! journal key allocated and no admission minted.
+use frr_ingest::{excerpts::Excerpts, fixture::Fixtures};
 use frr_verbs::grammar::{Input, Readiness};
 use serde_json::json;
 
@@ -24,12 +26,17 @@ pub(crate) fn local(input: &Input<'_>) -> Option<Emit> {
     {
         return None;
     }
-    let result = Fixtures::load().and_then(|mut fixtures| fixtures.interpret(snapshot, parser));
+    let synthetic = !frr_ingest::excerpts::handles(parser);
+    let result = if synthetic {
+        Fixtures::load().and_then(|mut fixtures| fixtures.interpret(snapshot, parser))
+    } else {
+        Excerpts::load().and_then(|mut excerpts| excerpts.interpret(snapshot, parser))
+    };
     let mut output = match result {
         Ok(record) => Emit::ok(
             "frr.src.interpret",
             json!({
-                "verb":entry.verb.name.0, "synthetic":true, "admitted":false,
+                "verb":entry.verb.name.0, "synthetic":synthetic, "admitted":false,
                 "interpretation_id":record.id().0,
                 "interpretation":{
                     "snapshot":record.snapshot, "parser":record.parser.0,

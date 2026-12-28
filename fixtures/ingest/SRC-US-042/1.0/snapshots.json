@@ -1,0 +1,13 @@
+{
+  "origin": "week0 excerpt us042-ods-ep724-public-data eeaa15e091033f043ca6a0c587713139c0652d510397f33abde6f1ba8dd6cce7",
+  "source": "SRC-US-042",
+  "schema": "1.0",
+  "retrieved_at_ms": 1796017250489,
+  "last_modified": "data_processed=2026-11-20T01:12:54+00:00",
+  "from": "2017-05-06",
+  "to": "2026-10-30",
+  "input": {
+    "snapshot": "7e494e3c2fc19bccc51314ff33d36f707fa4754048a168e398a82d1b17a3f858",
+    "blob": "0bb52b8a09454d2dd03a1d47621c4ae153d419b2c93556f99eb09fcf9ccaef1b"
+  }
+}

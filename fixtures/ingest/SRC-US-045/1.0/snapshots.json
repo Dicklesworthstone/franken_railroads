@@ -1,0 +1,13 @@
+{
+  "origin": "week0 excerpt us045-iacs-9uck-data 3f2431e6036ad97e5a0ff92636ed5abf480676650592a60efe6ed4878e96cdf5",
+  "source": "SRC-US-045",
+  "schema": "1.0",
+  "retrieved_at_ms": 1796015660181,
+  "rows_updated_at_ms": 1795098055000,
+  "from": "2017-03-25",
+  "to": "2026-10-30",
+  "input": {
+    "snapshot": "15cc4fd0b0961252af9b86fd399b339c44da3ce2140f3ef22ac3ea60d9c521ba",
+    "blob": "1b35496c1fd5d43cf6e13ba27ae3b9edcf32ce8ec4d715a1c4323ba53c09ee9b"
+  }
+}
