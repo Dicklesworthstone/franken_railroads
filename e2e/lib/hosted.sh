@@ -15,6 +15,37 @@ hosted_unfiled() {
   ' docs/delivery/_index.jsonl >/dev/null
 }
 
+# Only a completely absent OPEN-GEN-4 decision may run the separate
+# rehearsal. A pin, partial filing, dangling symlink or index row counts.
+hosted_mini_unfiled() {
+  local path
+  [[ -z "${FRR_MINI_MANIFEST_DIGEST:-}" ]] || return 1
+  for path in scenarios/shortline-1/mini-v1.json docs/delivery/events/*-open-gen-4-resolved.md \
+      docs/delivery/receipts/BD-0273/*-mini-freeze.json; do
+    [[ ! -e "$path" && ! -L "$path" ]] || return 1
+  done
+  jq -es 'length > 0 and all(.[]; (.path | type == "string") and
+      (.path | (endswith("-open-gen-4-resolved.md") or
+       (startswith("docs/delivery/receipts/BD-0273/") and endswith("-mini-freeze.json"))) | not))' \
+    docs/delivery/_index.jsonl >/dev/null
+}
+
+hosted_mini_pending() {
+  local dir="target/e2e/gen_mini_freeze/$2" sha
+  [[ "$1" == 2 ]] && hosted_mini_unfiled || return 1
+  sha="$(sha256sum < "$dir/registration.json")" || return 1
+  jq -e '. == {"status":"unregistered"}' "$dir/registration.json" &&
+  jq -e --arg id "$2" --arg digest "sha256:${sha%% *}" '
+    .exit_code == 2 and .verdict.verdict == "Valid" and .verdict.met == false and
+    (.records[-1] | .tag == "summary" and .script == "gen_mini_freeze" and
+      .bead == "BD-0273" and .run_id == $id and .plant == null and .denominator == 5 and
+      .first_failing == "registration" and .passed == 0 and .failed == 1 and
+      .faults == 0 and .skipped == 0 and .unexecuted == 4) and
+    any(.records[]; .step == "registration" and .tag == "artifact_step" and
+      .verdict == "fail" and .child_exit == 2 and .digest == $digest)
+  ' "$dir/validate_log.json"
+}
+
 hosted_local_input() {
   local spike="${BUILD_SSD:-}/frr-spike-frankensim-v2"
   case "$1" in
@@ -384,6 +415,16 @@ hosted_expected_failure() {
         .golden_count == 12 and .computed_count == 12 and .digest_match == false and
         .computed == ($expected[0] | .link = ("0" * 64)) and .computed != $expected[0]
       ' "$dir/step5_golden_digests.json" ;;
+    gen_mini_freeze:unversioned_edit)
+      local sha
+      sha="$(sha256sum < "$dir/edit.json")" || return 1
+      [[ "$step" == edit ]] &&
+      jq -e '. == {"status":"accepted"}' "$dir/edit.json" &&
+      jq -e --arg digest "sha256:${sha%% *}" '
+        (.records[-1] | .bead == "BD-0273" and .denominator == 5 and .passed == 3 and .unexecuted == 1) and
+        any(.records[]; .step == "edit" and .tag == "artifact_step" and
+          .verdict == "fail" and .child_exit == 0 and .digest == $digest)
+      ' "$dir/validate_log.json" ;;
     gen_shortline_worlds:tampered_card_loads)
       hosted_shortline_artifact "$dir" tampered_card tamper.json 4 0 &&
       jq -e '.synthetic and .checked == 3 and .refused == false and

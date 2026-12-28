@@ -27,6 +27,7 @@ env:
   # info are most of that; line tables keep panic locations readable.
   CARGO_INCREMENTAL: "0"
   CARGO_PROFILE_DEV_DEBUG: line-tables-only
+  FRR_MINI_MANIFEST_DIGEST: ${{ vars.FRR_MINI_MANIFEST_DIGEST }}
 
 jobs:
   e2e-x86_64-linux:
@@ -247,6 +248,39 @@ jobs:
                 jq -es 'last | .passed == 5 and .failed == 0 and .unexecuted == 1' "$log" ;;
             esac
           done
+      - name: Exercise mini registration before the evaluator files its decision
+        shell: bash
+        run: |
+          set -euo pipefail
+          export XTASK_BIN="$CARGO_TARGET_DIR/debug/xtask"
+          export FRR_HARNESS_BIN="$CARGO_TARGET_DIR/debug/frr-harness"
+          source e2e/lib/hosted.sh
+          if ! hosted_mini_unfiled; then
+            echo "The script suite will check the supplied Shortline mini decision"
+            exit 0
+          fi
+          # A synthetic, disposable discovery panel. Keep the public checkout
+          # unregistered. It is checked separately in the script suite.
+          fixture="$(mktemp -d "$RUNNER_TEMP/mini-rehearsal.XXXXXXXX")"
+          mkdir -p "$fixture/fixtures/shortline"
+          cp fixtures/shortline/mini-micro-v1* "$fixture/fixtures/shortline/"
+          python3 -IB -c 'import hashlib,json,os
+          digest=lambda name: hashlib.sha256(("test-only-"+name).encode()).hexdigest()
+          request={k:digest(k) for k in ("campaign","selection_family","evaluator")}
+          print(json.dumps(dict(request=dict(request,index=1,rotation=7),
+              commit=os.environ["GITHUB_SHA"],reviewer="CIRehearsal")))' > "$fixture/request.json"
+          python3 -IB -c 'import os; os.write(1, os.urandom(64))' |
+            "$CARGO_TARGET_DIR/debug/xtask" family-freeze --root "$fixture" --register "$fixture/request.json" > "$fixture/public.json"
+          FRR_MINI_MANIFEST_DIGEST="$(jq -er '.manifest_digest' "$fixture/public.json")"
+          export FRR_MINI_MANIFEST_DIGEST
+          E2E_RUN_ID=rehearsal bash e2e/gen_mini_freeze.sh --rehearsal "$fixture"
+          jq -e '.verdict.verdict == "Valid" and (.records[-1] | .denominator == 5 and .passed == 5)' \
+            target/e2e/gen_mini_freeze/rehearsal/validate_log.json
+          rc=0
+          E2E_RUN_ID=plant-unversioned_edit E2E_PLANT=unversioned_edit \
+            bash e2e/gen_mini_freeze.sh --rehearsal "$fixture" || rc=$?
+          hosted_expected_failure gen_mini_freeze unversioned_edit edit "$rc"
+          echo 'BD-0273 passed its isolated controls. OPEN-GEN-4 still awaits the evaluator.' >> "$GITHUB_STEP_SUMMARY"
       - name: Check the stored decisions against native measurements
         shell: bash
         run: |
@@ -419,7 +453,10 @@ jobs:
                 if [[ "$rc" == 0 ]]; then rc=3; fi
               fi
             fi
-            if [[ "$name" == m0_gate_epi_7 ]] && hosted_epi7_pending "$rc" "$run_id"; then
+            if [[ "$name" == gen_mini_freeze ]] && hosted_mini_pending "$rc" "$run_id"; then
+              report_result "$rc" "$secs" "0/5 passed, OPEN-GEN-4 registration absent"
+              continue
+            elif [[ "$name" == m0_gate_epi_7 ]] && hosted_epi7_pending "$rc" "$run_id"; then
               report_result "$rc" "$secs" "4/6 passed, GATE-EPI-7 archive unavailable and review unfiled"
               continue
             elif [[ "$name" == m0_fa_money_core_admission ]] && hosted_unfiled GATE-SUITE-1 fa-money-core; then
@@ -478,6 +515,7 @@ jobs:
           touch "$RUNNER_TEMP/e2e-logs/passed.txt"
           while read -r name; do
             case "$name" in
+              gen_mini_freeze) plants="unversioned_edit:edit" ;;
               gen_shortline_worlds) plants="tampered_card_loads:tampered_card omit_card_citation:card_citations requires_snapshot:clean_rebuild" ;;
               gen_clean_checkout) plants="requires_snapshot:build_mini pass_ingest:plant_ingest_import pass_net:plant_net_import unrefused_claim:public_claim_refused" ;;
               gen_isolation_generated) plants="leak_passes:report_leak wrong_refusal:cross_firm_delivery unequal_twin_bytes:twin_bytes" ;;

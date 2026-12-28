@@ -16,6 +16,51 @@ for name in week0_archive_verify week0_service_periods m0_tracker_modes m0_frank
   [[ -n "$(hosted_local_input "$name")" ]] || { echo "missing prerequisite ignored for $name" >&2; exit 1; }
 done
 [[ -z "$(hosted_local_input gen_shortline_worlds)" ]]
+unset FRR_MINI_MANIFEST_DIGEST
+hosted_mini_unfiled
+if FRR_MINI_MANIFEST_DIGEST=published hosted_mini_unfiled; then exit 1; fi
+(
+  set -euo pipefail
+  mkdir -p mini/docs/delivery/events mini/docs/delivery/receipts/BD-0273
+  cp "$index" mini/docs/delivery/
+  cd mini
+  hosted_mini_unfiled
+  base=target/e2e/gen_mini_freeze
+  for mode in missing changed; do
+    if [[ "$mode" == missing ]]; then
+      id=control mini_step=registration child=2 passed=0 mini_plant=null result=unregistered
+    else
+      id=plant-unversioned_edit mini_step=edit child=0 passed=3 mini_plant='"unversioned_edit"' result=accepted
+    fi
+    dir="$base/$id"
+    mkdir -p "$dir"
+    jq -n --arg status "$result" '{status:$status}' > "$dir/$mini_step.json"
+    sha="$(sha256sum < "$dir/$mini_step.json")"
+    jq -n --arg id "$id" --arg step "$mini_step" --argjson child "$child" --argjson passed "$passed" \
+        --argjson plant "$mini_plant" --arg digest "sha256:${sha%% *}" '
+      {exit_code:2,verdict:{verdict:"Valid",met:false},plan_plant:$plant,records:[
+        {tag:"artifact_step",step:$step,verdict:"fail",child_exit:$child,digest:$digest},
+        {tag:"summary",script:"gen_mini_freeze",bead:"BD-0273",plant:$plant,run_id:$id,
+         first_failing:$step,denominator:5,passed:$passed,failed:1,faults:0,skipped:0,unexecuted:(4-$passed)}]}
+    ' > "$dir/validate_log.json"
+    if [[ "$mode" == missing ]]; then
+      hosted_mini_pending 2 "$id"
+      if hosted_mini_pending 3 "$id"; then exit 1; fi
+      printf '\n' >> "$dir/$mini_step.json"
+      if hosted_mini_pending 2 "$id"; then exit 1; fi
+    else
+      hosted_expected_failure gen_mini_freeze unversioned_edit edit 2
+      printf '\n' >> "$dir/$mini_step.json"
+      if hosted_expected_failure gen_mini_freeze unversioned_edit edit 2; then exit 1; fi
+    fi
+  done
+  printf '%s\n' '{"path":"docs/delivery/events/2026-12-28-open-gen-4-resolved.md"}' >> "$index"
+  if hosted_mini_unfiled; then exit 1; fi
+  printf '%s\n' '{"path":"docs/delivery/gates/other/entry.md"}' > "$index"
+  touch docs/delivery/receipts/BD-0273/2026-12-28-mini-freeze.json
+  if hosted_mini_unfiled; then exit 1; fi
+)
+echo "Mini registration controls reject missing pins, partial filings and digest substitutions."
 [[ -z "$(hosted_local_input m0_fa_money_core_admission)" ]]
 # Only these four scripts need the ignored page. A supplied path must
 # be used even if broken, and a new web script runs by default.
