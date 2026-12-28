@@ -147,11 +147,11 @@ jobs:
           printf 'FRR_RT2_BIN=%s\n' "$rt2" >> "$GITHUB_ENV"
           # Pin each driver before a subsequent feature build can replace it.
           # Cargo's output identifies the selected target even with stale hashes in deps/.
-          gen_driver() {
-            local var="$1" kind="$2" name="$3" exe
-            local dest="$RUNNER_TEMP/$1"
-            shift 3
-            rch exec -- cargo "$@" --locked -p frr-gen "--$kind" "$name" \
+          pin_driver() {
+            local package="$1" var="$2" kind="$3" name="$4" exe
+            local dest="$RUNNER_TEMP/$var"
+            shift 4
+            rch exec -- cargo "$@" --locked -p "$package" "--$kind" "$name" \
               --message-format=json-render-diagnostics > "$dest.jsonl"
             exe="$(jq -Rrs --arg kind "$kind" --arg name "$name" '
               [split("\n")[] | fromjson? | select(.reason == "compiler-artifact" and
@@ -164,10 +164,11 @@ jobs:
             cmp "$exe" "$dest"
             printf '%s=%s\n' "$var" "$dest" >> "$GITHUB_ENV"
           }
-          gen_driver FRR_TAMPERED_CARDS_BIN test physical_cards test --no-run --features mut-card-digest-skip
-          gen_driver FRR_SHORTLINE_CARDS_BIN test physical_cards test --no-run
-          gen_driver FRR_ISOLATION_LEAK_BIN example e2e_isolation build --features mut-answer-key-leak
-          gen_driver FRR_ISOLATION_BIN example e2e_isolation build
+          pin_driver frr-gen FRR_TAMPERED_CARDS_BIN test physical_cards test --no-run --features mut-card-digest-skip
+          pin_driver frr-gen FRR_SHORTLINE_CARDS_BIN test physical_cards test --no-run
+          pin_driver frr-gen FRR_ISOLATION_LEAK_BIN example e2e_isolation build --features mut-answer-key-leak
+          pin_driver frr-gen FRR_ISOLATION_BIN example e2e_isolation build
+          pin_driver xtask FRR_YARD_TEST_BIN test yard_battery test --no-run
       - name: Check hosted input handling and build without external adapters
         shell: bash
         run: |
@@ -176,6 +177,7 @@ jobs:
           python3 -IB e2e/lib/test_gate_epi_7.py
           python3 -IB planning/beads/test_tracker_modes.py ShortlineClosure -v
           python3 -IB -m unittest discover -s e2e/lib -p 'test_gen_shortline_worlds.py'
+          python3 -IB -m unittest discover -s e2e/lib -p 'test_yard_battery.py'
           clean="$(python3 -IB e2e/lib/gen_clean_checkout.py export)"
           test -d "$clean"
           cd "$clean"
@@ -321,7 +323,7 @@ jobs:
       # mut-tier-toy-grade-sign frr-harness. The binaries the scripts call are
       # copied aside first, put back afterwards, and must match their
       # pre-mutation bytes.
-      - name: Produce the mutation report the DR and tier scripts read
+      - name: Produce the mutation report the DR, tier and yard scripts read
         shell: bash
         run: |
           set +e
@@ -334,6 +336,7 @@ jobs:
             --only mut-dr-13-midpoint --only mut-dr-14-units \
             --only mut-dr-p12-clamp --only mut-dr-p12-smear-as-utc \
             --only mut-tier-toy-grade-sign \
+            --only mut-all-at-cut-end --only mut-backdated-trace-only \
             --report target/mutants/report.json
           echo "[e2e-ci] mutants exit=$? report=$(test -s target/mutants/report.json && echo present || echo missing)"
           echo "[e2e-ci] binaries the mutation run replaced:"
@@ -489,6 +492,7 @@ jobs:
               m1_kernel_closure) plants="rule_disabled:planted-tree-1" ;;
               m1_gate_suite_3) plants="no_host:backlog-bench merged_kinds:record-backlog" ;;
               m1_ballast_battery) plants="lost_obligation:restart-battery surviving_mutant:mutation-pass skip:t-kern-17-dry-run" ;;
+              m1_yard_battery) plants="drop_replication:ta4-endpoint-filter one_fewer_receiving:queue-references" ;;
               *) plants="$(awk '/case "\$\{E2E_PLANT:-\}" in/{f=1} f && /""\|/{ if (match($0, /""\|[^)]*\)/)) { s=substr($0, RSTART+3, RLENGTH-4); gsub(/\|/, " ", s); print s }; exit }' "e2e/$name.sh")" ;;
             esac
             for entry in $plants; do

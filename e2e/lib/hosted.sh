@@ -453,6 +453,18 @@ hosted_expected_failure() {
         any(.report.mutants[]; .id == "mut-rt3-early-ack" and .activation > 0 and
             .verdict == "Survived")' "$dir/mutations.json" ;;
     m1_ballast_battery:skip) [[ ! -e "$dir/dry/receipt.json" ]] ;;
+    m1_yard_battery:drop_replication)
+      jq -e '.passed == false and .test_exit == 101 and .missing_enrolment == true and
+        .failed == ["queues::ta4_endpoint_filter_plant_refused"] and
+        .trials.endpoint.matched_growth > 0 and .trials.endpoint.yard.n == 256' "$dir/$step.json" ;;
+    m1_yard_battery:one_fewer_receiving)
+      jq -e '.passed == false and .test_exit == 101 and
+        .failed == ["queues::po_yard_5_equal_server_control"] and
+        .trials.control.equivalent == false and
+        .trials.control.yard == .trials["missing-receiving"].yard and
+        .trials.control.reference == .trials.mm8.reference and
+        .trials.control.seconds_interval[0] > 120 and
+        .trials.control.probability_interval[0] > 0.02' "$dir/$step.json" ;;
     m0_fa_money_core_admission:envelope_mismatch)
       jq -e '.ok == false and (.supported_size | contains("..40"))' "$dir/envelope.json" ;;
     *) return 1 ;;
