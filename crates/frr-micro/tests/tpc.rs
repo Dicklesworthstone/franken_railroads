@@ -70,6 +70,52 @@ fn ta7_grade_sign_mutant_caught() {
     });
     eprintln!("same 3 km traversal in ms, up={up} level={flat} down={down}");
     assert!(up > flat && flat > down);
+
+    let descent = timing_test(-10000);
+    let mut m = model(&c, &descent);
+    let mut holding = 0;
+    let run = m
+        .run_observed(f.train(), |o| {
+            assert!(o.speed_m_s <= o.limit_m_s, "crossed the cap: {o:?}");
+            if o.dynamic_n > 0.0 && o.pneumatic_n > 0.0 {
+                assert_eq!(o.speed_m_s.to_bits(), (105_f64 / 3.6).to_bits());
+                holding += 1;
+            }
+        })
+        .unwrap();
+    assert!(holding > 1 && run.dynamic_j > 0.0 && run.pneumatic_j > 0.0);
+    assert_eq!(run.exit_speed_m_s.to_bits(), (105_f64 / 3.6).to_bits());
+    m.control.curve.as_mut().unwrap().pneumatic_mm_s2 = 0;
+    assert_eq!(m.run(f.train()), Err(Error::BrakeCapacity));
+    assert_eq!(
+        m.run_and_rate(f.train(), family(&[f.train()]).id, M1),
+        Err(Error::BrakeCapacity)
+    );
+    eprintln!("{holding} downhill steps held exactly 105 km/h, dynamic-only braking refused");
+}
+
+#[test]
+fn one_traversal_matches_separate_travel_and_service_rows() {
+    let c = cards();
+    let track = timing_test(0);
+    let m = model(&c, &track);
+    let f = Fleet::loaded(20, 120000);
+    let cases = [f.train()];
+    let family = family(&cases);
+    let expected = m.run(f.train()).unwrap();
+    for speed in [M1.sustain_mm_s, 30_000] {
+        let minimum = ServiceMinimum {
+            sustain_mm_s: speed,
+            ..M1
+        };
+        let (run, rating) = m.run_and_rate(f.train(), family.id, minimum).unwrap();
+        assert_eq!(run, expected);
+        assert_eq!(rating, m.rate(family, minimum).unwrap());
+        eprintln!(
+            "service {speed} mm/s, same travel report and rating {:?}",
+            rating.row
+        );
+    }
 }
 
 #[test]

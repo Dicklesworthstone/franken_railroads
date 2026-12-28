@@ -265,7 +265,14 @@ impl Load<'_> {
         if beyond(m) {
             let t = root(m.dt, |t| beyond(at(t)));
             m = at(t);
-            arrived = false;
+            // The upper bisection endpoint is the first instant *past*
+            // the constraint. Land on the event itself. Carrying even one
+            // excess ulp into cruise invents a brake application over the
+            // last fraction of a millimetre of an otherwise level cap.
+            arrived = m.dx >= remaining;
+            m.dx = m.dx.min(remaining);
+            let envelope = (target * target + 2.0 * slope * (remaining - m.dx)).sqrt();
+            m.speed = span.limit.min(envelope);
         }
         Ok(Step {
             motion: m,

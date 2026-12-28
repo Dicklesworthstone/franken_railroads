@@ -1,7 +1,7 @@
 //! Service feasibility over a declared, finite loading family. The
 //! simulator can traverse a ruling grade well below the service speed.
 
-use super::{Error, GradeEnvelope, Tpc, Train};
+use super::{Error, GradeEnvelope, Report, Tpc, Train};
 use crate::table::{TableKey, TonnageRatingRow};
 use frr_core::Blake3;
 
@@ -49,6 +49,34 @@ impl Tpc<'_> {
         family: LoadingFamily<'_>,
         minimum: ServiceMinimum,
     ) -> Result<Tonnage, Error> {
+        self.rate_observed(family, minimum, drop)
+    }
+
+    /// Compile both rows for one declared load in a single traversal.
+    /// A failed run cannot supply a travel row, even when the family
+    /// could be rated as inadmissible. A successful run must still pass
+    /// the separate start and sustained-effort checks for admission.
+    pub fn run_and_rate(
+        &self,
+        train: Train<'_>,
+        family_id: Blake3,
+        minimum: ServiceMinimum,
+    ) -> Result<(Report, Tonnage), Error> {
+        let family = LoadingFamily {
+            id: family_id,
+            cases: &[train],
+        };
+        let mut run = None;
+        let rating = self.rate_observed(family, minimum, |r| run = Some(r))?;
+        Ok((run.ok_or(Error::LoadingFamily)??, rating))
+    }
+
+    fn rate_observed(
+        &self,
+        family: LoadingFamily<'_>,
+        minimum: ServiceMinimum,
+        mut observe: impl FnMut(Result<Report, Error>),
+    ) -> Result<Tonnage, Error> {
         let key = self.resolved_key()?;
         if minimum.sustain_mm_s == 0 {
             return Err(Error::Control);
@@ -71,11 +99,13 @@ impl Tpc<'_> {
         let service = f64::from(minimum.sustain_mm_s) / 1000.0;
         for &case in &cases {
             let load = self.load(case)?;
-            let travel = match self.run(case) {
+            let run = self.run(case);
+            let travel = match run {
                 Ok(_) => true,
                 Err(Error::Stalled | Error::BrakeCapacity) => false,
                 Err(e) => return Err(e),
             };
+            observe(run);
             let mut meets = travel && service <= self.cards.speed_limit();
             let (entry, target) = self.track.head_range();
             for head in self.track.events(case.consist) {
