@@ -15,11 +15,14 @@
 //! `Realized<T>` has no conversion into a claim, so a synthetic claim is the
 //! only way a realization could reach the ledger.
 //!
-//! Receipt fields with no producer in this crate are the caller's inputs and
-//! are never invented here: the resolved evidence cut (§6.3), the
-//! admitted-input manifest (BD-0032.2), the carrier inputs' taint and the
-//! staleness report. `attestations` and `linkage` are empty because this slice
-//! reads no attestation and links no point objects (A5).
+//! The receipt's `admitted_inputs` and `coherence` come from the release-set
+//! manifest through [`AdmittedInputs`]; a carrier whose lines or nodes snapshot
+//! is not the admitted member's is refused (test 15). Receipt fields with no
+//! producer in this crate are the caller's inputs and
+//! are never invented here: the resolved evidence cut (§6.3), the carrier
+//! inputs' taint and the staleness report. `attestations` and `linkage` are
+//! empty because this slice reads no attestation and links no point objects
+//! (A5).
 //!
 //! The plan's `Projector::project` returns §31's `Refusal` envelope. That
 //! envelope names a binding rule and a tick interval the projector does not
@@ -30,13 +33,14 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use frr_core::{ContentHash, key::Sha256, lane::Taint, quantity::Mm, refusal::RefusalCode};
 use frr_net_schema::{
-    CoherenceReceiptRef, ConservationReport, Counts, Determinism, EvidenceClass, EvidenceColour,
-    EvidenceCutId, Graph, InputManifestRef, Ledger, Level, LinkId, LinkShape, NetClaim,
-    NetSelection, ProjectionReceipt, ProjectionRequest, Region, ReleaseId, SchemaError, Staleness,
-    Subject, TopologyLineage, ViewMode,
+    ConservationReport, Counts, Determinism, EvidenceClass, EvidenceColour, EvidenceCutId, Graph,
+    Ledger, Level, LinkId, LinkShape, NetClaim, NetSelection, ProjectionReceipt, ProjectionRequest,
+    Region, ReleaseId, SchemaError, Staleness, Subject, TopologyLineage, ViewMode,
 };
+use frr_src::admission::MemberRole;
 
 use crate::{
+    admitted::AdmittedInputs,
     carrier::{self, Carrier, Census, SourceArc},
     ceiling::{CeilingRefusal, within_ceiling},
     geodesy::LengthCheck,
@@ -51,6 +55,9 @@ pub enum ProjectFault {
     Unsupported(&'static str),
     /// A selected arc has no geodesic length (step 6).
     MissingLength(u32),
+    /// The manifest does not admit the carrier's input for this role: the
+    /// member is absent, or its admission binds another snapshot.
+    Unadmitted(MemberRole),
     /// The read set's lane exceeds the request's ceiling.
     Ceiling(CeilingRefusal),
     /// The ledger refused the request's information cut.
@@ -93,9 +100,8 @@ pub struct CarrierProjector<'a> {
     pub geodesic: &'a BTreeMap<u32, Mm>,
     pub lines: &'a ReleaseId,
     pub nodes: &'a ReleaseId,
-    pub coherence: CoherenceReceiptRef,
-    /// The BD-0032.2 manifest the carrier's admissions came from.
-    pub admitted: InputManifestRef,
+    /// The BD-0032.2 manifest's members, resolved against their admissions.
+    pub admitted: &'a AdmittedInputs,
     /// The §6.3 cut the caller resolved for the request before any read.
     pub cut: EvidenceCutId,
     /// The carrier inputs' own taint.
@@ -127,6 +133,15 @@ impl Projector for CarrierProjector<'_> {
         }
         if !matches!(req.selection, NetSelection::AsKnown) {
             return Err(ProjectFault::Unsupported("selection"));
+        }
+        for (role, release) in [
+            (MemberRole::NarnLines, self.lines),
+            (MemberRole::NarnNodes, self.nodes),
+        ] {
+            let member = self.admitted.members.get(&role);
+            if member.and_then(|m| m.snapshot) != Some(release.snapshot) {
+                return Err(ProjectFault::Unadmitted(role));
+            }
         }
         let countries = countries(&req.region)?;
         let arcs: Vec<SourceArc> = self
@@ -227,7 +242,7 @@ impl Projector for CarrierProjector<'_> {
                 .filter_map(|c| c.provenance.transformation())
                 .collect(),
             evidence_cut: self.cut,
-            admitted_inputs: self.admitted,
+            admitted_inputs: self.admitted.digest(),
             attestations: Vec::new(),
             merkle_root: Sha256(*ContentHash::hash(&merkle).as_bytes()),
             taint,
@@ -248,7 +263,7 @@ impl Projector for CarrierProjector<'_> {
             det: Determinism::D0,
             linkage: Vec::new(),
             topology_lineage: TopologyLineage::RealAdjacency { snapshots },
-            coherence: self.coherence,
+            coherence: self.admitted.coherence,
         };
         Ok((graph, receipt))
     }

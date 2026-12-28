@@ -6,6 +6,7 @@
 
 use core::any::TypeId;
 
+pub mod admitted;
 pub mod carrier;
 pub mod ceiling;
 pub mod geodesy;

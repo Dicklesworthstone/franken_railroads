@@ -18,9 +18,7 @@ frr-core.workspace = true
 # NARN rows and the release set's coherence receipt (BD-0032.2) feed the carrier build.
 frr-ingest.workspace = true
 frr-net-schema.workspace = true
-
-[dev-dependencies]
-# Admission ids for the coherence receipts the tests file.
+# The projector resolves the release-set manifest's members against their admissions.
 frr-src.workspace = true
 
 [features]

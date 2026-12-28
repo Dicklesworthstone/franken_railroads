@@ -1,9 +1,11 @@
 //! BD-0036 scope 4, first slice: the macro record projection over a small
-//! hand-built carrier, and test 12 (`realized_filtered_from_record`).
+//! hand-built carrier, test 12 (`realized_filtered_from_record`) and test 15
+//! (`admitted_inputs_match_manifest`).
 //!
 //! The carrier: US arcs 1 (10–11), 2 (11–12) and 3 (11–13), and CA arc 4
 //! (12–20). Node 12 is an international boundary, so it stays an anchor and
-//! the four arcs give four links.
+//! the four arcs give four links. Its lines and nodes snapshots are admitted
+//! by a release-set manifest with those two members.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -21,17 +23,89 @@ use frr_core::{
     time::{AvailabilityWitnessRef, CivilDate, UtcMillis, witness::RecordStamp},
 };
 use frr_net::{
+    admitted::{AdmittedFault, AdmittedInputs},
     carrier::{self, Carrier, SourceArc, SourceNode},
     ledger::{LedgerStore, ReadFault},
     project::{CarrierProjector, ProjectFault, Projector},
     schema::{
         Admissibility, AnchorId, AttrKey, AttrSet, CoherenceReceiptRef, Determinism, FirstKnown,
-        InputManifestRef, Ledger, Level, NetClaim, NetClaimSpec, NetSelection, NetTime, NetValue,
-        ProjectionReceipt, ProjectionRequest, Region, ReleaseId, Staleness, Subject,
-        TopologyLineage, ValidBasis, ValidSpan, ViewMode,
+        Ledger, Level, NetClaim, NetClaimSpec, NetSelection, NetTime, NetValue, ProjectionReceipt,
+        ProjectionRequest, Region, ReleaseId, Staleness, Subject, TopologyLineage, ValidBasis,
+        ValidSpan, ViewMode,
     },
     valid_time::Evidence,
 };
+use frr_src::admission::{AdmissionId, AdmissionReceipt, MemberRole};
+
+/// Real admissions of a member snapshot, as BD-0025.5's tests build them,
+/// and a release-set manifest over them.
+mod admit {
+    use std::collections::{BTreeMap, BTreeSet};
+
+    use frr_core::digest::{ContentHash, Digest};
+    use frr_core::ids::AnchorRef;
+    use frr_core::key::SnapshotId;
+    use frr_core::time::UtcMillis;
+    use frr_core::time::witness::RecordStamp;
+    use frr_src::admission::*;
+    use frr_src::check::*;
+    use frr_src::custody::InterpretationId;
+
+    fn h(label: &str) -> ContentHash {
+        Digest::hash(label.as_bytes())
+    }
+
+    pub fn real(label: &str, custody: SnapshotId) -> AdmissionReceipt {
+        let stat = DriftStat {
+            value: DriftValue::Count(0),
+            threshold: DriftValue::Count(1),
+            reference: None,
+        };
+        AdmissionReceipt::admit(AdmissionParts {
+            interpretation: InterpretationId(h(&format!("interp/{label}"))),
+            drift: DriftVerdict {
+                checks: DriftKind::ALL
+                    .iter()
+                    .map(|k| (*k, DriftCheck::Clear { stat: stat.clone() }))
+                    .collect(),
+                detectors: DetectorSetVersion(h("detectors")),
+                semantic_mode: SemanticMonitorMode::Heuristic {
+                    sensitivity_label: "default".into(),
+                },
+            },
+            completeness: CompletenessVerdict {
+                expected: ExtentDigest(h("extent")),
+                observed: ExtentDigest(h("extent")),
+                disposition: Completeness::Complete,
+            },
+            frozen_readers: vec![],
+            roster: ReaderRosterVersion(h("roster")),
+            read_policy: ReadPolicyRef(h("policy")),
+            anchor: RecordStamp::new_checked(
+                UtcMillis::new(1_796_464_800_000),
+                AnchorRef::from_digest(h("anchor")),
+            ),
+            origin: OriginBinding::Real { custody },
+            prev: None,
+            uses: BTreeSet::from(["default".to_owned()]),
+        })
+        .expect("all eight drift kinds")
+    }
+
+    pub fn coherence() -> CoherenceReceiptRef {
+        CoherenceReceiptRef(h("coherence"))
+    }
+
+    pub fn manifest(members: &[(MemberRole, AdmissionId)]) -> ReleaseSetManifest {
+        ReleaseSetManifest {
+            contract: ReleaseSetContractRef(h("narn-contract")),
+            members: members.iter().copied().collect::<BTreeMap<_, _>>(),
+            coherence: coherence(),
+            expected_predecessor: None,
+            expected_roster: ReaderRosterVersion(h("roster")),
+        }
+    }
+}
 
 /// 2026-01-01 00:00 UTC.
 const T0: i64 = 1_767_225_600_000;
@@ -68,6 +142,9 @@ struct World {
     arcs: Vec<SourceArc>,
     carrier: Carrier,
     geodesic: BTreeMap<u32, Mm>,
+    /// The lines and nodes admissions, in that order.
+    receipts: Vec<AdmissionReceipt>,
+    admitted: AdmittedInputs,
 }
 
 impl World {
@@ -86,13 +163,28 @@ impl World {
         };
         let carrier = carrier::build(LicenceLane::Open, &lines, &nodes, &arcs, &[border]).unwrap();
         let geodesic = arcs.iter().map(|a| (a.key, a.length)).collect();
+        let receipts = vec![
+            admit::real("narn-lines", lines.snapshot),
+            admit::real("narn-nodes", nodes.snapshot),
+        ];
+        let manifest = admit::manifest(&[
+            (MemberRole::NarnLines, receipts[0].id()),
+            (MemberRole::NarnNodes, receipts[1].id()),
+        ]);
+        let admitted = AdmittedInputs::from_manifest(&manifest, &receipts).unwrap();
         Self {
             lines,
             nodes,
             arcs,
             carrier,
             geodesic,
+            receipts,
+            admitted,
         }
+    }
+
+    fn admission(&self, role: MemberRole) -> AdmissionId {
+        self.admitted.members[&role].admission
     }
 
     fn anchor(&self, node: u32) -> AnchorId {
@@ -106,8 +198,7 @@ impl World {
             geodesic: &self.geodesic,
             lines: &self.lines,
             nodes: &self.nodes,
-            coherence: CoherenceReceiptRef(hash(b"coherence")),
-            admitted: InputManifestRef(hash(b"manifest")),
+            admitted: &self.admitted,
             cut: EvidenceCutId::from_digest(hash(b"resolved-cut")),
             carrier_taint: Taint::default(),
             staleness: Staleness {
@@ -265,8 +356,9 @@ fn macro_record_projection() {
         receipt.evidence_cut,
         EvidenceCutId::from_digest(hash(b"resolved-cut"))
     );
-    assert_eq!(receipt.admitted_inputs, InputManifestRef(hash(b"manifest")));
-    assert_eq!(receipt.coherence, CoherenceReceiptRef(hash(b"coherence")));
+    assert_eq!(receipt.admitted_inputs, world.admitted.digest());
+    // Copied from the manifest.
+    assert_eq!(receipt.coherence, CoherenceReceiptRef(admit::coherence().0));
     assert_eq!(receipt.color_floor, EvidenceColour::Estimated);
     assert_eq!(receipt.det, Determinism::D0);
     assert!(receipt.attestations.is_empty() && receipt.linkage.is_empty());
@@ -435,4 +527,80 @@ fn unsupported_requests_refuse() {
         assert_eq!(got, want, "{name}");
         assert_eq!(got.code(), None, "{name}");
     }
+}
+
+/// Test 15: the receipt's `admitted_inputs` is the manifest's members with
+/// their admissions and interpretations; a manifest with a member removed
+/// gives a different digest that names the missing member, and A1 refuses
+/// to read an input the manifest does not admit.
+#[test]
+fn admitted_inputs_match_manifest() {
+    let world = World::new();
+    let full = &world.admitted;
+    let (lines, nodes) = (MemberRole::NarnLines, MemberRole::NarnNodes);
+    assert_eq!(
+        full.members.keys().copied().collect::<Vec<_>>(),
+        vec![lines, nodes]
+    );
+    for (role, receipt, snapshot) in [
+        (lines, &world.receipts[0], world.lines.snapshot),
+        (nodes, &world.receipts[1], world.nodes.snapshot),
+    ] {
+        let member = full.members[&role];
+        eprintln!("{role:?}: {member:?}");
+        assert_eq!(member.admission, receipt.id());
+        assert_eq!(member.interpretation, receipt.interpretation());
+        assert_eq!(member.snapshot, Some(snapshot));
+    }
+    let ledger = ledger(vec![]);
+    let req = request("US", LicenceLane::Open);
+    let receipt = project(&world, &ledger, &req);
+    assert_eq!(receipt.admitted_inputs, full.digest());
+
+    let reduced = AdmittedInputs::from_manifest(
+        &admit::manifest(&[(lines, world.admission(lines))]),
+        &world.receipts,
+    )
+    .unwrap();
+    assert_ne!(reduced.digest(), full.digest());
+    assert_eq!(full.missing_from(&reduced), vec![nodes]);
+    assert_eq!(reduced.missing_from(full), Vec::<MemberRole>::new());
+    let projector = CarrierProjector {
+        admitted: &reduced,
+        ..world.projector()
+    };
+    assert_eq!(
+        projector.project(&ledger, &req).unwrap_err(),
+        ProjectFault::Unadmitted(nodes)
+    );
+
+    // The lines member admits a different snapshot than the carrier read.
+    let other = admit::real("other-lines", SnapshotId(Sha256([9; 32])));
+    let swapped = AdmittedInputs::from_manifest(
+        &admit::manifest(&[(lines, other.id()), (nodes, world.admission(nodes))]),
+        &[other.clone(), world.receipts[1].clone()],
+    )
+    .unwrap();
+    assert_eq!(full.missing_from(&swapped), vec![lines]);
+    let projector = CarrierProjector {
+        admitted: &swapped,
+        ..world.projector()
+    };
+    assert_eq!(
+        projector.project(&ledger, &req).unwrap_err(),
+        ProjectFault::Unadmitted(lines)
+    );
+
+    // A member whose admission receipt is not supplied.
+    let both = admit::manifest(&[
+        (lines, world.admission(lines)),
+        (nodes, world.admission(nodes)),
+    ]);
+    assert_eq!(
+        AdmittedInputs::from_manifest(&both, &world.receipts[..1]),
+        Err(AdmittedFault::UnknownAdmission {
+            role: nodes,
+            admission: world.admission(nodes),
+        })
+    );
 }
