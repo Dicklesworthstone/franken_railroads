@@ -186,7 +186,7 @@ impl<'ast> Visit<'ast> for FileCheck {
     }
 }
 
-fn files(w: &Workspace, id: &PackageId) -> Result<BTreeSet<PathBuf>, String> {
+pub(super) fn files(w: &Workspace, id: &PackageId) -> Result<BTreeSet<PathBuf>, String> {
     let dir = w
         .packages
         .get(id)

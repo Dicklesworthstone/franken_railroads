@@ -2485,3 +2485,10 @@ package = "frr-micro"
 test = "energy"
 kills = ["stopped_gear_50j_closes", "mutant_storage_as_dissipation_fails", "spring_release_moves_into_motion"]
 bead = "BD-0264.1"
+
+[[mutant]]
+id = "mut-q32-wrapping-mul"
+package = "frr-micro"
+test = "live"
+kills = ["q32_32_checked_mul_overflow_faults"]
+bead = "BD-0264.2"

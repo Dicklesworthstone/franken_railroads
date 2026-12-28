@@ -36,14 +36,14 @@ struct Davis {
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Tedb {
-    rail_power_w: u32,
-    continuous_force_n: u32,
-    brake_power_w: u32,
-    brake_force_n: u32,
-    brake_cutout_kmh: u32,
-    brake_full_kmh: u32,
-    max_speed_kmh: u32,
+pub(crate) struct Tedb {
+    pub(crate) rail_power_w: u32,
+    pub(crate) continuous_force_n: u32,
+    pub(crate) brake_power_w: u32,
+    pub(crate) brake_force_n: u32,
+    pub(crate) brake_cutout_kmh: u32,
+    pub(crate) brake_full_kmh: u32,
+    pub(crate) max_speed_kmh: u32,
     dry_adhesion_permille: u16,
     wet_adhesion_permille: u16,
     low_adhesion_permille: u16,
@@ -67,8 +67,8 @@ impl FuelRates {
 #[derive(Clone, Debug)]
 pub struct Cards {
     davis: Davis,
-    tedb: Tedb,
-    pub(super) fuel: FuelRates,
+    pub(crate) tedb: Tedb,
+    pub(crate) fuel: FuelRates,
     digests: [Blake3; 2],
 }
 
@@ -144,8 +144,17 @@ pub(super) struct Load<'a> {
     cards: &'a Cards,
 }
 
+/// Reduce the checked integer cards once, before either numerical backend
+/// chooses its scale. An isolated engine adds Davis drag and no traction.
+pub(crate) struct IntegerLoad {
+    pub key: TableKey,
+    pub powered: u32,
+    pub coeff: [u64; 3],
+    pub mu: u16,
+}
+
 impl<'a> Tpc<'a> {
-    pub(super) fn load(&self, train: Train<'_>) -> Result<Load<'a>, Error> {
+    pub(crate) fn integer_load(&self, train: Train<'_>) -> Result<IntegerLoad, Error> {
         let key = self.resolved_key()?;
         let c = self.control;
         if c.notch > 8
@@ -166,8 +175,8 @@ impl<'a> Tpc<'a> {
         if placed.len() != train.vehicles.len() {
             return Err(Error::Makeup);
         }
-        let mut powered = 0.0;
-        let mut coeff = [0.0; 3];
+        let mut powered = 0_u32;
+        let mut coeff = [0_u64; 3];
         for (&kind, car) in train.vehicles.iter().zip(placed) {
             let row = self.cards.vehicle(kind);
             // Partial loads retain this family's Davis coefficients, but
@@ -182,16 +191,33 @@ impl<'a> Tpc<'a> {
                 return Err(Error::Makeup);
             }
             if kind == Vehicle::Powered {
-                powered += 1.0;
+                powered = powered.checked_add(1).ok_or(Error::Makeup)?;
             }
             for (sum, value) in coeff
                 .iter_mut()
                 .zip([row.a_mn, row.b_mn_s_m, row.c_mn_s2_m2])
             {
-                *sum += f64::from(value);
+                *sum = sum.checked_add(u64::from(value)).ok_or(Error::Makeup)?;
             }
         }
-        let [a, linear, quadratic] = coeff.map(|value| value / 1000.0);
+        Ok(IntegerLoad {
+            key,
+            powered,
+            coeff,
+            mu,
+        })
+    }
+
+    pub(super) fn load(&self, train: Train<'_>) -> Result<Load<'a>, Error> {
+        let IntegerLoad {
+            key,
+            powered,
+            coeff,
+            mu,
+        } = self.integer_load(train)?;
+        let c = self.control;
+        let t = &self.cards.tedb;
+        let [a, linear, quadratic] = coeff.map(|value| value as f64 / 1000.0);
         Ok(Load {
             key,
             mass: train.consist.mass_kg() as f64,
@@ -203,7 +229,7 @@ impl<'a> Tpc<'a> {
                 * f64::from(self.cards.davis.locomotive.mass_kg)
                 * STANDARD_GRAVITY
                 / 1000.0,
-            powered,
+            powered: f64::from(powered),
             notch: usize::from(c.notch),
             cards: self.cards,
         })

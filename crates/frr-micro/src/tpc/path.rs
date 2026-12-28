@@ -86,9 +86,9 @@ fn canonical(caps: &[Restriction]) -> Result<Vec<Restriction>, Error> {
 
 #[derive(Clone, Debug)]
 pub struct Track {
-    pub(super) timing: TimingPoints,
-    pub(super) sections: Vec<Section>,
-    pub(super) line: Vec<LineGrade>,
+    pub(crate) timing: TimingPoints,
+    pub(crate) sections: Vec<Section>,
+    pub(crate) line: Vec<LineGrade>,
     caps: Vec<Restriction>,
     envelopes: Vec<GradeEnvelope>,
     restriction: RestrictionProfileId,
@@ -177,7 +177,7 @@ impl Track {
         (self.timing.entry_mm, self.timing.target_mm)
     }
 
-    pub(super) fn check_support(
+    pub(crate) fn check_support(
         &self,
         key: TableKey,
         train: &Consist,
@@ -248,6 +248,10 @@ impl Track {
     }
 
     pub(super) fn limit(&self, train: &Consist, head: u64) -> f64 {
+        f64::from(self.limit_mm_s(train, head)) / 1000.0
+    }
+
+    pub(crate) fn limit_mm_s(&self, train: &Consist, head: u64) -> u32 {
         let tail = head - train.length_mm();
         let line = self
             .sections
@@ -259,12 +263,12 @@ impl Track {
             .iter()
             .filter(|c| c.from_mm <= head && tail < c.to_mm)
             .map(|c| c.limit_mm_s);
-        f64::from(line.chain(active).min().unwrap_or(0)) / 1000.0
+        line.chain(active).min().unwrap_or(0)
     }
 
     /// A force change occurs at each vehicle centre crossing. Speed limits
     /// apply on head entry and relax only on tail exit.
-    pub(super) fn events(&self, train: &Consist) -> Vec<u64> {
+    pub(crate) fn events(&self, train: &Consist) -> Vec<u64> {
         let (a, b) = self.head_range();
         let len = train.length_mm();
         let mut events = vec![a, b];

@@ -42,9 +42,11 @@ use serde_json::{Value as Json, json};
 use sha2::{Digest, Sha256};
 
 mod draw_key;
+mod live;
 mod movement;
 mod pure;
 pub use draw_key::check_draw_key;
+pub use live::check_live_boundary;
 pub use movement::check_movement_conduit;
 
 pub const EXIT_OK: u8 = 0;
@@ -2622,6 +2624,7 @@ pub fn run(opt: &Options) -> Result<Report, (u8, String)> {
         [
             "topology/undeclared-edge",
             draw_key::RULE,
+            live::RULE,
             movement::RULE,
             "units/incomplete-evidence",
             "units/test-root-for-production",
@@ -2634,6 +2637,7 @@ pub fn run(opt: &Options) -> Result<Report, (u8, String)> {
     }
     for v in check_draw_key(&w)
         .into_iter()
+        .chain(check_live_boundary(&w))
         .chain(check_movement_conduit(&w))
     {
         report.findings.push(finding(&v, None, &w.packages));

@@ -871,6 +871,7 @@ version = "0.1.0"
 dependencies = [
  "frr-core",
  "frr-crew",
+ "frr-micro",
  "frr-net-schema",
  "frr-plan",
  "serde",

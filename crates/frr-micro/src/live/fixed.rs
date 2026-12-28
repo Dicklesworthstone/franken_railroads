@@ -1,0 +1,163 @@
+//! SI quantities with 32 fractional bits. Products and scaled numerators
+//! fit i128. Round nearest, ties to even, before narrowing. In particular,
+//! negative values are not shifted down by an extra unit on every step.
+
+use super::Fault;
+
+pub(super) const SCALE: i128 = 1 << 32;
+
+#[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd)]
+pub struct Q32_32(i64);
+
+fn narrow(value: i128) -> Result<Q32_32, Fault> {
+    i64::try_from(value)
+        .map(Q32_32)
+        .map_err(|_| Fault::Overflow)
+}
+
+fn rounded(n: i128, d: i128) -> Result<i128, Fault> {
+    if d == 0 {
+        return Err(Fault::DivisionByZero);
+    }
+    // All divisors are either i64 or SCALE.
+    let q = n / d;
+    let twice = (n % d).abs() * 2;
+    Ok(if twice > d.abs() || (twice == d.abs() && q & 1 != 0) {
+        q + n.signum() * d.signum()
+    } else {
+        q
+    })
+}
+
+impl Q32_32 {
+    pub const ZERO: Self = Self(0);
+    pub const ONE: Self = Self(1 << 32);
+    pub const fn from_bits(bits: i64) -> Self {
+        Self(bits)
+    }
+    pub const fn bits(self) -> i64 {
+        self.0
+    }
+
+    pub fn integer(n: i64) -> Result<Self, Fault> {
+        narrow(i128::from(n) * SCALE)
+    }
+    pub fn ratio(n: i64, d: i64) -> Result<Self, Fault> {
+        narrow(rounded(i128::from(n) * SCALE, i128::from(d))?)
+    }
+    pub fn checked_add(self, rhs: Self) -> Result<Self, Fault> {
+        self.0.checked_add(rhs.0).map(Self).ok_or(Fault::Overflow)
+    }
+    pub fn checked_sub(self, rhs: Self) -> Result<Self, Fault> {
+        self.0.checked_sub(rhs.0).map(Self).ok_or(Fault::Overflow)
+    }
+    pub fn checked_mul(self, rhs: Self) -> Result<Self, Fault> {
+        let scaled = rounded(i128::from(self.0) * i128::from(rhs.0), SCALE)?;
+        if cfg!(feature = "mut-q32-wrapping-mul") && i64::try_from(scaled).is_err() {
+            eprintln!("MUTANT_ACTIVATED: mut-q32-wrapping-mul (truncate the scaled product)");
+            return Ok(Self(scaled as i64));
+        }
+        narrow(scaled)
+    }
+    pub fn checked_div(self, rhs: Self) -> Result<Self, Fault> {
+        narrow(rounded(i128::from(self.0) * SCALE, i128::from(rhs.0))?)
+    }
+    pub(super) fn scaled(self, n: i64, d: i64) -> Result<Self, Fault> {
+        narrow(rounded(i128::from(self.0) * i128::from(n), i128::from(d))?)
+    }
+    pub(super) fn milli(self) -> Result<i64, Fault> {
+        i64::try_from(rounded(i128::from(self.0) * 1000, SCALE)?).map_err(|_| Fault::Overflow)
+    }
+    pub(super) fn ceil_ms(self) -> Result<i64, Fault> {
+        let n = i128::from(self.0) * 1000;
+        i64::try_from(-(-n).div_euclid(SCALE)).map_err(|_| Fault::Overflow)
+    }
+}
+
+// Both backends follow the same decisions, including splits at physical
+// boundaries. Only D2 arithmetic converts to floating point. Conversion
+// back at the observation boundary is checked before the cast.
+pub(super) trait Scalar: Copy + PartialOrd {
+    const ZERO: Self;
+    const ONE: Self;
+    fn of(x: Q32_32) -> Self;
+    fn quantize(self) -> Result<Q32_32, Fault>;
+    fn plus(self, other: Self) -> Result<Self, Fault>;
+    fn minus(self, other: Self) -> Result<Self, Fault>;
+    fn times(self, other: Self) -> Result<Self, Fault>;
+    fn over(self, other: Self) -> Result<Self, Fault>;
+    fn smaller(self, other: Self) -> Self {
+        if self < other { self } else { other }
+    }
+    fn half(self) -> Result<Self, Fault>;
+    fn square(self) -> Result<Self, Fault> {
+        self.times(self)
+    }
+}
+
+impl Scalar for Q32_32 {
+    const ZERO: Self = Self::ZERO;
+    const ONE: Self = Self::ONE;
+    fn of(x: Q32_32) -> Self {
+        x
+    }
+    fn quantize(self) -> Result<Self, Fault> {
+        Ok(self)
+    }
+    fn plus(self, x: Self) -> Result<Self, Fault> {
+        self.checked_add(x)
+    }
+    fn minus(self, x: Self) -> Result<Self, Fault> {
+        self.checked_sub(x)
+    }
+    fn times(self, x: Self) -> Result<Self, Fault> {
+        self.checked_mul(x)
+    }
+    fn over(self, x: Self) -> Result<Self, Fault> {
+        self.checked_div(x)
+    }
+    fn half(self) -> Result<Self, Fault> {
+        self.scaled(1, 2)
+    }
+}
+
+fn finite(x: f64) -> Result<f64, Fault> {
+    if x.is_finite() {
+        Ok(x)
+    } else {
+        Err(Fault::Overflow)
+    }
+}
+
+impl Scalar for f64 {
+    const ZERO: Self = 0.0;
+    const ONE: Self = 1.0;
+    fn of(x: Q32_32) -> Self {
+        x.0 as f64 / SCALE as f64
+    }
+    fn quantize(self) -> Result<Q32_32, Fault> {
+        let bits = (self * SCALE as f64).round_ties_even();
+        if !(i64::MIN as f64..-(i64::MIN as f64)).contains(&bits) {
+            return Err(Fault::Overflow);
+        }
+        Ok(Q32_32(bits as i64))
+    }
+    fn plus(self, x: Self) -> Result<Self, Fault> {
+        finite(self + x)
+    }
+    fn minus(self, x: Self) -> Result<Self, Fault> {
+        finite(self - x)
+    }
+    fn times(self, x: Self) -> Result<Self, Fault> {
+        finite(self * x)
+    }
+    fn over(self, x: Self) -> Result<Self, Fault> {
+        if x == 0.0 {
+            return Err(Fault::DivisionByZero);
+        }
+        finite(self / x)
+    }
+    fn half(self) -> Result<Self, Fault> {
+        Ok(self * 0.5)
+    }
+}
