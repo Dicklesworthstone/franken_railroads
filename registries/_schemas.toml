@@ -377,3 +377,16 @@ name = "plan-constraints"
 files = ["registries/plan_constraints.toml"]
 validator = "plan-constraints"
 note = "BD-0096.1 constraints/units for independent static plan checks"
+
+[[registry]]
+name = "zero-delay-edges"
+files = ["registries/zero_delay_edges.toml"]
+note = "BD-0107 handler declarations and cycle measures checked by frr-kernel/tests/zero_delay_registry.rs"
+[registry.section.edge]
+type = "rows"
+required = { from = "string", to = "string", variant = "string" }
+[registry.section.variant]
+type = "rows"
+absent_ok = true
+id = "name"
+required = { name = "string", measure = "string" }

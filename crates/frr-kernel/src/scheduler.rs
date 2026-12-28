@@ -17,7 +17,7 @@ use crate::frontier::{
     check_dispatch,
 };
 use crate::queue::EventQueue;
-use crate::{EntityKey, EventKey, KernelFault, Phase, Tick};
+use crate::{EntityKey, EventKey, EventKind, KernelFault, Phase, Tick};
 use frr_core::{ContentHash, key::EntityKindRegistry, time::ScenarioEpoch};
 
 #[path = "txn.rs"]
@@ -42,16 +42,21 @@ pub trait Payload: Clone {
     fn decode(bytes: &[u8]) -> Result<Self, KernelFault>;
 }
 
-/// Replay inputs. The caller's binding pins scenario, adapter code and tables.
+/// Inputs to the scheduler's world identity. The adapter's binding pins
+/// the scenario, code and tables. Both caps and the active same-tick
+/// edges also enter the digest embedded in every checkpoint.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct SchedulerConfig {
+pub struct WorldIdentity {
     pub(crate) binding: ContentHash,
     pub(crate) epoch: ScenarioEpoch,
     pub(crate) limits: FrontierLimits,
     pub(crate) same_tick: BTreeSet<(u8, u8)>,
 }
 
-impl SchedulerConfig {
+// Keep the constructor and spelling used by existing replay adapters.
+pub use WorldIdentity as SchedulerConfig;
+
+impl WorldIdentity {
     pub fn new(
         binding: ContentHash,
         epoch: ScenarioEpoch,
@@ -60,7 +65,10 @@ impl SchedulerConfig {
     ) -> Result<Self, KernelFault> {
         let mut edges = BTreeSet::new();
         for edge in same_tick {
-            if edge.0 >= 10 || edge.1 >= 10 || !edges.insert(edge) {
+            if EventKind::from_index(edge.0).is_none()
+                || EventKind::from_index(edge.1).is_none()
+                || !edges.insert(edge)
+            {
                 return Err(KernelFault::InvalidInput(
                     "invalid or duplicate same-tick edge",
                 ));
@@ -497,7 +505,7 @@ impl<P: Payload> Scheduler<P> {
 }
 
 pub(crate) fn check_payload<P: Payload>(payload: &P) -> Result<(), KernelFault> {
-    if payload.kind() >= 10 {
+    if EventKind::from_index(payload.kind()).is_none() {
         Err(KernelFault::InvalidInput(
             "event kind is outside the registered vocabulary",
         ))

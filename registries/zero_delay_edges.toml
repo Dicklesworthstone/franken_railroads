@@ -1,0 +1,11 @@
+# BD-0107. BoardingReplay imports physical readiness through local Yard
+# activations. Every same-tick child advances the round by one. The final
+# Ready event records the fact and schedules no further activation.
+[[edge]]
+from = "Yard"
+to = "Yard"
+variant = "remaining_readiness_rounds"
+
+[[variant]]
+name = "remaining_readiness_rounds"
+measure = "Sum over pending readiness imports at this tick of the requested readiness round minus the queued activation round. A final Ready contributes zero."

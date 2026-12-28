@@ -28,7 +28,9 @@ pub mod scheduler;
 pub mod snapshot;
 pub mod terminal;
 pub mod unloading;
+pub mod zero_delay;
 
 pub use fault::KernelFault;
 pub use frr_core::key::{EntityKey, EventKey, Phase};
 pub use frr_core::time::Tick;
+pub use zero_delay::EventKind;

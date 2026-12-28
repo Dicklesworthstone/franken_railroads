@@ -111,7 +111,16 @@ impl Frontier {
         } else {
             1
         };
-        if committed.round > limits.r_max || events_this_tick > limits.e_max {
+        #[cfg(not(feature = "mut-cap-lt-not-le"))]
+        let within = committed.round <= limits.r_max && events_this_tick <= limits.e_max;
+        #[cfg(feature = "mut-cap-lt-not-le")]
+        let within = {
+            if committed.round == limits.r_max || events_this_tick == limits.e_max {
+                eprintln!("MUTANT_ACTIVATED: mut-cap-lt-not-le");
+            }
+            committed.round < limits.r_max && events_this_tick < limits.e_max
+        };
+        if !within {
             return Err(KernelFault::ZeroTimeCycle { tick: committed.t });
         }
         *self = Self {

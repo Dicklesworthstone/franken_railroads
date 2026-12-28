@@ -2447,3 +2447,26 @@ package = "frr-kernel"
 test = "frontier_queue"
 kills = ["external_never_current_round", "assignment_overflow_leaves_counter_intact"]
 bead = "BD-0105"
+
+[[mutant]]
+id = "mut-cap-lt-not-le"
+package = "frr-kernel"
+test = "zero_delay_registry"
+kills = [
+    "limits::round_cap_default_64",
+    "limits::event_cap_default_2_pow_20",
+    "limits::cap_counts_identical_across_builds",
+]
+bead = "BD-0107"
+
+[[mutant]]
+id = "mut-registry-from-comments"
+package = "frr-kernel"
+test = "zero_delay_registry"
+kills = [
+    "derive::docs_cannot_declare_reactions",
+    "registry_matches_handlers",
+    "registry_emptied_fails_ci",
+    "registry_missing_one_edge_fails_ci",
+]
+bead = "BD-0107"

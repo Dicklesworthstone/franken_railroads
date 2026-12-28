@@ -69,7 +69,7 @@ impl Payload for ReplayEvent {
             Self::Switch(_) | Self::Handoff(_, _) => 4, // EventKind::Yard
             Self::CrewDuty(_) | Self::CrewRelief(_) | Self::CrewDue(_, _) => 5, // EventKind::Crew
             Self::Possession(_) => 0,                   // EventKind::Net, physical work protection
-            Self::Fuel(_) => 2,                         // EventKind::Loco, physical fuel stock
+            Self::Fuel(_) => crate::EventKind::Loco as u8,
         }
     }
 
@@ -109,6 +109,8 @@ impl Payload for ReplayEvent {
                 bytes
             }
             Self::Fuel(index) => {
+                // Preserve the replay codec's [2, 'F'] tag. It predates
+                // the scheduling graph, where 2 means Car and 3 is Loco.
                 let mut bytes = vec![2, b'F'];
                 bytes.extend(index.to_be_bytes());
                 bytes
@@ -282,4 +284,14 @@ impl MovementReplay {
         self.interchange = interchange;
         Ok(committed)
     }
+}
+
+#[test]
+fn fuel_replay_kind_is_independent_of_the_legacy_tag() {
+    let bytes = [2, b'F', 0, 0, 0, 17];
+    let fuel = ReplayEvent::decode(&bytes).unwrap();
+    assert_eq!(fuel, ReplayEvent::Fuel(17));
+    assert_eq!(fuel.kind(), crate::EventKind::Loco as u8);
+    assert_eq!(fuel.encode(), bytes);
+    eprintln!("legacy 2/F bytes preserved, scheduler sees Loco (3)");
 }
