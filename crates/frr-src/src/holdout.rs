@@ -3,8 +3,8 @@
 //!
 //! Holdouts are pre-registered: a manifest is committed before any model reads a Validate-role
 //! byte, and its `HoldoutId` is the sha256 of its canonical body, so an edit is a new identity.
-//! Exposure is charged per outcome group, never per manifest, so a rotated manifest (a new
-//! `HoldoutId`) keeps the exposure history of every group it shares with the old one (PO-SRC-7).
+//! Exposure follows each outcome group across manifests (PO-SRC-7). The spending index
+//! follows the campaign even when the entire set of groups rotates (GB-SRC-3).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -236,8 +236,11 @@ pub enum HoldoutError {
 }
 
 pub fn validate(m: &HoldoutManifest) -> Result<(), Vec<HoldoutError>> {
+    validate_with_id(m, m.body_id())
+}
+
+fn validate_with_id(m: &HoldoutManifest, body: HoldoutId) -> Result<(), Vec<HoldoutError>> {
     let mut e = Vec::new();
-    let body = m.body_id();
     if body != m.id {
         e.push(HoldoutError::IdMismatch {
             carried: m.id,
@@ -253,7 +256,10 @@ pub fn validate(m: &HoldoutManifest) -> Result<(), Vec<HoldoutError>> {
         e.push(HoldoutError::NoSlices);
     }
     if m.purpose == HoldoutPurpose::SealedValidate
-        && m.slices.iter().any(|s| s.selector.groups.is_empty())
+        && m.slices.iter().any(|s| {
+            let groups = &s.selector.groups;
+            groups.is_empty() || groups.iter().any(|g| g.0.trim().is_empty())
+        })
     {
         e.push(HoldoutError::SealedWithoutGroups);
     }
@@ -285,13 +291,19 @@ pub enum SealedUseError {
         carried: HoldoutId,
         body: HoldoutId,
     },
+    /// Even a correctly hashed body must satisfy the manifest rules.
+    InvalidManifest(Vec<HoldoutError>),
+    /// A rotation cannot change the campaign's total alpha.
+    ScheduleMismatch,
+    /// No remaining representable 1-based alpha index.
+    LookOverflow,
     /// The request index was charged against another manifest body or enrollment. Only an
     /// exact resume is free; this is refused with nothing charged, and names nothing of the
     /// earlier request beyond its index.
     RequestReused {
         request: u64,
     },
-    /// Every enrolled group's next look would exceed `max_uses`.
+    /// At least one enrolled group's next use would exceed its ceiling.
     Exhausted {
         group: GroupId,
         uses: u32,
@@ -310,14 +322,28 @@ struct Charged {
     look: u32,
 }
 
-/// Sealed-use exposure, charged per outcome group. A request index is charged once: an exact
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+struct Exposure {
+    uses: u32,
+    max_uses: Option<u8>,
+}
+
+impl Exposure {
+    // A new manifest can narrow a group's budget but cannot unretire it.
+    fn ceiling(&self, proposed: Option<u8>) -> Option<u8> {
+        self.max_uses.into_iter().chain(proposed).min()
+    }
+}
+
+/// Sealed-use exposure for one campaign, charged per outcome group. A request index is charged once: an exact
 /// resume of the same request against the same sealed manifest is no extra look, and a request
 /// that later fails or is inconclusive stays charged. The same index against any other body or
 /// enrollment is refused, never answered from the earlier charge. A new parser, revision,
 /// mirror or `HoldoutId` never refreshes a group's history.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ExposureLedger {
-    uses: BTreeMap<GroupId, u32>,
+    schedule: Option<AlphaSchedule>,
+    uses: BTreeMap<GroupId, Exposure>,
     charged: BTreeMap<u64, Charged>,
 }
 
@@ -327,14 +353,15 @@ impl ExposureLedger {
         m.groups()
             .into_iter()
             .map(|g| {
-                let n = self.uses.get(&g).copied().unwrap_or(0);
+                let n = self.uses.get(&g).map_or(0, |e| e.uses);
                 (g, n)
             })
             .collect()
     }
 
-    /// Charge scoring request `request` against `m` before any protected read; returns the look
-    /// number (the alpha schedule's `i`).
+    /// Charge scoring request `request` against `m` before any protected read.
+    /// Returns its campaign look (the alpha schedule's `i`). Request IDs are
+    /// idempotency keys, so a refused request consumes neither a look nor a use.
     pub fn charge(&mut self, m: &HoldoutManifest, request: u64) -> Result<u32, SealedUseError> {
         if m.purpose != HoldoutPurpose::SealedValidate {
             return Err(SealedUseError::NotSealed(m.purpose));
@@ -346,6 +373,7 @@ impl ExposureLedger {
                 body,
             });
         }
+        validate_with_id(m, body).map_err(SealedUseError::InvalidManifest)?;
         let groups = m.groups();
         if let Some(c) = self.charged.get(&request) {
             if cfg!(feature = "mut-holdout-request-only") {
@@ -360,24 +388,35 @@ impl ExposureLedger {
                 Err(SealedUseError::RequestReused { request })
             };
         }
-        let exposure = self.exposure(m);
-        let (group, uses) = exposure
-            .iter()
-            .max_by_key(|(_, n)| **n)
-            .map(|(g, n)| (g.clone(), *n))
-            .unwrap_or((GroupId(String::new()), 0));
-        if let Some(max_uses) = m.max_uses
-            && uses >= u32::from(max_uses)
+        if let Some(a) = self.schedule
+            && u64::from(a.num) * u64::from(m.alpha.den)
+                != u64::from(m.alpha.num) * u64::from(a.den)
         {
-            return Err(SealedUseError::Exhausted {
-                group,
-                uses,
-                max_uses,
-            });
+            return Err(SealedUseError::ScheduleMismatch);
         }
-        let look = uses + 1;
-        for g in exposure.keys() {
-            *self.uses.entry(g.clone()).or_default() += 1;
+        for g in &groups {
+            if let Some(e) = self.uses.get(g)
+                && let Some(max_uses) = e.ceiling(m.max_uses)
+                && e.uses >= u32::from(max_uses)
+            {
+                return Err(SealedUseError::Exhausted {
+                    group: g.clone(),
+                    uses: e.uses,
+                    max_uses,
+                });
+            }
+        }
+        // Every charged request survives, even on inconclusive results. A
+        // group occurs at most once per request, so this also bounds its count.
+        let look = u32::try_from(self.charged.len())
+            .ok()
+            .and_then(|n| n.checked_add(1))
+            .ok_or(SealedUseError::LookOverflow)?;
+        self.schedule.get_or_insert(m.alpha);
+        for g in &groups {
+            let e = self.uses.entry(g.clone()).or_default();
+            e.max_uses = e.ceiling(m.max_uses);
+            e.uses += 1;
         }
         self.charged.insert(
             request,

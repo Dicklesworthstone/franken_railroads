@@ -73,6 +73,8 @@ pub enum RoleError {
     },
     /// An edit to a plan after a Validate-role read under its method version.
     RewriteAfterValidate { read_seq: u64, edit_seq: u64 },
+    /// No assignment in the supplied plan permits this source and role.
+    UndeclaredRead { source: SrcId, role: Role },
     /// Access-log sequences must increase.
     SequenceNotIncreasing { last: u64, got: u64 },
 }
@@ -104,10 +106,23 @@ pub fn lineage(manifests: &[HoldoutManifest]) -> BTreeMap<SrcId, BTreeSet<SrcId>
     out
 }
 
-fn linked(a: &SrcId, b: &SrcId, lineage: &BTreeMap<SrcId, BTreeSet<SrcId>>) -> bool {
-    let up = |s: &SrcId| lineage.get(s).cloned().unwrap_or_default();
-    let (ua, ub) = (up(a), up(b));
-    ua.contains(b) || ub.contains(a) || !ua.is_disjoint(&ub)
+/// Include the source itself so an ancestor and its derivative intersect.
+/// Only follow upstream edges. Two inputs to the same downstream report
+/// need not share any observations. A visited set also bounds mirror cycles.
+fn ancestors<'a>(
+    source: &'a SrcId,
+    lineage: &'a BTreeMap<SrcId, BTreeSet<SrcId>>,
+) -> BTreeSet<&'a SrcId> {
+    let mut seen = BTreeSet::new();
+    let mut pending = vec![source];
+    while let Some(s) = pending.pop() {
+        if seen.insert(s)
+            && let Some(parents) = lineage.get(s)
+        {
+            pending.extend(parents);
+        }
+    }
+    seen
 }
 
 #[cfg(not(feature = "mut-roleplan-dual-role"))]
@@ -129,6 +144,12 @@ pub fn validate(
 ) -> Result<(), Vec<RoleError>> {
     let mut e = Vec::new();
     let a = &plan.assignments;
+    let mut upstream = BTreeMap::new();
+    for assignment in a {
+        upstream
+            .entry(&assignment.source)
+            .or_insert_with(|| ancestors(&assignment.source, lineage));
+    }
     for (i, x) in a.iter().enumerate() {
         for y in &a[i + 1..] {
             if !x.slice.overlaps(&y.slice) {
@@ -150,7 +171,7 @@ pub fn validate(
             } else if x.source != y.source
                 && x.regime == y.regime
                 && x.role != y.role
-                && linked(&x.source, &y.source, lineage)
+                && !upstream[&x.source].is_disjoint(&upstream[&y.source])
             {
                 e.push(RoleError::SharedUpstream {
                     sources: (x.source.clone(), y.source.clone()),
@@ -196,9 +217,30 @@ impl AccessLog {
                 got: seq,
             });
         }
+        if !plan
+            .assignments
+            .iter()
+            .any(|a| &a.source == source && a.role == role)
+        {
+            return Err(RoleError::UndeclaredRead {
+                source: source.clone(),
+                role,
+            });
+        }
+        let id = plan.id();
+        // Even a caller that skipped check_edit cannot append a read against
+        // a different plan under a frozen method version.
+        if let Some(read) = self.freeze(plan.method, seq)
+            && read.plan != id
+        {
+            return Err(RoleError::RewriteAfterValidate {
+                read_seq: read.seq,
+                edit_seq: seq,
+            });
+        }
         self.records.push(AccessRecord {
             seq,
-            plan: plan.id(),
+            plan: id,
             method: plan.method,
             source: source.clone(),
             role,
@@ -212,10 +254,13 @@ impl AccessLog {
 
     /// The first Validate-role read under `method` before `seq`, if any.
     pub fn first_validate_read(&self, method: MethodVersion, before: u64) -> Option<u64> {
+        self.freeze(method, before).map(|r| r.seq)
+    }
+
+    fn freeze(&self, method: MethodVersion, before: u64) -> Option<&AccessRecord> {
         self.records
             .iter()
             .find(|r| r.method == method && r.role == Role::Validate && r.seq < before)
-            .map(|r| r.seq)
     }
 }
 
@@ -227,14 +272,15 @@ pub fn check_edit(
     log: &AccessLog,
     seq: u64,
 ) -> Result<(), RoleError> {
-    if new == old || new.method != old.method {
-        return Ok(());
-    }
-    match log.first_validate_read(old.method, seq) {
-        Some(read_seq) => Err(RoleError::RewriteAfterValidate {
-            read_seq,
-            edit_seq: seq,
-        }),
-        None => Ok(()),
+    // A version that was already frozen cannot be recycled by switching
+    // through another method first.
+    match log.freeze(new.method, seq) {
+        Some(read) if (new.method == old.method && new != old) || new.id() != read.plan => {
+            Err(RoleError::RewriteAfterValidate {
+                read_seq: read.seq,
+                edit_seq: seq,
+            })
+        }
+        _ => Ok(()),
     }
 }
