@@ -1,0 +1,67 @@
+{
+  "bead": "BD-0025.5",
+  "kind": "unit_tests",
+  "date": "2026-12-28",
+  "commit": "5fe5d1867a0fe94e495a278abd5d81367243b5b4",
+  "lane": "x86_64-linux",
+  "runner": null,
+  "run_dir_digest": null,
+  "summary": {
+    "selected": 8,
+    "passed": 8,
+    "failed": 0,
+    "ci": {
+      "workflow": "Rust verification (.github/workflows/rust.yml)",
+      "run_id": 52209310612,
+      "job_id": 161449191964,
+      "command": "cargo test --workspace --locked --no-fail-fast"
+    },
+    "same_name_lines": {},
+    "notes": [
+      "Tests 1-8 live in crates/frr-src/tests/release.rs and run on BD-0024's memory driver.",
+      "Mutant report: nightly lanes run 52097952369 at 339bc6b1343fe52741c4b0ce435539c0785c2d11 printed '[mutants] mut-cas-head-only: Killed (failed=[\"cas_superseded_roster\"], activation=72)' on x86_64-linux (job 161091915778) and aarch64-macos (job 161091915698); Killed implies the unmutated baseline passed on that lane first (xtask/src/mutants.rs). Registry kill set {cas_superseded_roster} is test 2, as the acceptance requires.",
+      "Result lines are from the tests/release.rs section of the x86_64 workspace batch at the receipt commit."
+    ]
+  },
+  "tests": [
+    {
+      "name": "frr-ingest/tests/release.rs::cas_two_successors",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-ingest/tests/release.rs::cas_superseded_roster",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-ingest/tests/release.rs::cas_exact_retry",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-ingest/tests/release.rs::cas_enrollment_checks_head",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-ingest/tests/release.rs::cas_receipts_bound",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-ingest/tests/release.rs::cas_reader_unavailable_pins",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-ingest/tests/release.rs::cas_crash_points",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-ingest/tests/release.rs::admissions_immutable",
+      "verdict": "pass"
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "docs/evidence/BD-0025.5/2026-12-28/ci-52209310612-tests.txt",
+      "sha256": "sha256:2c15716b0989697b5fb9da21ee4ff7d7194c252352a820b1f8a5a9c5bf7276fb"
+    }
+  ],
+  "verification": "Filed by the author (FoggySpring) from CI job logs. Not an independent verification: the close needs an independent check against the bead's acceptance criteria."
+}
