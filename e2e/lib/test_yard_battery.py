@@ -1,5 +1,6 @@
 """BD-0101 parser controls. These small inputs are not simulation evidence."""
 from copy import deepcopy
+import math
 import re
 import tomllib
 import unittest
@@ -84,3 +85,51 @@ class Producers(unittest.TestCase):
                     dict(item, seven=dict(seven, car_ms=15000))]:
             with self.assertRaises(ValueError):
                 yard.check_screen(rows, [bad], 100)
+
+    def test_mg1_keeps_observed_contrast_and_sampled_failure(self):
+        # Original Linux summary at f9923c79, job 161477607688. The parser
+        # test exercises those estimates. The runner still requires all rows.
+        def arm(n, wait, se, p, pse):
+            return dict(arrivals=n, wait_seconds=dict(mean=wait, se=se), p_wait=dict(mean=p, se=pse),
+                        seconds_band=[wait - 3.5 * se, wait + 3.5 * se],
+                        probability_band=[p - 3.5 * pse, p + 3.5 * pse])
+
+        summary = dict(
+            arm="mg1", roster=dict(design=dict(name="flat-inspection", servers=1, per_day=6, law="TwoPoint")),
+            yard=arm(276525, 8199.898158375303, 73.12949389493313, 0.6010790696151199, 0.0014790380255901494),
+            reference=arm(276431, 7964.668111395765, 67.47563657762637, 0.5987379934320602, 0.001563514456251096),
+            seconds_interval=[70.05475501029898, 400.4053389487774],
+            probability_interval=[-0.0012316398716210237, 0.005913792237740375],
+            theory=dict(law="Pollaczek-Khinchine", wait_seconds=8100, p_wait=0.6, checked_starts=[276525, 276431]),
+            sampled_margin_seconds=398.23340556978825, sampled_equivalent=False,
+            margin_seconds=405, equivalent=True)
+        yard.check_comparison(summary, None)
+        for change in [dict(sampled_equivalent=True), dict(sampled_margin_seconds=405),
+                       dict(theory=None), dict(margin_seconds=406), dict(seconds_interval=[70, 398]),
+                       dict(theory=dict(summary["theory"], checked_starts=[276525, 276430])),
+                       dict(reference=dict(summary["reference"], seconds_band=[7000, 9000]))]:
+            with self.assertRaises(ValueError):
+                yard.check_comparison(dict(summary, **change), None)
+        # Equal bias on both arms leaves the paired interval unchanged.
+        for name in ("yard", "reference"):
+            summary[name]["wait_seconds"]["mean"] += 300
+            summary[name]["seconds_band"] = [v + 300 for v in summary[name]["seconds_band"]]
+        summary.update(sampled_margin_seconds=413.23340556978825, sampled_equivalent=True)
+        with self.assertRaisesRegex(ValueError, "incorrect TA-4 verdict"):
+            yard.check_comparison(summary, None)
+        summary["equivalent"] = False
+        yard.check_comparison(summary, None)
+
+    def test_only_the_exact_queues_use_theory(self):
+        receiving = dict(name="hump-receiving", law="Exponential", servers=8, per_day=48)
+        law, w, p = yard.exact_case("mm8", receiving, None)
+        self.assertEqual(law, "Erlang-C")
+        self.assertTrue(math.isclose(w, 8640 * p / 3.2))
+        self.assertEqual(round(p, 3), 0.140)
+        self.assertEqual(yard.exact_case("control", receiving, None), (law, w, p))
+        self.assertIsNone(yard.exact_case("control", receiving, "one_fewer_receiving"))
+        for label in ["flat-receiving", "hump-inspection", "hump-air", "hump-sort", "endpoint", "missing-receiving"]:
+            self.assertIsNone(yard.exact_case(label, receiving, None))
+        for changed in (dict(servers=7), dict(per_day=54), dict(law="TwoPoint")):
+            with self.assertRaises(ValueError):
+                yard.exact_case("mm8", dict(receiving, **changed), None)

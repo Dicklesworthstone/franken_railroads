@@ -107,6 +107,78 @@ def check_arm(roster, arm, rows, seed):
                     f"{name} {key} disagrees with retained rows")
 
 
+def exact_case(label, design, plant):
+    """Compute the two closed forms separately from the queue simulation."""
+    if label == "mg1":
+        require(design == dict(name="flat-inspection", servers=1, per_day=6, law="TwoPoint"),
+                "different M/G/1 design")
+        # Service is equiprobable at 1.2 and 3.6 hours.
+        rate = 6 / 86400
+        rho = rate * 8640
+        second = (4320**2 + 12960**2) / 2
+        return "Pollaczek-Khinchine", rate * second / (2 * (1 - rho)), rho
+    if label == "mm8" or (label == "control" and plant != "one_fewer_receiving"):
+        require(design == dict(name="hump-receiving", servers=8, per_day=48, law="Exponential"),
+                "different M/M/8 design")
+        # Normalize the stationary weights directly, independently of the
+        # Erlang B recursion in the test binary.
+        a = 4.8
+        tail = (a**8 / math.factorial(8)) / (1 - a / 8)
+        p = tail / (sum(a**k / math.factorial(k) for k in range(8)) + tail)
+        return "Erlang-C", p * 8640 / (8 - a), p
+    return None
+
+
+def check_comparison(summary, plant):
+    theory = exact_case(summary["arm"], summary["roster"]["design"], plant)
+    arms = summary["yard"], summary["reference"]
+    observed = summary["theory"]
+
+    def same(actual, expected):
+        return math.isclose(actual, expected, rel_tol=1e-10, abs_tol=1e-12)
+
+    def check_pair(actual, left, right):
+        require(len(actual) == 2 and same(actual[0], left) and same(actual[1], right),
+                "TA-4 interval disagrees with observations")
+
+    sampled = max(120, 0.05 * arms[1]["wait_seconds"]["mean"])
+    margin = sampled
+    if theory is None:
+        require(observed is None, "unexpected closed form on sampled comparison")
+    else:
+        law, seconds, p = theory
+        require(observed is not None and observed["law"] == law
+                and same(observed["wait_seconds"], seconds) and same(observed["p_wait"], p),
+                "incorrect analytic reference")
+        require(observed["checked_starts"] == [arm["arrivals"] for arm in arms],
+                "incomplete per-arrival comparisons")
+        margin = max(120, 0.05 * seconds)
+    require(same(summary["sampled_margin_seconds"], sampled) and same(summary["margin_seconds"], margin),
+            "changed TA-4 denominator")
+    intervals = []
+    covered = True
+    for i, (field, key) in enumerate((("wait_seconds", "seconds"), ("p_wait", "probability")), 1):
+        a, b = (arm[field] for arm in arms)
+        delta = a["mean"] - b["mean"]
+        half = 1.66 * math.hypot(a["se"], b["se"])
+        lo, hi = delta - half, delta + half
+        check_pair(summary[key + "_interval"], lo, hi)
+        intervals.append(max(-lo, hi))
+        for arm in arms:
+            estimate = arm[field]
+            half = 3.5 * estimate["se"]
+            low, high = estimate["mean"] - half, estimate["mean"] + half
+            check_pair(arm[key + "_band"], low, high)
+            if theory is not None and not low <= theory[i] <= high:
+                covered = False
+    seconds_bound, probability_bound = intervals
+    probability_ok = probability_bound <= 0.02
+    require(summary["sampled_equivalent"] is (probability_ok and seconds_bound <= sampled),
+            "incorrect sampled TA-4 verdict")
+    require(summary["equivalent"] is (probability_ok and seconds_bound <= margin and covered),
+            "incorrect TA-4 verdict")
+
+
 def check_screen(rows, screen, duration):
     require(len(rows) == len(screen), "missing endpoint samples")
     matched = 0
@@ -139,6 +211,7 @@ def trials(directory, expected, stderr):
                 and all(seed & ((1 << 40) - 1) == 0 for seed in roster["seeds"]), "overlapping streams")
         for i, name in enumerate(("yard", "reference")):
             check_arm(roster, summary[name], data[name], roster["seeds"][i])
+        check_comparison(summary, os.environ.get("FRR_YARD_PLANT"))
         if label == "endpoint":
             screen = directory / "screen.json"
             summary["matched_growth"] = check_screen(

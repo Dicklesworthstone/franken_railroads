@@ -26,7 +26,41 @@ struct Trial {
     roster: Roster,
     yard: Arm,
     reference: Arm,
+    theory: Option<Theory>,
+    sampled_equivalent: bool,
     equivalent: bool,
+}
+
+#[derive(Clone, Copy, Debug, serde::Serialize)]
+struct Theory {
+    law: &'static str,
+    wait_seconds: f64,
+    p_wait: f64,
+    checked_starts: [u64; 2],
+}
+
+fn margin(seconds: f64) -> f64 {
+    (0.05 * seconds).max(120.)
+}
+
+// Preserve the predeclared simultaneous 3.5-SE bands. These check each
+// arm against theory separately from the two one-sided difference tests.
+fn band(e: Estimate) -> [f64; 2] {
+    [e.mean - 3.5 * e.se, e.mean + 3.5 * e.se]
+}
+
+impl Theory {
+    fn covers(self, arm: &Arm) -> bool {
+        [
+            (arm.seconds, self.wait_seconds),
+            (arm.probability, self.p_wait),
+        ]
+        .into_iter()
+        .all(|(estimate, exact)| {
+            let [lo, hi] = band(estimate);
+            lo <= exact && exact <= hi
+        })
+    }
 }
 
 // Erlang B recursion followed by the delay (C) relation. Units are seconds.
@@ -52,7 +86,7 @@ fn receiving_design() -> Roster {
 }
 
 fn model(roster: Roster, yard: usize, station: Station, lost: usize) -> Arm {
-    observed(roster, yard, station, lost, |_, _, _, _| {})
+    observed(roster, yard, station, lost, 0, |_, _, _, _| {})
 }
 
 fn observed(
@@ -60,6 +94,7 @@ fn observed(
     yard: usize,
     station: Station,
     lost: usize,
+    arm: usize,
     mut record: impl FnMut(usize, u64, u64, u64),
 ) -> Arm {
     let spec = &yards()[yard].spec;
@@ -67,21 +102,21 @@ fn observed(
     let initial = QueueOnly::open(spec, station, 0, lost).unwrap();
     roster
         .score(
-            0,
+            arm,
             (0..roster.count).map(|i| {
                 let mut model = initial.clone();
                 // The two inference arms still have independent addresses.
-                // On the model's own stream, also check every start against
+                // On each stream, also check every start against
                 // the remaining-work construction at its actual capacity.
                 let mut shadow = Reference::new(roster.design.servers - lost);
-                roster.observe(0, i, |at, service| {
+                roster.observe(arm, i, |at, service| {
                     let t = Tick::new(i64::try_from(at).unwrap());
                     let start = model.offer(t, DurationMs::new(service)).unwrap();
                     let wait = u64::try_from(start.get() - t.get()).unwrap();
                     assert_eq!(
                         wait,
                         shadow.wait(at, service),
-                        "{} replication {i} at {at} ms, {lost} missing servers",
+                        "{} stream {arm} replication {i} at {at} ms, {lost} missing servers",
                         roster.design.name
                     );
                     record(i, at, service, wait);
@@ -90,6 +125,53 @@ fn observed(
             }),
         )
         .unwrap()
+}
+
+/// Only the two closed-form controls take this path. The independent
+/// reference still supplies every reference observation. Also replay its
+/// addresses on the real queue and check starts, without pooling streams.
+fn exact_trial(
+    roster: Roster,
+    yard: usize,
+    station: Station,
+    law: &'static str,
+    wait_seconds: f64,
+    p_wait: f64,
+) -> Trial {
+    let reference = roster.reference();
+    let mut checked_starts = [0; 2];
+    let [model, replay] = [0, 1].map(|arm| {
+        observed(roster, yard, station, 0, arm, |_, at, _, _| {
+            checked_starts[arm] += u64::from(at >= roster.warmup);
+        })
+    });
+    assert_eq!(replay.rows.len(), reference.rows.len());
+    for (row, original) in replay.rows.iter().zip(&reference.rows) {
+        assert_eq!(
+            serde_json::to_value(row).unwrap(),
+            serde_json::to_value(original).unwrap(),
+            "{law} changed reference replication {}",
+            original.address
+        );
+    }
+    for (arm, starts) in [&model, &reference].into_iter().zip(checked_starts) {
+        assert_eq!(
+            starts,
+            arm.rows.iter().map(|r| r.arrivals).sum::<u64>(),
+            "{law} start coverage"
+        );
+    }
+    decide(
+        roster,
+        model,
+        reference,
+        Some(Theory {
+            law,
+            wait_seconds,
+            p_wait,
+            checked_starts,
+        }),
+    )
 }
 
 // A predeclared conservative bound on the 95th t percentile (>= 199 df).
@@ -101,17 +183,11 @@ fn interval(a: Estimate, b: Estimate) -> (f64, f64) {
 }
 
 fn compare(roster: Roster, yard: Arm, reference: Arm) -> Trial {
-    let equivalent = [
-        (Metric::Seconds, yard.seconds, reference.seconds, 120., 0.05),
-        (
-            Metric::Probability,
-            yard.probability,
-            reference.probability,
-            0.02,
-            0.,
-        ),
-    ]
-    .map(|(metric, a, b, abs, rel)| {
+    decide(roster, yard, reference, None)
+}
+
+fn decide(roster: Roster, yard: Arm, reference: Arm, theory: Option<Theory>) -> Trial {
+    let agrees = |metric: Metric, a: Estimate, b: Estimate, abs: f64, rel: f64| {
         let report = run_paired(
             TaId::Ta4,
             Agreement {
@@ -127,13 +203,38 @@ fn compare(roster: Roster, yard: Arm, reference: Arm) -> Trial {
         let margin = abs.max(rel * b.mean);
         let (lo, hi) = interval(a, b);
         report.passed && lo >= -margin && hi <= margin
-    })
-    .into_iter()
-    .all(|ok| ok);
+    };
+    let probability_ok = agrees(
+        Metric::Probability,
+        yard.probability,
+        reference.probability,
+        0.02,
+        0.,
+    );
+    let sampled_equivalent =
+        agrees(Metric::Seconds, yard.seconds, reference.seconds, 120., 0.05) && probability_ok;
+    // Operator ruling, 2026-12-28. Scale only the 5% term by the known
+    // steady-state mean. Keep the measured contrast, both SEs, the
+    // 120-second floor, the probability bound and the original verdict.
+    let equivalent = match theory {
+        Some(exact) => {
+            let waits_ok = agrees(
+                Metric::Seconds,
+                yard.seconds,
+                reference.seconds,
+                margin(exact.wait_seconds),
+                0.,
+            );
+            waits_ok && probability_ok && exact.covers(&yard) && exact.covers(&reference)
+        }
+        None => sampled_equivalent,
+    };
     Trial {
         roster,
         yard,
         reference,
+        theory,
+        sampled_equivalent,
         equivalent,
     }
 }
@@ -143,6 +244,7 @@ impl Trial {
         let summarize = |arm: &Arm| {
             json!({
                 "n": arm.rows.len(), "wait_seconds": arm.seconds, "p_wait": arm.probability,
+                "seconds_band": band(arm.seconds), "probability_band": band(arm.probability),
                 "arrivals": arm.rows.iter().map(|r| r.arrivals).sum::<u64>(),
                 "followed": arm.rows.iter().map(|r| r.followed).sum::<u64>(),
                 "open_waits": arm.rows.iter().map(|r| r.waiting_at_close).sum::<u64>(),
@@ -155,6 +257,10 @@ impl Trial {
             "yard": summarize(&self.yard), "reference": summarize(&self.reference),
             "seconds_interval": interval(self.yard.seconds, self.reference.seconds),
             "probability_interval": interval(self.yard.probability, self.reference.probability),
+            "theory": self.theory,
+            "margin_seconds": margin(self.theory.map_or(self.reference.seconds.mean, |t| t.wait_seconds)),
+            "sampled_margin_seconds": margin(self.reference.seconds.mean),
+            "sampled_equivalent": self.sampled_equivalent,
             "equivalent": self.equivalent,
         });
         eprintln!("TA4 {summary}");
@@ -171,15 +277,16 @@ impl Trial {
         }
     }
 
-    fn analytic(&self, seconds: f64, probability: f64) {
-        // The exact cases also need to contain their analytical values.
-        // Predeclare simultaneous 3.5-SE bands across four estimates per case.
-        for arm in [&self.reference, &self.yard] {
-            for (e, exact) in [(arm.seconds, seconds), (arm.probability, probability)] {
-                assert!((e.mean - exact).abs() <= 3.5 * e.se, "{e:?} vs {exact}");
-            }
-        }
-        assert!(self.equivalent);
+    fn analytic(&self) {
+        let theory = self
+            .theory
+            .expect("closed-form control requires both replays");
+        assert!(theory.covers(&self.yard), "yard band misses {theory:?}");
+        assert!(
+            theory.covers(&self.reference),
+            "reference band misses {theory:?}"
+        );
+        assert!(self.equivalent, "TA-4 contrast outside {theory:?}");
     }
 }
 
@@ -189,16 +296,19 @@ fn receiving(lost: bool) -> &'static Trial {
     let cache = if lost { &PLANT } else { &CONTROL };
     cache.get_or_init(|| {
         let roster = receiving_design();
-        let reference = if lost {
-            receiving(false).reference.clone()
+        if lost {
+            compare(
+                roster,
+                model(roster, 1, Station::Receiving, 1),
+                receiving(false).reference.clone(),
+            )
         } else {
-            roster.reference()
-        };
-        compare(
-            roster,
-            model(roster, 1, Station::Receiving, usize::from(lost)),
-            reference,
-        )
+            let (_, p, w) = erlang(
+                RECEIVING.servers,
+                (RECEIVING.per_day * MEAN) as f64 / DAY as f64,
+            );
+            exact_trial(roster, 1, Station::Receiving, "Erlang-C", w, p)
+        }
     })
 }
 
@@ -206,24 +316,28 @@ fn receiving(lost: bool) -> &'static Trial {
 fn po_yard_5_erlang_c_mmc() {
     let result = receiving(false);
     result.report("mm8");
-    let (_, p, w) = erlang(8, 4.8);
-    result.analytic(w, p);
+    result.analytic();
 }
 
 #[test]
 fn po_yard_5_pk_mg1() {
     let roster = SINGLE.freeze();
-    let result = compare(
-        roster,
-        model(roster, 0, Station::Pool(ServerRole::InboundInspect), 0),
-        roster.reference(),
-    );
-    result.report("mg1");
     // PASTA and Pollaczek-Khinchine for equal mass at T/2 and 3T/2.
     let t = MEAN as f64 / 1000.;
     let rate = SINGLE.per_day as f64 / 86_400.;
     let rho = rate * t;
-    result.analytic(rate * 1.25 * t * t / (2. * (1. - rho)), rho);
+    let w = rate * 1.25 * t * t / (2. * (1. - rho));
+    assert!((w - 8100.).abs() < 1e-9);
+    let result = exact_trial(
+        roster,
+        0,
+        Station::Pool(ServerRole::InboundInspect),
+        "Pollaczek-Khinchine",
+        w,
+        rho,
+    );
+    result.report("mg1");
+    result.analytic();
 }
 
 #[test]
@@ -340,7 +454,7 @@ fn with_endpoint_screen(r: Roster) -> Arm {
             )
         })
         .collect();
-    let plant = observed(r, 1, Station::Receiving, 1, |i, at, service, wait| {
+    let plant = observed(r, 1, Station::Receiving, 1, 0, |i, at, service, wait| {
         let (eight, yard, control) = &mut pairs[i];
         yard.count(r, at, at + wait + service);
         control.count(r, at, at + eight.wait(at, service) + service);
