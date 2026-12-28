@@ -891,6 +891,8 @@ dependencies = [
  "frr-assets",
  "frr-core",
  "frr-net-schema",
+ "serde",
+ "toml",
 ]
 
 [[package]]

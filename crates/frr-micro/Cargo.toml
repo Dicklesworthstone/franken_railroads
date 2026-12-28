@@ -1,7 +1,7 @@
 [package]
 name = "frr-micro"
 version = "0.1.0"
-description = "Timetable's microscopic train physics: consist grade and the analytic two-mass draft-gear model"
+description = "Timetable's train performance, tonnage ratings and longitudinal dynamics"
 edition.workspace = true
 rust-version.workspace = true
 license-file.workspace = true
@@ -10,7 +10,7 @@ publish = false
 
 [package.metadata.frr]
 # §36.1 D2: integer positions, masses and grades; f64 only inside the
-# two-mass closed forms (BD-0085.2). The crate is a [t2] row in
+# fixed-step T2a and two-mass closed forms. The crate is a [t2] row in
 # registries/determinism.toml.
 determinism = "D2"
 
@@ -23,6 +23,13 @@ frr-assets.workspace = true
 frr-core.workspace = true
 # D3 §12.7 profile types (BD-0327, CV-13). Never frr-net.
 frr-net-schema.workspace = true
+serde.workspace = true
+toml.workspace = true
+
+[features]
+mut-grade-sign-flipped = []
+mut-travel-row-as-rating = []
+mut-head-grade-point-mass = []
 
 [lints]
 workspace = true

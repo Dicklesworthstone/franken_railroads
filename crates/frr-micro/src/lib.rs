@@ -1,8 +1,9 @@
 //! Timetable's microscopic train physics (§15.13, WP-16).
 //!
-//! At M1 the crate holds `ltd`, the longitudinal pieces an M1 consumer reads:
-//! the ordered consist, the mass-weighted train grade and the analytic
-//! two-mass draft-gear model (BD-0085.2).
+//! The T2a producer consumes the ordered consist and distributed grade
+//! from [`ltd`]. Consumers share [`table`]'s key and bound vocabulary.
 #![forbid(unsafe_code)]
 
 pub mod ltd;
+pub mod table;
+pub mod tpc;

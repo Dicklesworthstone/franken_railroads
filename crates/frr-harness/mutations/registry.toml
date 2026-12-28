@@ -2386,3 +2386,43 @@ package = "xtask"
 test = "yard_subcuts"
 kills = ["mut_backdated_trace_only_killed"]
 bead = "BD-0101"
+
+# BD-0085.1. Distributed rail grade and independent tonnage checks.
+[[mutant]]
+id = "mut-grade-sign-flipped"
+package = "frr-micro"
+test = "tpc"
+kills = [
+    "ta7_grade_sign_mutant_caught",
+    "balancing_case_11_08",
+    "tonnage_two_locos_pass_363_6_kn",
+    "tonnage_one_isolated_fail_181_8_kn",
+    "travel_row_not_rating",
+    "mass_weighted_grade_used",
+    "upper_mass_rounds_down",
+    "late_ruling_grade_and_initial_rear_cannot_escape_support",
+]
+bead = "BD-0085.1"
+
+[[mutant]]
+id = "mut-travel-row-as-rating"
+package = "frr-micro"
+test = "tpc"
+kills = [
+    "tonnage_one_isolated_fail_181_8_kn",
+    "travel_row_not_rating",
+    "upper_mass_rounds_down",
+    "overlapping_caps_apply_to_the_rear_and_do_not_alias_a_gap",
+    "late_ruling_grade_and_initial_rear_cannot_escape_support",
+]
+bead = "BD-0085.1"
+
+[[mutant]]
+id = "mut-head-grade-point-mass"
+package = "frr-micro"
+test = "tpc"
+kills = [
+    "unsupported_interval_no_row",
+    "mass_weighted_grade_used",
+]
+bead = "BD-0085.1"

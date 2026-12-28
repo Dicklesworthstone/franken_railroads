@@ -16,7 +16,7 @@ use xtask::mutants::{
 };
 
 static SEQ: AtomicU64 = AtomicU64::new(0);
-const REGISTERED_MUTANTS: usize = 315;
+const REGISTERED_MUTANTS: usize = 318;
 
 fn repo_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
