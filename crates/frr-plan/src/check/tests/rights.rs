@@ -183,7 +183,7 @@ pub(super) fn expire(c: &mut Route, delta: i64) {
 pub(super) fn check(c: &Route) -> Result<RunAdmission, Finding> {
     let pin = c.clock.pin(AmbiguityRule::Refuse);
     let schedule = expand_runs(&c.body, horizon(), &pin).unwrap();
-    check_rights(&schedule, &c.rights[0], c.cut())
+    check_rights(&schedule, &c.rights[0], c.cut()).map_err(|finding| *finding)
 }
 
 pub(super) fn expect(c: &Route, want: Predicate) {
