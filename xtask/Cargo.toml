@@ -74,6 +74,7 @@ mut-ci-skip-as-green = []
 mut-ci-one-lane-ok = []
 
 [dev-dependencies]
+frr-harness.workspace = true
 frr-src.workspace = true
 rustix.workspace = true
 serde_json.workspace = true

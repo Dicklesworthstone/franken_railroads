@@ -3004,6 +3004,7 @@ dependencies = [
  "frr-crew",
  "frr-econ",
  "frr-gen",
+ "frr-harness",
  "frr-kernel",
  "frr-ledger",
  "frr-net-schema",
