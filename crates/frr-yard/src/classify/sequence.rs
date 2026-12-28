@@ -197,6 +197,29 @@ pub(super) fn compile(
             commit_points.push((i as u16, p.modeled));
         }
     }
+    // §39.6. Only a real decision boundary can activate either defect.
+    // Delaying the work and dating the trace correctly are distinguishable
+    // from losing both the early placement and its modeled time.
+    #[cfg(any(
+        feature = "plant-all-at-cut-end",
+        feature = "plant-backdated-trace-only"
+    ))]
+    if commit_points.len() > 1 {
+        commit_points.retain(|(_, finish)| *finish == t);
+        #[cfg(feature = "plant-all-at-cut-end")]
+        {
+            for p in &mut placed {
+                p.modeled = t;
+            }
+            eprintln!(
+                "MUTANT_ACTIVATED: mut-all-at-cut-end (all placements dated and released at {t:?})"
+            );
+        }
+        #[cfg(feature = "plant-backdated-trace-only")]
+        eprintln!(
+            "MUTANT_ACTIVATED: mut-backdated-trace-only (kept earlier timestamps but withheld all cars until {t:?})"
+        );
+    }
     Ok((
         placed,
         SubcutBatch {

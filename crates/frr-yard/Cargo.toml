@@ -17,5 +17,10 @@ serde.workspace = true
 smallvec.workspace = true
 toml.workspace = true
 
+[features]
+# The named BD-0101 mutation builds live in the consumer's integration target.
+plant-all-at-cut-end = []
+plant-backdated-trace-only = []
+
 [lints]
 workspace = true
