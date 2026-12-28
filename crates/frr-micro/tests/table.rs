@@ -5,7 +5,7 @@ use fixtures::*;
 use frr_core::{Blake3, key::SegId, quantity::Determinism, time::Tick};
 use frr_micro::{
     table::*,
-    tpc::{RawBound, RawRun},
+    tpc::{RawBound, RawRun, Vehicle},
 };
 use std::collections::BTreeSet;
 
