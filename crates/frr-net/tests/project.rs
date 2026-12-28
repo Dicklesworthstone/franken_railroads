@@ -7,6 +7,7 @@
 //! the four arcs give four links. Its lines and nodes snapshots are admitted
 //! by a release-set manifest with those two members.
 
+use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 
 use frr_claim::{
@@ -24,6 +25,7 @@ use frr_core::{
 };
 use frr_net::{
     admitted::{AdmittedFault, AdmittedInputs},
+    cache::{Access, CacheFault, Denied, ProjectionCache},
     carrier::{self, Carrier, SourceArc, SourceNode},
     ledger::{LedgerStore, ReadFault},
     project::{CarrierProjector, ProjectFault, Projector},
@@ -149,13 +151,16 @@ struct World {
 
 impl World {
     fn new() -> Self {
-        let (lines, nodes) = (release("SRC-NA-001", 1), release("SRC-NA-002", 2));
-        let arcs = vec![
+        Self::with_arcs(vec![
             arc(1, 10, 11, "US"),
             arc(2, 11, 12, "US"),
             arc(3, 11, 13, "US"),
             arc(4, 12, 20, "CA"),
-        ];
+        ])
+    }
+
+    fn with_arcs(arcs: Vec<SourceArc>) -> Self {
+        let (lines, nodes) = (release("SRC-NA-001", 1), release("SRC-NA-002", 2));
         let border = SourceNode {
             key: 12,
             country: "US".into(),
@@ -603,4 +608,137 @@ fn admitted_inputs_match_manifest() {
             admission: world.admission(nodes),
         })
     );
+}
+
+/// A revocable grant, as the service's access check would see it.
+struct Grant(Cell<bool>);
+
+impl Access for Grant {
+    fn authorize(&self, _: &ProjectionRequest) -> Result<(), Denied> {
+        if self.0.get() {
+            Ok(())
+        } else {
+            Err(Denied("grant revoked"))
+        }
+    }
+}
+
+fn reported(world: &World, tag: u8, node: u32) -> NetClaim {
+    claim(
+        tag,
+        Subject::Anchor(world.anchor(node)),
+        "track_count",
+        EvidenceClass::Reported,
+        Taint::default(),
+    )
+}
+
+/// Test 10: a warm hit after the grant is revoked is refused.
+#[test]
+fn cache_rechecks_access() {
+    let world = World::new();
+    let ledger = ledger(vec![reported(&world, 1, 10)]);
+    let req = request("US", LicenceLane::Open);
+    let grant = Grant(Cell::new(true));
+    let mut cache = ProjectionCache::default();
+
+    let cold = cache
+        .project(&world.projector(), &ledger, &req, &grant)
+        .unwrap();
+    let warm = cache
+        .project(&world.projector(), &ledger, &req, &grant)
+        .unwrap();
+    eprintln!("cold warm={}, then warm={}", cold.warm, warm.warm);
+    assert!(!cold.warm && warm.warm);
+    assert_eq!((&warm.graph, &warm.receipt), (&cold.graph, &cold.receipt));
+
+    grant.0.set(false);
+    let revoked = cache.project(&world.projector(), &ledger, &req, &grant);
+    eprintln!("after revocation: {revoked:?}");
+    assert_eq!(revoked, Err(CacheFault::Denied(Denied("grant revoked"))));
+
+    // Refusal does not evict; a restored grant is served the same entry.
+    grant.0.set(true);
+    let restored = cache
+        .project(&world.projector(), &ledger, &req, &grant)
+        .unwrap();
+    assert!(restored.warm);
+    assert_eq!(restored.receipt, cold.receipt);
+}
+
+/// Test 11: after each change, the cache's output equals a cold rebuild and
+/// is not a warm hit. The projector reads no prior, so the plan's "changed
+/// prior" case is replaced by the evidence cut and staleness, the inputs
+/// outside the graph and ledger.
+#[test]
+fn warm_equals_cold() {
+    let base = World::new();
+    let claims = vec![reported(&base, 1, 10)];
+    let base_ledger = ledger(claims.clone());
+    let req = request("US", LicenceLane::Open);
+    let grant = Grant(Cell::new(true));
+    let mut cache = ProjectionCache::default();
+    let first = cache
+        .project(&base.projector(), &base_ledger, &req, &grant)
+        .unwrap();
+    assert!(!first.warm);
+
+    // Split: arc 3 (11–13) becomes arcs 3 (11–14) and 5 (14–13).
+    let split = World::with_arcs(vec![
+        arc(1, 10, 11, "US"),
+        arc(2, 11, 12, "US"),
+        arc(3, 11, 14, "US"),
+        arc(5, 14, 13, "US"),
+        arc(4, 12, 20, "CA"),
+    ]);
+    // Changed junction: arc 3 leaves node 12 instead of node 11.
+    let junction = World::with_arcs(vec![
+        arc(1, 10, 11, "US"),
+        arc(2, 11, 12, "US"),
+        arc(3, 12, 13, "US"),
+        arc(4, 12, 20, "CA"),
+    ]);
+    // Changed rights claim: a second claim on a projected anchor.
+    let mut more = claims.clone();
+    more.push(reported(&base, 2, 11));
+    let changed_ledger = ledger(more);
+
+    let base_projector = base.projector();
+    let cut = CarrierProjector {
+        cut: EvidenceCutId::from_digest(hash(b"another-cut")),
+        ..base.projector()
+    };
+    let stale = CarrierProjector {
+        staleness: Staleness {
+            oldest_input: CivilDate::new(2025, 11, 1).unwrap(),
+            stale_sources: vec![(SrcId::new("SRC-NA-001").unwrap(), 30)],
+        },
+        ..base.projector()
+    };
+    let split_projector = split.projector();
+    let junction_projector = junction.projector();
+    let cases: [(&str, &CarrierProjector<'_>, &Ledger); 5] = [
+        ("split", &split_projector, &base_ledger),
+        ("changed junction", &junction_projector, &base_ledger),
+        ("changed rights claim", &base_projector, &changed_ledger),
+        ("changed cut", &cut, &base_ledger),
+        ("changed staleness", &stale, &base_ledger),
+    ];
+    for (name, projector, ledger) in cases {
+        let served = cache.project(projector, ledger, &req, &grant).unwrap();
+        let cold = projector.project(ledger, &req).unwrap();
+        eprintln!(
+            "{name}: warm={}, counts {:?}",
+            served.warm, served.receipt.counts
+        );
+        assert!(!served.warm, "{name}: served a stale warm entry");
+        assert_eq!((served.graph, served.receipt), cold, "{name}");
+        assert_ne!(cold.1, first.receipt, "{name}: the change is visible");
+    }
+
+    let again = cache
+        .project(&base_projector, &base_ledger, &req, &grant)
+        .unwrap();
+    assert!(again.warm);
+    assert_eq!(again.receipt, first.receipt);
 }

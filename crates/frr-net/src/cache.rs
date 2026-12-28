@@ -1,0 +1,173 @@
+//! The projection cache (BD-0036 tests 10 and 11; plan §12.3, §12.5).
+//!
+//! This slice caches whole projections in memory. The key is a digest of
+//! every input the projector reads:
+//! - the request and the ledger version;
+//! - the carrier root, each source arc and its geodesic length;
+//! - both releases and the admitted inputs;
+//! - the evidence cut, the carrier taint and the staleness report.
+//!
+//! Reuse therefore requires the same input closure, and any changed input
+//! misses. The plan's shard-level cache, with registered invalidation of
+//! neighbouring shards, aggregates and priors, is not built.
+//!
+//! Current access is rechecked on every retrieval, warm hits included, before
+//! any input or cached result is read (§12.5). A cached projection never
+//! stands in for authorization.
+
+use std::collections::BTreeMap;
+
+use frr_core::{ContentHash, lane::PrivateScope, time::CivilDate};
+use frr_net_schema::{Graph, Ledger, ProjectionReceipt, ProjectionRequest, ReleaseId};
+
+use crate::project::{CarrierProjector, ProjectFault, Projector};
+
+const KEY_TAG: &[u8] = b"frr.net.projection_cache_key.v1\0";
+
+/// The service's current authorization of a request.
+pub trait Access {
+    /// Whether the authenticated principal may read `req` now.
+    fn authorize(&self, req: &ProjectionRequest) -> Result<(), Denied>;
+}
+
+/// Access refused at retrieval.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Denied(pub &'static str);
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum CacheFault {
+    Denied(Denied),
+    Project(ProjectFault),
+}
+
+/// A projection as served, and whether it came from the cache.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Served {
+    pub graph: Graph,
+    pub receipt: ProjectionReceipt,
+    pub warm: bool,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct ProjectionCache {
+    entries: BTreeMap<ContentHash, (Graph, ProjectionReceipt)>,
+}
+
+impl ProjectionCache {
+    /// Authorize, then serve the cached projection for these exact inputs or
+    /// project and cache it.
+    pub fn project(
+        &mut self,
+        projector: &CarrierProjector<'_>,
+        ledger: &Ledger,
+        req: &ProjectionRequest,
+        access: &dyn Access,
+    ) -> Result<Served, CacheFault> {
+        access.authorize(req).map_err(CacheFault::Denied)?;
+        let key = input_key(projector, ledger, req);
+        if let Some((graph, receipt)) = self.entries.get(&key) {
+            return Ok(Served {
+                graph: graph.clone(),
+                receipt: receipt.clone(),
+                warm: true,
+            });
+        }
+        let (graph, receipt) = projector
+            .project(ledger, req)
+            .map_err(CacheFault::Project)?;
+        self.entries.insert(key, (graph.clone(), receipt.clone()));
+        Ok(Served {
+            graph,
+            receipt,
+            warm: false,
+        })
+    }
+}
+
+fn put(out: &mut Vec<u8>, bytes: &[u8]) {
+    out.extend_from_slice(&(bytes.len() as u64).to_be_bytes());
+    out.extend_from_slice(bytes);
+}
+
+fn put_date(out: &mut Vec<u8>, date: CivilDate) {
+    out.extend_from_slice(&date.year().to_be_bytes());
+    out.extend_from_slice(&[date.month(), date.day()]);
+}
+
+fn put_release(out: &mut Vec<u8>, release: &ReleaseId) {
+    put(out, release.source.as_str().as_bytes());
+    out.extend_from_slice(&release.snapshot.0.0);
+    match release.published {
+        Some(date) => {
+            out.push(1);
+            put_date(out, date);
+        }
+        None => out.push(0),
+    }
+    match release.data_edit {
+        Some(edit) => {
+            out.push(1);
+            out.extend_from_slice(&edit.get().to_be_bytes());
+        }
+        None => out.push(0),
+    }
+}
+
+fn input_key(p: &CarrierProjector<'_>, ledger: &Ledger, req: &ProjectionRequest) -> ContentHash {
+    let mut out = KEY_TAG.to_vec();
+    put(&mut out, &req.canonical_bytes());
+    let version = ledger.version();
+    out.extend_from_slice(&version.seq.to_be_bytes());
+    out.extend_from_slice(version.root.as_bytes());
+    out.extend_from_slice(p.carrier.root().as_bytes());
+    out.extend_from_slice(&(p.arcs.len() as u64).to_be_bytes());
+    for arc in p.arcs {
+        for n in [arc.key, arc.from, arc.to] {
+            out.extend_from_slice(&n.to_be_bytes());
+        }
+        out.extend_from_slice(&arc.length.get().to_be_bytes());
+        put(&mut out, arc.country.as_bytes());
+        match &arc.net {
+            Some(net) => {
+                out.push(1);
+                put(&mut out, net.as_bytes());
+            }
+            None => out.push(0),
+        }
+    }
+    out.extend_from_slice(&(p.geodesic.len() as u64).to_be_bytes());
+    for (key, mm) in p.geodesic {
+        out.extend_from_slice(&key.to_be_bytes());
+        out.extend_from_slice(&mm.get().to_be_bytes());
+    }
+    put_release(&mut out, p.lines);
+    put_release(&mut out, p.nodes);
+    out.extend_from_slice(p.admitted.digest().0.as_bytes());
+    out.extend_from_slice(&p.cut.to_bytes());
+    let taint = &p.carrier_taint;
+    out.extend_from_slice(&(taint.attribution().len() as u64).to_be_bytes());
+    for id in taint.attribution() {
+        out.extend_from_slice(id.digest().as_bytes());
+    }
+    out.push(u8::from(taint.share_alike()));
+    out.extend_from_slice(&(taint.private().len() as u64).to_be_bytes());
+    for scope in taint.private() {
+        match scope {
+            PrivateScope::Partner(partner) => {
+                out.push(0);
+                out.extend_from_slice(&partner.get().to_be_bytes());
+            }
+            PrivateScope::Internal(source) => {
+                out.push(1);
+                put(&mut out, source.as_str().as_bytes());
+            }
+        }
+    }
+    put_date(&mut out, p.staleness.oldest_input);
+    out.extend_from_slice(&(p.staleness.stale_sources.len() as u64).to_be_bytes());
+    for (source, days) in &p.staleness.stale_sources {
+        put(&mut out, source.as_str().as_bytes());
+        out.extend_from_slice(&days.to_be_bytes());
+    }
+    ContentHash::hash(&out)
+}
