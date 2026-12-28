@@ -52,6 +52,16 @@ fn receiving_design() -> Roster {
 }
 
 fn model(roster: Roster, yard: usize, station: Station, lost: usize) -> Arm {
+    observed(roster, yard, station, lost, |_, _, _, _| {})
+}
+
+fn observed(
+    roster: Roster,
+    yard: usize,
+    station: Station,
+    lost: usize,
+    mut record: impl FnMut(usize, u64, u64, u64),
+) -> Arm {
     let spec = &yards()[yard].spec;
     assert_eq!(station.servers(spec, 0).unwrap(), roster.design.servers);
     let initial = QueueOnly::open(spec, station, 0, lost).unwrap();
@@ -60,10 +70,22 @@ fn model(roster: Roster, yard: usize, station: Station, lost: usize) -> Arm {
             0,
             (0..roster.count).map(|i| {
                 let mut model = initial.clone();
+                // The two inference arms still have independent addresses.
+                // On the model's own stream, also check every start against
+                // the remaining-work construction at its actual capacity.
+                let mut shadow = Reference::new(roster.design.servers - lost);
                 roster.observe(0, i, |at, service| {
                     let t = Tick::new(i64::try_from(at).unwrap());
                     let start = model.offer(t, DurationMs::new(service)).unwrap();
-                    u64::try_from(start.get() - t.get()).unwrap()
+                    let wait = u64::try_from(start.get() - t.get()).unwrap();
+                    assert_eq!(
+                        wait,
+                        shadow.wait(at, service),
+                        "{} replication {i} at {at} ms, {lost} missing servers",
+                        roster.design.name
+                    );
+                    record(i, at, service, wait);
+                    wait
                 })
             }),
         )
@@ -254,6 +276,103 @@ fn po_yard_5_equal_server_control() {
     );
 }
 
+/// Inventory immediately before each endpoint and the clipped integral
+/// over [warmup, close). A completion at close still counts at that edge.
+#[derive(Default, serde::Serialize)]
+struct Inventory {
+    initial: u64,
+    final_count: u64,
+    car_ms: u64,
+}
+
+impl Inventory {
+    fn count(&mut self, r: Roster, arrival: u64, finish: u64) {
+        let close = r.warmup + r.duration;
+        self.initial += u64::from(arrival < r.warmup && finish >= r.warmup);
+        self.final_count += u64::from(arrival < close && finish >= close);
+        self.car_ms += finish.min(close).saturating_sub(arrival.max(r.warmup));
+    }
+
+    fn within(&self, duration: u64) -> bool {
+        let delta = self.initial.abs_diff(self.final_count);
+        delta <= 2 || u128::from(delta) * u128::from(duration) * 50 <= u128::from(self.car_ms)
+    }
+}
+
+#[test]
+fn endpoint_inventory_includes_carry_in_and_respects_half_open_edges() {
+    let r = Roster {
+        warmup: 10,
+        duration: 100,
+        ..RECEIVING.freeze()
+    };
+    let mut stock = Inventory::default();
+    for (arrive, leave) in [(1, 10), (5, 20), (10, 110), (109, 140), (110, 111)] {
+        stock.count(r, arrive, leave);
+    }
+    assert_eq!(
+        (stock.initial, stock.final_count, stock.car_ms),
+        (2, 2, 111)
+    );
+    stock.final_count += 2;
+    assert!(stock.within(r.duration));
+    stock.final_count += 1;
+    assert!(!stock.within(r.duration));
+    stock.car_ms = 150 * r.duration;
+    assert!(stock.within(r.duration));
+    stock.car_ms -= 1;
+    assert!(!stock.within(r.duration));
+    eprintln!(
+        "Inventory at each edge includes a departure on that edge, excludes an arrival, and uses the exact two percent threshold"
+    );
+}
+
+// Apply the *forbidden* post-run screen to a copy. Reuse the missing-server
+// workload for an eight-server counterfactual, including all warm-up jobs.
+// Keep the independent reference arm and the reported trial untouched.
+fn with_endpoint_screen(r: Roster) -> Arm {
+    let mut pairs: Vec<_> = (0..r.count)
+        .map(|_| {
+            (
+                Reference::new(r.design.servers),
+                Inventory::default(),
+                Inventory::default(),
+            )
+        })
+        .collect();
+    let plant = observed(r, 1, Station::Receiving, 1, |i, at, service, wait| {
+        let (eight, yard, control) = &mut pairs[i];
+        yard.count(r, at, at + wait + service);
+        control.count(r, at, at + eight.wait(at, service) + service);
+    });
+    let mut admitted = Vec::new();
+    let mut matched = 0;
+    let mut observations = Vec::new();
+    assert_eq!(plant.rows.len(), pairs.len());
+    for (row, (_, yard, control)) in plant.rows.iter().zip(pairs) {
+        let eligible = yard.within(r.duration);
+        if eligible {
+            admitted.push(*row);
+        } else if control.within(r.duration) && yard.final_count > yard.initial {
+            matched += 1;
+        }
+        observations
+            .push(json!({"address":row.address,"seven":yard,"eight":control,"eligible":eligible}));
+    }
+    eprintln!(
+        "TA-4 endpoints: {matched} matched controls in tolerance with growing seven-server backlog outside, {} of {} retained by invalid screen",
+        admitted.len(),
+        r.count
+    );
+    assert!(matched > 0, "no matched endpoint counterexample");
+    assert_eq!(r.score(0, admitted).unwrap_err(), "incomplete roster");
+    if let Some(dir) = std::env::var_os("FRR_YARD_OBSERVATIONS") {
+        let file = std::fs::File::create_new(Path::new(&dir).join("screen.json")).unwrap();
+        serde_json::to_writer(file, &observations).unwrap();
+    }
+    plant
+}
+
 #[test]
 fn ta4_endpoint_filter_plant_refused() {
     // 7.2 server loads fit eight receivers. Seven accumulate a backlog.
@@ -263,11 +382,7 @@ fn ta4_endpoint_filter_plant_refused() {
         ..RECEIVING
     }
     .freeze();
-    let plant = compare(
-        roster,
-        model(roster, 1, Station::Receiving, 1),
-        roster.reference(),
-    );
+    let plant = compare(roster, with_endpoint_screen(roster), roster.reference());
     plant.report("endpoint");
     assert!(!plant.equivalent);
     assert_eq!(plant.yard.rows.len(), COUNT);
