@@ -10,13 +10,12 @@
 
 use std::borrow::Cow;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use frr_claim::lint::{
     Allowlist, ClaimLintView, GuaranteeRendering, LintFinding, PartnerBinding, ResolvedView,
     TextContext, lint_claim, lint_equal_values, lint_guarantee, lint_text, reconcile_stems,
 };
-use frr_claim::scope::GuaranteeKind;
 use frr_core::Blake3;
 use frr_core::gauge_wire::{ClaimType, PublicLeg};
 use frr_core::lane::PartnerId;
@@ -29,100 +28,69 @@ pub const LINT_VERSION: &str = "frr-claim::lint/1";
 /// The week-one check id of the `M0.standing.GATE-EPI-7` criterion.
 pub const CLAIM_LINT_CHECK_ID: &str = "claim_lint";
 
-/// Directories scanned recursively, with the file extension each holds.
-const SCAN_DIRS: [(&str, &str); 3] = [
-    ("docs/delivery/receipts", "json"),
-    ("docs/delivery/gates", "md"),
-    ("schemas", "json"),
-];
-/// Single files scanned.
-const SCAN_FILES: [&str; 4] = [
+/// Single files are pinned individually. The remaining roots are trees
+/// filtered by extension. Keep all paths relative so anchors are portable.
+const FILES: [&str; 4] = [
     "registries/refusals.toml",
     "registries/verbs.toml",
     "docs/refusals.md",
     "docs/refusals_exit_table.md",
 ];
+const TREES: [(&str, &str); 3] = [
+    ("docs/delivery/receipts", "json"),
+    ("docs/delivery/gates", "md"),
+    ("schemas", "json"),
+];
 
-/// Best-effort listing for partial checkouts. Verification always uses the
-/// fallible walk below, never a partial result.
+/// Best-effort inventory for partial checkouts. Verification propagates every error.
 pub fn scan_scope(repo: &Path) -> Vec<String> {
-    let mut paths = Vec::new();
-    let _ = collect_paths(repo, false, &mut paths);
-    paths.sort();
-    paths
+    paths(repo, false).unwrap_or_default()
 }
 
-fn collect_paths(repo: &Path, required: bool, out: &mut Vec<String>) -> Result<(), String> {
-    for file in SCAN_FILES {
-        let path = repo.join(file);
-        if !required && !path.exists() {
-            continue;
+fn paths(repo: &Path, required: bool) -> Result<Vec<String>, String> {
+    let present = |p: &str| required || repo.join(p).exists();
+    let mut files = Vec::from(FILES.map(str::to_owned));
+    files.retain(|p| present(p));
+    for (root, ext) in TREES.into_iter().filter(|(p, _)| present(p)) {
+        let mut dirs = vec![root.to_owned()];
+        while let Some(name) = dirs.pop() {
+            let dir = repo.join(&name);
+            if dir.is_symlink() {
+                return Err(format!("linked lint directory: {name}"));
+            }
+            let fail = |e| format!("{name}: {e}");
+            for entry in fs::read_dir(dir).map_err(fail)? {
+                let item = entry.map_err(fail)?;
+                let kind = item.file_type().map_err(fail)?;
+                let leaf = item.file_name();
+                let leaf = leaf.to_str().ok_or("non-UTF-8 lint path")?;
+                let path = format!("{name}/{leaf}");
+                if kind.is_symlink() {
+                    return Err(format!("linked lint input: {path}"));
+                }
+                if kind.is_dir() {
+                    dirs.push(path);
+                } else if Path::new(leaf).extension().is_some_and(|x| x == ext) {
+                    files.push(path);
+                }
+            }
         }
+    }
+    for file in &files {
+        let path = repo.join(file);
         if path.is_symlink() || !path.is_file() {
             return Err(format!("not a regular lint input: {file}"));
         }
-        out.push(file.to_owned());
     }
-    for (dir, ext) in SCAN_DIRS {
-        if required || repo.join(dir).exists() {
-            walk(repo, &repo.join(dir), ext, out)?;
-        }
-    }
-    Ok(())
-}
-
-fn walk(repo: &Path, dir: &Path, ext: &str, out: &mut Vec<String>) -> Result<(), String> {
-    let failure = |err| format!("{}: {err}", dir.display());
-    if dir.is_symlink() {
-        return Err(format!("linked lint directory: {}", dir.display()));
-    }
-    for entry in fs::read_dir(dir).map_err(failure)? {
-        let entry = entry.map_err(failure)?;
-        let p = entry.path();
-        let kind = entry.file_type().map_err(failure)?;
-        if kind.is_symlink() {
-            return Err(format!("linked lint input: {}", p.display()));
-        }
-        if kind.is_dir() {
-            walk(repo, &p, ext, out)?;
-        } else if p.extension().and_then(|e| e.to_str()) == Some(ext) {
-            if !kind.is_file() {
-                return Err(format!("not a regular lint input: {}", p.display()));
-            }
-            let rel = p.strip_prefix(repo).map_err(|e| e.to_string())?;
-            out.push(
-                rel.to_str()
-                    .ok_or("non-UTF-8 lint path")?
-                    .replace('\\', "/"),
-            );
-        }
-    }
-    Ok(())
-}
-
-fn slug(heading: &str) -> String {
-    heading
-        .trim_start_matches('#')
-        .trim()
-        .to_lowercase()
-        .chars()
-        .filter_map(|c| {
-            if c.is_alphanumeric() {
-                Some(c)
-            } else if c == ' ' || c == '-' {
-                Some('-')
-            } else {
-                None
-            }
-        })
-        .collect()
+    files.sort();
+    Ok(files)
 }
 
 /// JSON escapes can split a word or encode the whitespace preceding it.
 /// Decode each string once, keeping the original line boundaries and keys
 /// (including duplicate keys) for the scan and its occurrence count.
-fn json_wording(line: &str) -> Cow<'_, str> {
-    if !line.contains('\\') {
+fn wording(line: &str, json: bool) -> Cow<'_, str> {
+    if !json || !line.contains('\\') {
         return Cow::Borrowed(line);
     }
     let mut text = String::with_capacity(line.len());
@@ -144,66 +112,54 @@ fn json_wording(line: &str) -> Cow<'_, str> {
     Cow::Owned(text)
 }
 
-/// Each line of `text` that carries a reconcile-stem word, with its anchor.
+/// Preserve physical line identity and the ADR's heading, table and JSON anchors.
 pub fn occurrences(path: &str, text: &str) -> Vec<(String, String)> {
-    let mut out = Vec::new();
-    if path.ends_with(".json") {
-        let id = serde_json::from_str::<Value>(text)
-            .ok()
-            .and_then(|v| v["$id"].as_str().map(str::to_owned))
-            .unwrap_or_default();
-        // CV-7 receipts usually have no $id. A bare fragment would allow
-        // every line, including new wording, at that path. Bind each use to
-        // the indexed bytes and its physical line. Reserve this namespace
-        // so an input $id cannot impersonate an earlier filing.
-        let by_content = path.starts_with("docs/delivery/receipts/")
-            && (id.is_empty() || id.starts_with("sha256:"));
-        let mut digest = None;
-        for (index, line) in text.lines().map(json_wording).enumerate() {
-            if reconcile_stems(&line).is_empty() {
-                continue;
-            }
-            let location = if by_content {
-                let sha =
-                    digest.get_or_insert_with(|| crate::criteria::sha256_hex(text.as_bytes()));
-                format!("{path}#sha256:{sha}:L{}", index + 1)
-            } else {
-                format!("{path}#{id}")
-            };
-            out.push((location, line.into_owned()));
-        }
-        return out;
+    let json = path.ends_with(".json");
+    let toml = path.ends_with(".toml");
+    let mut id = if toml { ".".to_owned() } else { String::new() };
+    if json && let Ok(doc) = serde_json::from_str::<Value>(text) {
+        id = doc["$id"].as_str().unwrap_or_default().to_owned();
     }
-    let (mut table, mut key, mut heading) = (String::new(), String::new(), String::new());
-    for line in text.lines() {
+    // Don't let an input $id impersonate a previously indexed receipt.
+    let receipt =
+        path.starts_with("docs/delivery/receipts/") && (id.is_empty() || id.starts_with("sha256:"));
+    let mut digest = None;
+    let mut table = "";
+    let mut out = Vec::new();
+    for (index, line) in text.lines().enumerate() {
         let t = line.trim();
-        if path.ends_with(".toml") {
-            if let Some(name) = t
-                .strip_prefix("[[")
-                .and_then(|r| r.strip_suffix("]]"))
-                .or_else(|| t.strip_prefix('[').and_then(|r| r.strip_suffix(']')))
-            {
-                table = name.to_owned();
-                key.clear();
+        if toml {
+            if let Some(name) = t.strip_prefix('[').and_then(|r| r.strip_suffix(']')) {
+                table = name.trim_matches(['[', ']']);
+                id = format!("{table}.");
             } else if let Some((k, v)) = t.split_once('=')
                 && matches!(k.trim(), "code" | "name" | "id" | "marker" | "key")
             {
-                key = format!("{}={}", k.trim(), v.trim().trim_matches('"'));
+                id = format!("{table}.{}={}", k.trim(), v.trim().trim_matches('"'));
             }
-        } else if t.starts_with('#') {
-            heading = slug(t);
+        } else if !json && t.starts_with('#') {
+            id = t
+                .trim_start_matches('#')
+                .trim()
+                .to_lowercase()
+                .chars()
+                .filter(|&c| c.is_alphanumeric() || matches!(c, ' ' | '-'))
+                .map(|c| if c == ' ' { '-' } else { c })
+                .collect();
         }
-        if reconcile_stems(line).is_empty() {
+        let wording = wording(line, json);
+        if reconcile_stems(&wording).is_empty() {
             continue;
         }
-        let anchor = if path.ends_with(".toml") {
-            format!("{table}.{key}")
-        } else if t.starts_with('|') {
-            t.split('|').nth(1).unwrap_or("").trim().to_owned()
+        let location = if json && receipt {
+            let sha = digest.get_or_insert_with(|| crate::criteria::sha256_hex(text.as_bytes()));
+            format!("{path}#sha256:{sha}:L{}", index + 1)
+        } else if !json && !toml && t.starts_with('|') {
+            format!("{path}#{}", t.split('|').nth(1).unwrap_or("").trim())
         } else {
-            heading.clone()
+            format!("{path}#{id}")
         };
-        out.push((format!("{path}#{anchor}"), line.to_owned()));
+        out.push((location, wording.into_owned()));
     }
     out
 }
@@ -229,7 +185,7 @@ impl ScanReport {
             "files_scanned": self.files,
             "occurrences": self.occurrences,
             "findings": self.findings.len(),
-            "details": serde_json::to_value(&self.findings).unwrap_or(Value::Null),
+            "details": self.findings,
             "unused_rows": self.unused_rows,
         })
     }
@@ -250,9 +206,7 @@ pub fn scan(repo: &Path) -> Result<ScanReport, String> {
 
 fn scan_inputs(repo: &Path, required: bool) -> Result<ScanReport, String> {
     let (allow, digest) = load_allowlist(repo)?;
-    let mut files = Vec::new();
-    collect_paths(repo, required, &mut files)?;
-    files.sort();
+    let files = paths(repo, required)?;
     let (mut occ, mut findings) = (0, Vec::new());
     let mut covered = std::collections::BTreeSet::new();
     for f in &files {
@@ -296,15 +250,12 @@ fn claim_type(v: &Value) -> Result<Option<ClaimType>, String> {
         "performance" => ClaimType::Performance,
         "holdout" => ClaimType::ValidatedScoped(PublicLeg::Holdout),
         "prospective" => ClaimType::ValidatedScoped(PublicLeg::Prospective),
-        other => match other
-            .strip_prefix("reconciliation:")
-            .and_then(|p| p.parse::<u32>().ok())
-        {
-            Some(p) => ClaimType::Reconciliation {
-                partner: PartnerId::new(p),
-            },
-            None => return Err(format!("unknown claim type `{other}`")),
-        },
+        other => {
+            let bad = || format!("unknown claim type `{other}`");
+            let id = other.strip_prefix("reconciliation:").ok_or_else(bad)?;
+            let partner = PartnerId::new(id.parse().map_err(|_| bad())?);
+            ClaimType::Reconciliation { partner }
+        }
     }))
 }
 
@@ -319,15 +270,12 @@ fn population(v: &Value) -> Blake3 {
     Blake3::hash(v.as_str().unwrap_or("").as_bytes())
 }
 
-fn guarantee_kind(v: &Value) -> Result<GuaranteeKind, String> {
-    serde_json::from_value(v.clone()).map_err(|e| format!("guarantee kind: {e}"))
-}
-
 fn rendering(v: &Value) -> Result<GuaranteeRendering, String> {
     let b = |k: &str| v[k].as_bool().unwrap_or(false);
     Ok(GuaranteeRendering {
         location: v["location"].as_str().unwrap_or("").to_owned(),
-        kind: guarantee_kind(&v["kind"])?,
+        kind: serde_json::from_value(v["kind"].clone())
+            .map_err(|e| format!("guarantee kind: {e}"))?,
         text: v["text"].as_str().unwrap_or("").to_owned(),
         qualifier_named: v["qualifier_named"].as_bool().unwrap_or(true),
         sensitivity_domain: b("sensitivity_domain"),
@@ -380,41 +328,52 @@ fn case_report(id: &str, findings: &[LintFinding]) -> Value {
     json!({
         "case": id,
         "findings": findings.len(),
-        "rule": findings.first().map(|f| serde_json::to_value(f.rule).unwrap_or(Value::Null)),
-        "relabel": findings.first().map(|f| f.relabel.clone()),
-        "details": serde_json::to_value(findings).unwrap_or(Value::Null),
+        "rule": findings.first().map(|f| f.rule),
+        "relabel": findings.first().map(|f| &f.relabel),
+        "details": findings,
     })
 }
 
-/// Run the existing integrity case with its live inventory and potency controls.
-/// A missing root is an incomplete checkout, never a smaller clean scan.
+fn bundle(path: &Path) -> Result<(Vec<Value>, String), String> {
+    #[derive(serde::Deserialize)]
+    struct Bundle {
+        cases: Vec<Value>,
+    }
+    let bytes = fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let Bundle { cases } =
+        serde_json::from_slice(&bytes).map_err(|e| format!("{}: {e}", path.display()))?;
+    Ok((cases, crate::criteria::sha256_hex(&bytes)))
+}
+
+/// Fail closed on changes to the registered controls as well as missing roots.
 fn required(repo: &Path) -> Result<Value, String> {
-    use crate::criteria::{CLAIM_LINT_CRITERION_KEY, CRITERIA_REL_PATH, CriterionInventory};
+    use crate::criteria::{CLAIM_LINT_CRITERION_KEY as KEY, CRITERIA_REL_PATH, CriterionInventory};
     let inventory = CriterionInventory::load_from_path(&repo.join(CRITERIA_REL_PATH))
         .map_err(|e| e.to_string())?;
     if !crate::week1::claim_lint_live(&inventory) {
-        return Err(format!(
-            "{CLAIM_LINT_CRITERION_KEY} is not registered as a present check"
-        ));
+        return Err(format!("{KEY} is not registered as a present check"));
     }
     let mut report = scan_inputs(repo, true)?.to_json();
-    let bytes = fs::read(repo.join("fixtures/claim_lint/cases.json")).map_err(|e| e.to_string())?;
-    let bundle: Value = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
-    let mut controls = Vec::new();
-    for case in bundle["cases"].as_array().ok_or("missing lint controls")? {
-        let id = case["id"].as_str().ok_or("missing lint control id")?;
+    let (cases, digest) = bundle(&repo.join("fixtures/claim_lint/cases.json"))?;
+    let controls = [
+        "case1", "case2", "case3", "case6", "case7", "case8", "case10", "case11",
+    ];
+    let ids = cases.iter().map(|c| c["id"].as_str());
+    if ids.ne(controls.map(Some)) {
+        return Err("unexpected claim-lint control roster".into());
+    }
+    for (case, id) in cases.iter().zip(controls) {
         let result = case_report(id, &run_case(case)?);
         let expect = case["expect"]
             .as_object()
             .ok_or("missing expected finding")?;
-        if expect.is_empty() || expect.iter().any(|(k, v)| result[k] != *v) {
+        if expect.is_empty() || expect.iter().any(|(k, v)| result.get(k) != Some(v)) {
             return Err(format!("claim-lint control {id} failed: {result}"));
         }
-        controls.push(id);
     }
-    report["criterion"] = json!(CLAIM_LINT_CRITERION_KEY);
+    report["criterion"] = json!(KEY);
     report["controls"] = json!(controls);
-    report["manifest_sha256"] = json!(crate::criteria::sha256_hex(&bytes));
+    report["manifest_sha256"] = json!(digest);
     Ok(report)
 }
 
@@ -425,87 +384,47 @@ frr-harness claim-lint case <bundle.json> <case-id> --out FILE
 frr-harness claim-lint manifest <bundle.json> --out FILE
 ";
 
-fn flag(args: &[String], name: &str) -> Option<String> {
-    args.iter()
-        .position(|a| a == name)
-        .and_then(|i| args.get(i + 1))
-        .cloned()
-}
-
-fn write_out(out: Option<String>, v: &Value) -> Result<String, String> {
-    let text = format!("{}\n", serde_json::to_string_pretty(v).unwrap_or_default());
-    if let Some(p) = out {
-        fs::write(&p, &text).map_err(|e| format!("{p}: {e}"))?;
+fn execute(args: &[String]) -> Result<(i32, String), String> {
+    let flag = |name: &str| {
+        args.windows(2)
+            .find_map(|w| (w[0] == name).then_some(w[1].as_str()))
+    };
+    let cmd = args.first().map_or("", String::as_str);
+    let report = match cmd {
+        "required" if args.len() == 1 => required(Path::new("."))?,
+        "scan" => scan(Path::new(flag("--repo").unwrap_or(".")))?.to_json(),
+        "case" if args.len() >= 3 => {
+            let (cases, _) = bundle(Path::new(&args[1]))?;
+            let id = args[2].as_str();
+            let case = cases
+                .iter()
+                .find(|c| c["id"] == id)
+                .ok_or_else(|| format!("no case `{id}`"))?;
+            case_report(id, &run_case(case)?)
+        }
+        "manifest" if args.len() >= 2 => {
+            let (cases, digest) = bundle(Path::new(&args[1]))?;
+            let ids: Vec<_> = cases.iter().map(|c| &c["id"]).collect();
+            json!({"bundle":args[1], "manifest_digest":digest, "cases":ids})
+        }
+        _ => return Ok((4, CLI_HELP.into())),
+    };
+    let blocked = matches!(cmd, "scan" | "required") && report["findings"] != 0;
+    let text = if cmd == "required" {
+        format!("{report}\n")
+    } else {
+        format!("{report:#}\n")
+    };
+    if let Some(path) = flag("--out") {
+        fs::write(path, &text).map_err(|e| format!("{path}: {e}"))?;
     }
-    Ok(text)
+    Ok((if blocked { 2 } else { 0 }, text))
 }
 
 /// `frr-harness claim-lint ...`: (exit, stdout, stderr).
 pub fn run_cli_args(args: &[String]) -> (i32, String, String) {
-    let fault = |m: String| (3, String::new(), format!("[frr-harness] claim-lint: {m}\n"));
-    match args.first().map(String::as_str) {
-        Some("required") if args.len() == 1 => match required(Path::new(".")) {
-            Ok(v) => (
-                if v["findings"] == 0 { 0 } else { 2 },
-                format!("{v}\n"),
-                String::new(),
-            ),
-            Err(e) => fault(e),
-        },
-        Some("scan") => {
-            let repo = PathBuf::from(flag(args, "--repo").unwrap_or_else(|| ".".into()));
-            match scan(&repo) {
-                Ok(r) => match write_out(flag(args, "--out"), &r.to_json()) {
-                    Ok(text) => (
-                        if r.findings.is_empty() { 0 } else { 2 },
-                        text,
-                        String::new(),
-                    ),
-                    Err(e) => fault(e),
-                },
-                Err(e) => fault(e),
-            }
-        }
-        Some("case") if args.len() >= 3 => {
-            let text = match fs::read_to_string(&args[1]) {
-                Ok(t) => t,
-                Err(e) => return fault(format!("{}: {e}", args[1])),
-            };
-            let bundle: Value = match serde_json::from_str(&text) {
-                Ok(v) => v,
-                Err(e) => return fault(format!("{}: {e}", args[1])),
-            };
-            let Some(case) = bundle["cases"]
-                .as_array()
-                .and_then(|cs| cs.iter().find(|c| c["id"] == args[2].as_str()))
-            else {
-                return fault(format!("no case `{}`", args[2]));
-            };
-            match run_case(case)
-                .and_then(|f| write_out(flag(args, "--out"), &case_report(&args[2], &f)))
-            {
-                Ok(text) => (0, text, String::new()),
-                Err(e) => fault(e),
-            }
-        }
-        Some("manifest") if args.len() >= 2 => match fs::read(&args[1]) {
-            Ok(bytes) => {
-                let ids: Vec<Value> = serde_json::from_slice::<Value>(&bytes)
-                    .ok()
-                    .and_then(|v| {
-                        v["cases"]
-                            .as_array()
-                            .map(|cs| cs.iter().map(|c| c["id"].clone()).collect())
-                    })
-                    .unwrap_or_default();
-                let v = json!({"bundle": args[1], "manifest_digest": crate::criteria::sha256_hex(&bytes), "cases": ids});
-                match write_out(flag(args, "--out"), &v) {
-                    Ok(text) => (0, text, String::new()),
-                    Err(e) => fault(e),
-                }
-            }
-            Err(e) => fault(format!("{}: {e}", args[1])),
-        },
-        _ => (4, CLI_HELP.into(), String::new()),
+    match execute(args) {
+        Ok((code, text)) => (code, text, String::new()),
+        Err(e) => (3, String::new(), format!("[frr-harness] claim-lint: {e}\n")),
     }
 }

@@ -264,3 +264,104 @@ fn receipt_resolution_fixtures_fail() {
         assert_eq!(errors[0]["rule"], rule, "{case}");
     }
 }
+
+#[test]
+fn scan_anchors_distinguish_renderers() {
+    use frr_harness::claimlint::occurrences;
+    let locations = |path, text| {
+        occurrences(path, text)
+            .into_iter()
+            .map(|(key, _)| key)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        locations(
+            "policy.md",
+            "# Résumé / A-B!\nreconciled\n| R-1 | reconcile |\nreconcile"
+        ),
+        [
+            "policy.md#résumé--a-b",
+            "policy.md#R-1",
+            "policy.md#résumé--a-b"
+        ]
+    );
+    assert_eq!(
+        locations(
+            "r.toml",
+            "[[refusal]]\ncode = \"RC-1\"\ndetail = \"reconciled\"\n[suffix]\ntext = \"reconcile\""
+        ),
+        ["r.toml#refusal.code=RC-1", "r.toml#suffix."]
+    );
+    assert_eq!(
+        locations("doc.json", r#"{ "$id": "SPEC", "x": "reco\u006ecile" }"#),
+        ["doc.json#SPEC"]
+    );
+    eprintln!("TOML table/key and Markdown anchors survive JSON string decoding");
+}
+
+#[test]
+fn control_roster_must_be_complete_and_unique() {
+    let repo = gate_repo("roster");
+    let path = repo.join("fixtures/claim_lint/cases.json");
+    let original = fs::read(&path).unwrap();
+    fs::write(&path, br#"{"cases":[]}"#).unwrap();
+    assert!(
+        required(&repo, 3)
+            .as_str()
+            .unwrap()
+            .contains("control roster")
+    );
+    let mut bundle: Value = serde_json::from_slice(&original).unwrap();
+    bundle["cases"].as_array_mut().unwrap().pop().unwrap();
+    let replacement = bundle["cases"][0].clone();
+    for extra in [None, Some(replacement)] {
+        if let Some(row) = extra {
+            bundle["cases"].as_array_mut().unwrap().push(row);
+        }
+        fs::write(&path, serde_json::to_vec(&bundle).unwrap()).unwrap();
+        assert!(
+            required(&repo, 3)
+                .as_str()
+                .unwrap()
+                .contains("control roster")
+        );
+    }
+    fs::write(&path, original).unwrap();
+    assert_eq!(required(&repo, 0)["controls"].as_array().unwrap().len(), 8);
+}
+
+#[test]
+fn case_and_manifest_share_the_parsed_bytes() {
+    let repo = gate_repo("bundle");
+    let bundle = repo.join("fixtures/claim_lint/cases.json");
+    let command = |cmd: &str, args: &[&str]| {
+        let file = repo.join(format!("{cmd}.json"));
+        let r = Command::new(env!("CARGO_BIN_EXE_frr-harness"))
+            .args(["claim-lint", cmd])
+            .arg(&bundle)
+            .args(args)
+            .arg("--out")
+            .arg(&file)
+            .output()
+            .unwrap();
+        assert!(r.status.success(), "{}", String::from_utf8_lossy(&r.stderr));
+        assert_eq!(r.stdout, fs::read(file).unwrap());
+        serde_json::from_slice::<Value>(&r.stdout).unwrap()
+    };
+    let live = required(&repo, 0);
+    let manifest = command("manifest", &[]);
+    assert_eq!(manifest["manifest_digest"], live["manifest_sha256"]);
+    assert_eq!(manifest["cases"], live["controls"]);
+    let case = command("case", &["case2"]);
+    assert_eq!(case["findings"], 1);
+    assert_eq!(case["details"], gate_case("case2"));
+    fs::write(&bundle, b"{").unwrap();
+    let fault = Command::new(env!("CARGO_BIN_EXE_frr-harness"))
+        .args(["claim-lint", "manifest"])
+        .arg(&bundle)
+        .output()
+        .unwrap();
+    assert_eq!(fault.status.code(), Some(3));
+    assert!(fault.stdout.is_empty());
+    eprintln!("case, manifest and live control digest agree. Broken bundle refused");
+}
