@@ -1,0 +1,75 @@
+{
+  "bead": "BD-0032.3.1",
+  "kind": "unit_tests",
+  "date": "2026-12-28",
+  "commit": "5fe5d1867a0fe94e495a278abd5d81367243b5b4",
+  "lane": "x86_64-linux",
+  "runner": null,
+  "run_dir_digest": null,
+  "summary": {
+    "selected": 10,
+    "passed": 10,
+    "failed": 0,
+    "ci": {
+      "workflow": "Rust verification (.github/workflows/rust.yml)",
+      "run_id": 52209310612,
+      "job_id": 161449191964,
+      "command": "cargo test --workspace --locked --no-fail-fast"
+    },
+    "same_name_lines": {},
+    "notes": [
+      "Tests 1-8 live in crates/frr-ingest/tests/ep724.rs. Tests 7 and 8 each have a consolidated half (unknown_layout_refused, legacy_golden) and a per-carrier half (carrier_unknown_layout_refused, carrier_golden).",
+      "Goldens: consolidated fixtures/ingest/SRC-US-041/1.0; per-carrier fixtures/ingest/SRC-US-041/2.0 (CPKC Data 2025-05-14, CP Data 2025-05-14, NS Data 2026-11-18, real STB workbooks), computed by an independent Python model of each layout.",
+      "Result lines are from the tests/ep724.rs section of the x86_64 workspace batch at the receipt commit."
+    ]
+  },
+  "tests": [
+    {
+      "name": "frr-ingest/tests/ep724.rs::ep724_week_basis",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-ingest/tests/ep724.rs::ep724_grain_monthly",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-ingest/tests/ep724.rs::csxt_partial_week",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-ingest/tests/ep724.rs::blank_zero_missing",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-ingest/tests/ep724.rs::cpkc_same_key_distinct",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-ingest/tests/ep724.rs::subno5_new_segment",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-ingest/tests/ep724.rs::unknown_layout_refused",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-ingest/tests/ep724.rs::carrier_unknown_layout_refused",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-ingest/tests/ep724.rs::legacy_golden",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-ingest/tests/ep724.rs::carrier_golden",
+      "verdict": "pass"
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "docs/evidence/BD-0032.3.1/2026-12-28/ci-52209310612-tests.txt",
+      "sha256": "sha256:44dd916676cdde980213baf5d2d4c02144be9413026b0579fcd39a6d8cfafc58"
+    }
+  ],
+  "verification": "Filed by the author (FoggySpring) from CI job logs. Not an independent verification: the close needs an independent check against the bead's acceptance criteria."
+}
