@@ -1,0 +1,86 @@
+{
+  "bead": "BD-0032.3.3",
+  "kind": "unit_tests",
+  "date": "2026-12-28",
+  "commit": "cdecc9fb69a1c0dbe453b07a8401e380212c66dd",
+  "lane": "x86_64-linux",
+  "runner": null,
+  "run_dir_digest": null,
+  "summary": {
+    "selected": 13,
+    "passed": 13,
+    "failed": 0,
+    "ci": {
+      "workflow": "Rust verification (.github/workflows/rust.yml)",
+      "run_id": 52202391352,
+      "job_id": 161426976214,
+      "command": "cargo test --workspace --locked --no-fail-fast"
+    },
+    "same_name_lines": {},
+    "notes": [
+      "Tests live in crates/frr-ingest/tests/agtransport.rs: the nine per-dataset goldens (SRC-US-043..051) and tests 10-13.",
+      "Result lines are from the tests/agtransport.rs section of the x86_64 workspace batch at the receipt commit."
+    ]
+  },
+  "tests": [
+    {
+      "name": "frr-ingest/tests/agtransport.rs::agtransport_golden_043",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-ingest/tests/agtransport.rs::agtransport_golden_044",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-ingest/tests/agtransport.rs::agtransport_golden_045",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-ingest/tests/agtransport.rs::agtransport_golden_046",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-ingest/tests/agtransport.rs::agtransport_golden_047",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-ingest/tests/agtransport.rs::agtransport_golden_048",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-ingest/tests/agtransport.rs::agtransport_golden_049",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-ingest/tests/agtransport.rs::agtransport_golden_050",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-ingest/tests/agtransport.rs::agtransport_golden_051",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-ingest/tests/agtransport.rs::cp_kcs_cpkc_distinct",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-ingest/tests/agtransport.rs::mirror_period_as_stated",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-ingest/tests/agtransport.rs::mirror_blank_zero_missing",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-ingest/tests/agtransport.rs::calibrate_series_not_mirror",
+      "verdict": "pass"
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "docs/evidence/BD-0032.3.3/2026-12-28/ci-52202391352-tests.txt",
+      "sha256": "sha256:dd348dc7e48e1d472a22c150d7d6d07f7ffdbf7db71ef4c193f3ce2a768c16ea"
+    }
+  ],
+  "verification": "Filed by the author (FoggySpring) from CI job logs. Not an independent verification: the close needs an independent check against the bead's acceptance criteria."
+}

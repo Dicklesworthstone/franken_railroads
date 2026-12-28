@@ -1,0 +1,5 @@
+test portal_blank_zero_missing ... ok
+test portal_first_release_marker ... ok
+test portal_definition_segment ... ok
+test portal_unknown_layout_refused ... ok
+test portal_golden ... ok

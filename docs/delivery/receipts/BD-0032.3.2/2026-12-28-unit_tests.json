@@ -1,0 +1,55 @@
+{
+  "bead": "BD-0032.3.2",
+  "kind": "unit_tests",
+  "date": "2026-12-28",
+  "commit": "cdecc9fb69a1c0dbe453b07a8401e380212c66dd",
+  "lane": "x86_64-linux",
+  "runner": null,
+  "run_dir_digest": null,
+  "summary": {
+    "selected": 5,
+    "passed": 5,
+    "failed": 0,
+    "ci": {
+      "workflow": "Rust verification (.github/workflows/rust.yml)",
+      "run_id": 52202391352,
+      "job_id": 161426976214,
+      "command": "cargo test --workspace --locked --no-fail-fast"
+    },
+    "same_name_lines": {},
+    "notes": [
+      "Tests 1-5 live in crates/frr-ingest/tests/portal.rs.",
+      "Test 3 (portal_first_release_marker) can only show that no row is wrongly marked: no EP 724 portal dataset in the Week-0 capture marks corrections, so no real input exercises a marked correction (noted on the bead).",
+      "Result lines are from the tests/portal.rs section of the x86_64 workspace batch at the receipt commit."
+    ]
+  },
+  "tests": [
+    {
+      "name": "frr-ingest/tests/portal.rs::portal_golden",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-ingest/tests/portal.rs::portal_definition_segment",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-ingest/tests/portal.rs::portal_first_release_marker",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-ingest/tests/portal.rs::portal_blank_zero_missing",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-ingest/tests/portal.rs::portal_unknown_layout_refused",
+      "verdict": "pass"
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "docs/evidence/BD-0032.3.2/2026-12-28/ci-52202391352-tests.txt",
+      "sha256": "sha256:468c595b71eb7e6ef865ec1e58de05e44bcdf1436faf08703e704f4e3baff9f4"
+    }
+  ],
+  "verification": "Filed by the author (FoggySpring) from CI job logs. Not an independent verification: the close needs an independent check against the bead's acceptance criteria."
+}
