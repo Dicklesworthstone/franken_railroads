@@ -291,12 +291,6 @@ pub enum SealedUseError {
         carried: HoldoutId,
         body: HoldoutId,
     },
-    /// Even a correctly hashed body must satisfy the manifest rules.
-    InvalidManifest(Vec<HoldoutError>),
-    /// A rotation cannot change the campaign's total alpha.
-    ScheduleMismatch,
-    /// No remaining representable 1-based alpha index.
-    LookOverflow,
     /// The request index was charged against another manifest body or enrollment. Only an
     /// exact resume is free; this is refused with nothing charged, and names nothing of the
     /// earlier request beyond its index.
@@ -309,6 +303,12 @@ pub enum SealedUseError {
         uses: u32,
         max_uses: u8,
     },
+    /// Even a correctly hashed body must satisfy the manifest rules.
+    InvalidManifest(Vec<HoldoutError>),
+    /// A rotation cannot change the campaign's total alpha.
+    ScheduleMismatch,
+    /// No remaining representable 1-based alpha index.
+    LookOverflow,
 }
 
 /// What a request was charged against. An exact resume matches every field.
@@ -320,19 +320,10 @@ struct Charged {
     /// The outcome groups the request read, checked on their own as well.
     groups: BTreeSet<GroupId>,
     look: u32,
-}
-
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-struct Exposure {
-    uses: u32,
+    // Keep the limits of this accepted manifest with its charge. A refused
+    // rotation leaves neither an exposure nor a new limit behind.
+    alpha: AlphaSchedule,
     max_uses: Option<u8>,
-}
-
-impl Exposure {
-    // A new manifest can narrow a group's budget but cannot unretire it.
-    fn ceiling(&self, proposed: Option<u8>) -> Option<u8> {
-        self.max_uses.into_iter().chain(proposed).min()
-    }
 }
 
 /// Sealed-use exposure for one campaign, charged per outcome group. A request index is charged once: an exact
@@ -342,8 +333,7 @@ impl Exposure {
 /// mirror or `HoldoutId` never refreshes a group's history.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ExposureLedger {
-    schedule: Option<AlphaSchedule>,
-    uses: BTreeMap<GroupId, Exposure>,
+    uses: BTreeMap<GroupId, u32>,
     charged: BTreeMap<u64, Charged>,
 }
 
@@ -353,7 +343,7 @@ impl ExposureLedger {
         m.groups()
             .into_iter()
             .map(|g| {
-                let n = self.uses.get(&g).map_or(0, |e| e.uses);
+                let n = self.uses.get(&g).copied().unwrap_or_default();
                 (g, n)
             })
             .collect()
@@ -388,20 +378,33 @@ impl ExposureLedger {
                 Err(SealedUseError::RequestReused { request })
             };
         }
-        if let Some(a) = self.schedule
+        // Every accepted schedule is equivalent, irrespective of the order
+        // of request IDs. The ratio is exact even for unreduced fractions.
+        if let Some(a) = self.charged.values().next().map(|c| c.alpha)
             && u64::from(a.num) * u64::from(m.alpha.den)
                 != u64::from(m.alpha.num) * u64::from(a.den)
         {
             return Err(SealedUseError::ScheduleMismatch);
         }
         for g in &groups {
-            if let Some(e) = self.uses.get(g)
-                && let Some(max_uses) = e.ceiling(m.max_uses)
-                && e.uses >= u32::from(max_uses)
+            let Some(&uses) = self.uses.get(g) else {
+                continue;
+            };
+            // A later rotation can tighten a group's ceiling but cannot
+            // resurrect it. Look across every prior enrolment of this group.
+            let ceiling = self
+                .charged
+                .values()
+                .filter(|c| c.groups.contains(g))
+                .filter_map(|c| c.max_uses)
+                .chain(m.max_uses)
+                .min();
+            if let Some(max_uses) = ceiling
+                && uses >= u32::from(max_uses)
             {
                 return Err(SealedUseError::Exhausted {
                     group: g.clone(),
-                    uses: e.uses,
+                    uses,
                     max_uses,
                 });
             }
@@ -412,11 +415,8 @@ impl ExposureLedger {
             .ok()
             .and_then(|n| n.checked_add(1))
             .ok_or(SealedUseError::LookOverflow)?;
-        self.schedule.get_or_insert(m.alpha);
         for g in &groups {
-            let e = self.uses.entry(g.clone()).or_default();
-            e.max_uses = e.ceiling(m.max_uses);
-            e.uses += 1;
+            *self.uses.entry(g.clone()).or_default() += 1;
         }
         self.charged.insert(
             request,
@@ -424,6 +424,8 @@ impl ExposureLedger {
                 id: m.id,
                 groups,
                 look,
+                alpha: m.alpha,
+                max_uses: m.max_uses,
             },
         );
         Ok(look)

@@ -73,10 +73,10 @@ pub enum RoleError {
     },
     /// An edit to a plan after a Validate-role read under its method version.
     RewriteAfterValidate { read_seq: u64, edit_seq: u64 },
-    /// No assignment in the supplied plan permits this source and role.
-    UndeclaredRead { source: SrcId, role: Role },
     /// Access-log sequences must increase.
     SequenceNotIncreasing { last: u64, got: u64 },
+    /// No assignment in the supplied plan permits this source and role.
+    UndeclaredRead { source: SrcId, role: Role },
 }
 
 impl RoleError {

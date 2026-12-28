@@ -651,3 +651,33 @@ fn rotation_cannot_unretire_a_group_or_replace_the_schedule() {
     assert_eq!(ledger.charge(&old, 19), Ok(1));
     eprintln!("retirement and alpha survived a rotation, exact resume remained free");
 }
+
+#[test]
+fn strictest_accepted_ceiling_follows_the_group_across_rotations() {
+    let mut ledger = ExposureLedger::default();
+    let first = manifest(HoldoutPurpose::SealedValidate, &["48113"], Some(4));
+    let tight = manifest(HoldoutPurpose::SealedValidate, &["48113"], Some(2));
+    let other = manifest(HoldoutPurpose::SealedValidate, &["48029"], Some(1));
+    let unlimited = manifest(HoldoutPurpose::SealedValidate, &["48001", "48113"], None);
+    assert_eq!(ledger.charge(&first, 90), Ok(1));
+    assert_eq!(ledger.charge(&tight, 40), Ok(2));
+    assert_eq!(ledger.charge(&other, 10), Ok(3));
+    let before = ledger.clone();
+    for m in [&first, &unlimited] {
+        assert_eq!(
+            ledger.charge(m, 20),
+            Err(SealedUseError::Exhausted {
+                group: GroupId("48113".into()),
+                uses: 2,
+                max_uses: 2,
+            })
+        );
+        assert_eq!(ledger, before);
+    }
+    assert_eq!(ledger.charge(&tight, 40), Ok(2));
+    let fresh = manifest(HoldoutPurpose::SealedValidate, &["48001"], None);
+    assert_eq!(ledger.charge(&fresh, 20), Ok(4));
+    eprintln!(
+        "4 to 2 survived an intervening cap of 1 on a disjoint group. Both refusals left look 4 free."
+    );
+}
