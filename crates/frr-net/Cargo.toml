@@ -12,6 +12,8 @@ publish = false
 determinism = "D0"
 
 [dependencies]
+# The ledger read path matches the request's information cut (`AsOf`, §13).
+frr-claim.workspace = true
 frr-core.workspace = true
 # NARN rows and the release set's coherence receipt (BD-0032.2) feed the carrier build.
 frr-ingest.workspace = true
