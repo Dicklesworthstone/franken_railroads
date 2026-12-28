@@ -1,6 +1,7 @@
 //! BD-0085.3. Compile the generated Shortline operating cut outside replay.
 //! Only verified, canonical integer rows cross into downstream simulation.
 
+mod probe;
 mod shortline;
 
 use frr_core::Blake3;
@@ -53,17 +54,15 @@ fn compile(s: &Scenario, tedb: &str) -> Result<Compilation, String> {
     let mut runs = Vec::new();
     let mut tonnage = Vec::new();
     let mut classes = Vec::new();
+    let mut blocked_starts = Vec::new();
     let mut train_ms = 0.0;
     for fleet in &s.fleets {
-        let track = s.track(fleet)?;
+        let (track, entry) = s.track(fleet)?;
         let mut id = b"frr.micro.sl1-loading.v1\0".to_vec();
         id.extend(s.world.as_bytes());
         id.extend(s.infra.as_bytes());
         id.extend(fleet.name.as_bytes());
-        let family = LoadingFamily {
-            id: Blake3::hash(&id),
-            cases: &[fleet.train()],
-        };
+        let family_id = Blake3::hash(&id);
         // §14.4 checks the uninterrupted ruling grade at 11 m/s. The
         // synthetic local has a separate service policy on the full spine.
         let minimum = ServiceMinimum {
@@ -74,25 +73,41 @@ fn compile(s: &Scenario, tedb: &str) -> Result<Compilation, String> {
             "name":fleet.name,"class":fleet.class.0,"segment":if fleet.control {1}else{2},
             "vehicles":fleet.consist.vehicles().len(),"gross_kg":fleet.consist.mass_kg(),
             "length_mm":fleet.consist.length_mm(),"sustain_mm_s":minimum.sustain_mm_s,
-            "loading_family":family.id,
+            "loading_family":family_id,
         }));
         for bin in [AdhesionClass::DRY, AdhesionClass::WET, AdhesionClass::LOW] {
             let model = fleet.model(&cards, &track, bin);
-            let run = model
-                .run(fleet.train())
-                .map_err(|e| format!("{} {bin:?}: {e}", fleet.name))?;
-            let rating = model
-                .rate(family, minimum)
-                .map_err(|e| format!("{} {bin:?}: {e}", fleet.name))?;
-            if run.unsupported_curvature
-                || !run.envelopes.is_empty()
-                || rating.unsupported_curvature
-                || !rating.envelopes.is_empty()
-            {
+            let context = |e| format!("{} {bin:?}: {e}", fleet.name);
+            let train = fleet.train();
+            let start = model.forces(train, entry, 0).map_err(context)?;
+            let rating = if start.effort_n <= start.resistance_n() {
+                // The isolated control cannot start in low adhesion. Keep
+                // the checked denial, never a fabricated time or bound.
+                let family = LoadingFamily {
+                    id: family_id,
+                    cases: &[train],
+                };
+                let denied = model.rate(family, minimum).map_err(context)?;
+                if denied.row.max_admitted_gross_kg.is_some() {
+                    return Err("SL1 admitted a load without starting effort".into());
+                }
+                blocked_starts.push(json!({"class":fleet.class.0,"adhesion":bin.0,
+                    "effort_n":start.effort_n,"resistance_n":start.resistance_n()}));
+                denied
+            } else {
+                let (run, rating) = model
+                    .run_and_rate(train, family_id, minimum)
+                    .map_err(context)?;
+                if run.unsupported_curvature || !run.envelopes.is_empty() {
+                    return Err("SL1 traversal requires fully supported rail geometry".into());
+                }
+                train_ms += run.raw.run_ms_f64;
+                runs.push(run.raw);
+                rating
+            };
+            if rating.unsupported_curvature || !rating.envelopes.is_empty() {
                 return Err("SL1 requires fully supported rail geometry".into());
             }
-            train_ms += run.raw.run_ms_f64;
-            runs.push(run.raw);
             tonnage.push(rating.row);
         }
     }
@@ -111,6 +126,7 @@ fn compile(s: &Scenario, tedb: &str) -> Result<Compilation, String> {
         "profile":table.producer.profile.to_content_hash(),"variant":"T2aPointMass",
         "pneumatic":"SimpleOnly","determinism":"D2","fuel_basis":"Estimated","fuel_card":FUEL.digest(),
         "classes":classes,"rows":table.rows.len(),"bounds":table.bounds.len(),"tonnage":table.tonnage.len(),
+        "blocked_starts":blocked_starts,
         "quantum_ms":table.quantum_ms,"bytes":bytes.len(),"claim_type":"TARGET","reality":"no-claim",
         "train_ms":train_ms,"compile_ns":nanos,"train_hours_per_second":rate,
         "target_train_hours_per_second":1000,"target_met":rate>=1000.0,
@@ -123,11 +139,10 @@ fn compile(s: &Scenario, tedb: &str) -> Result<Compilation, String> {
 }
 
 fn verify(s: &Scenario, c: &Compilation) -> Result<RunTimeTable, String> {
-    let pins = &c.table.producer;
     let loaded = load_pinned_table(
         &c.bytes,
         c.table.digest,
-        &pins.cards,
+        &s.world_cards,
         s.rail.profile_digest(),
         &s.store(),
     )
@@ -158,7 +173,23 @@ fn controls(t: &RunTimeTable) -> Result<Value, String> {
     if result[0]["admitted"] != true || result[1]["admitted"] != false {
         return Err("§14.4 requires both powered to sustain 11 m/s".into());
     }
-    Ok(json!({"gross_kg":CONTROL_MASS,"two_powered":result[0],"one_isolated":result[1]}))
+    let mut absent = t.tonnage.iter().filter(|r| t.row(r.traversal).is_none());
+    let stalled = absent.next().ok_or("missing isolated start denial")?;
+    if absent.next().is_some()
+        || stalled.traversal.seg.get() != 1
+        || stalled.traversal.class.0 != 2
+        || stalled.traversal.adhesion != AdhesionClass::LOW
+        || stalled.supported_gross_kg != [CONTROL_MASS]
+        || stalled.max_admitted_gross_kg.is_some()
+        || t.bounds.iter().any(|(key, _, _)| *key == stalled.traversal)
+    {
+        return Err("unexpected SL1 travel gap or permission for a stalled train".into());
+    }
+    Ok(
+        json!({"gross_kg":CONTROL_MASS,"two_powered":result[0],"one_isolated":result[1],
+              "low_adhesion":{"basis":stalled.basis,"admitted":stalled.admits(CONTROL_MASS),
+              "has_travel":t.row(stalled.traversal).is_some()}}),
+    )
 }
 
 fn create(path: &Path, bytes: &[u8]) -> Result<(), String> {
@@ -170,6 +201,12 @@ fn create(path: &Path, bytes: &[u8]) -> Result<(), String> {
 
 fn run(args: &[String]) -> Result<Value, String> {
     let s = Scenario::load()?;
+    if let [flag, step, dir, path] = args
+        && flag == "--probe"
+        && dir == "--dir"
+    {
+        return probe::run(&s, step, Path::new(path));
+    }
     let c = compile(&s, TEDB)?;
     let loaded = verify(&s, &c)?;
     let mut report = c.manifest;
@@ -178,7 +215,10 @@ fn run(args: &[String]) -> Result<Value, String> {
         [] => (),
         [flag, output] if flag == "--output" => create(Path::new(output), &c.bytes)?,
         [flag] if flag == "--export" => report["canonical_bytes"] = json!(c.bytes),
-        _ => return Err("usage: cargo xtask micro-t2a [--output NEW_FILE | --export]".into()),
+        _ => return Err(
+            "usage: cargo xtask micro-t2a [--output NEW_FILE | --export | --probe STEP --dir DIR]"
+                .into(),
+        ),
     }
     Ok(report)
 }

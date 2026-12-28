@@ -47,6 +47,7 @@ pub(super) struct Scenario {
     pub rail: RailProfile,
     pub sections: Vec<Section>,
     pub world: Blake3,
+    pub world_cards: [Blake3; 3],
     pub infra: Blake3,
     pub fleets: Vec<Fleet>,
 }
@@ -342,7 +343,12 @@ impl Scenario {
         let mut store = Evaluator::default();
         let world = generate_world(&mut store, "gen:shortline/v1", PUBLIC_LAYOUT)
             .map_err(|e| e.to_string())?;
-        if world.report.physical_cards != Some(pins) {
+        let bound = world
+            .report
+            .physical_cards
+            .as_ref()
+            .ok_or("SL1 world has no physical cards")?;
+        if bound != &pins {
             return Err("generated world changed the physical cards".into());
         }
         timing_inputs(&store, &world, |t, s| {
@@ -354,6 +360,7 @@ impl Scenario {
                 rail: profile.rail_profile().clone(),
                 sections: sections(t, &profile)?,
                 world: world.report.world_commitment,
+                world_cards: [bound.davis, bound.tedb, bound.profile.to_content_hash()],
                 infra,
                 fleets: fleets(t, s, &physical)?,
             })
@@ -382,7 +389,7 @@ impl Scenario {
         ])
     }
 
-    pub fn track(&self, fleet: &Fleet) -> Result<Track, String> {
+    pub fn track(&self, fleet: &Fleet) -> Result<(Track, u64), String> {
         let len = fleet.consist.length_mm();
         let timing = if fleet.control {
             // 404 m, wholly on §14.4's tangent 6-8 km. The one-km
@@ -414,6 +421,8 @@ impl Scenario {
                 target_mm,
             }
         };
-        Track::new(&self.rail, &self.sections, timing, &[], &[]).map_err(|e| e.to_string())
+        let track =
+            Track::new(&self.rail, &self.sections, timing, &[], &[]).map_err(|e| e.to_string())?;
+        Ok((track, timing.entry_mm))
     }
 }

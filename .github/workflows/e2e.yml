@@ -531,6 +531,7 @@ jobs:
               m1_gate_suite_3) plants="no_host:backlog-bench merged_kinds:record-backlog" ;;
               m1_ballast_battery) plants="lost_obligation:restart-battery surviving_mutant:mutation-pass skip:t-kern-17-dry-run" ;;
               m1_yard_battery) plants="drop_replication:ta4-endpoint-filter one_fewer_receiving:queue-references" ;;
+              micro_t2a_compile) plants="unchanged:change clean:substitute both:world" ;;
               *) plants="$(awk '/case "\$\{E2E_PLANT:-\}" in/{f=1} f && /""\|/{ if (match($0, /""\|[^)]*\)/)) { s=substr($0, RSTART+3, RLENGTH-4); gsub(/\|/, " ", s); print s }; exit }' "e2e/$name.sh")" ;;
             esac
             for entry in $plants; do
