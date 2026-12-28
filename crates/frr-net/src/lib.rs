@@ -11,6 +11,7 @@ pub mod ceiling;
 pub mod geodesy;
 pub mod ledger;
 pub mod narn;
+pub mod project;
 pub mod valid_time;
 
 #[cfg(not(feature = "mut-net-wrap-schema"))]

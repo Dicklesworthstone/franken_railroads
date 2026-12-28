@@ -60,13 +60,20 @@ pub trait LedgerStore {
         evidence: Evidence<'_>,
     ) -> Result<TwinVersion, AdmitFault>;
 
+    /// Every claim current as of `as_of`, in id order.
+    fn current(&self, as_of: &AsOf) -> Result<Vec<&NetClaim>, ReadFault>;
+
     /// The claims on `subject` and `attr` current as of `as_of`.
     fn claims(
         &self,
         subject: &Subject,
         attr: &AttrKey,
         as_of: &AsOf,
-    ) -> Result<Vec<&NetClaim>, ReadFault>;
+    ) -> Result<Vec<&NetClaim>, ReadFault> {
+        let mut current = self.current(as_of)?;
+        current.retain(|c| c.subject == *subject && c.attr == *attr);
+        Ok(current)
+    }
 }
 
 impl LedgerStore for Ledger {
@@ -114,12 +121,7 @@ impl LedgerStore for Ledger {
         Ok(version)
     }
 
-    fn claims(
-        &self,
-        subject: &Subject,
-        attr: &AttrKey,
-        as_of: &AsOf,
-    ) -> Result<Vec<&NetClaim>, ReadFault> {
+    fn current(&self, as_of: &AsOf) -> Result<Vec<&NetClaim>, ReadFault> {
         if !matches!(as_of.information(), InformationCut::TwinRecord) {
             return Err(ReadFault::InformationCut);
         }
@@ -130,8 +132,6 @@ impl LedgerStore for Ledger {
                 .filter(move |c| c.time.recorded.first_known_at() <= cutoff)
         };
         let superseded: BTreeSet<ClaimId> = known().filter_map(|c| c.supersedes).collect();
-        Ok(known()
-            .filter(|c| c.subject == *subject && c.attr == *attr && !superseded.contains(&c.id))
-            .collect())
+        Ok(known().filter(|c| !superseded.contains(&c.id)).collect())
     }
 }
