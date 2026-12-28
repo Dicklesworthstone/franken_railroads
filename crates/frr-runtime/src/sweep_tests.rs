@@ -948,13 +948,21 @@ fn simultaneous_sweeps_share_one_worker_permit_and_allocate_after_admission() {
         let cx = rt
             .handle()
             .request_cx_with_budget(asupersync::Budget::INFINITE);
-        // Probe the same admission future used by the second mapper while the
-        // first sweep owns its real, gated native worker.
-        let mut admission = Box::pin(pool.inner.acquire(
-            &cx,
-            &second.shared,
-            &second_plan.worlds[0],
+        // The first sweep owns the only worker. A partial team must dispatch
+        // without waiting, but the second mapper still needs its first permit.
+        let probe = |wait| {
+            Box::pin(
+                pool.inner
+                    .acquire(&cx, &second.shared, &second_plan.worlds[0], wait),
+            )
+        };
+        assert!(matches!(
+            probe(false)
+                .as_mut()
+                .poll(&mut Context::from_waker(Waker::noop())),
+            Poll::Ready(Ok(None))
         ));
+        let mut admission = probe(true);
         assert!(
             admission
                 .as_mut()
