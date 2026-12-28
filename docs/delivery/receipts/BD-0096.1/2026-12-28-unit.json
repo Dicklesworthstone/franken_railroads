@@ -1,0 +1,139 @@
+{
+  "bead": "BD-0096.1",
+  "kind": "unit_tests",
+  "date": "2026-12-28",
+  "commit": "c9e59505eefc1231c61ea9675c37a0c19bb3e95a",
+  "lane": "x86_64-linux",
+  "runner": null,
+  "run_dir_digest": null,
+  "summary": {
+    "suite": "frr-plan --lib",
+    "required": 19,
+    "required_passed": 19,
+    "additional_regressions": 2,
+    "missing": 0,
+    "failed": 0,
+    "ci": {
+      "workflow": ".github/workflows/rust.yml",
+      "run_id": 52363469568,
+      "job_id": 161961107131,
+      "job_verdict": "failure",
+      "failed_targets": [
+        "xtask/tests/caps.rs",
+        "xtask/tests/claim_parent.rs",
+        "xtask/tests/family_freeze.rs"
+      ],
+      "invocations": [
+        {
+          "command": "rch exec -- cargo test -p frr-core -p frr-crew -p frr-kernel -p frr-net-schema -p frr-gen -p frr-plan -p frr-plan-solve --locked",
+          "start_utc": "2026-12-28T19:10:11.3843006Z",
+          "passed": 61,
+          "failed": 0,
+          "ignored": 0,
+          "filtered_out": 0
+        },
+        {
+          "command": "rch exec -- cargo test --workspace --locked --no-fail-fast",
+          "start_utc": "2026-12-28T19:18:55.7675833Z",
+          "passed": 61,
+          "failed": 0,
+          "ignored": 0,
+          "filtered_out": 0
+        }
+      ]
+    },
+    "scope": "Both frr-plan library runs at this revision passed the 19 required cases and the two additional regressions. The job failed in three xtask targets. The excerpt contains both complete library test blocks with trailing spaces trimmed. No gate or second-host verdict."
+  },
+  "tests": [
+    {
+      "name": "frr_plan::check::tests::registry_drift",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr_plan::check::tests::registry_thirteen_rows",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr_plan::check::tests::flow_cert_known_optimum",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr_plan::check::tests::flow_cert_omitted_improving_column",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr_plan::check::tests::flow_cert_suboptimal_flow",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr_plan::check::tests::flow_cert_car_count_vs_mm",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr_plan::check::tests::flow_cert_widened_objective",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr_plan::check::tests::hazmat_positions",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr_plan::check::tests::length_meet",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr_plan::check::tests::length_yard_tracks",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr_plan::check::tests::locomotive_family",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr_plan::check::tests::cars_m1_suitability",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr_plan::check::tests::interchange_window",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr_plan::check::tests::customer_commitment",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr_plan::check::tests::conservation_one_trip_plan",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr_plan::check::tests::blocking_selector_one_block",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr_plan::check::tests::views_belief_vs_truth",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr_plan::check::tests::receipt_binding",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr_plan::check::tests::violation_order_deterministic",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr_plan::check::tests::weekly_shop_work_reaches_the_assigned_engine",
+      "verdict": "pass"
+    },
+    {
+      "name": "frr_plan::check::tests::incomplete_inputs_and_cross_family_findings",
+      "verdict": "pass"
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "docs/evidence/BD-0096.1/2026-12-28/ci-52363469568-tests.txt",
+      "sha256": "sha256:8b9453513c8e6d25fccf915023d5f9a193c7a1c3adba179eedf0ba4b25fa743e"
+    }
+  ]
+}
