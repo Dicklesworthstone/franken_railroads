@@ -481,6 +481,31 @@ fn generator_family_and_hazard_sites_are_exact() {
     );
 }
 
+/// BD-0085.3. The compiler, its fixed control fleet and the wire decoder
+/// each need their own site. A neighbouring function grants no authority.
+#[test]
+fn t2a_segment_control_and_decode_sites_are_exact() {
+    let shortline = "xtask/src/micro_t2a/shortline.rs";
+    assert_key_site(
+        "xtask::micro_t2a::shortline::model",
+        "mint",
+        shortline,
+        "SegId",
+    );
+    assert_key_site(
+        "xtask::micro_t2a::shortline::control_fleets",
+        "fixture",
+        shortline,
+        "EntityKey",
+    );
+    assert_key_site(
+        "frr_micro::table::wire::key",
+        "decode",
+        "crates/frr-micro/src/table/wire.rs",
+        "SegId",
+    );
+}
+
 fn assert_key_site(site: &str, role: &str, path: &str, key: &str) {
     let original = root().join(caps::KEY_SITES);
     let registry = caps::load_key_sites(&original).unwrap();

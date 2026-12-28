@@ -75,6 +75,21 @@ role = "mint"
 note = "BD-0082.3 assigns each mini customer a dated flat-yard block by sealed spur ordinal before checking the single-car work plan."
 
 [[site]]
+site = "xtask::micro_t2a::shortline::model"
+role = "mint"
+note = "BD-0085.3 assigns fixed segment identities by physical role, 1 for the ruling-grade control and 2 for the generated Shortline spine, independent of fleet and table order."
+
+[[site]]
+site = "xtask::micro_t2a::shortline::control_fleets"
+role = "fixture"
+note = "BD-0085.3 builds the two §14.4 control consists with the same train, two locomotives and twenty cars. Isolating one locomotive preserves every vehicle identity."
+
+[[site]]
+site = "frr_micro::table::wire::key"
+role = "decode"
+note = "BD-0085.3 reads the stored segment ordinal from the canonical T2a table key. A reload never allocates another segment."
+
+[[site]]
 site = "frr_gen::generated::shortline::recovery::recover"
 role = "mint"
 note = "BD-0082.1 assigns road units by canonical link order beyond the yard's range before admitting the local through track work."
