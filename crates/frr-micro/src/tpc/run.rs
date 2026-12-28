@@ -6,7 +6,10 @@ use super::{
     BrakeCurve, Error, Forces, FuelBasis, GradeEnvelope, RawBound, RawRun, Tpc, Train, cards::Load,
     path::Sample,
 };
-use crate::table::{BoundUse, ExitState, MovementMilestone as Mark, UnitRole};
+use crate::{
+    energy::{BalanceReport, EPS_ABS_J, EPS_REL, EnergyTerms, balance},
+    table::{BoundUse, ExitState, MovementMilestone as Mark, UnitRole},
+};
 
 #[derive(Clone, Copy, Debug)]
 pub struct Observation {
@@ -47,6 +50,32 @@ struct Step {
     pneumatic: f64,
     duty: f64,
     arrived: bool,
+    grade_n: f64,
+    frozen_resistance_n: f64,
+    linear_drag: f64,
+}
+
+impl Step {
+    /// Integrate the same Davis law used in the accepted trajectory.
+    /// The linear term works against ∫v²dt, even during a partial step.
+    /// For v = a + b exp(-z t/dt), Var(v)/(v1-v0)² is
+    /// ((z/2)coth(z/2) - 1)/z². Expand near zero to avoid cancellation.
+    fn resistance_j(self, entry: f64, mass: f64) -> f64 {
+        let Motion { dt, dx, speed } = self.motion;
+        let fixed = self.frozen_resistance_n * dx;
+        if self.linear_drag == 0.0 {
+            return fixed;
+        }
+        let z = self.linear_drag * dt / mass;
+        let u = z * z;
+        let variance = if z < 0.125 {
+            1.0 / 12.0 - u * (1.0 / 720.0 - u * (1.0 / 30240.0 - u / 1209600.0))
+        } else {
+            (0.5 * z / (0.5 * z).tanh() - 1.0) / u
+        };
+        let dv = speed - entry;
+        fixed + self.linear_drag * (dx * (dx / dt) + dt * variance * dv * dv)
+    }
 }
 
 fn linear(v: f64, accel: f64, drag: f64, dt: f64) -> Motion {
@@ -144,6 +173,11 @@ fn regulated(
         pneumatic,
         duty,
         arrived,
+        grade_n: forces.grade_n,
+        // Speed holds and regulated braking use the commanded constant
+        // force over this interval, including its full Davis resistance.
+        frozen_resistance_n: forces.davis_n + forces.curve_n,
+        linear_drag: 0.0,
     })
 }
 
@@ -232,14 +266,18 @@ impl Load<'_> {
         // step if the predictor would cross an equilibrium in one jump.
         let drag = self.linear / self.mass;
         let mut horizon = dt;
-        let (effort, accel) = loop {
+        let (effort, accel, frozen_resistance_n) = loop {
             let mid = linear(v, full / self.mass, drag, 0.5 * horizon)
                 .speed
                 .max(0.0);
             let at_mid = self.at(sample, mid);
             let net = at_mid.effort_n - at_mid.resistance_n() + self.linear * (mid - v);
             if net * full >= 0.0 || horizon <= 1e-6 {
-                break (at_mid.effort_n, net / self.mass);
+                break (
+                    at_mid.effort_n,
+                    net / self.mass,
+                    (at_mid.davis_n - self.linear * mid) + at_mid.curve_n,
+                );
             }
             horizon *= 0.5;
         };
@@ -281,6 +319,9 @@ impl Load<'_> {
             pneumatic: 0.0,
             duty: 1.0,
             arrived,
+            grade_n: forces.grade_n,
+            frozen_resistance_n,
+            linear_drag: self.linear,
         })
     }
 }
@@ -309,7 +350,39 @@ impl Tpc<'_> {
     pub fn run_observed(
         &self,
         train: Train<'_>,
+        observe: impl FnMut(Observation),
+    ) -> Result<Report, Error> {
+        self.integrate(train, observe, |_, _| {})
+    }
+
+    /// Measure a run before table quantization. Grade and resistance
+    /// work come from each actual substep, independently of kinetic
+    /// energy. Dynamic braking extracts work at the wheel boundary.
+    /// Its dissipation remains visible in [Report::dynamic_j] and is
+    /// never credited as regeneration or counted again as friction.
+    pub fn run_with_balance(&self, train: Train<'_>) -> Result<(Report, BalanceReport), Error> {
+        let mass = train.consist.mass_kg() as f64;
+        let entry = f64::from(self.control.entry_mm_s) / 1000.0;
+        let mut terms = EnergyTerms::default();
+        let run = self.integrate(
+            train,
+            |_| {},
+            |step, v| {
+                terms.d_pe_j += step.grade_n * step.motion.dx;
+                terms.w_resistance_j += step.resistance_j(v, mass);
+            },
+        )?;
+        terms.w_external_j = run.raw.wheel_j_f64 - run.dynamic_j;
+        terms.w_braking_j = run.pneumatic_j;
+        terms.d_ke_j = 0.5 * mass * (run.exit_speed_m_s - entry) * (run.exit_speed_m_s + entry);
+        Ok((run, balance(&terms, EPS_ABS_J, EPS_REL)))
+    }
+
+    fn integrate(
+        &self,
+        train: Train<'_>,
         mut observe: impl FnMut(Observation),
+        mut work: impl FnMut(Step, f64),
     ) -> Result<Report, Error> {
         let load = self.load(train)?;
         let key = load.key;
@@ -360,6 +433,7 @@ impl Tpc<'_> {
                 {
                     return Err(Error::Stalled);
                 }
+                work(step, speed);
                 elapsed += dt;
                 wheel_j += step.effort * dx;
                 dynamic_j += step.dynamic * dx;

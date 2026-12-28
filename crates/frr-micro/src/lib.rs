@@ -4,6 +4,7 @@
 //! from [`ltd`]. Consumers share [`table`]'s key and bound vocabulary.
 #![forbid(unsafe_code)]
 
+pub mod energy;
 pub mod ltd;
 pub mod table;
 pub mod tpc;

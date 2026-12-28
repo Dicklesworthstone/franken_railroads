@@ -2470,3 +2470,18 @@ kills = [
     "registry_missing_one_edge_fails_ci",
 ]
 bead = "BD-0107"
+
+# BD-0264.1. The second defect preserves the scalar energy identity.
+[[mutant]]
+id = "mut-energy-no-storage"
+package = "frr-micro"
+test = "energy"
+kills = ["stopped_gear_50j_closes", "mutant_no_storage_term_fails", "spring_release_moves_into_motion"]
+bead = "BD-0264.1"
+
+[[mutant]]
+id = "mut-energy-storage-as-dissipation"
+package = "frr-micro"
+test = "energy"
+kills = ["stopped_gear_50j_closes", "mutant_storage_as_dissipation_fails", "spring_release_moves_into_motion"]
+bead = "BD-0264.1"

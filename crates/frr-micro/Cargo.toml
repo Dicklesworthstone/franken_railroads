@@ -30,6 +30,8 @@ toml.workspace = true
 mut-grade-sign-flipped = []
 mut-travel-row-as-rating = []
 mut-head-grade-point-mass = []
+mut-energy-no-storage = []
+mut-energy-storage-as-dissipation = []
 
 [lints]
 workspace = true

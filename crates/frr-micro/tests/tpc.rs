@@ -54,6 +54,14 @@ fn ta7_exponential_approach_1e9() {
         .unwrap();
     let t = run.raw.run_ms_f64 / 1000.;
     close(10. * (t - 100. * (1. - (-t / 100.).exp())), 18000., 1e-9);
+    let (checked, report) = model(&cards, &track)
+        .run_with_balance(engine.train())
+        .unwrap();
+    assert_eq!(checked, run);
+    // Independent integral of 100 v(t)^2 with v(t) = 10 (1 − exp(-t/100)).
+    let work = 10000. * (t + 200. * (-t / 100.).exp_m1() - 50. * (-t / 50.).exp_m1());
+    close(report.terms.w_resistance_j, work, 1e-9);
+    assert!(report.closes, "{report:?}");
     eprintln!("F=1000 N c=100 N·s/m, maximum relative velocity error {worst:e}");
 }
 
@@ -84,6 +92,15 @@ fn ta7_grade_sign_mutant_caught() {
         })
         .unwrap();
     assert!(holding > 1 && run.dynamic_j > 0.0 && run.pneumatic_j > 0.0);
+    let (checked, budget) = m.run_with_balance(f.train()).unwrap();
+    assert_eq!(checked, run);
+    assert!(budget.closes && budget.terms.d_pe_j < 0., "{budget:?}");
+    assert_eq!(
+        budget.terms.w_external_j,
+        run.raw.wheel_j_f64 - run.dynamic_j
+    );
+    assert_eq!(budget.terms.w_braking_j, run.pneumatic_j);
+    assert_eq!(budget.recovered_j, 0.);
     assert_eq!(run.exit_speed_m_s.to_bits(), (105_f64 / 3.6).to_bits());
     m.control.curve.as_mut().unwrap().pneumatic_mm_s2 = 0;
     assert_eq!(m.run(f.train()), Err(Error::BrakeCapacity));
@@ -339,6 +356,9 @@ fn ptc_target_braking_declared_curve() {
     );
     assert!(braking > 5 && run.exit_speed_m_s.abs() < 1e-12);
     assert!(run.dynamic_j > 0. && run.pneumatic_j > 0.);
+    let (checked, report) = m.run_with_balance(f.train()).unwrap();
+    assert_eq!(run, checked);
+    assert!(report.closes && report.terms.d_ke_j == 0., "{report:?}");
     assert!(run.raw.bounds.iter().any(|b| b.use_ == BoundUse::Stopping));
     m.key.class = TrainClassId(8);
     let missing = m.run(f.train()).unwrap();
@@ -359,11 +379,20 @@ fn ptc_target_braking_declared_curve() {
 
 #[test]
 fn energy_and_fuel_reported() {
+    use frr_core::time::Tick;
+    use frr_micro::energy::{FuelRateCard, fuel_ml, wheel_energy};
     let (track, cards, engine) = analytic(0);
     let m = model(&cards, &track);
     let run = m.run(engine.train()).unwrap();
     close(run.raw.wheel_j_f64, 1000. * 18000., 1e-9);
     close(run.raw.fuel_ml_f64, 80. * 600., 1e-9);
+    let (checked, report) = m.run_with_balance(engine.train()).unwrap();
+    assert_eq!(run, checked);
+    let profile = [(Tick::ZERO, 1000., 0.), (Tick::new(600000), 1000., 60.)];
+    close(report.terms.d_ke_j, wheel_energy(&profile), 1e-9);
+    assert!(report.closes, "{report:?}");
+    let fuel = fuel_ml(&FuelRateCard::from(RATES), &[(8, Tick::new(600000))]);
+    close(run.raw.fuel_ml_f64, fuel as f64, 1e-9);
     assert_eq!(
         run.fuel,
         FuelBasis::Estimated {
