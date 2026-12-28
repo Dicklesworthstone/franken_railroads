@@ -7,7 +7,10 @@
 //! segment and gap rules, with BLAKE3 from b3sum; FIXTURE below must stay in
 //! step with it.
 
-use std::{collections::BTreeSet, io::Write as _};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    io::Write as _,
+};
 
 use frr_core::time::CivilDate;
 use frr_ingest::{
@@ -580,8 +583,11 @@ fn carrier_book_of(bytes: &[u8]) -> Result<CarrierInterpreted, ParseRefusal> {
 }
 
 /// Test 5: CP's last Sunday-week workbook and CPKC's first Saturday-week
-/// workbook both state "Railroad: CPKC", year 2025. Each cell keeps the week its
-/// workbook states, so no cell of one takes the key of a cell of the other.
+/// workbook both state "Railroad: CPKC", year 2025. Each weekly cell keeps the
+/// week its workbook states, so no weekly cell of one takes the key of a cell
+/// of the other. Item 10 is the month before each week's last day, April 2025
+/// in both, and the two filings disagree on it; only the workbook revision
+/// keeps them apart, so the revision stays in the key.
 #[test]
 fn cpkc_same_key_distinct() {
     let cp = carrier_book_of(CP_2025_05_14.0).unwrap();
@@ -637,22 +643,51 @@ fn cpkc_same_key_distinct() {
         (&b.reporter, &b.measure, &b.series, b.occurrence)
     );
     assert_ne!(a.period, b.period);
-    // Distinct even before the workbook revision tells them apart.
-    let unrevised = |k: &CellKey| {
-        let mut k = k.clone();
-        k.revision = Revision::Carrier {
-            workbook: BlobRef::for_bytes(b""),
-        };
-        serde_json::to_string(&k).unwrap()
+    let count = |i: &CarrierInterpreted, kind: ReportKind| {
+        i.table.rows.iter().filter(|r| r.key.kind == kind).count()
     };
-    let keys: BTreeSet<String> = cp
-        .table
+    let (weekly_cp, weekly_cpkc) = (
+        unrevised(&cp, ReportKind::Weekly),
+        unrevised(&cpkc, ReportKind::Weekly),
+    );
+    assert_eq!(weekly_cp.len(), count(&cp, ReportKind::Weekly));
+    assert_eq!(weekly_cpkc.len(), count(&cpkc, ReportKind::Weekly));
+    assert!(weekly_cp.keys().all(|k| !weekly_cpkc.contains_key(k)));
+    let (monthly_cp, monthly_cpkc) = (
+        unrevised(&cp, ReportKind::Monthly),
+        unrevised(&cpkc, ReportKind::Monthly),
+    );
+    assert_eq!(monthly_cp.len(), 6);
+    assert!(monthly_cp.keys().eq(monthly_cpkc.keys()));
+    assert!(monthly_cp.iter().all(|(k, r)| r.key != monthly_cpkc[k].key));
+    let system_turns = |m: &BTreeMap<String, &Ep724Row>| {
+        m.values()
+            .find(|r| r.key.series[1] == "System" && r.key.series[2] == "Average Turns")
+            .unwrap()
+            .value
+            .clone()
+    };
+    assert_eq!(system_turns(&monthly_cp), ValueState::Value("2.1".into()));
+    assert_eq!(
+        system_turns(&monthly_cpkc),
+        ValueState::Value("1.1000000000000001".into())
+    );
+}
+
+/// The `kind` rows of `i`, keyed with the workbook revision masked.
+fn unrevised(i: &CarrierInterpreted, kind: ReportKind) -> BTreeMap<String, &Ep724Row> {
+    i.table
         .rows
         .iter()
-        .chain(&cpkc.table.rows)
-        .map(|r| unrevised(&r.key))
-        .collect();
-    assert_eq!(keys.len(), cp.table.rows.len() + cpkc.table.rows.len());
+        .filter(|r| r.key.kind == kind)
+        .map(|r| {
+            let mut k: CellKey = r.key.clone();
+            k.revision = Revision::Carrier {
+                workbook: BlobRef::for_bytes(b""),
+            };
+            (serde_json::to_string(&k).unwrap(), r)
+        })
+        .collect()
 }
 
 /// Test 8, per-carrier half: three real carrier workbooks match their goldens.
