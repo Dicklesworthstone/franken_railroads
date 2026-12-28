@@ -631,7 +631,8 @@ fn cited_rates_use_econ_and_require_delivery_of_notice() {
             assert_eq!(price_episode(&contract, None).total_cents, Some(110_000));
             let placed = 5_000;
             let hour = 3_600_000;
-            let price = |card, hours| price_episode(card, Some((placed, placed + hours * hour)));
+            let price =
+                |card, hours: i64| price_episode(card, Some((placed, placed + hours * hour)));
             let absent = price(&tariff, 72);
             assert_eq!(absent.total_cents, None);
             assert_eq!(absent.gaps[0].reason, GapReason::MissingPriorNotice);
