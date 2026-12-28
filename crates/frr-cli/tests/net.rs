@@ -1,6 +1,6 @@
 //! BD-0036: `frr net coverage --countries …` builds carrier A1 over the
 //! committed NARN excerpts (20 arcs: 17 US, 2 CA, 1 MX) and reports the
-//! selected arcs' coverage. Expected lengths are an independent sum of each
+//! selected arcs' coverage. Expected coverage lengths are an independent sum of each
 //! arc's MILES in mm (half up), computed outside this crate.
 use serde_json::Value;
 use std::process::Command;
@@ -37,10 +37,17 @@ fn net_coverage_over_narn_excerpts() {
     assert_eq!(coverage["uncovered"], 0);
     assert_eq!(coverage["overlaps"], 0);
     assert_eq!(data["carrier_root"].as_str().map(str::len), Some(64));
+    // Step 6: the summed geodesic lengths are a Python run of the integer
+    // method; no arc is more than 0.5% off its MILES.
+    assert_eq!(
+        data["lengths"],
+        serde_json::json!({"arcs": 17, "over": 0, "passes": true, "geodesic_mm": 24_577_454})
+    );
 
     let border = run(&["--countries", "CA, MX"]);
     assert_eq!(border["data"]["arcs"], 3);
     assert_eq!(border["data"]["coverage"]["source_arc_mm"], 525_725);
+    assert_eq!(border["data"]["lengths"]["geodesic_mm"], 525_726);
     assert_eq!(border["data"]["carrier_root"], data["carrier_root"]);
 
     // A bare call stays the M0 unserved read.

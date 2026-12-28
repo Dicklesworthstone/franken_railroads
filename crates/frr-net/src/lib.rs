@@ -7,6 +7,7 @@
 use core::any::TypeId;
 
 pub mod carrier;
+pub mod geodesy;
 pub mod narn;
 
 #[cfg(not(feature = "mut-net-wrap-schema"))]

@@ -9,7 +9,10 @@
 //!
 //! Arcs keep their FRA keys and MILES length in mm. Nodes with `BNDRY` 2 are
 //! international boundary anchors. A self-loop's vertices are quantized to
-//! orient it.
+//! orient it. Step 6 measures each arc's geometry ([`lengths`]) and checks it
+//! against MILES.
+
+use std::collections::BTreeMap;
 
 use frr_core::{
     lane::LicenceLane,
@@ -23,11 +26,14 @@ use frr_ingest::{
 };
 use frr_net_schema::{CoherenceReceiptRef, ReleaseId};
 
-use crate::carrier::{self, BuildFault, Carrier, SourceArc, SourceNode};
+use crate::{
+    carrier::{self, BuildFault, Carrier, SourceArc, SourceNode},
+    geodesy::{self, LengthCheck},
+};
 
-/// A self-loop's vertices are quantized to 1e-9 degree (HYPOTHESIS: the plan
-/// names no quantum).
-pub const VERTEX_QUANTA_PER_DEGREE: i128 = 1_000_000_000;
+/// Vertices are quantized to 1e-9 degree (HYPOTHESIS: the plan names no
+/// quantum). That is under 0.12 mm on the ground.
+pub const VERTEX_QUANTA_PER_DEGREE: i128 = geodesy::QUANTA_PER_DEGREE as i128;
 
 /// The `BNDRY` value of an international boundary node.
 const INTERNATIONAL: i64 = 2;
@@ -42,7 +48,8 @@ pub enum NarnFault {
     KeyRange(i64),
     /// An arc with no MILES length.
     NoLength(i64),
-    /// A self-loop vertex that is not a decimal coordinate.
+    /// A vertex that is not a decimal coordinate on the globe, or a chord
+    /// longer than the semi-major axis.
     Vertex(i64),
     Build(BuildFault),
 }
@@ -63,6 +70,11 @@ pub struct NarnCarrier {
     pub coherence_ref: CoherenceReceiptRef,
     /// The receipt's verdict, copied.
     pub coherence: Coherence,
+    /// Step 6: each source arc's geodesic length, by `FRAARCID`.
+    pub geodesic: BTreeMap<u32, Mm>,
+    /// Step 6's check of those lengths against MILES. A failing check fails
+    /// the projection receipt; the carrier is still built.
+    pub length_check: LengthCheck,
 }
 
 fn member(
@@ -81,7 +93,8 @@ fn member(
     Ok(())
 }
 
-fn quantized(arc: &NarnArc) -> Result<Vec<[i64; 2]>, NarnFault> {
+/// An arc's path parts with each vertex quantized.
+fn parts(arc: &NarnArc) -> Result<Vec<Vec<[i64; 2]>>, NarnFault> {
     let scale = Rational::from_integer(VERTEX_QUANTA_PER_DEGREE);
     let quantum = |text: &str| -> Option<i64> {
         let (n, _) = units::decimal(text)
@@ -94,10 +107,35 @@ fn quantized(arc: &NarnArc) -> Result<Vec<[i64; 2]>, NarnFault> {
     };
     arc.paths
         .iter()
-        .flatten()
-        .map(|[x, y]| Some([quantum(x.as_str())?, quantum(y.as_str())?]))
+        .map(|part| {
+            part.iter()
+                .map(|[x, y]| Some([quantum(x.as_str())?, quantum(y.as_str())?]))
+                .collect::<Option<Vec<_>>>()
+        })
         .collect::<Option<Vec<_>>>()
         .ok_or(NarnFault::Vertex(arc.arc))
+}
+
+/// The MILES length in mm, as the source claims it.
+fn claim(arc: &NarnArc) -> Result<u64, NarnFault> {
+    arc.length_mm
+        .and_then(|mm| u64::try_from(mm).ok())
+        .ok_or(NarnFault::NoLength(arc.arc))
+}
+
+/// Step 6 (plan §12.6 A1): each arc's geodesic length by `FRAARCID`, and the
+/// check of those lengths against the MILES claims. Duplicate keys are the
+/// build's to refuse.
+pub fn lengths(lines: &[NarnArc]) -> Result<(BTreeMap<u32, Mm>, LengthCheck), NarnFault> {
+    let mut check = LengthCheck::default();
+    let mut geodesic = BTreeMap::new();
+    for a in lines {
+        let key = u32::try_from(a.arc).map_err(|_| NarnFault::KeyRange(a.arc))?;
+        let measured = geodesy::length(&parts(a)?).ok_or(NarnFault::Vertex(a.arc))?;
+        check.add(measured, Mm::new(claim(a)?));
+        geodesic.insert(key, measured);
+    }
+    Ok((geodesic, check))
 }
 
 /// The build's view of NARN rows.
@@ -109,12 +147,9 @@ pub fn sources(
     let arcs = lines
         .iter()
         .map(|a| {
-            let length = a
-                .length_mm
-                .and_then(|mm| u64::try_from(mm).ok())
-                .ok_or(NarnFault::NoLength(a.arc))?;
+            let length = claim(a)?;
             let vertices = if a.from_node == a.to_node {
-                quantized(a)?
+                parts(a)?.concat()
             } else {
                 Vec::new()
             };
@@ -167,10 +202,13 @@ pub fn build(
     )?;
     let (arcs, source_nodes) = sources(&lines.rows, &nodes.rows)?;
     let carrier = carrier::build(lane, lines_release, nodes_release, &arcs, &source_nodes)?;
+    let (geodesic, length_check) = lengths(&lines.rows)?;
     Ok(NarnCarrier {
         carrier,
         arcs,
         coherence_ref: CoherenceReceiptRef::new(receipt.reference().0),
         coherence: receipt.coherence.clone(),
+        geodesic,
+        length_check,
     })
 }
