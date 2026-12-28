@@ -300,10 +300,23 @@ impl Promotion {
     }
 }
 
-/// The scope's committed state.
-pub fn read_head<S: HeadStore>(store: &S, scope: &DefaultScope) -> Result<HeadView, ReleaseFault> {
+/// Capture the scope's current commit once and read that whole cut.
+pub fn read_head<S: CellRead + ?Sized>(
+    store: &S,
+    scope: &DefaultScope,
+) -> Result<HeadView, ReleaseFault> {
+    read_head_at(store, scope, store.head(scope.cell()))
+}
+
+/// Reopen the exact release and reader roster seen at a prior commit.
+/// The pin protects the selected state blob through decoding. Never
+/// substitute the current head if the historical cut is unavailable.
+pub fn read_head_at<S: CellRead + ?Sized>(
+    store: &S,
+    scope: &DefaultScope,
+    cell_commit: CellCommitRef,
+) -> Result<HeadView, ReleaseFault> {
     let cell = scope.cell();
-    let cell_commit = store.head(cell);
     if cell_commit == GENESIS_COMMIT_REF {
         return Ok(HeadView {
             cell_commit,
@@ -315,15 +328,21 @@ pub fn read_head<S: HeadStore>(store: &S, scope: &DefaultScope) -> Result<HeadVi
         });
     }
     let corrupt = ReleaseFault::CorruptState { cell };
-    let prefix = store
-        .resolve(cell, AnchorRef::from_digest(cell_commit.digest()))
-        .ok_or_else(|| corrupt.clone())?;
+    let anchor = AnchorRef::from_digest(cell_commit.digest());
+    let pin = store.pin(cell, anchor).ok_or_else(|| corrupt.clone())?;
+    let prefix = pin.prefix();
+    if prefix.cell != cell || prefix.anchor != anchor || prefix.head != cell_commit {
+        return Err(corrupt);
+    }
     let blobs = prefix.head_blobs();
     let mut it = blobs.iter();
     let (Some(blob), None) = (it.next(), it.next()) else {
         return Err(corrupt);
     };
-    let bytes = store.read(blob).ok_or_else(|| corrupt.clone())?;
+    let bytes = pin.read_blob(blob).ok_or_else(|| corrupt.clone())?;
+    if BlobRef::for_bytes(&bytes) != *blob {
+        return Err(corrupt);
+    }
     let state = HeadState::decode(scope, &bytes).ok_or(corrupt)?;
     Ok(HeadView { cell_commit, state })
 }

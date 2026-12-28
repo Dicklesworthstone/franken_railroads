@@ -697,7 +697,8 @@ fn publish_admissions(store: &mut MemoryStore, adms: &[AdmissionReceipt]) -> Cel
     let cell = CellId::from_digest(h("admissions"));
     let mut batch = CanonicalBatch::new(adms.iter().map(|a| a.id().0).collect());
     for a in adms {
-        let bytes = format!("{a:?}").into_bytes();
+        let bytes = a.canonical_bytes();
+        assert_eq!(Digest::hash(&bytes), a.id().0);
         let res = store
             .reserve(cell, vec![BlobRef::for_bytes(&bytes)])
             .unwrap();
@@ -725,6 +726,52 @@ fn admission_bytes(store: &MemoryStore, cell: CellId) -> Vec<Vec<u8>> {
         .iter()
         .map(|b| store.read(b).unwrap())
         .collect()
+}
+
+#[test]
+fn historical_reader_pins_one_release_and_its_roster() {
+    let (mut store, h1) = setup(&["a"]);
+    let s = scope();
+    let before = view(&store);
+    let h2 = candidate(2, Some(h1.id()), before.state.roster.version());
+    advance_head(
+        &mut store,
+        &s,
+        h2,
+        Some(h1.id()),
+        before.state.roster.version(),
+        &[pass("a", h2)],
+        key("history/h2"),
+    )
+    .unwrap();
+    let after = view(&store);
+    enroll_reader(
+        &mut store,
+        &s,
+        &pass("b", h2),
+        Some(h2.id()),
+        after.state.roster.version(),
+        key("history/enroll/b"),
+    )
+    .unwrap();
+    let latest = view(&store);
+    assert_eq!(latest.state.head, after.state.head);
+    assert_ne!(latest.state.roster, after.state.roster);
+    let reopened = store.reopen();
+    let reader: &dyn CellRead = &reopened;
+    let foreign = DefaultScope("other/default".into());
+    assert_eq!(
+        read_head_at(reader, &foreign, after.cell_commit),
+        Err(ReleaseFault::CorruptState {
+            cell: foreign.cell()
+        })
+    );
+    assert_eq!(read_head_at(reader, &s, before.cell_commit), Ok(before));
+    assert_eq!(read_head_at(reader, &s, after.cell_commit), Ok(after));
+    assert_eq!(read_head(reader, &s), Ok(latest));
+    eprintln!(
+        "historical_reader: H1/a, H2/a and H2/a+b survived reopen, cross-scope anchor refused"
+    );
 }
 
 /// Test 8: after every case the prior admission receipts and their bytes are identical, and the

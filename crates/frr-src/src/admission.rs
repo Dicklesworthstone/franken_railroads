@@ -229,6 +229,13 @@ impl AdmissionReceipt {
     /// The admission's identity: every field, so two admissions that differ in any check, reader run,
     /// anchor or origin never share an id (release sets name members by this id).
     pub fn id(&self) -> AdmissionId {
+        AdmissionId(ContentHash::hash(&self.canonical_bytes()))
+    }
+
+    /// Exact preimage of the admission ID for immutable storage. This
+    /// includes custody and reader evidence and belongs to the authority
+    /// store. Consumer reads still go through [`ReadGate`].
+    pub fn canonical_bytes(&self) -> Vec<u8> {
         let mut e = Enc(Vec::new());
         e.str("frr.src.admission/2");
         e.bytes(self.interpretation.0.as_bytes());
@@ -252,7 +259,7 @@ impl AdmissionReceipt {
         }
         e.opt(self.prev, |e, p| e.bytes(p.0.as_bytes()));
         e.seq(self.uses.iter(), |e, u| e.str(u));
-        AdmissionId(ContentHash::hash(&e.0))
+        e.0
     }
 }
 
