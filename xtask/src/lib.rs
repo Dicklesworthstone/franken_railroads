@@ -511,6 +511,7 @@ mod tests {
                     | "selftest"
                     | "ci-lane"
                     | "ci-merge"
+                    | "gate-epi-7"
                     | "mutants"
                     | "gen-topology"
                     | "gen-world"
