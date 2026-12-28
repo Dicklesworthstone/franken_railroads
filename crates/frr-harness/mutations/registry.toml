@@ -2426,3 +2426,24 @@ kills = [
     "mass_weighted_grade_used",
 ]
 bead = "BD-0085.1"
+
+[[mutant]]
+id = "mut-score-children-against-last"
+package = "frr-kernel"
+test = "frontier_queue"
+kills = ["child_earlier_phase_next_round"]
+bead = "BD-0105"
+
+[[mutant]]
+id = "mut-oseq-u32"
+package = "frr-kernel"
+test = "frontier_queue"
+kills = ["oseq_monotone_per_origin_and_wider_than_u32"]
+bead = "BD-0105"
+
+[[mutant]]
+id = "mut-external-same-round"
+package = "frr-kernel"
+test = "frontier_queue"
+kills = ["external_never_current_round", "assignment_overflow_leaves_counter_intact"]
+bead = "BD-0105"

@@ -20,6 +20,11 @@ use crate::queue::EventQueue;
 use crate::{EntityKey, EventKey, KernelFault, Phase, Tick};
 use frr_core::{ContentHash, key::EntityKindRegistry, time::ScenarioEpoch};
 
+#[path = "txn.rs"]
+mod txn;
+pub use txn::EventTxn as Transaction;
+use txn::Handler;
+
 /// Canonical codec supplied by a kernel-owned event adapter.
 ///
 /// The kind is the top-level event declaration index (0 through 9, plan §15.5).
@@ -27,6 +32,11 @@ use frr_core::{ContentHash, key::EntityKindRegistry, time::ScenarioEpoch};
 /// allocation/insertion order, and decode without ambient inputs. Snapshot
 /// restore checks that decoding and re-encoding preserve the exact bytes.
 pub trait Payload: Clone {
+    /// Top-level child kinds the adapter's handlers may schedule at the
+    /// executing tick. Future ticks do not need an edge. An adapter with
+    /// no same-tick reactions should leave this empty.
+    const SAME_TICK: &'static [u8] = &[];
+
     fn kind(&self) -> u8;
     fn encode(&self) -> Vec<u8>;
     fn decode(bytes: &[u8]) -> Result<Self, KernelFault>;
@@ -121,59 +131,6 @@ impl<P> EventView<'_, P> {
 
     pub fn record(&self, key: EntityKey) -> Option<&[u8]> {
         self.records.get(&key).map(Vec::as_slice)
-    }
-}
-
-/// Staged effects. Only Scheduler::dispatch can publish them.
-pub struct Transaction<P> {
-    writes: BTreeMap<EntityKey, Vec<u8>>,
-    children: Vec<Request<P>>,
-    observations: Vec<Vec<u8>>,
-    usage: Vec<Vec<u8>>,
-}
-
-impl<P> Transaction<P> {
-    fn new() -> Self {
-        Self {
-            writes: BTreeMap::new(),
-            children: Vec::new(),
-            observations: Vec::new(),
-            usage: Vec::new(),
-        }
-    }
-
-    pub fn write(&mut self, entity: EntityKey, canonical: Vec<u8>) {
-        self.writes.insert(entity, canonical);
-    }
-
-    pub fn schedule(&mut self, request: Request<P>) {
-        self.children.push(request);
-    }
-
-    pub fn observe(&mut self, canonical: Vec<u8>) {
-        self.observations.push(canonical);
-    }
-
-    pub fn record_usage(&mut self, canonical: Vec<u8>) {
-        self.usage.push(canonical);
-    }
-
-    pub fn writes(&self) -> impl Iterator<Item = (EntityKey, &[u8])> {
-        self.writes
-            .iter()
-            .map(|(key, bytes)| (*key, bytes.as_slice()))
-    }
-
-    pub fn scheduled(&self) -> &[Request<P>] {
-        &self.children
-    }
-
-    pub fn observations(&self) -> &[Vec<u8>] {
-        &self.observations
-    }
-
-    pub fn usage(&self) -> &[Vec<u8>] {
-        &self.usage
     }
 }
 
@@ -392,8 +349,7 @@ impl<P: Payload> Scheduler<P> {
             payload,
             records: &self.records,
         };
-        let mut transaction = Transaction::new();
-        prepare(&view, &mut transaction)?;
+        let transaction = Handler::prepare(prepare, &view)?;
         for entity in transaction.writes.keys() {
             check_entity(*entity)?;
         }
@@ -403,20 +359,26 @@ impl<P: Payload> Scheduler<P> {
             .get(&origin)
             .copied()
             .unwrap_or(OriginCounter::new(origin));
-        let mut keys = Vec::with_capacity(transaction.children.len());
-        for request in &transaction.children {
+        let mut keys = Vec::with_capacity(transaction.scheduled().len());
+        for request in transaction.scheduled() {
             check_entity(request.target)?;
             check_payload(&request.payload)?;
-            if request.at == executing.t
-                && !self
-                    .config
-                    .same_tick
-                    .contains(&(payload.kind(), request.payload.kind()))
-            {
-                return Err(KernelFault::ZeroTimeCycle { tick: executing.t });
+            if request.at == executing.t {
+                let child = request.payload.kind();
+                if !<F as Handler<P>>::SAME_TICK.contains(&child)
+                    || !self.config.same_tick.contains(&(payload.kind(), child))
+                {
+                    return Err(KernelFault::ZeroTimeCycle { tick: executing.t });
+                }
             }
+            let cause = transaction.executing();
+            #[cfg(feature = "mut-score-children-against-last")]
+            let cause = self.frontier.last().map_or(cause, |previous| {
+                eprintln!("MUTANT_ACTIVATED: mut-score-children-against-last");
+                previous
+            });
             let key = assign_child(
-                &executing,
+                &cause,
                 request.at,
                 request.phase,
                 request.target,
@@ -431,12 +393,13 @@ impl<P: Payload> Scheduler<P> {
         trace_bytes.extend_from_slice(ContentHash::hash(&payload.encode()).as_bytes());
         let trace = ContentHash::hash(&trace_bytes);
 
-        self.reserve(transaction.children.len(), true)?;
+        let effects = transaction.effects;
+        self.reserve(effects.children.len(), true)?;
         self.observations
-            .try_reserve(transaction.observations.len())
+            .try_reserve(effects.observations.len())
             .map_err(|_| KernelFault::CapacityExceeded)?;
         self.usage
-            .try_reserve(transaction.usage.len())
+            .try_reserve(effects.usage.len())
             .map_err(|_| KernelFault::CapacityExceeded)?;
 
         // There are no callbacks or recoverable checks below this point.
@@ -447,27 +410,26 @@ impl<P: Payload> Scheduler<P> {
         for (key, value) in transaction.writes {
             self.records.insert(key, value);
         }
-        if !transaction.children.is_empty() {
+        if !effects.children.is_empty() {
             self.origins.insert(origin, counter);
         }
-        for (key, request) in keys.into_iter().zip(transaction.children) {
+        for (key, request) in keys.into_iter().zip(effects.children) {
             let slot = self.insert_payload(request.payload);
             self.queue
                 .push(key, slot)
                 .expect("queue identity and capacity were preflighted");
         }
-        self.observations
-            .extend(
-                transaction
-                    .observations
-                    .into_iter()
-                    .map(|body| CommittedOutput {
-                        source: executing,
-                        body,
-                    }),
-            );
+        self.observations.extend(
+            effects
+                .observations
+                .into_iter()
+                .map(|body| CommittedOutput {
+                    source: executing,
+                    body,
+                }),
+        );
         self.usage
-            .extend(transaction.usage.into_iter().map(|body| CommittedOutput {
+            .extend(effects.usage.into_iter().map(|body| CommittedOutput {
                 source: executing,
                 body,
             }));

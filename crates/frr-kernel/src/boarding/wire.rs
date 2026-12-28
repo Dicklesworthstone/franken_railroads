@@ -23,6 +23,9 @@ impl Event {
 }
 
 impl Payload for Event {
+    // The only local same-tick activation is Yard -> Yard.
+    const SAME_TICK: &'static [u8] = &[4];
+
     fn kind(&self) -> u8 {
         4
     }

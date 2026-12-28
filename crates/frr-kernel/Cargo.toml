@@ -19,5 +19,11 @@ frr-plan.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 
+[features]
+# BD-0105 causality controls. Each is run separately by xtask mutants.
+mut-score-children-against-last = []
+mut-oseq-u32 = []
+mut-external-same-round = []
+
 [lints]
 workspace = true

@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 use crate::{
     EntityKey, EventKey, KernelFault, Phase, Tick,
     frontier::{Frontier, FrontierLimits, OriginCounter, assign_child},
-    scheduler::{Request, Scheduler, SchedulerConfig},
+    scheduler::{Payload, Request, Scheduler, SchedulerConfig},
     snapshot::Checkpoint,
 };
 use frr_core::{
@@ -339,10 +339,11 @@ impl BoardingReplay {
             by_cause.insert(identity, (cause.committed_by, round));
         }
         let binding = wire::bind_causes(wire::input_digest(&input), &causes);
-        let same_tick = by_cause
-            .values()
-            .any(|(_, round)| *round != 0)
-            .then_some((4, 4));
+        let reactivates = by_cause.values().any(|(_, round)| *round != 0);
+        let same_tick = wire::Event::SAME_TICK
+            .iter()
+            .filter(|_| reactivates)
+            .map(|&child| (4, child));
         let config =
             SchedulerConfig::new(binding, input.epoch, FrontierLimits::DEFAULT, same_tick)?;
         let scenario_kind = registry

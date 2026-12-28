@@ -177,6 +177,11 @@ impl OriginCounter {
             .next
             .checked_add(1)
             .ok_or(KernelFault::Overflow { at: key })?;
+        #[cfg(feature = "mut-oseq-u32")]
+        let next = {
+            eprintln!("MUTANT_ACTIVATED: mut-oseq-u32");
+            next & u64::from(u32::MAX)
+        };
         self.next = next;
         Ok(key)
     }
@@ -238,6 +243,12 @@ pub fn assign_external(
         Some(last) if req.t < last.t => {
             return Err(backward(req.t, req.phase, req.target, origin));
         }
+        #[cfg(feature = "mut-external-same-round")]
+        Some(last) if req.t == last.t => {
+            eprintln!("MUTANT_ACTIVATED: mut-external-same-round");
+            last.round
+        }
+        #[cfg(not(feature = "mut-external-same-round"))]
         Some(last) if req.t == last.t => last
             .round
             .checked_add(1)

@@ -1,13 +1,15 @@
 //! BD-0105 causality and independent queue-oracle regression cases.
 
 use frr_core::key::{EntityKey, EntityKindRegistry, EventKey, Phase};
-use frr_core::time::Tick;
+use frr_core::time::{ScenarioEpoch, Tick, UtcMillis};
+use frr_core::{ContentHash, Digest};
 use frr_kernel::fault::KernelFault;
 use frr_kernel::frontier::{
     ExternalRequest, Frontier, FrontierLimits, OriginCounter, assign_child, assign_external,
     check_dispatch,
 };
 use frr_kernel::queue::EventQueue;
+use frr_kernel::scheduler::{Payload, Request, Scheduler, SchedulerConfig};
 use std::collections::BTreeMap;
 
 fn entity(serial: u64) -> EntityKey {
@@ -28,6 +30,76 @@ fn key(t: i64, round: u16, phase: Phase, target: u64, origin: u64, oseq: u64) ->
 
 fn boundary(last: EventKey) -> Frontier {
     Frontier::from_parts(Some(last), last.round, 1).unwrap()
+}
+
+// A child of kind 1 is allowed at this tick. The config also lists 0 -> 2,
+// which must not widen the handler's own declaration.
+#[derive(Clone)]
+struct Pulse(u8);
+
+impl Payload for Pulse {
+    const SAME_TICK: &'static [u8] = &[1];
+
+    fn kind(&self) -> u8 {
+        self.0
+    }
+
+    fn encode(&self) -> Vec<u8> {
+        vec![self.0]
+    }
+
+    fn decode(bytes: &[u8]) -> Result<Self, KernelFault> {
+        match bytes {
+            [kind @ 0..=2] => Ok(Self(*kind)),
+            _ => Err(KernelFault::InvalidSnapshot("pulse")),
+        }
+    }
+}
+
+fn pulse(t: i64, phase: Phase, target: u64, kind: u8) -> Request<Pulse> {
+    Request {
+        at: Tick::new(t),
+        phase,
+        target: entity(target),
+        payload: Pulse(kind),
+    }
+}
+
+fn crossing_tick() -> Scheduler<Pulse> {
+    let config = SchedulerConfig::new(
+        ContentHash::hash(b"FX-KERN-6/v1"),
+        ScenarioEpoch::new(UtcMillis::new(0), Digest::hash(b"fixture calendar")),
+        FrontierLimits::DEFAULT,
+        [(0, 1), (0, 2)],
+    )
+    .unwrap();
+    let mut world = Scheduler::new(config, [(entity(9), vec![8])]).unwrap();
+    world
+        .enqueue(
+            Frontier::EMPTY,
+            entity(9),
+            vec![
+                pulse(9, Phase::Observe, 9, 0),
+                pulse(10, Phase::Grant, 9, 0),
+            ],
+        )
+        .unwrap();
+    world
+        .dispatch(
+            |_, txn| {
+                txn.write(entity(9), vec![9]);
+                txn.observe(vec![9]);
+                txn.record_usage(vec![1]);
+                Ok(())
+            },
+            |_, _| Ok(()),
+        )
+        .unwrap();
+    assert_eq!(
+        world.frontier(),
+        boundary(key(9, 0, Phase::Observe, 9, 9, 0))
+    );
+    world
 }
 
 #[test]
@@ -177,6 +249,99 @@ fn child_earlier_phase_next_round() {
         "FX-KERN-6: score against executing event even when committed frontier is at previous tick"
     );
     assert!(child > executing);
+
+    // Exercise the call site too. Testing assign_child alone cannot tell
+    // whether the dispatcher passed last or the event now executing.
+    let mut world = crossing_tick();
+    let parent = world
+        .dispatch(
+            |view, txn| {
+                assert_eq!(view.key(), executing);
+                txn.schedule(pulse(10, Phase::Movement, 2, 1));
+                Ok(())
+            },
+            |_, _| Ok(()),
+        )
+        .unwrap();
+    assert_eq!(parent, Some(executing));
+    assert_eq!(
+        world.next().unwrap().0,
+        key(10, 1, Phase::Movement, 2, 9, 2)
+    );
+    eprintln!("FX-KERN-6 last tick 9, executing Grant at 10, Movement entered round 1");
+}
+
+#[test]
+fn txn_refused_leaves_no_write() {
+    let mut world = crossing_tick();
+    let before = world.checkpoint();
+    let trace = world.trace();
+    for (at, kind, code) in [(8, 1, 522), (10, 2, 523)] {
+        let fault = world
+            .dispatch(
+                |_, txn| {
+                    txn.write(entity(9), vec![10]);
+                    txn.observe(vec![10]);
+                    txn.record_usage(vec![2]);
+                    txn.schedule(pulse(12, Phase::Movement, 2, 1));
+                    txn.schedule(pulse(at, Phase::Observe, 2, kind));
+                    Ok(())
+                },
+                |_, _| panic!("structural preflight must reject the second child"),
+            )
+            .unwrap_err();
+        assert_eq!(fault.refusal_code(), Some(code));
+        assert_eq!(world.checkpoint(), before);
+        assert_eq!(world.trace(), trace);
+        assert_eq!(world.next().unwrap().0, key(10, 0, Phase::Grant, 9, 9, 1));
+        assert_eq!(world.next_sequence(entity(9)), 2);
+        assert_eq!(world.observations()[0].body, [9]);
+        assert_eq!(world.usage()[0].body, [1]);
+        eprintln!("RC-{code} preserved committed tick 9, prior outputs and full checkpoint");
+    }
+}
+
+#[test]
+fn txn_commits_all_parts_together() {
+    let mut world = crossing_tick();
+    let parent = world.next().unwrap().0;
+    let committed = world
+        .dispatch(
+            |_, txn| {
+                txn.write(entity(9), vec![10]);
+                txn.observe(vec![10]);
+                txn.record_usage(vec![2]);
+                // Outside the handler's same-tick set but legal on a future tick.
+                txn.schedule(pulse(11, Phase::Movement, 2, 2));
+                Ok(())
+            },
+            |view, txn| {
+                assert_eq!(view.key(), txn.executing());
+                assert_eq!(view.record(entity(9)), Some(&[9][..]));
+                assert_eq!(txn.writes().collect::<Vec<_>>(), [(entity(9), &[10][..])]);
+                assert_eq!(txn.observations(), [vec![10]]);
+                assert_eq!(txn.usage(), [vec![2]]);
+                assert_eq!(txn.scheduled().len(), 1);
+                Ok(())
+            },
+        )
+        .unwrap();
+    assert_eq!(committed, Some(parent));
+    assert_eq!(world.frontier().last(), committed);
+    assert_eq!(world.pending_len(), 1);
+    assert_eq!(
+        world.next().unwrap().0,
+        key(11, 0, Phase::Movement, 2, 9, 2)
+    );
+    assert_eq!(world.next_sequence(entity(9)), 3);
+    assert_eq!(world.record(entity(9)), Some(&[10][..]));
+    assert_eq!(world.usage().len(), 2);
+    assert_eq!(world.observations().len(), 2);
+    assert_eq!(world.usage()[1].source, parent);
+    assert_eq!(world.observations()[1].source, parent);
+    assert_eq!(world.usage()[1].body, [2]);
+    assert_eq!(world.observations()[1].body, [10]);
+    eprintln!("tick 10 committed record, usage, observation, frontier and future child together");
 }
 
 #[test]
@@ -314,9 +479,13 @@ fn oseq_monotone_per_origin_and_wider_than_u32() {
         "sequence must not truncate at the u32 boundary"
     );
     assert_eq!(a.next(), (1_u64 << 32) + 1);
+    let third = assign_child(&executing, Tick::new(12), Phase::Grant, entity(8), &mut a).unwrap();
+    assert_eq!(third.oseq, (1_u64 << 32) + 1);
+    assert_eq!(a.next(), (1_u64 << 32) + 2);
+    eprintln!("one origin minted 2^32 + 1 without changing its neighbour");
     assert_eq!(other.oseq, 0, "another origin has an independent sequence");
     assert!(
-        first < second && second < other,
+        first < second && second < third && third < other,
         "origin identity orders before sequence"
     );
 }
@@ -546,17 +715,26 @@ fn draw(state: &mut u64) -> u64 {
 
 #[test]
 fn queue_parity_property_over_one_thousand_seeds() {
+    fn record(bytes: &mut Vec<u8>, (event, payload): (EventKey, u32)) {
+        bytes.extend_from_slice(&event.to_bytes());
+        bytes.extend_from_slice(&payload.to_be_bytes());
+    }
     for seed in 0..1_000_u64 {
         let mut state = seed + 1;
         let mut queue = EventQueue::new();
         let mut reference = BTreeMap::new();
+        let mut heap_trace = Vec::new();
+        let mut oracle_trace = Vec::new();
         for sequence in 0..256_u64 {
             if draw(&mut state).is_multiple_of(3) && !reference.is_empty() {
+                let got = queue.pop().unwrap();
+                let expected = reference.pop_first().unwrap();
                 assert_eq!(
-                    queue.pop(),
-                    reference.pop_first(),
+                    got, expected,
                     "four-ary minimum disagrees with independent BTreeMap, seed={seed}, step={sequence}"
                 );
+                record(&mut heap_trace, got);
+                record(&mut oracle_trace, expected);
             } else {
                 let event = key(
                     (draw(&mut state) % 41) as i64 - 20,
@@ -598,11 +776,10 @@ fn queue_parity_property_over_one_thousand_seeds() {
             "semantic queue equality must ignore heap layout, seed={seed}"
         );
         while let Some(expected) = reference.pop_first() {
-            assert_eq!(
-                queue.pop(),
-                Some(expected),
-                "original queue tail, seed={seed}"
-            );
+            let got = queue.pop();
+            assert_eq!(got, Some(expected), "original queue tail, seed={seed}");
+            record(&mut heap_trace, got.unwrap());
+            record(&mut oracle_trace, expected);
             assert_eq!(
                 restored.pop(),
                 Some(expected),
@@ -613,5 +790,11 @@ fn queue_parity_property_over_one_thousand_seeds() {
             queue.is_empty() && restored.is_empty(),
             "queue retained extra work, seed={seed}"
         );
+        assert_eq!(
+            Digest::hash(&heap_trace),
+            Digest::hash(&oracle_trace),
+            "pop trace digest, seed={seed}"
+        );
     }
+    eprintln!("1000 seeds x 256 operations, heap and BTreeMap match at every pop and trace digest");
 }

@@ -16,6 +16,8 @@ enum FixtureEvent {
 }
 
 impl Payload for FixtureEvent {
+    const SAME_TICK: &'static [u8] = &[0, 1];
+
     fn kind(&self) -> u8 {
         match self {
             Self::Increment { .. } => 0,
@@ -181,6 +183,7 @@ fn backward_child_rolls_back_records_outputs_queue_counters_and_frontier() {
             Ok(())
         },
     );
+    assert_eq!(result.as_ref().unwrap_err().refusal_code(), Some(522));
     assert!(
         matches!(result, Err(KernelFault::BackwardInsertion { .. })),
         "FX-KERN-7 must refuse backward child"
@@ -292,6 +295,7 @@ fn successful_event_commits_all_parts_after_validation() {
                 Ok(())
             },
             |view, transaction| {
+                assert_eq!(transaction.executing(), executing);
                 assert_eq!(read_integer(view.record(entity(1)).unwrap()), 10);
                 assert_eq!(
                     transaction
