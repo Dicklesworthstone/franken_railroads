@@ -135,7 +135,7 @@ bead = "BD-0273"
 id = "mut-freeze-unversioned-edit"
 package = "xtask"
 test = "family_freeze"
-kills = ["change_needs_new_version"]
+kills = ["change_needs_new_version", "hazard_card_inherited_digest"]
 bead = "BD-0273"
 
 [[mutant]]

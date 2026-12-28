@@ -283,6 +283,57 @@ fn cap_unresolved_enrolled() {
     eprintln!("a partial optimum, failed F-02, overflow or unresolved margin earns no exact gap");
 }
 
+// Independently rebuild both public commitments an author could update
+// after widening the menu. The CV-7 envelope is outside the instance.
+fn recommit_menu(record: &mut Value) {
+    fn digest(domain: &[u8], mut value: Value) -> Value {
+        value.sort_all_objects();
+        let mut bytes = domain.to_vec();
+        serde_json::to_writer(&mut bytes, &value).unwrap();
+        json!(Digest::hash(&bytes))
+    }
+    let mut mask = json!({});
+    for field in [
+        "enumerated",
+        "menus",
+        "max_calls",
+        "owner",
+        "arms",
+        "defer",
+        "enumerated_defaults",
+        "non_enumerated",
+        "default_answers",
+        "rfq_markup",
+        "markup_basis",
+        "quote_rule",
+        "time_to_place_rule",
+        "empty_order",
+        "empty_crew",
+        "crew_rule",
+    ] {
+        mask[field] = record.get(field).unwrap().clone();
+    }
+    record["mask_rules"] = digest(b"frr.mini.mask/v1\0", mask);
+    let mut instance = record.as_object().unwrap().clone();
+    for field in [
+        "bead",
+        "kind",
+        "date",
+        "commit",
+        "lane",
+        "runner",
+        "run_dir_digest",
+        "summary",
+        "tests",
+        "artifacts",
+        "registered_at_ms",
+        "instance_digest",
+    ] {
+        instance.remove(field).unwrap();
+    }
+    record["instance_digest"] = digest(b"frr.mini.instance/v1\0", Value::Object(instance));
+}
+
 #[test]
 fn change_needs_new_version() {
     let registration = registered();
@@ -302,8 +353,21 @@ fn change_needs_new_version() {
         assert_eq!(registration.admit(&proposed), Err(Failure::Rewrite), "{k}");
     }
     let mut edited = r.clone();
-    edited["menus"]["crew.call/1"][2] = json!("third");
-    edited["instance_digest"] = json!(Digest::hash(&serde_json::to_vec(&edited).unwrap()));
+    recommit_menu(&mut edited);
+    assert_eq!(
+        &edited, r,
+        "the original v1 commitments must reproduce first"
+    );
+    let calls = edited["menus"]["crew.call/1"].as_array_mut().unwrap();
+    assert_eq!(
+        calls.as_slice(),
+        [json!("first-eligible"), json!("second-eligible")]
+    );
+    calls.push(json!("third-eligible"));
+    recommit_menu(&mut edited);
+    assert_ne!(edited["mask_rules"], r["mask_rules"]);
+    assert_ne!(edited["instance_digest"], r["instance_digest"]);
+    assert_eq!(edited["family"], r["family"]);
     assert_eq!(registration.admit(&edited), Err(Failure::Rewrite));
     let mut changed = serde_json::to_vec_pretty(&edited).unwrap();
     changed.push(b'\n');
