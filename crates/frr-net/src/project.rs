@@ -24,18 +24,31 @@
 //! empty because this slice reads no attestation and links no point objects
 //! (A5).
 //!
-//! The plan's `Projector::project` returns §31's `Refusal` envelope. That
-//! envelope names a binding rule and a tick interval the projector does not
-//! have, so this returns a typed [`ProjectFault`]. The surface wraps
-//! [`ProjectFault::code`].
+//! [`CarrierProjector::try_project`] returns a typed [`ProjectFault`]. The
+//! schema's [`Projector`] trait surfaces each fault as its registered §31
+//! refusal ([`ProjectFault::refusal`]):
+//! - the lane ceiling is RC-330;
+//! - an ineligible cut, or an input outside the admitted manifest, is RC-250;
+//! - inconsistent caller inputs are RC-543;
+//! - a level, mode, selection or region this slice does not serve is RC-620
+//!   ("Claim projection refused for the requested scope or surface").
+//!   HYPOTHESIS: RC-620 is a Gym-family row; the catalogue has no Roadbed
+//!   projection row.
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use frr_core::{ContentHash, key::Sha256, lane::Taint, quantity::Mm, refusal::RefusalCode};
+use frr_claim::claim::registered_refusal_by_code;
+use frr_core::{
+    ContentHash,
+    key::Sha256,
+    lane::Taint,
+    quantity::Mm,
+    refusal::{Refusal, RefusalCode},
+};
 use frr_net_schema::{
     ConservationReport, Counts, Determinism, EvidenceClass, EvidenceColour, EvidenceCutId, Graph,
     Ledger, Level, LinkId, LinkShape, NetClaim, NetSelection, ProjectionReceipt, ProjectionRequest,
-    Region, ReleaseId, SchemaError, Staleness, Subject, TopologyLineage, ViewMode,
+    Projector, Region, ReleaseId, SchemaError, Staleness, Subject, TopologyLineage, ViewMode,
 };
 use frr_src::admission::MemberRole;
 
@@ -66,13 +79,24 @@ pub enum ProjectFault {
 }
 
 impl ProjectFault {
-    /// The registered refusal code, where one is registered. Only the lane
-    /// ceiling has one (RC-330); the others await registration.
-    pub fn code(&self) -> Option<RefusalCode> {
+    /// The registered code and the rule that binds it.
+    fn row(&self) -> (u16, &'static str) {
         match self {
-            Self::Ceiling(refusal) => refusal.code(),
-            _ => None,
+            Self::Ceiling(_) => (330, "NL-11"),
+            Self::Read(_) | Self::Unadmitted(_) => (250, "§6.3"),
+            Self::MissingLength(_) | Self::Schema(_) => (543, "§12.6"),
+            Self::Unsupported(_) => (620, "§12.5"),
         }
+    }
+
+    pub fn code(&self) -> RefusalCode {
+        RefusalCode::from_registered(self.row().0).expect("an active catalogue row")
+    }
+
+    /// The §31 refusal envelope this fault surfaces as.
+    pub fn refusal(&self) -> Box<Refusal> {
+        let (code, rule) = self.row();
+        registered_refusal_by_code(code, format!("{self:?}"), rule)
     }
 }
 
@@ -80,14 +104,6 @@ impl From<SchemaError> for ProjectFault {
     fn from(fault: SchemaError) -> Self {
         Self::Schema(fault)
     }
-}
-
-pub trait Projector {
-    fn project(
-        &self,
-        ledger: &Ledger,
-        req: &ProjectionRequest,
-    ) -> Result<(Graph, ProjectionReceipt), ProjectFault>;
 }
 
 /// A built carrier and the receipt inputs this crate does not produce.
@@ -121,6 +137,18 @@ fn countries(region: &Region) -> Result<BTreeSet<&str>, ProjectFault> {
 
 impl Projector for CarrierProjector<'_> {
     fn project(
+        &self,
+        ledger: &Ledger,
+        req: &ProjectionRequest,
+    ) -> Result<(Graph, ProjectionReceipt), Box<Refusal>> {
+        self.try_project(ledger, req)
+            .map_err(|fault| fault.refusal())
+    }
+}
+
+impl CarrierProjector<'_> {
+    /// Project, reporting a refusal as its typed fault.
+    pub fn try_project(
         &self,
         ledger: &Ledger,
         req: &ProjectionRequest,

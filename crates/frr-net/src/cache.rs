@@ -20,7 +20,7 @@ use std::collections::BTreeMap;
 use frr_core::{ContentHash, lane::PrivateScope, time::CivilDate};
 use frr_net_schema::{Graph, Ledger, ProjectionReceipt, ProjectionRequest, ReleaseId};
 
-use crate::project::{CarrierProjector, ProjectFault, Projector};
+use crate::project::{CarrierProjector, ProjectFault};
 
 const KEY_TAG: &[u8] = b"frr.net.projection_cache_key.v1\0";
 
@@ -73,7 +73,7 @@ impl ProjectionCache {
             });
         }
         let (graph, receipt) = projector
-            .project(ledger, req)
+            .try_project(ledger, req)
             .map_err(CacheFault::Project)?;
         self.entries.insert(key, (graph.clone(), receipt.clone()));
         Ok(Served {

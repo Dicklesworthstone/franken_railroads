@@ -28,12 +28,12 @@ use frr_net::{
     cache::{Access, CacheFault, Denied, ProjectionCache},
     carrier::{self, Carrier, SourceArc, SourceNode},
     ledger::{LedgerStore, ReadFault},
-    project::{CarrierProjector, ProjectFault, Projector},
+    project::{CarrierProjector, ProjectFault},
     schema::{
         Admissibility, AnchorId, AttrKey, AttrSet, CoherenceReceiptRef, Determinism, FirstKnown,
         Ledger, Level, NetClaim, NetClaimSpec, NetSelection, NetTime, NetValue, ProjectionReceipt,
-        ProjectionRequest, Region, ReleaseId, Staleness, Subject, TopologyLineage, ValidBasis,
-        ValidSpan, ViewMode,
+        ProjectionRequest, Projector, Region, ReleaseId, Staleness, Subject, TopologyLineage,
+        ValidBasis, ValidSpan, ViewMode,
     },
     valid_time::Evidence,
 };
@@ -294,7 +294,7 @@ fn request(region: &str, ceiling: LicenceLane) -> ProjectionRequest {
 }
 
 fn project(world: &World, ledger: &Ledger, req: &ProjectionRequest) -> ProjectionReceipt {
-    let (graph, receipt) = world.projector().project(ledger, req).unwrap();
+    let (graph, receipt) = world.projector().try_project(ledger, req).unwrap();
     eprintln!(
         "region {}: {} anchors, {} edges, counts {:?}, conservation {:?}",
         req.region.0,
@@ -325,7 +325,7 @@ fn macro_record_projection() {
     let ledger = ledger(vec![on_us.clone(), other_attr, on_ca.clone()]);
 
     let req = request("US", LicenceLane::Open);
-    let (graph, receipt) = world.projector().project(&ledger, &req).unwrap();
+    let (graph, receipt) = world.projector().try_project(&ledger, &req).unwrap();
     let mut us_anchors: Vec<AnchorId> = [10, 11, 12, 13].map(|n| world.anchor(n)).to_vec();
     us_anchors.sort();
     assert_eq!(graph.level(), Level::Macro);
@@ -452,11 +452,11 @@ fn private_read_set_refused_under_open_ceiling() {
     let ledger = ledger(vec![private]);
     let refused = world
         .projector()
-        .project(&ledger, &request("US", LicenceLane::Open))
+        .try_project(&ledger, &request("US", LicenceLane::Open))
         .unwrap_err();
     eprintln!("open ceiling: {refused:?}");
     assert!(matches!(refused, ProjectFault::Ceiling(_)));
-    assert_eq!(refused.code().map(|c| c.raw()), Some(330));
+    assert_eq!(refused.code().raw(), 330);
 
     let served = project(&world, &ledger, &request("US", LicenceLane::Private));
     assert_eq!(served.taint.lane(), LicenceLane::Private);
@@ -481,7 +481,7 @@ fn length_check_failure_fails_conservation() {
     assert_eq!(
         world
             .projector()
-            .project(&ledger(vec![]), &req)
+            .try_project(&ledger(vec![]), &req)
             .unwrap_err(),
         ProjectFault::MissingLength(2)
     );
@@ -527,10 +527,15 @@ fn unsupported_requests_refuse() {
     ));
 
     for (name, req, want) in cases {
-        let got = world.projector().project(&ledger, &req).unwrap_err();
+        let got = world.projector().try_project(&ledger, &req).unwrap_err();
         eprintln!("{name}: {got:?}");
         assert_eq!(got, want, "{name}");
-        assert_eq!(got.code(), None, "{name}");
+        let code = if matches!(want, ProjectFault::Read(_)) {
+            250
+        } else {
+            620
+        };
+        assert_eq!(got.code().raw(), code, "{name}");
     }
 }
 
@@ -575,7 +580,7 @@ fn admitted_inputs_match_manifest() {
         ..world.projector()
     };
     assert_eq!(
-        projector.project(&ledger, &req).unwrap_err(),
+        projector.try_project(&ledger, &req).unwrap_err(),
         ProjectFault::Unadmitted(nodes)
     );
 
@@ -592,7 +597,7 @@ fn admitted_inputs_match_manifest() {
         ..world.projector()
     };
     assert_eq!(
-        projector.project(&ledger, &req).unwrap_err(),
+        projector.try_project(&ledger, &req).unwrap_err(),
         ProjectFault::Unadmitted(lines)
     );
 
@@ -726,7 +731,7 @@ fn warm_equals_cold() {
     ];
     for (name, projector, ledger) in cases {
         let served = cache.project(projector, ledger, &req, &grant).unwrap();
-        let cold = projector.project(ledger, &req).unwrap();
+        let cold = projector.try_project(ledger, &req).unwrap();
         eprintln!(
             "{name}: warm={}, counts {:?}",
             served.warm, served.receipt.counts
@@ -741,4 +746,42 @@ fn warm_equals_cold() {
         .unwrap();
     assert!(again.warm);
     assert_eq!(again.receipt, first.receipt);
+}
+
+/// The schema's `Projector` trait serves the same projection and surfaces
+/// each fault as its registered refusal.
+#[test]
+fn schema_projector_surfaces_registered_refusals() {
+    let world = World::new();
+    let book = ledger(vec![reported(&world, 1, 10)]);
+    let req = request("US", LicenceLane::Open);
+    let projector = world.projector();
+    let typed = projector.try_project(&book, &req).unwrap();
+    assert_eq!(Projector::project(&projector, &book, &req).unwrap(), typed);
+
+    let mut meso = req.clone();
+    meso.level = Level::Meso;
+    let refusal = Projector::project(&projector, &book, &meso).unwrap_err();
+    eprintln!("meso: RC-{} {}", refusal.code.raw(), refusal.message);
+    assert_eq!(refusal.code.raw(), 620);
+
+    let partner = Taint::new(
+        BTreeSet::new(),
+        false,
+        BTreeSet::from([PrivateScope::Partner(PartnerId::new(3))]),
+    );
+    let private = claim(
+        5,
+        Subject::Anchor(world.anchor(11)),
+        "track_count",
+        EvidenceClass::Reported,
+        partner,
+    );
+    let refusal = Projector::project(&projector, &ledger(vec![private]), &req).unwrap_err();
+    eprintln!(
+        "private read: RC-{} {}",
+        refusal.code.raw(),
+        refusal.message
+    );
+    assert_eq!(refusal.code.raw(), 330);
 }
