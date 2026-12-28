@@ -252,14 +252,17 @@ fn rel(key: &str) -> String {
     format!("docs/delivery/gates/{GATE}/{AT}-{key}.md")
 }
 
-fn plant(repo: &Path, key: &str, filer: &str) {
-    let text = common::record(GATE, key, AT, Some(filer), "\"Pass\"", common::LINK)
+fn record(key: &str, filer: &str) -> String {
+    common::record(GATE, key, AT, Some(filer), "\"Pass\"", common::LINK)
         .replace("§0 GATE-EPI-7", "§7.5 GATE-EPI-7")
         .replace(
             "planted record",
             "§40.3.1 | Every CI run from M0 | — | INT | owner row |",
-        );
-    file(repo, &rel(key), &text);
+        )
+}
+
+fn plant(repo: &Path, key: &str, filer: &str) {
+    file(repo, &rel(key), &record(key, filer));
 }
 
 fn ledger_fixture(name: &str) -> PathBuf {
@@ -285,18 +288,36 @@ fn record_schema_valid() {
 
 #[test]
 fn undeclared_key_rejected() {
-    for key in ["ci_standing", "m0-ledger"] {
-        let d = ledger_fixture(key);
+    for (key, expected) in [
+        ("ci_standing", "ledger/path-shape"),
+        ("m0-ledger", "ledger/undeclared-key"),
+    ] {
+        let d = common::fixture(key);
+        put(&d, KEYS, &common::read(KEYS));
         assert_eq!(run(&d).exit(), 0);
-        plant(&d, key, "BDX-0019");
+        let path = rel(key);
+        if key == "ci_standing" {
+            // A malformed path cannot be filed. Check both the writer's
+            // refusal and detection of the stray file in a live scan.
+            let index = d.join("docs/delivery/_index.jsonl");
+            let initial = fs::read(&index).unwrap();
+            put(&d, &path, &record(key, "BDX-0019"));
+            let (_, reason) =
+                ledger::append_index(&d, &d.join(&path), None, "2026-12-30T00:00:00Z").unwrap_err();
+            assert!(reason.contains(&path) && reason.contains("not a record"));
+            assert_eq!(fs::read(index).unwrap(), initial);
+        } else {
+            // A well-shaped but unknown key can be indexed. Only the
+            // registry can reject it, so require that precise diagnostic.
+            plant(&d, key, "BDX-0019");
+        }
         let r = run(&d);
         assert_ne!(r.exit(), 0);
-        assert!(
-            common::rules(&r)
-                .iter()
-                .any(|(rule, path)| path == &rel(key)
-                    && matches!(*rule, "ledger/undeclared-key" | "ledger/path-shape"))
-        );
+        assert!(common::rules(&r).contains(&(expected, path)));
+        for declared in ["ci-standing", "m0-exit-ledger"] {
+            assert!(!d.join(rel(declared)).exists());
+        }
+        eprintln!("{key} rejected with {expected}, standing and exit both unfiled");
     }
 }
 
