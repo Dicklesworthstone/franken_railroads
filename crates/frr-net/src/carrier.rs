@@ -233,14 +233,14 @@ fn measure(arc: &SourceArc, at: u64) -> u64 {
 /// digitized direction.
 type Half = (usize, bool);
 
-struct Graph<'a> {
+struct Adjacency<'a> {
     segs: &'a [Seg],
     /// Non-loop half-edges per node, in part order.
     adj: BTreeMap<Node, Vec<Half>>,
     anchors: BTreeMap<Node, AnchorKind>,
 }
 
-impl Graph<'_> {
+impl Adjacency<'_> {
     fn far(&self, (i, forward): Half) -> Node {
         let seg = &self.segs[i];
         if forward { seg.to } else { seg.from }
@@ -421,7 +421,7 @@ pub fn build_cut(
         }
     }
 
-    let graph = Graph {
+    let graph = Adjacency {
         segs: &segs,
         adj,
         anchors,
