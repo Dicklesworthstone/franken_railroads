@@ -56,7 +56,7 @@ pub(super) struct Registered {
     pub rail: ShortlineProfile,
     pub physical: Option<PhysicalDigests>,
     pub fx: crate::card::FxPathCard,
-    pub shortline: Option<super::shortline::Bound>,
+    pub shortline: Option<super::shortline::OperatingBinding>,
     pub mini: Option<super::mini::MiniCard>,
     pub exclusions: super::fingerprints::Index,
     pub attempts: u8,

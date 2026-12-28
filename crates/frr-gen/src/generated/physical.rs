@@ -55,7 +55,7 @@ pub struct ShortlineCards {
     profile: ShortlineProfile,
     digests: PhysicalDigests,
     pub(super) fx: FxPathCard,
-    pub(super) operating: super::shortline::Bound,
+    pub(super) operating: super::shortline::OperatingBinding,
 }
 
 impl ShortlineCards {
@@ -136,7 +136,13 @@ impl ShortlineCards {
         &self.fx
     }
 
-    pub(super) fn into_inputs(self) -> (ShortlineProfile, FxPathCard, super::shortline::Bound) {
+    pub(super) fn into_inputs(
+        self,
+    ) -> (
+        ShortlineProfile,
+        FxPathCard,
+        super::shortline::OperatingBinding,
+    ) {
         (self.profile, self.fx, self.operating)
     }
 

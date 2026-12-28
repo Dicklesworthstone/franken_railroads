@@ -182,7 +182,7 @@ struct Rule {
     version: u32,
 }
 
-pub(super) struct Bound {
+pub(super) struct OperatingBinding {
     pub calendar: YardCalendar,
     pub fixture: FixtureYard,
     pub card: OperatingCard,
@@ -238,7 +238,7 @@ impl OperatingCard {
         parameters: Card,
         source: &str,
         yard: &str,
-    ) -> Result<Bound, WorldError> {
+    ) -> Result<OperatingBinding, WorldError> {
         let fixture = flat_yard(yard, &self.yard, self.yard_digest)?;
         self.switching.validate()?;
         self.exchange.validate()?;
@@ -278,7 +278,7 @@ impl OperatingCard {
                 card: "shortline-1/instrument_book",
             });
         }
-        Ok(Bound {
+        Ok(OperatingBinding {
             calendar: YardCalendar::chicago(&self.yard_zone)?,
             fixture,
             card: self,
@@ -454,7 +454,7 @@ fn window(
         .map_err(|_| invalid("bad Shortline block interval or cutoff"))
 }
 
-impl Bound {
+impl OperatingBinding {
     pub(super) fn booking_start(&self) -> Result<Tick, WorldError> {
         Ok(self.card.intake.slot(0, self.card.customers)?.start)
     }

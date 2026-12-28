@@ -1,7 +1,9 @@
 //! Route admission after the local's disruption. Keep the first proposal,
 //! its displaced departure and the actual dispatch in the same sealed setup.
 //! A calendar reservation still needs a live grant from the movement kernel.
-use super::{Bound, Digest, EntityKey, GeneratedTables, Keys, Tick, UnitId, WorldError, invalid};
+use super::{
+    Digest, EntityKey, GeneratedTables, Keys, OperatingBinding, Tick, UnitId, WorldError, invalid,
+};
 use crate::{
     GeneratedTopology,
     generated::permissions,
@@ -134,7 +136,7 @@ fn admit(proposal: &[Passage], window: TickInterval) -> Result<RouteAdmission, W
         .map_err(|_| invalid("no recovery path through work"))
 }
 
-impl Bound {
+impl OperatingBinding {
     pub(in crate::generated) fn recover(
         &self,
         keys: &mut Keys,
