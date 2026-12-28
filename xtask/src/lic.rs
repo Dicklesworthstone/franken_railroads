@@ -5,7 +5,8 @@
 //! a rule is missing or listed twice, or when a point names a file or item that no longer exists.
 //! Its `[lic2]` table drives the LIC-2 check: no struct or enum in an Open-lane schema source holds
 //! a field typed with a ShareAlike or Private identity. Rust has no runtime reflection, so the
-//! check reads the type definitions in source (comments, strings and `#[cfg(test)]` code masked);
+//! check reads the type definitions in source and follows schema aliases and re-exports
+//! (comments, strings and `#[cfg(test)]` code masked);
 //! every reviewed exception is an `allow` row, and an `allow` row that matches nothing fails.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -17,6 +18,8 @@ use serde::Deserialize;
 use crate::det::{Tok, tokens};
 use crate::loc;
 use crate::registry::Violation;
+
+mod aliases;
 
 const SCHEMA: &str = "lic_enforcement_schema";
 const COMPLETE: &str = "lic_enforcement_complete";
@@ -98,9 +101,19 @@ fn in_test(test_line: &[bool], test_only: bool, line: usize) -> bool {
             .unwrap_or(false)
 }
 
-/// Restricted type names in the bodies of the struct, enum and union definitions of `src`
-/// (non-test code), one finding per (item, type) at its first line.
+/// Single-file view of the schema check for a Rust source. The registry
+/// checks the entire source set together so imports can cross files.
 pub fn scan_lic2(file: &str, src: &str, restricted: &BTreeSet<String>) -> Vec<Lic2Finding> {
+    scan_schema(
+        &BTreeMap::from([(file.to_owned(), src.to_owned())]),
+        restricted,
+    )
+    .expect("scan_lic2 requires valid Rust source")
+}
+
+/// Collect field-body locations from the original source. Keep direct
+/// detections even in token trees that a syntax visitor cannot expand.
+fn body_names(src: &str) -> BTreeMap<(String, String), usize> {
     let (t, test_line, test_only) = masked_tokens(src);
     let mut seen: BTreeMap<(String, String), usize> = BTreeMap::new();
     let mut i = 0;
@@ -141,21 +154,45 @@ pub fn scan_lic2(file: &str, src: &str, restricted: &BTreeSet<String>) -> Vec<Li
             end = j;
         }
         for tok in &t[k..=end] {
-            if let Some(ty) = tok.ident().filter(|x| restricted.contains(*x)) {
+            if let Some(ty) = tok
+                .ident()
+                .filter(|_| !in_test(&test_line, test_only, tok.line))
+            {
                 seen.entry((name.to_string(), ty.to_string()))
                     .or_insert(tok.line);
             }
         }
         i = end + 1;
     }
-    seen.into_iter()
-        .map(|((item, ty), line)| Lic2Finding {
-            file: file.to_string(),
+    seen
+}
+
+/// Resolve aliases in all supplied Open-schema modules. Report the field
+/// site under the original type name.
+pub fn scan_schema(
+    sources: &BTreeMap<String, String>,
+    restricted: &BTreeSet<String>,
+) -> Result<Vec<Lic2Finding>, String> {
+    let index = aliases::Index::build(sources)?;
+    let mut findings = Vec::new();
+    for (file, src) in sources {
+        let names = body_names(src);
+        let mut seen = index.resolve(file, restricted, &names);
+        for ((item, name), line) in names {
+            if restricted.contains(&name) {
+                seen.entry((item, name))
+                    .and_modify(|old| *old = (*old).min(line))
+                    .or_insert(line);
+            }
+        }
+        findings.extend(seen.into_iter().map(|((item, ty), line)| Lic2Finding {
+            file: file.clone(),
             item,
             ty,
             line,
-        })
-        .collect()
+        }));
+    }
+    Ok(findings)
 }
 
 /// `item` is defined (`fn`, `struct`, `enum`, `trait`, `type`, `const`, `static` or `mod`) in
@@ -267,7 +304,7 @@ fn check_lic2(repo: &Path, l: &Lic2) -> Vec<(&'static str, String)> {
             ));
         }
     }
-    let mut findings = Vec::new();
+    let mut sources = BTreeMap::new();
     for rel in &l.open_schema {
         if !safe_rel(rel) {
             out.push((SCHEMA, format!("bad open-schema path {rel:?}")));
@@ -277,12 +314,24 @@ fn check_lic2(repo: &Path, l: &Lic2) -> Vec<(&'static str, String)> {
             Err(e) => out.push((LIC2, e)),
             Ok(files) => {
                 for f in files {
-                    let src = fs::read_to_string(&f).unwrap_or_default();
-                    findings.extend(scan_lic2(&loc::rel(repo, &f), &src, &restricted));
+                    let file = loc::rel(repo, &f);
+                    match fs::read_to_string(&f) {
+                        Ok(src) => {
+                            sources.insert(file, src);
+                        }
+                        Err(e) => out.push((LIC2, format!("{file}: cannot read Open schema: {e}"))),
+                    }
                 }
             }
         }
     }
+    let findings = match scan_schema(&sources, &restricted) {
+        Ok(findings) => findings,
+        Err(e) => {
+            out.push((LIC2, e));
+            return out;
+        }
+    };
     let allowed = |f: &Lic2Finding| {
         l.allow
             .iter()

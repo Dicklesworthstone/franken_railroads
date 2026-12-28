@@ -1,12 +1,12 @@
 //! BD-0025.3 tests 7, 9 and 10: the LIC-2 Open-schema check, the LIC-1…LIC-11 enforcement map,
 //! and frr-claim reading the lane types without frr-src.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use xtask::lic::{LIC_IDS, check_map, scan_lic2};
+use xtask::lic::{LIC_IDS, check_map, scan_lic2, scan_schema};
 
 const MAP: &str = "registries/lic_enforcement.toml";
 
@@ -82,6 +82,118 @@ fn lic2_one_way_refs() {
     let f = rules(&check_map(&root(), &stale));
     assert_eq!(f.len(), 2, "{f:#?}");
     assert!(f.iter().any(|d| d.contains("matches nothing")), "{f:#?}");
+
+    for alias in [
+        "type Scope = frr_core::lane::PrivateScope;",
+        "use frr_core::lane::PrivateScope as Scope;",
+        "use frr_core::{lane::{PrivateScope as Scope, SrcId}};",
+        "type Scope = (u8, Nested); type Nested = Box<frr_core::lane::PrivateScope>;",
+    ] {
+        let src = format!("{alias}\npub struct OpenRow {{\n    pub hidden: Option<Scope>,\n}}");
+        let found = scan_lic2("planted.rs", &src, &restricted());
+        assert_eq!(found.len(), 1, "{alias} yielded {found:?}");
+        let f = &found[0];
+        assert_eq!(
+            (f.item.as_str(), f.ty.as_str(), f.line),
+            ("OpenRow", "PrivateScope", 3)
+        );
+        eprintln!("{alias} reported at {}:{} as {}", f.file, f.line, f.ty);
+    }
+}
+
+#[test]
+fn lic2_follows_schema_reexports_without_tainting_unrelated_names() {
+    let sources = BTreeMap::from([
+        (
+            "crates/schema/src/ids.rs".to_owned(),
+            r#"
+            pub type Key = (super::Partner, Option<Scope>);
+            pub use frr_core::lane::PrivateScope as Scope;
+            #[cfg(test)] type OnlyInTests = Key;
+        "#
+            .to_owned(),
+        ),
+        (
+            "crates/schema/src/lib.rs".to_owned(),
+            r#"
+            pub mod ids;
+            pub use ids::Key as Link;
+            use frr_core::lane::PartnerId as Partner;
+            mod open {
+                use super::ids as named;
+                pub enum Event { Seen { key: Vec<named::Key> }, Gone }
+                pub union Marker { key: std::mem::ManuallyDrop<super::Link>, raw: u128 }
+                pub struct Unrelated<Scope> { pub value: Scope }
+                pub struct Local(pub Key);
+                type Key = u64;
+                fn reads(_: super::Link) {}
+            }
+            mod filtered {
+                use super::ids::*;
+                pub struct Row(pub Scope);
+                #[cfg(test)] pub struct Hidden(pub Key);
+            }
+            mod clean {
+                pub type Scope = u64;
+                pub struct Clean { pub note: Scope }
+                #[cfg(test)] use super::Link as TestKey;
+                #[cfg(not(test))] type TestKey = u32;
+                pub struct CleanToo(pub TestKey);
+            }
+        "#
+            .to_owned(),
+        ),
+        (
+            "crates/consumer/src/lib.rs".to_owned(),
+            r#"
+            use schema::Link as Indirect;
+            pub struct ReExported(pub Indirect);
+            pub struct Distinct(pub u32);
+        "#
+            .to_owned(),
+        ),
+    ]);
+    let seen = scan_schema(&sources, &restricted()).unwrap();
+    eprintln!("multi-file LIC-2 findings {seen:#?}");
+    assert_eq!(
+        seen.iter()
+            .map(|f| (f.item.as_str(), f.ty.as_str()))
+            .collect::<Vec<_>>(),
+        [
+            ("ReExported", "PartnerId"),
+            ("ReExported", "PrivateScope"),
+            ("Event", "PartnerId"),
+            ("Event", "PrivateScope"),
+            ("Marker", "PartnerId"),
+            ("Marker", "PrivateScope"),
+            ("Row", "PrivateScope"),
+        ]
+    );
+    assert!(seen.iter().all(|f| f.line > 1));
+    let bad = BTreeMap::from([("bad.rs".into(), "struct Lost {".into())]);
+    let error = scan_schema(&bad, &restricted()).unwrap_err();
+    assert!(error.contains("bad.rs"), "{error}");
+}
+
+#[test]
+fn lic2_resolves_forward_and_cyclic_imports_once_per_type() {
+    let planted = r#"
+        mod left {
+            pub use super::right::*;
+            pub struct Open(pub Key, pub Option<Key>);
+        }
+        mod right {
+            pub use super::left::*;
+            pub type Key = frr_core::lane::PartnerId;
+        }
+    "#;
+    let seen = scan_lic2("forward.rs", planted, &restricted());
+    eprintln!("cyclic import findings {seen:?}");
+    assert_eq!(seen.len(), 1);
+    assert_eq!(
+        (seen[0].item.as_str(), seen[0].ty.as_str()),
+        ("Open", "PartnerId")
+    );
 }
 
 #[test]
