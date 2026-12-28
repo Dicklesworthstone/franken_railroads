@@ -1,6 +1,7 @@
-//! BD-0032.2 tests 1, 2, 9 and 10: the NARN lines (SRC-NA-001) and nodes
-//! (SRC-NA-002) parsers on excerpts of the Week-0 capture, plus the layout,
-//! spatial-reference and coverage refusals.
+//! BD-0032.2 tests 1, 2 and 4-11: the NARN lines (SRC-NA-001) and nodes
+//! (SRC-NA-002) parsers on excerpts of the Week-0 capture, the layout,
+//! spatial-reference and coverage refusals, and the release set's coherence
+//! receipt, coherent-default gate and head compare-and-set.
 //!
 //! Fixtures: `fixtures/ingest/SRC-NA-00{1,2}/1.0/` hold the captured layer
 //! description byte for byte, an object-id list and one query page of
@@ -11,11 +12,20 @@
 //! nodes with each `BNDRY` code). Golden rows and digests were computed
 //! by an independent Python reading of the same files.
 
+use std::collections::BTreeSet;
+
+use frr_core::{digest::ContentHash, ids::IdemKey, key::Sha256, time::UtcMillis};
 use frr_ingest::{
-    CanonicalRow, CanonicalTable,
+    CanonicalRow, CanonicalTable, SnapshotId,
     golden::Golden,
     narn::{self, Integrity, NarnArc, NarnNode},
+    narn_set::{self, Capture, Coherence, Fault, PublisherBundle, SetFault, Traversal},
 };
+use frr_src::{
+    admission::AdmissionId,
+    release::{DefaultScope, ReleaseFault, Roster, advance_head, read_head},
+};
+use frr_store::{cell::CellFault, memory::MemoryStore};
 use serde::Serialize;
 
 macro_rules! fixture {
@@ -227,4 +237,332 @@ fn narn_incomplete_capture_refused() {
         refused_lines(LINES_LAYER, LINES_IDS, &[]),
         "coverage: the pages do not hold exactly the listed object ids"
     );
+}
+
+// Release set: tests 4-8 and 11.
+
+const LINES_PINS: &str = fixture!("SRC-NA-001", "snapshots.json");
+const NODES_PINS: &str = fixture!("SRC-NA-002", "snapshots.json");
+/// The bootstrap control's receipt reference, computed by an independent
+/// Python reading of the fixtures.
+const BOOTSTRAP_RECEIPT: &str = "c1326e441a296da0bdb41a5babc648f75d158e09c2ef3442dc19080f88ac591c";
+
+/// A member's snapshot id, retrieval and layer edit time from its pins.
+fn pinned(pins: &str) -> (SnapshotId, UtcMillis, UtcMillis) {
+    let pins: serde_json::Value = serde_json::from_str(pins).unwrap();
+    (
+        SnapshotId(pins["input"]["snapshot"].as_str().unwrap().parse().unwrap()),
+        UtcMillis::new(pins["retrieved_at_ms"].as_i64().unwrap()),
+        UtcMillis::new(pins["arcgis_edit_ms"].as_i64().unwrap()),
+    )
+}
+
+/// The fixture arcs whose end nodes are all in the nodes fixture.
+fn resolving_lines() -> CanonicalTable<NarnArc> {
+    CanonicalTable::new(
+        lines()
+            .rows
+            .into_iter()
+            .filter(|a| a.arc != 328175 && a.arc != 315770)
+            .collect(),
+    )
+}
+
+fn capture<'a, R>(
+    admission: AdmissionId,
+    pins: &str,
+    table: &'a CanonicalTable<R>,
+) -> Capture<'a, R> {
+    let (snapshot, retrieved_at, data_last_edit) = pinned(pins);
+    Capture {
+        admission,
+        snapshot,
+        retrieved_at,
+        data_last_edit,
+        table,
+    }
+}
+
+fn label(text: &str) -> AdmissionId {
+    AdmissionId(ContentHash::hash(text.as_bytes()))
+}
+
+fn bundle(names: [SnapshotId; 2]) -> PublisherBundle {
+    PublisherBundle {
+        evidence: SnapshotId(Sha256([7; 32])),
+        names: BTreeSet::from(names),
+    }
+}
+
+/// Real admissions of a member snapshot, as BD-0025.5's tests build them.
+mod admit {
+    use std::collections::BTreeSet;
+
+    use frr_core::digest::{ContentHash, Digest};
+    use frr_core::ids::AnchorRef;
+    use frr_core::key::SnapshotId;
+    use frr_core::time::UtcMillis;
+    use frr_core::time::witness::RecordStamp;
+    use frr_src::admission::*;
+    use frr_src::check::*;
+    use frr_src::custody::InterpretationId;
+
+    fn h(label: &str) -> ContentHash {
+        Digest::hash(label.as_bytes())
+    }
+
+    pub fn real(label: &str, custody: SnapshotId) -> AdmissionReceipt {
+        let stat = DriftStat {
+            value: DriftValue::Count(0),
+            threshold: DriftValue::Count(1),
+            reference: None,
+        };
+        AdmissionReceipt::admit(AdmissionParts {
+            interpretation: InterpretationId(h(&format!("interp/{label}"))),
+            drift: DriftVerdict {
+                checks: DriftKind::ALL
+                    .iter()
+                    .map(|k| (*k, DriftCheck::Clear { stat: stat.clone() }))
+                    .collect(),
+                detectors: DetectorSetVersion(h("detectors")),
+                semantic_mode: SemanticMonitorMode::Heuristic {
+                    sensitivity_label: "default".into(),
+                },
+            },
+            completeness: CompletenessVerdict {
+                expected: ExtentDigest(h("extent")),
+                observed: ExtentDigest(h("extent")),
+                disposition: Completeness::Complete,
+            },
+            frozen_readers: vec![],
+            roster: ReaderRosterVersion(h("roster")),
+            read_policy: ReadPolicyRef(h("policy")),
+            anchor: RecordStamp::new_checked(
+                UtcMillis::new(1_796_464_800_000),
+                AnchorRef::from_digest(h("anchor")),
+            ),
+            origin: OriginBinding::Real { custody },
+            prev: None,
+            uses: BTreeSet::from(["default".to_owned()]),
+        })
+        .expect("all eight drift kinds")
+    }
+}
+
+/// Test 4: stable, fully resolving captures with no publisher joint-cut
+/// evidence file the exact StructuralOnly receipt.
+#[test]
+fn bootstrap_control_structural_only() {
+    let (lines, nodes) = (resolving_lines(), nodes());
+    let receipt = narn_set::receipt(
+        &capture(label("narn-lines-admission"), LINES_PINS, &lines),
+        &capture(label("narn-nodes-admission"), NODES_PINS, &nodes),
+        None,
+    );
+    assert_eq!(receipt.coherence, Coherence::StructuralOnly);
+    assert_eq!(receipt.integrity.dangling, 0);
+    assert_eq!(receipt.integrity.resolved, 18);
+    assert_eq!(receipt.incidence_mismatches, 0);
+    assert_eq!((receipt.lines.rows, receipt.nodes.rows), (18, 30));
+    assert_eq!(
+        (receipt.lines.key, receipt.nodes.key),
+        ("FRAARCID", "FRANODEID")
+    );
+    assert_eq!(
+        receipt.capture_interval,
+        [1_796_017_834_944, 1_796_018_230_215]
+    );
+    // The two layers' edit dates differ, as on the live service.
+    assert_ne!(
+        receipt.lines.data_last_edit_ms,
+        receipt.nodes.data_last_edit_ms
+    );
+    assert_eq!(receipt.reference().0.to_string(), BOOTSTRAP_RECEIPT);
+    assert_eq!(
+        narn_set::traversal(&receipt),
+        Traversal::NeedsIndependentSupport
+    );
+}
+
+/// Test 5: the bootstrap receipt cannot back a coherent default, and a
+/// manifest cannot borrow another receipt's verdict.
+#[test]
+fn bootstrap_cannot_advance_coherent() {
+    let (lines, nodes) = (resolving_lines(), nodes());
+    let (l, n) = (
+        capture(label("narn-lines-admission"), LINES_PINS, &lines),
+        capture(label("narn-nodes-admission"), NODES_PINS, &nodes),
+    );
+    let structural = narn_set::receipt(&l, &n, None);
+    let roster = Roster::default().version();
+    let manifest = structural.manifest(None, roster);
+    assert_eq!(
+        narn_set::coherent_default(&manifest, &structural, &[]),
+        Err(SetFault::NotCoherent)
+    );
+    let coherent = narn_set::receipt(&l, &n, Some(&bundle([l.snapshot, n.snapshot])));
+    let borrowed = coherent.manifest(None, roster);
+    assert_eq!(
+        narn_set::coherent_default(&borrowed, &structural, &[]),
+        Err(SetFault::ReceiptMismatch)
+    );
+}
+
+/// Test 6: a publisher bundle naming both members makes the set Coherent, and
+/// it backs a coherent default with admissions of exactly those snapshots.
+#[test]
+fn publisher_bundle_coherent() {
+    let (lines, nodes) = (resolving_lines(), nodes());
+    let (ls, ns) = (pinned(LINES_PINS).0, pinned(NODES_PINS).0);
+    let (la, na) = (admit::real("lines", ls), admit::real("nodes", ns));
+    let receipt = narn_set::receipt(
+        &capture(la.id(), LINES_PINS, &lines),
+        &capture(na.id(), NODES_PINS, &nodes),
+        Some(&bundle([ls, ns])),
+    );
+    assert_eq!(
+        receipt.coherence,
+        Coherence::Coherent {
+            publisher_evidence: "07".repeat(32)
+        }
+    );
+    assert_eq!(narn_set::traversal(&receipt), Traversal::Usable);
+    let manifest = receipt.manifest(None, Roster::default().version());
+    let eligible = narn_set::coherent_default(&manifest, &receipt, &[&la, &na]).unwrap();
+    assert_eq!(eligible.id(), manifest.id());
+    // An admission of another snapshot under a member's id cannot stand in.
+    let other = admit::real("lines", ns);
+    assert_eq!(
+        narn_set::coherent_default(&manifest, &receipt, &[&other, &na]),
+        Err(SetFault::CustodyMismatch)
+    );
+}
+
+/// Test 7: nodes from another cut with one node moved, the lines bytes
+/// unchanged, make an explicitly Mixed set that dated traversal excludes,
+/// publisher bundle or not.
+#[test]
+fn mixed_incidence_excluded() {
+    let lines = resolving_lines();
+    let mut moved = nodes().rows;
+    let node = moved.iter_mut().find(|n| n.node == 312341).unwrap();
+    node.point[1] = "42.0190516003715".into();
+    let moved = CanonicalTable::new(moved);
+    let (l, n) = (
+        capture(label("narn-lines-admission"), LINES_PINS, &lines),
+        capture(label("narn-nodes-admission-2"), NODES_PINS, &moved),
+    );
+    let mixed = narn_set::receipt(&l, &n, Some(&bundle([l.snapshot, n.snapshot])));
+    // Arcs 300006, 304972 and 304977 meet node 312341.
+    assert_eq!(
+        mixed.coherence,
+        Coherence::Mixed {
+            faults: vec![Fault::IncidenceMismatch { arcs: 3 }]
+        }
+    );
+    assert_eq!(mixed.integrity.dangling, 0, "every key still resolves");
+    let original = nodes();
+    let base = narn_set::receipt(&l, &capture(label("n"), NODES_PINS, &original), None);
+    assert_eq!(mixed.lines.table, base.lines.table, "line-byte parity");
+    assert_eq!(narn_set::traversal(&mixed), Traversal::Excluded);
+    let manifest = mixed.manifest(None, Roster::default().version());
+    assert_eq!(
+        narn_set::coherent_default(&manifest, &mixed, &[]),
+        Err(SetFault::NotCoherent)
+    );
+    // The full fixture's two dangling arcs are a structural fault as well.
+    let all = lines();
+    let dangling = narn_set::receipt(
+        &capture(label("a"), LINES_PINS, &all),
+        &capture(label("b"), NODES_PINS, &original),
+        None,
+    );
+    assert_eq!(
+        dangling.coherence,
+        Coherence::Mixed {
+            faults: vec![Fault::DanglingArcs { arcs: 2 }]
+        }
+    );
+}
+
+/// Test 8: two valid members of equal cardinality from different cuts, every
+/// key resolving, are not Coherent, even with equal edit dates or a bundle
+/// that names another pair.
+#[test]
+fn equal_cardinality_different_cuts() {
+    let (lines, nodes) = (resolving_lines(), nodes());
+    let l = capture(label("narn-lines-admission"), LINES_PINS, &lines);
+    let mut later = capture(label("narn-nodes-later"), NODES_PINS, &nodes);
+    later.snapshot = SnapshotId(Sha256([9; 32]));
+    later.data_last_edit = l.data_last_edit;
+    let receipt = narn_set::receipt(&l, &later, None);
+    assert_eq!(receipt.nodes.rows, 30);
+    assert_eq!(receipt.integrity.dangling, 0);
+    assert_eq!(
+        receipt.lines.data_last_edit_ms,
+        receipt.nodes.data_last_edit_ms
+    );
+    assert_eq!(receipt.coherence, Coherence::StructuralOnly);
+    // The bundle names the captured nodes snapshot, not this one.
+    let captured = pinned(NODES_PINS).0;
+    let elsewhere = narn_set::receipt(&l, &later, Some(&bundle([l.snapshot, captured])));
+    assert_eq!(elsewhere.coherence, Coherence::StructuralOnly);
+}
+
+/// Test 11: a coherent set committed against a stale expected predecessor
+/// is refused and the head is unchanged.
+#[test]
+fn head_advance_cas() {
+    let (lines, nodes) = (resolving_lines(), nodes());
+    let (ls, ns) = (pinned(LINES_PINS).0, pinned(NODES_PINS).0);
+    let scope = DefaultScope("narn/coherent".into());
+    let roster = Roster::default().version();
+    let mut store = MemoryStore::new();
+    let set = |tag: &str| {
+        let (la, na) = (
+            admit::real(&format!("lines/{tag}"), ls),
+            admit::real(&format!("nodes/{tag}"), ns),
+        );
+        let receipt = narn_set::receipt(
+            &capture(la.id(), LINES_PINS, &lines),
+            &capture(na.id(), NODES_PINS, &nodes),
+            Some(&bundle([ls, ns])),
+        );
+        let manifest = receipt.manifest(None, roster);
+        let eligible = narn_set::coherent_default(&manifest, &receipt, &[&la, &na]).unwrap();
+        (manifest, eligible)
+    };
+    let (first, h1) = set("h1");
+    let done = advance_head(
+        &mut store,
+        &scope,
+        h1,
+        None,
+        roster,
+        &[],
+        IdemKey::from_digest(ContentHash::hash(b"narn/h1")),
+    )
+    .unwrap();
+    assert_eq!(done.head, first.id());
+    let before = read_head(&store, &scope).unwrap();
+    // Prepared against the empty head, after H1 was committed.
+    let (_, h2) = set("h2");
+    let refused = advance_head(
+        &mut store,
+        &scope,
+        h2,
+        None,
+        roster,
+        &[],
+        IdemKey::from_digest(ContentHash::hash(b"narn/h2")),
+    );
+    assert!(
+        matches!(
+            refused,
+            Err(ReleaseFault::Cell(CellFault::StaleExpected { .. }))
+        ),
+        "{refused:?}"
+    );
+    assert_eq!(read_head(&store, &scope).unwrap(), before);
+    assert_eq!(before.state.head, Some(first.id()));
 }

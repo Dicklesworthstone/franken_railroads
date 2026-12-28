@@ -26,7 +26,8 @@
 //! - **Boundaries.** A node's `BNDRY` code is kept as published (dictionary: 1
 //!   state, 2 international, 3 county boundary).
 //!
-//! [`integrity`] counts the arcs whose end nodes resolve against a nodes table.
+//! [`integrity`] counts the arcs whose end nodes resolve against a nodes table;
+//! [`crate::narn_set`] files the release set's coherence receipt.
 
 use std::collections::BTreeSet;
 
