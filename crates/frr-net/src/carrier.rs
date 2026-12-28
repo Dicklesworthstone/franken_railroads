@@ -6,6 +6,11 @@
 //!   parallel source arcs (`ParallelArcEnd`), in that precedence. Nodes are
 //!   FRA node IDs as the arcs name them; a node missing from the nodes release
 //!   keeps its raw incidence.
+//! - **Cuts.** [`build_cut`] also takes internal anchors on arcs ([`Cut`]). A
+//!   cut arc splits into parts at its cuts, and every cut is an anchor of the
+//!   given kind, so each part ends a link (F-LIN-7 (c)). Cut anchor IDs are
+//!   `blake3("frr.anchor.cut.v1" ‖ lines release ‖ FRA arc key ‖ measure)[..16]`
+//!   (HYPOTHESIS, like node anchors).
 //! - **Normalize, then walk.** A self-loop is its own `Closed` link at its
 //!   node. Parallel arcs never merge: their ends are anchors, so each is its own
 //!   link. Every other link is a maximal chain between anchors through
@@ -20,7 +25,8 @@
 //!   (PO-NET-12). Each arc records whether the canonical direction is its
 //!   digitized one.
 //! - **Mint.** Birth keys name the lane, the lines release, the canonical
-//!   endpoints and each source arc with its whole source-measure interval.
+//!   endpoints and each source arc with its source-measure interval (the whole
+//!   arc, or one part of a cut arc).
 //!   Links are minted in canonical birth-key order with the schema's `frr.link.v2`
 //!   rule. Anchor IDs are `blake3("frr.anchor.v1" ‖ nodes release ‖ FRA node
 //!   key)[..16]` (HYPOTHESIS: the plan names no anchor formula). Every minted
@@ -79,6 +85,23 @@ pub struct CarrierLink {
     /// Source arcs in canonical order, each with whether the canonical
     /// direction is its digitized direction.
     pub arcs: Vec<(u32, bool)>,
+    /// Each arc's source-measure interval on this link, in `arcs` order: the
+    /// whole arc, or one part of a cut arc. Measures run from the arc's
+    /// smaller-key end node, so re-digitizing an arc moves none (PO-NET-12;
+    /// HYPOTHESIS: the plan fixes no measure origin). A self-loop measures
+    /// from its digitized start.
+    pub measures: Vec<SourceMeasureRange>,
+}
+
+/// An internal anchor on a source arc (§12.6 A1 step 3): the arc is cut there
+/// and each part becomes its own link (F-LIN-7 (c)).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Cut {
+    /// `FRAARCID`.
+    pub arc: u32,
+    /// The source measure from the arc's digitized start, strictly inside it.
+    pub at: Mm,
+    pub kind: AnchorKind,
 }
 
 /// Counts by (country, NET class).
@@ -117,6 +140,8 @@ impl Census {
 pub struct Carrier {
     /// Every anchor, by FRA node key.
     pub anchors: BTreeMap<u32, (AnchorId, AnchorKind)>,
+    /// Every cut anchor, by arc key and measure (see [`CarrierLink::measures`]).
+    pub cuts: BTreeMap<(u32, u64), (AnchorId, AnchorKind)>,
     /// Links in canonical birth-key order.
     pub links: Vec<CarrierLink>,
     pub census: Census,
@@ -131,6 +156,11 @@ pub enum BuildFault {
     DuplicateNode(u32),
     /// An arc with no source length.
     ZeroLength(u32),
+    /// A cut on an unknown arc, not strictly inside its arc, or repeated.
+    BadCut {
+        arc: u32,
+        at: u64,
+    },
     Schema(SchemaError),
 }
 
@@ -140,36 +170,84 @@ impl From<SchemaError> for BuildFault {
     }
 }
 
-/// The anchor ID of an FRA node in a nodes release.
-pub fn anchor_id(nodes: &ReleaseId, node: u32) -> AnchorId {
-    let mut bytes = b"frr.anchor.v1".to_vec();
-    bytes.extend(nodes.canonical_bytes());
-    bytes.extend(NativeKey::FraNode(node).canonical_bytes());
-    let hash = ContentHash::hash(&bytes);
+fn truncated(bytes: &[u8]) -> AnchorId {
+    let hash = ContentHash::hash(bytes);
     let mut prefix = [0; 16];
     prefix.copy_from_slice(&hash.as_bytes()[..16]);
     AnchorId::from_bytes(prefix)
 }
 
-/// A half-edge: an arc index and whether leaving the node follows the arc's
+/// The anchor ID of an FRA node in a nodes release.
+pub fn anchor_id(nodes: &ReleaseId, node: u32) -> AnchorId {
+    let mut bytes = b"frr.anchor.v1".to_vec();
+    bytes.extend(nodes.canonical_bytes());
+    bytes.extend(NativeKey::FraNode(node).canonical_bytes());
+    truncated(&bytes)
+}
+
+/// The anchor ID of a cut on a lines-release arc, `at` mm from the arc's
+/// smaller-key end (see [`CarrierLink::measures`]).
+pub fn cut_anchor_id(lines: &ReleaseId, arc: u32, at: u64) -> AnchorId {
+    let mut bytes = b"frr.anchor.cut.v1".to_vec();
+    bytes.extend(lines.canonical_bytes());
+    bytes.extend(NativeKey::FraArc(arc).canonical_bytes());
+    bytes.extend(at.to_be_bytes());
+    truncated(&bytes)
+}
+
+/// A graph node: an FRA node, or a cut (arc key, measure from the arc's
+/// smaller-key end).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Node {
+    Fra(u32),
+    Cut(u32, u64),
+}
+
+/// One part of a source arc between consecutive nodes, in digitized order.
+struct Seg {
+    arc: usize,
+    from: Node,
+    to: Node,
+    /// The part's measures from the arc's smaller-key end, `lo < hi`.
+    lo: u64,
+    hi: u64,
+}
+
+/// Whether an arc's measures run against its digitized direction: they start
+/// at its smaller-key end, so re-digitizing an arc moves no measure. A
+/// self-loop keeps its digitized frame.
+fn flipped(arc: &SourceArc) -> bool {
+    arc.from > arc.to
+}
+
+/// A digitized position on `arc` as a measure from its smaller-key end.
+fn measure(arc: &SourceArc, at: u64) -> u64 {
+    if flipped(arc) {
+        arc.length.get() - at
+    } else {
+        at
+    }
+}
+
+/// A half-edge: a part index and whether leaving the node follows the arc's
 /// digitized direction.
 type Half = (usize, bool);
 
 struct Graph<'a> {
-    arcs: &'a [SourceArc],
-    /// Non-loop half-edges per node, in arc-key order.
-    adj: BTreeMap<u32, Vec<Half>>,
-    anchors: BTreeMap<u32, AnchorKind>,
+    segs: &'a [Seg],
+    /// Non-loop half-edges per node, in part order.
+    adj: BTreeMap<Node, Vec<Half>>,
+    anchors: BTreeMap<Node, AnchorKind>,
 }
 
 impl Graph<'_> {
-    fn far(&self, (i, forward): Half) -> u32 {
-        let arc = &self.arcs[i];
-        if forward { arc.to } else { arc.from }
+    fn far(&self, (i, forward): Half) -> Node {
+        let seg = &self.segs[i];
+        if forward { seg.to } else { seg.from }
     }
 
     /// Walk from `start` along `first` until an anchor, or back to `start`.
-    fn walk(&self, start: u32, first: Half) -> (Vec<Half>, u32) {
+    fn walk(&self, start: Node, first: Half) -> (Vec<Half>, Node) {
         let mut path = vec![first];
         let mut at = self.far(first);
         let mut came = first.0;
@@ -178,7 +256,7 @@ impl Graph<'_> {
                 .iter()
                 .copied()
                 .find(|(i, _)| *i != came)
-                .expect("a non-anchor node has degree 2 with two distinct arcs");
+                .expect("a non-anchor node has degree 2 with two distinct parts");
             path.push(next);
             came = next.0;
             at = self.far(next);
@@ -192,8 +270,11 @@ fn reversed(path: &[Half]) -> Vec<Half> {
     path.iter().rev().map(|(i, f)| (*i, !*f)).collect()
 }
 
-fn keys(arcs: &[SourceArc], path: &[Half]) -> Vec<u32> {
-    path.iter().map(|(i, _)| arcs[*i].key).collect()
+/// A chain's parts as (source key, start measure), in walk order.
+fn keys(arcs: &[SourceArc], segs: &[Seg], path: &[Half]) -> Vec<(u32, u64)> {
+    path.iter()
+        .map(|(i, _)| (arcs[segs[*i].arc].key, segs[*i].lo))
+        .collect()
 }
 
 /// Build the carrier of one lines release over its nodes release.
@@ -204,9 +285,21 @@ pub fn build(
     arcs: &[SourceArc],
     nodes: &[SourceNode],
 ) -> Result<Carrier, BuildFault> {
-    let mut seen = BTreeSet::new();
-    for arc in arcs {
-        if !seen.insert(arc.key) {
+    build_cut(lane, lines, nodes_release, arcs, nodes, &[])
+}
+
+/// [`build`], with each arc also cut at its internal anchors (F-LIN-7 (c)).
+pub fn build_cut(
+    lane: LicenceLane,
+    lines: &ReleaseId,
+    nodes_release: &ReleaseId,
+    arcs: &[SourceArc],
+    nodes: &[SourceNode],
+    cuts: &[Cut],
+) -> Result<Carrier, BuildFault> {
+    let mut index = BTreeMap::new();
+    for (i, arc) in arcs.iter().enumerate() {
+        if index.insert(arc.key, i).is_some() {
             return Err(BuildFault::DuplicateArc(arc.key));
         }
         if arc.length.get() == 0 {
@@ -219,40 +312,85 @@ pub fn build(
             return Err(BuildFault::DuplicateNode(node.key));
         }
     }
-    // Arc indices in key order, so every scan is independent of ingest order.
-    let mut order: Vec<usize> = (0..arcs.len()).collect();
-    order.sort_by_key(|i| arcs[*i].key);
-
-    let mut census = Census::default();
-    let mut degree: BTreeMap<u32, u32> = BTreeMap::new();
-    let mut adj: BTreeMap<u32, Vec<Half>> = BTreeMap::new();
-    let mut loops = Vec::new();
-    let mut pairs: BTreeMap<(u32, u32), Vec<usize>> = BTreeMap::new();
-    let mut countries: BTreeMap<u32, BTreeSet<&str>> = BTreeMap::new();
-    for &i in &order {
+    // Digitized cut positions per arc index; kinds by cut node.
+    let mut cut_at: BTreeMap<usize, BTreeSet<u64>> = BTreeMap::new();
+    let mut cut_kinds: BTreeMap<Node, AnchorKind> = BTreeMap::new();
+    for cut in cuts {
+        let at = cut.at.get();
+        let bad = BuildFault::BadCut { arc: cut.arc, at };
+        let Some(&i) = index.get(&cut.arc) else {
+            return Err(bad);
+        };
         let arc = &arcs[i];
-        *degree.entry(arc.from).or_default() += 1;
-        *degree.entry(arc.to).or_default() += 1;
-        countries.entry(arc.from).or_default().insert(&arc.country);
-        countries.entry(arc.to).or_default().insert(&arc.country);
-        if arc.from == arc.to {
-            loops.push(i);
-            continue;
+        if at == 0 || at >= arc.length.get() || !cut_at.entry(i).or_default().insert(at) {
+            return Err(bad);
         }
-        adj.entry(arc.from).or_default().push((i, true));
-        adj.entry(arc.to).or_default().push((i, false));
-        pairs
-            .entry((arc.from.min(arc.to), arc.from.max(arc.to)))
-            .or_default()
-            .push(i);
+        cut_kinds.insert(Node::Cut(arc.key, measure(arc, at)), cut.kind.clone());
     }
 
-    let mut anchors: BTreeMap<u32, AnchorKind> = BTreeMap::new();
+    // Parts in arc-key order, so every scan is independent of ingest order.
+    let mut order: Vec<usize> = (0..arcs.len()).collect();
+    order.sort_by_key(|i| arcs[*i].key);
+    let mut segs: Vec<Seg> = Vec::new();
+    for &i in &order {
+        let arc = &arcs[i];
+        let length = arc.length.get();
+        let mut along = vec![(0, Node::Fra(arc.from))];
+        for &at in cut_at.get(&i).into_iter().flatten() {
+            along.push((at, Node::Cut(arc.key, measure(arc, at))));
+        }
+        along.push((length, Node::Fra(arc.to)));
+        for pair in along.windows(2) {
+            let ((p, from), (q, to)) = (pair[0], pair[1]);
+            let (lo, hi) = if flipped(arc) {
+                (length - q, length - p)
+            } else {
+                (p, q)
+            };
+            segs.push(Seg {
+                arc: i,
+                from,
+                to,
+                lo,
+                hi,
+            });
+        }
+    }
+
+    let mut census = Census::default();
+    let mut degree: BTreeMap<Node, u32> = BTreeMap::new();
+    let mut adj: BTreeMap<Node, Vec<Half>> = BTreeMap::new();
+    let mut loops = Vec::new();
+    let mut pairs: BTreeMap<(Node, Node), Vec<usize>> = BTreeMap::new();
+    let mut countries: BTreeMap<Node, BTreeSet<&str>> = BTreeMap::new();
+    for (s, seg) in segs.iter().enumerate() {
+        let arc = &arcs[seg.arc];
+        *degree.entry(seg.from).or_default() += 1;
+        *degree.entry(seg.to).or_default() += 1;
+        countries.entry(seg.from).or_default().insert(&arc.country);
+        countries.entry(seg.to).or_default().insert(&arc.country);
+        if seg.from == seg.to {
+            loops.push(s);
+            continue;
+        }
+        adj.entry(seg.from).or_default().push((s, true));
+        adj.entry(seg.to).or_default().push((s, false));
+        pairs
+            .entry((seg.from.min(seg.to), seg.from.max(seg.to)))
+            .or_default()
+            .push(s);
+    }
+
+    let mut anchors: BTreeMap<Node, AnchorKind> = BTreeMap::new();
     for (&node, &d) in &degree {
-        let international = node_info.get(&node).is_some_and(|n| n.international);
+        let Node::Fra(key) = node else {
+            anchors.insert(node, cut_kinds[&node].clone());
+            continue;
+        };
+        let international = node_info.get(&key).is_some_and(|n| n.international);
         let kind = if international {
             let mexico = countries[&node].contains("MX")
-                || node_info.get(&node).is_some_and(|n| n.country == "MX");
+                || node_info.get(&key).is_some_and(|n| n.country == "MX");
             Some(AnchorKind::Border(if mexico {
                 BorderKind::UsMx
             } else {
@@ -276,27 +414,32 @@ pub fn build(
             continue;
         }
         let n = group.len() as u64;
-        Census::add(&mut census.parallel_pairs, &arcs[group[0]], n * (n - 1) / 2);
+        let arc = &arcs[segs[group[0]].arc];
+        Census::add(&mut census.parallel_pairs, arc, n * (n - 1) / 2);
         for node in [a, b] {
             anchors.entry(node).or_insert(AnchorKind::ParallelArcEnd);
         }
     }
 
-    let graph = Graph { arcs, adj, anchors };
-    let mut used = vec![false; arcs.len()];
+    let graph = Graph {
+        segs: &segs,
+        adj,
+        anchors,
+    };
+    let mut used = vec![false; segs.len()];
     // (start node, end node, canonical path, closed?)
-    let mut chains: Vec<(u32, u32, Vec<Half>, bool)> = Vec::new();
+    let mut chains: Vec<(Node, Node, Vec<Half>, bool)> = Vec::new();
 
-    for &i in &loops {
-        used[i] = true;
-        let arc = &arcs[i];
+    for &s in &loops {
+        used[s] = true;
+        let arc = &arcs[segs[s].arc];
         let back: Vec<[i64; 2]> = arc.vertices.iter().rev().copied().collect();
         let forward = arc.vertices <= back;
         Census::add(&mut census.self_loops, arc, 1);
-        chains.push((arc.from, arc.from, vec![(i, forward)], true));
+        chains.push((segs[s].from, segs[s].from, vec![(s, forward)], true));
     }
 
-    let anchor_nodes: Vec<u32> = graph.anchors.keys().copied().collect();
+    let anchor_nodes: Vec<Node> = graph.anchors.keys().copied().collect();
     for &a in &anchor_nodes {
         let Some(halves) = graph.adj.get(&a) else {
             continue;
@@ -314,14 +457,14 @@ pub fn build(
     }
 
     // Anchorless components. Nodes are visited in key order, so the first
-    // node seen in a component is its smallest: the representative.
-    let rest: BTreeSet<u32> = order
-        .iter()
-        .filter(|i| !used[**i])
-        .flat_map(|i| [arcs[*i].from, arcs[*i].to])
+    // node seen in a component is its smallest: the representative. Cut nodes
+    // are anchors, so a representative is always an FRA node.
+    let rest: BTreeSet<Node> = (0..segs.len())
+        .filter(|s| !used[*s])
+        .flat_map(|s| [segs[s].from, segs[s].to])
         .collect();
     for node in rest {
-        let Some(&first) = graph.adj[&node].iter().find(|(i, _)| !used[*i]) else {
+        let Some(&first) = graph.adj[&node].iter().find(|(s, _)| !used[*s]) else {
             continue;
         };
         let (path, end) = graph.walk(node, first);
@@ -331,31 +474,32 @@ pub fn build(
         }
         let min_arc = path
             .iter()
-            .map(|(i, _)| *i)
+            .map(|(s, _)| segs[*s].arc)
             .min_by_key(|i| arcs[*i].key)
             .expect("non-empty");
         Census::add(&mut census.closed_components, &arcs[min_arc], 1);
         chains.push((node, node, path, true));
     }
 
+    let id_of = |node: Node| match node {
+        Node::Fra(key) => anchor_id(nodes_release, key),
+        Node::Cut(arc, at) => cut_anchor_id(lines, arc, at),
+    };
     // Anchor IDs for every anchor and closed representative.
-    let mut anchor_ids: BTreeMap<u32, (AnchorId, AnchorKind)> = graph
+    let mut anchor_ids: BTreeMap<Node, (AnchorId, AnchorKind)> = graph
         .anchors
         .iter()
-        .map(|(n, k)| (*n, (anchor_id(nodes_release, *n), k.clone())))
+        .map(|(n, k)| (*n, (id_of(*n), k.clone())))
         .collect();
-    let mut drafts: Vec<(LinkBirthKey, LinkShape, Vec<(u32, bool)>)> = Vec::new();
+    let mut drafts = Vec::new();
     for (start, end, path, closed) in chains {
         let canonical = if closed && path.len() == 1 {
             path
         } else {
             let back = reversed(&path);
-            let (sa, ea) = (
-                anchor_id(nodes_release, start),
-                anchor_id(nodes_release, end),
-            );
+            let (sa, ea) = (id_of(start), id_of(end));
             let take_back = if sa == ea {
-                keys(arcs, &back) < keys(arcs, &path)
+                keys(arcs, &segs, &back) < keys(arcs, &segs, &path)
             } else {
                 ea < sa
             };
@@ -366,31 +510,31 @@ pub fn build(
         } else {
             let first = canonical[0];
             let last = *canonical.last().expect("non-empty");
-            let from = if first.1 {
-                arcs[first.0].from
-            } else {
-                arcs[first.0].to
-            };
+            let seg = &segs[first.0];
+            let from = if first.1 { seg.from } else { seg.to };
             (from, graph.far(last))
         };
-        let (fa, ta) = (anchor_id(nodes_release, from), anchor_id(nodes_release, to));
+        let (fa, ta) = (id_of(from), id_of(to));
         for (node, id) in [(from, fa), (to, ta)] {
             anchor_ids
                 .entry(node)
                 .or_insert((id, AnchorKind::ClosedRepresentative));
         }
+        let measures = canonical
+            .iter()
+            .map(|(s, _)| SourceMeasureRange::new(Mm::new(segs[*s].lo), Mm::new(segs[*s].hi)))
+            .collect::<Result<Vec<_>, SchemaError>>()?;
         let sources = canonical
             .iter()
-            .map(|(i, _)| {
-                Ok((
-                    SourceKey {
-                        release: lines.clone(),
-                        key: NativeKey::FraArc(arcs[*i].key),
-                    },
-                    SourceMeasureRange::new(Mm::new(0), arcs[*i].length)?,
-                ))
+            .zip(&measures)
+            .map(|((s, _), range)| {
+                let key = SourceKey {
+                    release: lines.clone(),
+                    key: NativeKey::FraArc(arcs[segs[*s].arc].key),
+                };
+                (key, *range)
             })
-            .collect::<Result<Vec<_>, SchemaError>>()?;
+            .collect();
         let birth = LinkBirthKey::from_sources(lane, None, lines.clone(), fa, ta, sources)?;
         let shape = if closed {
             LinkShape::Closed {
@@ -400,13 +544,16 @@ pub fn build(
         } else {
             LinkShape::Open { from: fa, to: ta }
         };
-        let order = canonical.iter().map(|(i, f)| (arcs[*i].key, *f)).collect();
-        drafts.push((birth, shape, order));
+        let order: Vec<(u32, bool)> = canonical
+            .iter()
+            .map(|(s, f)| (arcs[segs[*s].arc].key, *f))
+            .collect();
+        drafts.push((birth, shape, order, measures));
     }
     drafts.sort_by_cached_key(|(birth, ..)| birth.canonical_bytes());
     let mut registry = LinkIdRegistry::default();
     let mut links = Vec::with_capacity(drafts.len());
-    for (birth, shape, order) in drafts {
+    for (birth, shape, order, measures) in drafts {
         let id = registry.mint(&birth)?;
         links.push(CarrierLink {
             id,
@@ -414,10 +561,23 @@ pub fn build(
             birth,
             shape,
             arcs: order,
+            measures,
         });
     }
+    let (mut fra, mut cut_anchors) = (BTreeMap::new(), BTreeMap::new());
+    for (node, entry) in anchor_ids {
+        match node {
+            Node::Fra(key) => {
+                fra.insert(key, entry);
+            }
+            Node::Cut(arc, at) => {
+                cut_anchors.insert((arc, at), entry);
+            }
+        }
+    }
     Ok(Carrier {
-        anchors: anchor_ids,
+        anchors: fra,
+        cuts: cut_anchors,
         links,
         census,
         registry,
@@ -532,13 +692,15 @@ pub fn coverage(
 }
 
 impl Carrier {
-    /// Each link's source arcs as whole-arc footprints.
+    /// Each link's parts on the arcs of `arcs`, as (arc key, from mm, to mm)
+    /// footprints in [`CarrierLink::measures`] terms.
     pub fn footprints(&self, arcs: &[SourceArc]) -> Vec<(u32, u64, u64)> {
-        let lengths: BTreeMap<u32, u64> = arcs.iter().map(|a| (a.key, a.length.get())).collect();
+        let known: BTreeSet<u32> = arcs.iter().map(|a| a.key).collect();
         self.links
             .iter()
-            .flat_map(|l| l.arcs.iter())
-            .filter_map(|(key, _)| lengths.get(key).map(|len| (*key, 0, *len)))
+            .flat_map(|l| l.arcs.iter().zip(&l.measures))
+            .filter(|((key, _), _)| known.contains(key))
+            .map(|((key, _), m)| (*key, m.from.get(), m.to.get()))
             .collect()
     }
 }

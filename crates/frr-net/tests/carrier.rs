@@ -1,4 +1,4 @@
-//! BD-0036 tests 1, 2, 3, 6, 14 and 16 (part): carrier build A1 on a frozen Iowa
+//! BD-0036 tests 1, 2, 3, 4, 6, 14 and 16 (part): carrier build A1 on a frozen Iowa
 //! NARN extract and small hand-built graphs.
 //!
 //! `fixtures/net/A-NET-1/iowa.csv` is every Week-0 NARN lines arc with
@@ -11,7 +11,7 @@ use frr_core::{
     quantity::Mm,
     time::UtcMillis,
 };
-use frr_net::carrier::{self, Carrier, SourceArc, SourceNode};
+use frr_net::carrier::{self, Carrier, Cut, SourceArc, SourceNode};
 use frr_net::schema::{
     AnchorKind, IdContract, LinkShape, NativeKey, ReleaseId, SourceKey, SourceMeasureRange,
 };
@@ -207,6 +207,80 @@ fn minted_ids_internal_only() {
         assert_eq!(link.contract, IdContract::InternalOnly);
         assert_eq!(carrier.registry.birth_key(link.id), Some(&link.birth));
     }
+}
+
+/// Test 4 (F-LIN-7 (c)): one source arc cut at an internal anchor gives two
+/// links with distinct birth keys and IDs. Re-digitizing the cut arc and
+/// permuting the input change neither the root nor the parts' measures.
+#[test]
+fn a1_cut_arc_distinct_ids() {
+    // 1 - 2 - 3; arc 2 (1,002 mm) is cut 400 mm from node 2.
+    let cut = |at| Cut {
+        arc: 2,
+        at: Mm::new(at),
+        kind: AnchorKind::LaneEdge,
+    };
+    let build_cut = |arcs: &[SourceArc], cuts: &[Cut]| {
+        carrier::build_cut(LicenceLane::Open, &lines(), &nodes(), arcs, &[], cuts)
+    };
+    let arcs = [arc(1, 1, 2), arc(2, 2, 3)];
+    assert_eq!(build(&arcs, &[]).links.len(), 1);
+    let split = build_cut(&arcs, &[cut(400)]).unwrap();
+    assert_eq!(split.links.len(), 2);
+    let (a, b) = (&split.links[0], &split.links[1]);
+    assert_ne!(a.id, b.id);
+    assert_ne!(a.birth, b.birth);
+    let mut parts: Vec<Vec<(u32, u64, u64)>> = split
+        .links
+        .iter()
+        .map(|l| {
+            let mut p: Vec<_> = l
+                .arcs
+                .iter()
+                .zip(&l.measures)
+                .map(|((k, _), m)| (*k, m.from.get(), m.to.get()))
+                .collect();
+            p.sort_unstable();
+            p
+        })
+        .collect();
+    parts.sort();
+    assert_eq!(
+        parts,
+        [vec![(1, 0, 1_001), (2, 0, 400)], vec![(2, 400, 1_002)]]
+    );
+    // The cut is one anchor of its own kind, and both links end there.
+    assert_eq!(split.cuts.len(), 1);
+    let (at, kind) = split.cuts[&(2, 400)].clone();
+    assert_eq!(kind, AnchorKind::LaneEdge);
+    for link in &split.links {
+        let LinkShape::Open { from, to } = link.shape else {
+            panic!("an open link");
+        };
+        assert!(from == at || to == at);
+    }
+    let cover =
+        carrier::coverage(&lines(), &arcs, &split.footprints(&arcs), &split.census).unwrap();
+    assert_eq!(cover.covered_mm, 2_003);
+    assert!(cover.uncovered.is_empty() && cover.overlaps.is_empty());
+
+    // Arc 2 digitized from node 3 puts the same cut 602 mm from its start.
+    let flipped = [arc(2, 3, 2), arc(1, 2, 1)];
+    let again = build_cut(&flipped, &[cut(602)]).unwrap();
+    assert_eq!(again.root(), split.root());
+    assert!(again.cuts.contains_key(&(2, 400)));
+
+    for bad in [cut(0), cut(1_002), Cut { arc: 9, ..cut(5) }] {
+        let fault = carrier::BuildFault::BadCut {
+            arc: bad.arc,
+            at: bad.at.get(),
+        };
+        assert_eq!(build_cut(&arcs, &[bad]).unwrap_err(), fault);
+    }
+    assert_eq!(
+        build_cut(&arcs, &[cut(400), cut(400)]).unwrap_err(),
+        carrier::BuildFault::BadCut { arc: 2, at: 400 }
+    );
 }
 
 #[test]
