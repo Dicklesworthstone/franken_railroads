@@ -12,7 +12,9 @@ use frr_core::{
     time::UtcMillis,
 };
 use frr_net::carrier::{self, Carrier, SourceArc, SourceNode};
-use frr_net::schema::{AnchorKind, IdContract, LinkShape, ReleaseId};
+use frr_net::schema::{
+    AnchorKind, IdContract, LinkShape, NativeKey, ReleaseId, SourceKey, SourceMeasureRange,
+};
 
 const IOWA: &str = include_str!("../../../fixtures/net/A-NET-1/iowa.csv");
 
@@ -232,17 +234,30 @@ fn a1_coverage_union_not_sum() {
         a.length = Mm::new(1_000);
     }
     let carrier = build(&arcs, &[]);
-    let full = carrier::coverage(&arcs, &carrier.footprints(&arcs));
+    let cover = |footprints: &[(u32, u64, u64)]| {
+        carrier::coverage(&lines(), &arcs, footprints, &carrier.census).unwrap()
+    };
+    let source = |key: u32| SourceKey {
+        release: lines(),
+        key: NativeKey::FraArc(key),
+    };
+    let range = |from: u64, to: u64| SourceMeasureRange::new(Mm::new(from), Mm::new(to)).unwrap();
+    let full = cover(&carrier.footprints(&arcs));
     assert_eq!((full.covered_mm, full.source_arc_mm), (2_000, 2_000));
-    assert!(full.gaps.is_empty());
+    assert!(full.uncovered.is_empty() && full.overlaps.is_empty());
+    assert_eq!(full.by_parent[&lines().source], (2_000, 2_000));
+    assert_eq!(
+        (full.routed_mm, full.closed_components, full.self_loops),
+        (0, 0, 0)
+    );
     // Arc 1 twice and arc 2 omitted: the footprint lengths still sum to 2,000.
-    let skewed = carrier::coverage(&arcs, &[(1, 0, 1_000), (1, 0, 1_000)]);
-    assert_eq!(skewed.source_arc_mm, 2_000);
-    assert_eq!(skewed.covered_mm, 1_000);
-    assert_eq!(skewed.duplicated_mm, 1_000);
-    assert_eq!(skewed.gaps, [(2, 0, 1_000)]);
-    // Adjacent intervals are not duplicates; a partial gap is reported.
-    let split = carrier::coverage(&arcs, &[(1, 0, 400), (1, 400, 1_000), (2, 0, 900)]);
-    assert_eq!((split.covered_mm, split.duplicated_mm), (1_900, 0));
-    assert_eq!(split.gaps, [(2, 900, 1_000)]);
+    let skewed = cover(&[(1, 0, 1_000), (1, 0, 1_000)]);
+    assert_eq!((skewed.covered_mm, skewed.source_arc_mm), (1_000, 2_000));
+    assert_eq!(skewed.overlaps, [(source(1), range(0, 1_000), 2)]);
+    assert_eq!(skewed.uncovered, [(source(2), range(0, 1_000))]);
+    // Intervals that only touch do not overlap; a partial gap is reported.
+    let split = cover(&[(1, 0, 400), (1, 400, 1_000), (2, 0, 900)]);
+    assert_eq!(split.covered_mm, 1_900);
+    assert!(split.overlaps.is_empty());
+    assert_eq!(split.uncovered, [(source(2), range(900, 1_000))]);
 }

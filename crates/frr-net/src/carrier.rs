@@ -28,15 +28,18 @@
 //! - **Census** of closed components, self-loops and parallel pairs, by the
 //!   country and NET class of the smallest-key arc involved (§12.6 A1 step 5).
 //!
-//! [`coverage`] measures source coverage as an interval union (step 7).
-//! Lengths (step 6) and the projection receipt are not built here yet.
+//! [`coverage`] measures source coverage as an interval union (step 7), as
+//! the schema's `CarrierCoverage`. Lengths (step 6) and the projection receipt
+//! are not built here yet; [`crate::narn`] feeds the build from a NARN release
+//! set (step 1).
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use frr_core::{ContentHash, lane::LicenceLane, quantity::Mm};
 use frr_net_schema::{
-    AnchorId, AnchorKind, BorderKind, IdContract, LinkBirthKey, LinkId, LinkIdRegistry, LinkShape,
-    NativeKey, Orientation, ReleaseId, SchemaError, SourceKey, SourceMeasureRange,
+    AnchorId, AnchorKind, BorderKind, CarrierCoverage, IdContract, LinkBirthKey, LinkId,
+    LinkIdRegistry, LinkShape, NativeKey, Orientation, ReleaseId, SchemaError, SourceKey,
+    SourceMeasureRange,
 };
 
 /// One source arc as the build reads it.
@@ -450,24 +453,21 @@ impl Carrier {
     }
 }
 
-/// Source coverage (§12.6 A1 step 7): for every in-scope source arc, the union
-/// of the carrier's source-measure intervals, never their sum, so a duplicate
-/// cannot make up for a gap (PO-NET-13).
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Coverage {
-    /// Total source length of the in-scope arcs.
-    pub source_arc_mm: u64,
-    /// Union length of the intervals over those arcs.
-    pub covered_mm: u64,
-    /// Length covered more than once.
-    pub duplicated_mm: u64,
-    /// Uncovered intervals: arc key, from mm, to mm.
-    pub gaps: Vec<(u32, u64, u64)>,
-}
-
-/// Coverage of `arcs` by footprints given as (arc key, from mm, to mm).
-/// Intervals are clipped to each arc; footprints on other arcs are ignored.
-pub fn coverage(arcs: &[SourceArc], footprints: &[(u32, u64, u64)]) -> Coverage {
+/// Source coverage (§12.6 A1 step 7) as the schema's [`CarrierCoverage`]: for
+/// every in-scope arc of the `lines` release, the union of the footprints'
+/// source-measure intervals, never their sum, so a duplicate cannot make up
+/// for a gap (PO-NET-13). Footprints are (arc key, from mm, to mm), clipped to
+/// their arc; footprints on other arcs are ignored. Overlaps carry their
+/// multiplicity (saturating at 255); intervals that only touch do not overlap.
+/// `by_parent` holds (source mm, covered mm) for the lines source; the census
+/// totals come from `census`. `routed_mm` is 0: nothing is routed until the
+/// routing projection exists.
+pub fn coverage(
+    lines: &ReleaseId,
+    arcs: &[SourceArc],
+    footprints: &[(u32, u64, u64)],
+    census: &Census,
+) -> Result<CarrierCoverage, SchemaError> {
     let mut by_arc: BTreeMap<u32, Vec<(u64, u64)>> = BTreeMap::new();
     for &(key, from, to) in footprints {
         by_arc
@@ -475,36 +475,38 @@ pub fn coverage(arcs: &[SourceArc], footprints: &[(u32, u64, u64)]) -> Coverage 
             .or_default()
             .push((from.min(to), from.max(to)));
     }
-    let mut out = Coverage::default();
+    let source = |key: u32| SourceKey {
+        release: lines.clone(),
+        key: NativeKey::FraArc(key),
+    };
+    let range = |from: u64, to: u64| SourceMeasureRange::new(Mm::new(from), Mm::new(to));
+    let (mut source_arc_mm, mut covered_mm) = (0_u64, 0_u64);
+    let (mut uncovered, mut overlaps) = (Vec::new(), Vec::new());
     let mut ordered: Vec<&SourceArc> = arcs.iter().collect();
     ordered.sort_by_key(|a| a.key);
     for arc in ordered {
         let length = arc.length.get();
-        out.source_arc_mm += length;
-        let mut spans: Vec<(u64, u64)> = by_arc
+        source_arc_mm += length;
+        // Sweep the interval ends; at one position an end sorts before a start.
+        let mut events: Vec<(u64, i64)> = by_arc
             .get(&arc.key)
-            .map(|v| {
-                v.iter()
-                    .map(|&(a, b)| (a.min(length), b.min(length)))
-                    .filter(|(a, b)| a < b)
-                    .collect()
-            })
-            .unwrap_or_default();
-        spans.sort_unstable();
-        // Sweep: depth changes at each boundary.
-        let mut events: Vec<(u64, i64)> =
-            spans.iter().flat_map(|&(a, b)| [(a, 1), (b, -1)]).collect();
+            .into_iter()
+            .flatten()
+            .map(|&(a, b)| (a.min(length), b.min(length)))
+            .filter(|(a, b)| a < b)
+            .flat_map(|(a, b)| [(a, 1), (b, -1)])
+            .collect();
         events.sort_unstable();
         let (mut depth, mut at) = (0_i64, 0_u64);
         for (x, d) in events {
             if x > at {
-                let span = x - at;
                 match depth {
-                    0 => out.gaps.push((arc.key, at, x)),
-                    1 => out.covered_mm += span,
-                    _ => {
-                        out.covered_mm += span;
-                        out.duplicated_mm += span;
+                    0 => uncovered.push((source(arc.key), range(at, x)?)),
+                    1 => covered_mm += x - at,
+                    n => {
+                        covered_mm += x - at;
+                        let multiplicity = u8::try_from(n).unwrap_or(u8::MAX);
+                        overlaps.push((source(arc.key), range(at, x)?, multiplicity));
                     }
                 }
                 at = x;
@@ -512,10 +514,21 @@ pub fn coverage(arcs: &[SourceArc], footprints: &[(u32, u64, u64)]) -> Coverage 
             depth += d;
         }
         if at < length {
-            out.gaps.push((arc.key, at, length));
+            uncovered.push((source(arc.key), range(at, length)?));
         }
     }
-    out
+    let count = |n: u64| u32::try_from(n).unwrap_or(u32::MAX);
+    Ok(CarrierCoverage {
+        source_arc_mm,
+        covered_mm,
+        uncovered,
+        overlaps,
+        by_parent: BTreeMap::from([(lines.source.clone(), (source_arc_mm, covered_mm))]),
+        routed_mm: 0,
+        closed_components: count(census.closed_total()),
+        self_loops: count(census.self_loop_total()),
+        parallel_pairs: count(census.parallel_total()),
+    })
 }
 
 impl Carrier {
