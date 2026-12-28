@@ -1,7 +1,8 @@
 //! Committed excerpts of Week-0 captures, sealed as Archive snapshots so the
 //! Cab can interpret them read-only: the nine AgTransport datasets (USDA AMS,
-//! public domain), the two STB Open Data Portal EP 724 layouts and one
-//! carrier's weekly EP 724 workbook (STB, public domain). Each excerpt's manifest is pinned in
+//! public domain), the two STB Open Data Portal EP 724 layouts, one
+//! carrier's weekly EP 724 workbook (STB, public domain) and 38 current Form 71
+//! crossing records (FRA, public domain). Each excerpt's manifest is pinned in
 //! `fixtures/ingest/<SRC>/<schema>/snapshots.json` (snapshot id and blob
 //! address computed outside this crate); a mismatch is refused. Nothing here
 //! fetches, admits or publishes.
@@ -22,6 +23,7 @@ use crate::{
     agtransport::{self, AuctionBidParser, FuelSurchargeParser, MirrorParser},
     carrier,
     ep724::Ep724LegacyParser,
+    form71::{self, Form71CurrentParser},
     portal::{self, Ep724PortalParser, Layout},
     refusal,
 };
@@ -33,6 +35,8 @@ pub const PORTAL_CHICAGO: &str = "ep724.portal.chicago";
 /// The parser id of the EP 724 workbooks (SRC-US-041); the excerpt is a carrier
 /// workbook (schema 2.0).
 pub const LEGACY: &str = "ep724.legacy";
+/// The parser id of the current Form 71 crossing records (SRC-US-021 schema 1.0).
+pub const FORM71: &str = "form71.current";
 
 /// What reads an excerpt.
 #[derive(Clone, Copy)]
@@ -42,6 +46,7 @@ enum Reader {
     FuelSurcharges,
     Portal(Layout),
     Carrier,
+    Form71,
 }
 
 struct Excerpt {
@@ -82,7 +87,7 @@ macro_rules! excerpt {
     };
 }
 
-const EXCERPTS: [Excerpt; 12] = [
+const EXCERPTS: [Excerpt; 13] = [
     excerpt!(
         "agtransport.SRC-US-043",
         "SRC-US-043",
@@ -150,6 +155,7 @@ const EXCERPTS: [Excerpt; 12] = [
         Reader::Portal(Layout::Chicago)
     ),
     excerpt!(LEGACY, "SRC-US-041", "2.0", Reader::Carrier, "input.xlsx"),
+    excerpt!(FORM71, "SRC-US-021", "1.0", Reader::Form71),
 ];
 
 #[derive(Deserialize)]
@@ -159,7 +165,7 @@ struct Pins {
     source: String,
     schema: String,
     retrieved_at_ms: i64,
-    /// Socrata `rowsUpdatedAt`, for the AgTransport captures.
+    /// Socrata `rowsUpdatedAt`, for the AgTransport and Form 71 captures.
     #[serde(default)]
     rows_updated_at_ms: Option<i64>,
     /// The archive's pinned cut, verbatim, for the portal captures; the
@@ -201,6 +207,7 @@ impl Excerpt {
         match self.reader {
             Reader::Portal(layout) => Ok(layout.schema()),
             Reader::Carrier => Ok(carrier::carrier_schema()),
+            Reader::Form71 => Ok(form71::form71_schema()),
             _ => agtransport::dataset(self.src)
                 .map(|d| d.schema())
                 .ok_or_else(|| refusal(None, "excerpt pins: unregistered dataset")),
@@ -219,7 +226,7 @@ impl Excerpt {
             (_, Some(ms), None) => Ok(UpstreamMeta::SocrataRowsUpdatedAt(UtcMillis::new(ms))),
             _ => Err(refusal(
                 None,
-                "excerpt pins: an AgTransport excerpt records its rows_updated_at_ms",
+                "excerpt pins: a Socrata excerpt records its rows_updated_at_ms",
             )),
         }
     }
@@ -235,6 +242,7 @@ impl Excerpt {
             Reader::FuelSurcharges => FuelSurchargeParser.version(),
             Reader::Portal(layout) => Ep724PortalParser(layout).version(),
             Reader::Carrier => Ep724LegacyParser.version(),
+            Reader::Form71 => Form71CurrentParser.version(),
         })
     }
 
@@ -253,6 +261,7 @@ impl Excerpt {
             Reader::FuelSurcharges => registry.register(registration, FuelSurchargeParser),
             Reader::Portal(layout) => registry.register(registration, Ep724PortalParser(layout)),
             Reader::Carrier => registry.register(registration, Ep724LegacyParser),
+            Reader::Form71 => registry.register(registration, Form71CurrentParser),
         }
     }
 }

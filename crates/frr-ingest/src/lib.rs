@@ -11,6 +11,7 @@ pub mod ep724;
 pub mod excerpts;
 #[cfg(feature = "fixture-adapter")]
 pub mod fixture;
+pub mod form71;
 pub mod golden;
 pub mod portal;
 pub mod query;

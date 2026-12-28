@@ -2,8 +2,9 @@
 # BD-0032.1. Steps 1 and 37 exercise registered synthetic bytes.
 # Source adapters add their cases between these two as they land:
 # BD-0032.3.1 step 6 interprets the committed EP 724 carrier workbook,
-# BD-0032.3.2 step 7 the committed STB portal excerpt and
-# BD-0032.3.3 steps 8-16 the committed AgTransport excerpts.
+# BD-0032.3.2 step 7 the committed STB portal excerpt,
+# BD-0032.3.3 steps 8-16 the committed AgTransport excerpts and
+# BD-0032.5.1 step 20 the committed current Form 71 excerpt.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=lib/runner.sh
@@ -32,7 +33,7 @@ for hash in "$input" "$malformed" "$root"; do
 done
 # Each excerpt step: its name (also the parser id), source and schema directory.
 # The step reads the excerpt's pinned snapshot and golden digest.
-excerpts=("ep724.legacy SRC-US-041 2.0" "ep724.portal SRC-US-042 1.0")
+excerpts=("ep724.legacy SRC-US-041 2.0" "ep724.portal SRC-US-042 1.0" "form71.current SRC-US-021 1.0")
 for src in SRC-US-043 SRC-US-044 SRC-US-045 SRC-US-046 SRC-US-047 SRC-US-048 SRC-US-049 SRC-US-050 SRC-US-051; do
     excerpts+=("agtransport.$src $src 1.0")
 done
@@ -56,7 +57,7 @@ done
 # Stream to the reader. A pre-exec here-document can fill a small macOS pipe.
 e2e_plan --spec - < <(printf '%s\n' '{
   "bead":"BD-0032.1",
-  "breakdown":{"setup":"Synthetic freight schema 0.1, one committed EP 724 carrier workbook, one committed STB portal excerpt and nine committed AgTransport excerpts, no real source admission"},
+  "breakdown":{"setup":"Synthetic freight schema 0.1, one committed EP 724 carrier workbook, one committed STB portal excerpt, nine committed AgTransport excerpts and one committed current Form 71 excerpt, no real source admission"},
   "steps":[
     {"step":"framework.fixture_parser","kind":"cab_step","required":true,"expected_exit":0,
      "predicate":"data.synthetic == true && data.admitted == false && data.interpretation.snapshot == \"'"$input"'\" && data.interpretation.schema.source == \"SRC-US-066\" && data.interpretation.schema.major == 0 && data.interpretation.schema.minor == 1 && len(data.interpretation.parser) == 64 && data.interpretation.canonical == \"'"$root"'\" && len(data.interpretation_id) == 64"}'"$excerpt_steps"',

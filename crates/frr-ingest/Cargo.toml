@@ -17,6 +17,9 @@ fixture-adapter = []
 # BD-0029.4. Plant revision selection and grant recheck faults separately.
 mut-cut-latest-version = []
 mut-warm-cache-skip-grant = []
+# BD-0032.5.1 test 3. Plant the two movement-population faults.
+mut-population-adds-passenger = []
+mut-mixed-through-as-freight = []
 
 [dependencies]
 flate2.workspace = true

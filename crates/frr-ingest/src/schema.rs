@@ -20,6 +20,13 @@ pub enum FieldFlag {
     Rounded,
     Suspect,
     Missing,
+    /// A zero the filing instructions admit only under another condition
+    /// (Form 71 speed: the update reason "No Train Traffic").
+    SuspectZero,
+    /// Valid syntax with an ambiguous meaning (Form 71 speed: 1 mph).
+    SuspectLow,
+    /// Outside the field's valid range, or contradicting another field.
+    Inconsistent,
 }
 
 pub type FieldFlags<F> = BTreeMap<F, BTreeSet<FieldFlag>>;

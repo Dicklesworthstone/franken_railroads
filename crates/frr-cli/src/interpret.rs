@@ -1,6 +1,6 @@
 //! Local, read-only interpretation of registered fixtures: the synthetic
-//! freight table and the committed excerpts of Week-0 captures (AgTransport
-//! and STB portal records, public domain). No request is submitted, no
+//! freight table and the committed excerpts of Week-0 captures (AgTransport,
+//! STB EP 724 and FRA Form 71 records, public domain). No request is submitted, no
 //! journal key allocated and no admission minted.
 use frr_ingest::{excerpts::Excerpts, fixture::Fixtures};
 use frr_verbs::grammar::{Input, Readiness};

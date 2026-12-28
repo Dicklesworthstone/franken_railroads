@@ -2337,3 +2337,17 @@ package = "frr-daemon"
 test = "frrd"
 kills = ["frrd_admission_refusal_typed"]
 bead = "BD-0164"
+
+[[mutant]]
+id = "mut-population-adds-passenger"
+package = "frr-ingest"
+test = "form71"
+kills = ["movement_population_16"]
+bead = "BD-0032.5.1"
+
+[[mutant]]
+id = "mut-mixed-through-as-freight"
+package = "frr-ingest"
+test = "form71"
+kills = ["movement_population_16"]
+bead = "BD-0032.5.1"

@@ -1,0 +1,13 @@
+{
+  "origin": "week0 excerpt us021-m2f8-22s6-data 083ded834db6a28cf6e40af50fbe3bb18b2ef8d35baadf7fc9fa2326911c0903",
+  "source": "SRC-US-021",
+  "schema": "1.0",
+  "retrieved_at_ms": 1796017863564,
+  "rows_updated_at_ms": 1795956624000,
+  "from": "2026-11-29",
+  "to": "2026-11-29",
+  "input": {
+    "snapshot": "6f2c84f01a3a1139c01438c5b59ca14c1dba112cb84221e80f3e2b80c2fcacf0",
+    "blob": "8c821c2db725d30a80b7060f6b8d51d4f9c640be9677bfb687226efd7a3339eb"
+  }
+}
