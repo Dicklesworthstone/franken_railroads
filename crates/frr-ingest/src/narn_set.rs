@@ -21,7 +21,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use frr_core::{digest::ContentHash, time::UtcMillis};
+use frr_core::{digest::ContentHash, quantity::Rational, time::UtcMillis};
 use frr_src::{
     admission::{
         AdmissionId, AdmissionReceipt, CoherenceReceiptRef, MemberRole, OriginBinding,
@@ -34,11 +34,13 @@ use serde::Serialize;
 use crate::{
     CanonicalTable, SnapshotId,
     narn::{Integrity, NarnArc, NarnNode, integrity},
+    units,
 };
 
 /// The farthest an arc's end vertex may lie from its node, in degrees on
-/// each axis (about 1 mm).
-pub const INCIDENCE_TOLERANCE_DEG: f64 = 1e-8;
+/// each axis (about 1 mm). Coordinates and tolerance are compared as exact
+/// decimals.
+pub const INCIDENCE_TOLERANCE_DEG: &str = "0.00000001";
 
 /// The NARN release-set contract: member roles, schemas, keys and the
 /// joint-cut evidence a coherent set needs.
@@ -117,13 +119,17 @@ pub struct CoherenceReceipt {
     members: BTreeMap<MemberRole, (AdmissionId, SnapshotId)>,
 }
 
-fn coordinate(text: &str) -> Option<f64> {
-    text.parse().ok()
-}
-
-fn coincide(vertex: &[String; 2], node: &[String; 2]) -> bool {
+/// Both axes within `tolerance`; unreadable or overflowing coordinates never
+/// coincide.
+fn coincide(vertex: &[String; 2], node: &[String; 2], tolerance: Rational) -> bool {
     vertex.iter().zip(node).all(|(v, n)| {
-        matches!((coordinate(v), coordinate(n)), (Some(v), Some(n)) if (v - n).abs() <= INCIDENCE_TOLERANCE_DEG)
+        let (Ok(v), Ok(n)) = (units::decimal(v), units::decimal(n)) else {
+            return false;
+        };
+        matches!(
+            (v.checked_sub(n), n.checked_sub(v)),
+            (Ok(a), Ok(b)) if a <= tolerance && b <= tolerance
+        )
     })
 }
 
@@ -131,6 +137,7 @@ fn coincide(vertex: &[String; 2], node: &[String; 2]) -> bool {
 /// the tolerance from its node.
 pub fn incidence_mismatches(arcs: &[NarnArc], nodes: &[NarnNode]) -> u64 {
     let points: BTreeMap<i64, &[String; 2]> = nodes.iter().map(|n| (n.node, &n.point)).collect();
+    let tolerance = units::decimal(INCIDENCE_TOLERANCE_DEG).expect("the tolerance is a decimal");
     let mut out = 0;
     for arc in arcs {
         let (Some(from), Some(to)) = (points.get(&arc.from_node), points.get(&arc.to_node)) else {
@@ -139,7 +146,9 @@ pub fn incidence_mismatches(arcs: &[NarnArc], nodes: &[NarnNode]) -> u64 {
         let first = arc.paths.first().and_then(|p| p.first());
         let last = arc.paths.last().and_then(|p| p.last());
         let fits = match (first, last) {
-            (Some(first), Some(last)) => coincide(first, from) && coincide(last, to),
+            (Some(first), Some(last)) => {
+                coincide(first, from, tolerance) && coincide(last, to, tolerance)
+            }
             _ => false,
         };
         out += u64::from(!fits);

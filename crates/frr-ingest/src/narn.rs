@@ -31,7 +31,10 @@
 
 use std::collections::BTreeSet;
 
-use frr_core::digest::ContentHash;
+use frr_core::{
+    digest::ContentHash,
+    quantity::{Rational, Rounding},
+};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
@@ -350,11 +353,11 @@ impl Attributes<'_> {
         }
     }
 
-    fn double(&self, name: &str) -> Result<Option<f64>, ParseRefusal> {
+    /// A double attribute as its plain decimal text.
+    fn double(&self, name: &str) -> Result<Option<String>, ParseRefusal> {
         match self.get(name)? {
             Value::Null => Ok(None),
-            v => v
-                .as_f64()
+            v => number_text(v)
                 .map(Some)
                 .ok_or_else(|| refusal(self.at, "values: a double attribute holds another type")),
         }
@@ -375,26 +378,75 @@ impl Attributes<'_> {
     }
 }
 
-/// The shortest decimal text that reads back as `v`.
-pub fn decimal(v: f64) -> String {
-    format!("{v}")
+/// The plain decimal text of a JSON number: the shortest digits that read
+/// back as the parsed double, with no exponent (`48`, `0.00001`). serde_json
+/// parses doubles correctly rounded (`float_roundtrip`) and prints their
+/// shortest digits; this function only moves the decimal point, so no float
+/// arithmetic happens here. `None` for anything but a number.
+pub fn number_text(v: &Value) -> Option<String> {
+    let Value::Number(n) = v else {
+        return None;
+    };
+    let printed = n.to_string();
+    let (negative, unsigned) = match printed.strip_prefix('-') {
+        Some(rest) => (true, rest),
+        None => (false, printed.as_str()),
+    };
+    let (mantissa, exponent) = match unsigned.split_once(['e', 'E']) {
+        Some((m, e)) => (m, e.parse::<i64>().ok()?),
+        None => (unsigned, 0),
+    };
+    let (whole, fraction) = mantissa.split_once('.').unwrap_or((mantissa, ""));
+    let all = [whole, fraction].concat();
+    let significant = all.trim_start_matches('0');
+    // The decimal point's position, counted from the first significant digit.
+    let point = i64::try_from(whole.len()).ok()? + exponent
+        - i64::try_from(all.len() - significant.len()).ok()?;
+    let significant = significant.trim_end_matches('0');
+    let mut out = String::from(if negative { "-" } else { "" });
+    if significant.is_empty() {
+        out.push('0');
+    } else if point <= 0 {
+        out.push_str("0.");
+        out.extend(std::iter::repeat_n('0', usize::try_from(-point).ok()?));
+        out.push_str(significant);
+    } else {
+        let point = usize::try_from(point).ok()?;
+        if point >= significant.len() {
+            out.push_str(significant);
+            out.extend(std::iter::repeat_n('0', point - significant.len()));
+        } else {
+            out.push_str(&significant[..point]);
+            out.push('.');
+            out.push_str(&significant[point..]);
+        }
+    }
+    Some(out)
 }
 
-/// Miles in millimetres, rounded half up; `None` for a negative distance.
-pub fn miles_mm(miles: f64) -> Option<i64> {
-    if miles.is_nan() || miles < 0.0 {
+/// Miles in millimetres, rounded half up in exact decimal arithmetic; `None`
+/// for a negative distance, malformed text or a length too large to hold.
+pub fn miles_mm(miles: &str) -> Option<i64> {
+    let miles = crate::units::decimal(miles).ok()?;
+    if miles < Rational::ZERO {
         return None;
     }
-    let mm = (miles * 1_609_344.0 + 0.5).floor();
-    (mm < 9.0e18).then_some(mm as i64)
+    let (mm, _) = miles
+        .checked_mul(Rational::from_integer(1_609_344))
+        .ok()?
+        .checked_add(Rational::new(1, 2).ok()?)
+        .ok()?
+        .rounded(Rounding::Floor)
+        .ok()?;
+    i64::try_from(mm).ok()
 }
 
 fn position(v: &Value, at: Option<u64>) -> Result<Position, ParseRefusal> {
     let bad = || refusal(at, "values: a vertex is not a longitude and latitude");
     match v.as_array().map(Vec::as_slice) {
         Some([x, y]) => Ok([
-            decimal(x.as_f64().ok_or_else(bad)?),
-            decimal(y.as_f64().ok_or_else(bad)?),
+            number_text(x).ok_or_else(bad)?,
+            number_text(y).ok_or_else(bad)?,
         ]),
         _ => Err(bad()),
     }
@@ -436,6 +488,7 @@ pub fn lines(
             at: u64::try_from(n + 1).ok(),
         };
         let miles = a.double("MILES")?;
+        let length_mm = miles.as_deref().and_then(miles_mm);
         let row = NarnArc {
             arc: a.required(a.int("FRAARCID")?)?,
             object_id: a.required(a.int("OBJECTID")?)?,
@@ -457,9 +510,9 @@ pub fn lines(
             stracnet: a.text("STRACNET")?,
             tracks: a.int("TRACKS")?,
             net: a.text("NET")?,
-            miles: miles.map(decimal),
-            length_mm: miles.and_then(miles_mm),
-            km: a.double("KM")?.map(decimal),
+            miles,
+            length_mm,
+            km: a.double("KM")?,
             timezone: a.text("TIMEZONE")?,
             paths: paths(f.geometry.as_ref(), a.at)?,
         };
@@ -490,7 +543,7 @@ pub fn nodes(
         };
         let bad = || refusal(a.at, "values: a node without a point");
         let g = f.geometry.as_ref().ok_or_else(bad)?;
-        let coordinate = |name: &str| g.get(name).and_then(Value::as_f64).map(decimal);
+        let coordinate = |name: &str| g.get(name).and_then(number_text);
         let row = NarnNode {
             node: a.required(a.int("FRANODEID")?)?,
             object_id: a.required(a.int("OBJECTID")?)?,
@@ -651,21 +704,45 @@ impl Parser for NarnNodesParser {
 mod tests {
     use super::*;
 
+    fn text(json: &str) -> String {
+        number_text(&serde_json::from_str(json).unwrap()).unwrap()
+    }
+
     #[test]
     fn decimals_read_back() {
-        for v in [0.748608041862279, -113.813216686629, 1.0e-5, 48.0, 0.0] {
-            let text = decimal(v);
-            assert_eq!(text.parse::<f64>().unwrap(), v, "{text}");
-            assert!(!text.contains('e'), "{text}");
+        let values = [
+            0.748608041862279_f64,
+            -113.813216686629,
+            1.0e-5,
+            1.5e-7,
+            48.0,
+            0.0,
+            1.0e16,
+            1.23456e22,
+            -42.019051600371,
+        ];
+        for v in values {
+            // Written in scientific notation, read back as plain text equal to
+            // Rust's shortest float display.
+            let t = text(&format!("{v:e}"));
+            assert_eq!(t, format!("{v}"));
+            assert_eq!(t.parse::<f64>().unwrap(), v, "{t}");
         }
-        assert_eq!(decimal(48.0), "48");
-        assert_eq!(decimal(1.0e-5), "0.00001");
+        assert_eq!(text("48.0"), "48");
+        assert_eq!(text("1e-5"), "0.00001");
+        assert_eq!(text("-0.0"), "-0");
+        assert_eq!(text("7"), "7");
+        assert_eq!(number_text(&Value::from("1.5")), None);
     }
 
     #[test]
     fn miles_to_millimetres() {
-        assert_eq!(miles_mm(1.0), Some(1_609_344));
-        assert_eq!(miles_mm(0.748608041862279), Some(1_204_768));
-        assert_eq!(miles_mm(-0.1), None);
+        assert_eq!(miles_mm("1"), Some(1_609_344));
+        assert_eq!(miles_mm("0.748608041862279"), Some(1_204_768));
+        // 0.50002 mm rounds up; 0.49986 mm rounds down.
+        assert_eq!(miles_mm("0.0000003107"), Some(1));
+        assert_eq!(miles_mm("0.0000003106"), Some(0));
+        assert_eq!(miles_mm("-0.1"), None);
+        assert_eq!(miles_mm("1e3"), None);
     }
 }
