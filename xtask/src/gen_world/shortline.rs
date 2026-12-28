@@ -8,6 +8,7 @@ mod local;
 mod maintenance;
 mod qualification;
 mod routes;
+pub(crate) use routes::line_speed;
 mod supply;
 mod treasury;
 use frr_gen::generated::shortline::local::Approach;
@@ -162,6 +163,16 @@ fn visit<R>(
         }
     }
     inspect(tables, setup, &answer)
+}
+
+/// Use the same validated operating cut as the generated route checks.
+/// The physics compiler never needs the evaluator's answer key.
+pub(crate) fn timing_inputs<R>(
+    store: &Evaluator,
+    world: &GeneratedWorld,
+    compile: impl FnOnce(&GeneratedTables, &ShortlineSetup) -> Result<R, String>,
+) -> Result<R, String> {
+    visit(store, world, |tables, setup, _| compile(tables, setup))
 }
 
 /// Only structural counts leave this scorer. Employee history, delayed

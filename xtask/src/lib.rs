@@ -32,6 +32,7 @@ pub mod ledger;
 pub mod lic;
 pub mod lifts;
 pub mod loc;
+pub mod micro_t2a;
 pub mod mutants;
 pub mod owner_decisions;
 pub mod plan_check;
@@ -328,6 +329,12 @@ pub const CHECKS: &[Check] = &[
         run: Some(ci_lane::claim::check),
     },
     Check {
+        name: "micro-t2a",
+        owner: "BD-0085.3",
+        about: "compile and verify the Shortline-1 T2a timing and tonnage table",
+        run: Some(micro_t2a::check),
+    },
+    Check {
         name: "mutants",
         owner: "BD-0047",
         about: "run registered §39.6 feature-gated potency mutants and write frr-mutation-report/1",
@@ -519,6 +526,7 @@ mod tests {
                     | "ci-lane"
                     | "ci-merge"
                     | "gate-epi-7"
+                    | "micro-t2a"
                     | "mutants"
                     | "gen-topology"
                     | "gen-world"

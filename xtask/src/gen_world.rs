@@ -3,6 +3,8 @@
 mod mini;
 mod shortline;
 
+pub(crate) use shortline::{line_speed, timing_inputs};
+
 /// Probe the already enrolled family on a public layout. This uses the
 /// generator's full witness and paired-law checks without opening a pool
 /// member or disclosing the address order to the registering tool.

@@ -51,7 +51,7 @@ fn row(d: &Dimensions, kind: EquipmentKind) -> Result<EquipmentRatingRow, String
 // belongs to that set, independently of the row serialization format.
 const LINE_SPEED_REVISION: u32 = 1;
 
-fn line_speed(infra: &InfraTable, full: &SpanRef) -> Result<u32, String> {
+pub(crate) fn line_speed(infra: &InfraTable, full: &SpanRef) -> Result<u32, String> {
     if !infra.header.matches_topology_card("gen:shortline/v1") {
         return Err("wrong Shortline infrastructure basis".into());
     }
