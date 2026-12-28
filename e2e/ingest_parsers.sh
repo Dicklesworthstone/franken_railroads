@@ -4,7 +4,8 @@
 # BD-0032.3.1 step 6 interprets the committed EP 724 carrier workbook,
 # BD-0032.3.2 step 7 the committed STB portal excerpt,
 # BD-0032.3.3 steps 8-16 the committed AgTransport excerpts and
-# BD-0032.5.1 step 20 the committed current Form 71 excerpt.
+# BD-0032.5.1 steps 20 and 21 the committed current and history Form 71
+# excerpts.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=lib/runner.sh
@@ -33,7 +34,8 @@ for hash in "$input" "$malformed" "$root"; do
 done
 # Each excerpt step: its name (also the parser id), source and schema directory.
 # The step reads the excerpt's pinned snapshot and golden digest.
-excerpts=("ep724.legacy SRC-US-041 2.0" "ep724.portal SRC-US-042 1.0" "form71.current SRC-US-021 1.0")
+excerpts=("ep724.legacy SRC-US-041 2.0" "ep724.portal SRC-US-042 1.0" "form71.current SRC-US-021 1.0"
+  "form71.history SRC-US-022 1.0")
 for src in SRC-US-043 SRC-US-044 SRC-US-045 SRC-US-046 SRC-US-047 SRC-US-048 SRC-US-049 SRC-US-050 SRC-US-051; do
     excerpts+=("agtransport.$src $src 1.0")
 done

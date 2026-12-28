@@ -1,0 +1,13 @@
+{
+  "origin": "week0 excerpt us022-vhwz-raag-data 0fe549e585e00ee8c248639e6a6f596d22f08a4bd5cf4beb058bf2ebe59d5c9c",
+  "source": "SRC-US-022",
+  "schema": "1.0",
+  "retrieved_at_ms": 1796025505470,
+  "rows_updated_at_ms": 1795894513000,
+  "from": "2026-11-28",
+  "to": "2026-11-28",
+  "input": {
+    "snapshot": "80d780f78fdbbeeb60d228909592fa77afdb88fb4804ac56d148fa68332e9852",
+    "blob": "50d45251a52b224df51d8b73a488b6103a69f1971386c29d991ab091d81ae1af"
+  }
+}

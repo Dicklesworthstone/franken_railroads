@@ -1,8 +1,9 @@
 //! Committed excerpts of Week-0 captures, sealed as Archive snapshots so the
 //! Cab can interpret them read-only: the nine AgTransport datasets (USDA AMS,
 //! public domain), the two STB Open Data Portal EP 724 layouts, one
-//! carrier's weekly EP 724 workbook (STB, public domain) and 38 current Form 71
-//! crossing records (FRA, public domain). Each excerpt's manifest is pinned in
+//! carrier's weekly EP 724 workbook (STB, public domain), 38 current Form 71
+//! crossing records and every superseded version of eight crossings (FRA,
+//! public domain). Each excerpt's manifest is pinned in
 //! `fixtures/ingest/<SRC>/<schema>/snapshots.json` (snapshot id and blob
 //! address computed outside this crate); a mismatch is refused. Nothing here
 //! fetches, admits or publishes.
@@ -23,7 +24,7 @@ use crate::{
     agtransport::{self, AuctionBidParser, FuelSurchargeParser, MirrorParser},
     carrier,
     ep724::Ep724LegacyParser,
-    form71::{self, Form71CurrentParser},
+    form71::{self, Form71CurrentParser, Form71HistoryParser},
     portal::{self, Ep724PortalParser, Layout},
     refusal,
 };
@@ -37,6 +38,8 @@ pub const PORTAL_CHICAGO: &str = "ep724.portal.chicago";
 pub const LEGACY: &str = "ep724.legacy";
 /// The parser id of the current Form 71 crossing records (SRC-US-021 schema 1.0).
 pub const FORM71: &str = "form71.current";
+/// The parser id of the superseded Form 71 versions (SRC-US-022 schema 1.0).
+pub const FORM71_HISTORY: &str = "form71.history";
 
 /// What reads an excerpt.
 #[derive(Clone, Copy)]
@@ -47,6 +50,7 @@ enum Reader {
     Portal(Layout),
     Carrier,
     Form71,
+    Form71History,
 }
 
 struct Excerpt {
@@ -87,7 +91,7 @@ macro_rules! excerpt {
     };
 }
 
-const EXCERPTS: [Excerpt; 13] = [
+const EXCERPTS: [Excerpt; 14] = [
     excerpt!(
         "agtransport.SRC-US-043",
         "SRC-US-043",
@@ -156,6 +160,7 @@ const EXCERPTS: [Excerpt; 13] = [
     ),
     excerpt!(LEGACY, "SRC-US-041", "2.0", Reader::Carrier, "input.xlsx"),
     excerpt!(FORM71, "SRC-US-021", "1.0", Reader::Form71),
+    excerpt!(FORM71_HISTORY, "SRC-US-022", "1.0", Reader::Form71History),
 ];
 
 #[derive(Deserialize)]
@@ -208,6 +213,7 @@ impl Excerpt {
             Reader::Portal(layout) => Ok(layout.schema()),
             Reader::Carrier => Ok(carrier::carrier_schema()),
             Reader::Form71 => Ok(form71::form71_schema()),
+            Reader::Form71History => Ok(form71::form71_history_schema()),
             _ => agtransport::dataset(self.src)
                 .map(|d| d.schema())
                 .ok_or_else(|| refusal(None, "excerpt pins: unregistered dataset")),
@@ -243,6 +249,7 @@ impl Excerpt {
             Reader::Portal(layout) => Ep724PortalParser(layout).version(),
             Reader::Carrier => Ep724LegacyParser.version(),
             Reader::Form71 => Form71CurrentParser.version(),
+            Reader::Form71History => Form71HistoryParser.version(),
         })
     }
 
@@ -262,6 +269,7 @@ impl Excerpt {
             Reader::Portal(layout) => registry.register(registration, Ep724PortalParser(layout)),
             Reader::Carrier => registry.register(registration, Ep724LegacyParser),
             Reader::Form71 => registry.register(registration, Form71CurrentParser),
+            Reader::Form71History => registry.register(registration, Form71HistoryParser),
         }
     }
 }

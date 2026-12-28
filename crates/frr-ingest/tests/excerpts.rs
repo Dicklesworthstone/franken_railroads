@@ -1,9 +1,12 @@
 //! BD-0032.3.1, BD-0032.3.2, BD-0032.3.3 and BD-0032.5.1: the committed
-//! AgTransport, STB portal, EP 724 carrier and Form 71 excerpts load as pinned Archive snapshots and interpret through the
+//! AgTransport, STB portal, EP 724 carrier and Form 71 (current and history)
+//! excerpts load as pinned Archive snapshots and interpret through the
 //! registry to their golden digests (the path `frr src interpret` takes).
 #![cfg(feature = "fixture-adapter")]
 
-use frr_ingest::excerpts::{self, Excerpts, FORM71, LEGACY, PORTAL, PORTAL_CHICAGO};
+use frr_ingest::excerpts::{
+    self, Excerpts, FORM71, FORM71_HISTORY, LEGACY, PORTAL, PORTAL_CHICAGO,
+};
 use serde_json::Value;
 
 macro_rules! pinned {
@@ -30,7 +33,7 @@ macro_rules! pinned {
     };
 }
 
-const PINNED: [(&str, &str, &str, &str, &str); 13] = [
+const PINNED: [(&str, &str, &str, &str, &str); 14] = [
     pinned!("agtransport.SRC-US-043", "SRC-US-043", "1.0"),
     pinned!("agtransport.SRC-US-044", "SRC-US-044", "1.0"),
     pinned!("agtransport.SRC-US-045", "SRC-US-045", "1.0"),
@@ -44,6 +47,7 @@ const PINNED: [(&str, &str, &str, &str, &str); 13] = [
     pinned!(PORTAL_CHICAGO, "SRC-US-042", "2.0"),
     pinned!(LEGACY, "SRC-US-041", "2.0"),
     pinned!(FORM71, "SRC-US-021", "1.0"),
+    pinned!(FORM71_HISTORY, "SRC-US-022", "1.0"),
 ];
 
 #[test]
