@@ -73,12 +73,13 @@ struct Measurements {
 }
 
 fn summarize(times: &[[u64; 2]]) -> Result<Measurements, String> {
-    if times.len() != (N + M) * WAVES {
+    let (waves, remainder) = times.as_chunks::<{ N + M }>();
+    if !remainder.is_empty() || waves.len() != WAVES {
         return Err("incomplete append/query waves".into());
     }
     let (mut events, mut queries) = (Vec::new(), Vec::new());
     let (mut wall_ns, mut overlap) = (0, false);
-    for wave in times.chunks_exact(N + M) {
+    for wave in waves {
         let mut latest = 0;
         let mut earliest = u64::MAX;
         for (client, &[start, end]) in wave.iter().enumerate() {

@@ -114,6 +114,20 @@ fn backlog_workload_deterministic() {
             assert_eq!(&identity, previous);
         }
         first = Some(identity);
+        // Neither a partial final wave nor an extra whole wave can be
+        // dropped while recomputing the measurements from the receipt.
+        for count in [84, 95, 97, 108] {
+            let mut changed = r.clone();
+            changed["intervals_ns"] =
+                Value::Array(timings.iter().cycle().take(count).cloned().collect());
+            let errors = frr_bench::validate(&changed);
+            assert!(
+                errors
+                    .iter()
+                    .any(|(_, why)| why == "incomplete append/query waves"),
+                "wrong verdict for {count} timing samples: {errors:?}"
+            );
+        }
         for (pointer, value) in [
             ("/driver", json!("other")),
             ("/arch", json!(" ")),
