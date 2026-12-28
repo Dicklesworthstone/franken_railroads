@@ -443,13 +443,13 @@ fn publisher_bundle_coherent() {
 /// publisher bundle or not.
 #[test]
 fn mixed_incidence_excluded() {
-    let lines = resolving_lines();
+    let resolving = resolving_lines();
     let mut moved = nodes().rows;
     let node = moved.iter_mut().find(|n| n.node == 312341).unwrap();
     node.point[1] = "42.0190516003715".into();
     let moved = CanonicalTable::new(moved);
     let (l, n) = (
-        capture(label("narn-lines-admission"), LINES_PINS, &lines),
+        capture(label("narn-lines-admission"), LINES_PINS, &resolving),
         capture(label("narn-nodes-admission-2"), NODES_PINS, &moved),
     );
     let mixed = narn_set::receipt(&l, &n, Some(&bundle([l.snapshot, n.snapshot])));
