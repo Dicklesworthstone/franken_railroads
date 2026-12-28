@@ -236,8 +236,8 @@ impl DatedGraph {
         {
             return Err(fail());
         }
-        let admission = rights::check_rights(schedule, o.authority, o.rights)
-            .map_err(|f| GraphFault::Rights(Box::new(f)))?;
+        let admission =
+            rights::check_rights(schedule, o.authority, o.rights).map_err(GraphFault::Rights)?;
         let positions = &o.authority.stop_positions;
         let covered = &admission.debits[positions[i]..positions[j]];
         let first = covered.first().ok_or_else(fail)?;

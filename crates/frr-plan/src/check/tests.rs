@@ -1208,9 +1208,16 @@ fn whole_plan_checks_unoffered_runs_and_charges_each_train_once() {
     );
     let mut expired = trace.clone();
     expired.traversals[0].validity.end_basis = ValidBasis::Unknown;
-    assert!(
-        matches!(verify(&input,&[expired],&[]),Err(ExecutionFault::Rights(f)) if f.run==run && f.predicate==Predicate::EndBasis)
+    let expected = super::dated::rights::check_rights(&schedule, &expired, cut).unwrap_err();
+    assert_eq!(expected.run, run);
+    assert_eq!(expected.predicate, Predicate::EndBasis);
+    assert_eq!(expected.leg, Some(expired.traversals[0].leg.spec().id));
+    assert_eq!(expected.span, Some(expired.traversals[0].span));
+    assert_eq!(
+        verify(&input, &[expired], &[]),
+        Err(ExecutionFault::Rights(expected))
     );
+    eprintln!("execution retained the full missing end-basis refusal for {run:?}");
     assert_eq!(verify(&input, single, &[]).unwrap().runs.len(), 1);
     let offer = Offer {
         authority: &trace,

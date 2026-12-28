@@ -82,8 +82,7 @@ pub fn check_execution(
     for occurrence in schedule.occurrences() {
         let run = occurrence.run;
         let row = by_run.get(&run).ok_or(ExecutionFault::MissingRun(run))?;
-        let admission =
-            check_rights(schedule, row, cut).map_err(|f| ExecutionFault::Rights(Box::new(f)))?;
+        let admission = check_rights(schedule, row, cut).map_err(ExecutionFault::Rights)?;
         for debit in &admission.debits {
             if !services.get(&run.service).is_some_and(|s| {
                 s.consist.iter().any(|v| {

@@ -316,12 +316,14 @@ fn at_end(point: PointRef, span: DirectedSpan, first: bool) -> bool {
 
 /// Validate the complete service trace before handing any one of its
 /// carrying edges to a path search. Each debit names the operating run.
+/// Both graph and execution errors retain the same owned diagnostic.
+/// Allocate it once, only on the rejected edge.
 pub fn check_rights(
     schedule: &DatedRuns<'_>,
     trace: &RunRights,
     cut: RightsCut<'_>,
-) -> Result<RunAdmission, Finding> {
-    let fault = |i, p| trace.fault(i, p);
+) -> Result<RunAdmission, Box<Finding>> {
+    let fault = |i, p| Box::new(trace.fault(i, p));
     let run = schedule
         .occurrence(trace.run)
         .ok_or_else(|| fault(0, Predicate::UnknownRun))?;

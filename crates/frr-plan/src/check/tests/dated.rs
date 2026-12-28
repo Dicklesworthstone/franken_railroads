@@ -440,3 +440,32 @@ impl Route {
         condition
     }
 }
+
+#[test]
+fn rights_refusal_keeps_the_run_leg_span_and_failed_basis() {
+    use crate::check::dated::rights::{Finding, Predicate, check_rights};
+    use frr_net_schema::ValidBasis;
+
+    let mut case = Route::new(2);
+    let pin = case.clock.pin(AmbiguityRule::Refuse);
+    let schedule = expand_runs(&case.body, horizon(), &pin).unwrap();
+    assert!(case.graph().is_ok());
+    case.rights[1].traversals[0].validity.end_basis = ValidBasis::Unknown;
+    let trace = &case.rights[1];
+    let step = &trace.traversals[0];
+    let finding: Box<Finding> = check_rights(&schedule, trace, case.cut()).unwrap_err();
+    assert_eq!(
+        *finding,
+        Finding {
+            run: trace.run,
+            leg: Some(step.leg.spec().id),
+            span: Some(step.span),
+            predicate: Predicate::EndBasis,
+        }
+    );
+    let Err(GraphFault::Rights(graph)) = case.graph() else {
+        panic!("the second operating leg lost its missing end-basis diagnostic")
+    };
+    assert_eq!(graph, finding);
+    eprintln!("direct and graph admission both rejected {finding:?}");
+}
