@@ -65,7 +65,7 @@ fn cab_renderer_sweep() {
         shown.features = &visible.shape;
         let err = render(&denied, shown).unwrap_err();
         assert_eq!(Some(err.code.raw()), code_of(NlRule::Render));
-        assert_eq!(err.binding_rule, format!("NL-{}", NlRule::Nl6 as u8));
+        assert_eq!(err.binding_rule.as_str(), "NL-6");
         let mut shown = visible.display();
         shown.scope = None;
         refused(render(&visible, shown), "missing scope");
