@@ -757,6 +757,7 @@ version = "0.1.0"
 dependencies = [
  "frr-core",
  "frr-ingest",
+ "frr-net",
  "frr-regime",
  "frr-runtime",
  "frr-verbs",

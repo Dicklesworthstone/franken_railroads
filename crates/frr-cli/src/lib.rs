@@ -16,6 +16,7 @@ pub mod doctor;
 mod interpret;
 pub mod journal;
 pub mod meta;
+mod net;
 mod out;
 mod query;
 mod regime;

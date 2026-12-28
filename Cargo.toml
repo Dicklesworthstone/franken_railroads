@@ -37,6 +37,7 @@ frr-plan = { path = "crates/frr-plan" }
 frr-plan-solve = { path = "crates/frr-plan-solve" }
 frr-regime = { path = "crates/frr-regime" }
 frr-runtime = { path = "crates/frr-runtime" }
+frr-net = { path = "crates/frr-net" }
 frr-net-schema = { path = "crates/frr-net-schema" }
 frr-src = { path = "crates/frr-src" }
 frr-store = { path = "crates/frr-store" }

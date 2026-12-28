@@ -21,7 +21,7 @@ use frr_src::{
 use serde::Deserialize;
 
 use crate::{
-    BlobRef, BlobStore, CommittedSnapshots, Interpretation, ParseRefusal, Parser,
+    BlobRef, BlobStore, CanonicalTable, CommittedSnapshots, Interpretation, ParseRefusal, Parser,
     ParserRegistration, ParserRegistry, SchemaVersion, Snapshot, SnapshotId, SrcId,
     agtransport::{self, AuctionBidParser, FuelSurchargeParser, MirrorParser},
     carrier,
@@ -422,4 +422,37 @@ impl Excerpts {
             .ok_or_else(|| refusal(None, "unregistered excerpt parser"))?;
         self.registry.interpret(&self.snapshots, id, &registration)
     }
+
+    /// The NARN lines and nodes excerpts, parsed, for a carrier build over
+    /// them (BD-0036). Neither is an admitted release.
+    pub fn narn(&self) -> Result<(Layer<narn::NarnArc>, Layer<narn::NarnNode>), ParseRefusal> {
+        Ok((
+            self.layer(NARN_LINES, &NarnLinesParser)?,
+            self.layer(NARN_NODES, &NarnNodesParser)?,
+        ))
+    }
+
+    fn layer<P: Parser>(&self, name: &str, parser: &P) -> Result<Layer<P::Row>, ParseRefusal> {
+        let snapshot = self
+            .snapshot_of(name)
+            .ok_or_else(|| refusal(None, "unregistered excerpt parser"))?;
+        self.snapshots.read(snapshot, |sealed, blobs| {
+            let edit = match &sealed.manifest().upstream {
+                UpstreamMeta::ArcGisEditDate(ms) => Some(*ms),
+                _ => None,
+            };
+            Ok(Layer {
+                snapshot,
+                edit,
+                table: parser.parse(sealed, blobs)?,
+            })
+        })
+    }
+}
+
+/// One parsed excerpt: its pinned snapshot, upstream edit time and rows.
+pub struct Layer<R> {
+    pub snapshot: SnapshotId,
+    pub edit: Option<UtcMillis>,
+    pub table: CanonicalTable<R>,
 }

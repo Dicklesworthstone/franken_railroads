@@ -293,6 +293,9 @@ fn run_verb(input: &Input<'_>, cwd: &std::path::Path) -> Emit {
     if let Some(result) = crate::query::local(input) {
         return result;
     }
+    if let Some(result) = crate::net::local(input) {
+        return result;
+    }
     disconnected(input.entry(), input.fields()["op"].as_str())
 }
 

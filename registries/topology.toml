@@ -97,6 +97,7 @@ edge = [
     { from = "frr-bench", to = "frr-runtime", kind = "normal", feature = "" },
     { from = "frr-bench", to = "frr-store", kind = "normal", feature = "" },
     { from = "frr-cli", to = "frr-core", kind = "normal", feature = "" },
+    { from = "frr-cli", to = "frr-net", kind = "normal", feature = "" },
     { from = "frr-cli", to = "frr-ingest", kind = "normal", feature = "" },
     { from = "frr-cli", to = "frr-regime", kind = "normal", feature = "" },
     { from = "frr-cli", to = "frr-runtime", kind = "normal", feature = "" },

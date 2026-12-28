@@ -11,6 +11,8 @@ description = "The robot-first `frr` binary at M0: verbs, robot-docs, triage and
 [dependencies]
 frr-core.workspace = true
 frr-ingest = { workspace = true, features = ["fixture-adapter"] }
+# Carrier build A1 for the local `net.coverage` read over the NARN excerpts (BD-0036).
+frr-net.workspace = true
 frr-regime.workspace = true
 frr-runtime.workspace = true
 frr-verbs.workspace = true
