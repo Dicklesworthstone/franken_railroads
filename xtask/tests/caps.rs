@@ -974,6 +974,41 @@ fn yard_track_keys_construction_lint() {
     assert_eq!(run(&ws).exit(), caps::EXIT_OK);
 }
 
+/// The single-world and scoped CPU mappers share the typed sweep constructor.
+/// Granting permission to the mapper instead must leave the real call unregistered.
+#[test]
+fn sweep_dispatch_uses_the_region_constructor() {
+    let file = "registries/regions.toml";
+    let registered = "frr_runtime::region::restrict_sweep";
+    let (regions, _) = caps::load(&root().join(file)).unwrap();
+    let sites: Vec<_> = regions
+        .constructor
+        .iter()
+        .filter(|site| site.region == "SweepRegion")
+        .map(|site| site.site.as_str())
+        .collect();
+    assert_eq!(sites, [registered]);
+
+    let copy = fixture("sweep-constructor").join(file);
+    let text = fs::read_to_string(root().join(file)).unwrap();
+    fs::write(
+        &copy,
+        text.replacen(registered, "frr_runtime::sweep::map_worlds", 1),
+    )
+    .unwrap();
+    let report = caps::run(&Options {
+        repo: root(),
+        registry: copy.canonicalize().unwrap(),
+        key_sites: PathBuf::from(caps::KEY_SITES),
+    })
+    .unwrap();
+    let hits = only(&report, "caps/unregistered-constructor");
+    eprintln!("sweep constructor moved to the mapper: {hits:?}");
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].0, "crates/frr-runtime/src/region.rs");
+    assert!(hits[0].1.contains(registered));
+}
+
 /// BD-0043.1 Case 3: `xtask check-caps` passes on the real workspace (with
 /// `frr_runtime::region::open_child_region_checked` as the single registered
 /// `open_child_region` call site) and fails `caps/unregistered-constructor`

@@ -1483,6 +1483,12 @@ impl<S: SweepStore> Pool<S> {
         ) {
             return Outcome::Err(SweepError::Runtime(error.to_string()));
         }
+        // Check the incoming map context before narrowing it. Reuse the
+        // registered constructor for every batch dispatched by this mapper.
+        let worker_region = match SweepRegion::new(&cx) {
+            Ok(region) => region,
+            Err(error) => return Outcome::Err(SweepError::Runtime(error.to_string())),
+        };
         let mut rows = Vec::with_capacity(range.len());
         // A byte-limited team may admit just one world at a time. Reuse
         // ticket storage and size the next batch from the one just admitted.
@@ -1548,11 +1554,9 @@ impl<S: SweepStore> Pool<S> {
                 let pool = Arc::clone(&self);
                 let owned = Arc::clone(&shared);
                 let runner = Arc::clone(&runner);
-                let worker = cx
-                    .restrict::<SweepRegionCaps>()
-                    .spawn_blocking_drained(move |cx| {
-                        pool.run_batch(&cx, &owned, &inputs, runner.as_ref())
-                    });
+                let worker = worker_region.cx().spawn_blocking_drained(move |cx| {
+                    pool.run_batch(&cx, &owned, &inputs, runner.as_ref())
+                });
                 let team = matches!(shared.mode, SweepMode::ScopedCpu(_));
                 let retired = if team {
                     "team retired"

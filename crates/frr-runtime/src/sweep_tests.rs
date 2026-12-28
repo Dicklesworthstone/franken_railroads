@@ -1705,6 +1705,27 @@ fn no_inline_on_cap_denial() {
         let b = plan(94, 1);
         let inner = movement_runner(&b.worlds);
         let queued = pool.start(&owner, b.clone(), Arc::clone(&inner)).unwrap();
+        // A mapper handed the daemon's IO bit must refuse it before
+        // narrowing could hide the violation or admission could queue it.
+        let wide = {
+            let _guard = owner.cx().clone().set_current_restricted();
+            Cx::current().unwrap()
+        };
+        let metrics = pool.admission_metrics();
+        let mut unauthorized = Box::pin(Arc::clone(&pool.inner).map_worlds(
+            wide,
+            Arc::clone(&queued.shared),
+            0..1,
+            Arc::clone(&inner),
+        ));
+        let rejection = unauthorized.as_mut().poll(&mut Context::from_waker(Waker::noop()));
+        assert!(
+            matches!(&rejection, Poll::Ready(Outcome::Err(SweepError::Runtime(detail)))
+                if detail.contains("SweepRegion") && detail.contains("Dispatch") && detail.contains("IO")),
+            "wide map context must fail before admission: {rejection:?}"
+        );
+        drop(unauthorized);
+        assert_eq!(pool.admission_metrics(), metrics);
         // Poll the actual mapper once under full load. The runtime thread
         // cannot concurrently poll the queued driver's copy during this probe.
         let cx = rt
