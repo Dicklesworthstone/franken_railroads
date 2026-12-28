@@ -293,6 +293,121 @@ fn library_test_path(package: &Path, suite: &str) -> Result<String, String> {
     Err(unwired())
 }
 
+/// Index only actual tests, with their Rust module paths. In particular,
+/// a same-named helper, a comment and a test in a sibling are not kills.
+/// Parse each target once and only follow file modules named by a kill.
+#[derive(Default)]
+struct TestScope {
+    tests: BTreeSet<String>,
+    inline: BTreeMap<String, TestScope>,
+    files: BTreeMap<String, Option<PathBuf>>,
+}
+
+impl TestScope {
+    fn index(items: &[syn::Item]) -> Self {
+        let mut scope = Self::default();
+        for item in items {
+            match item {
+                syn::Item::Fn(f) if f.attrs.iter().any(|a| a.path().is_ident("test")) => {
+                    scope.tests.insert(f.sig.ident.to_string());
+                }
+                syn::Item::Mod(m) => {
+                    let name = m.ident.to_string();
+                    if let Some((_, items)) = &m.content {
+                        scope.inline.insert(name, Self::index(items));
+                    } else {
+                        let mut paths = m.attrs.iter().filter(|a| a.path().is_ident("path"));
+                        let path = match paths.next().map(|a| &a.meta) {
+                            None => None,
+                            Some(syn::Meta::NameValue(meta)) if paths.next().is_none() => {
+                                let syn::Expr::Lit(expr) = &meta.value else {
+                                    continue;
+                                };
+                                let syn::Lit::Str(s) = &expr.lit else {
+                                    continue;
+                                };
+                                Some(PathBuf::from(s.value()))
+                            }
+                            _ => continue,
+                        };
+                        scope.files.insert(name, path);
+                    }
+                }
+                _ => {}
+            }
+        }
+        scope
+    }
+}
+
+#[derive(Default)]
+struct TestSources(BTreeMap<PathBuf, TestScope>);
+
+impl TestSources {
+    fn read(&mut self, file: &Path) -> Result<&TestScope, String> {
+        let scope = match self.0.entry(file.to_owned()) {
+            std::collections::btree_map::Entry::Occupied(e) => e.into_mut(),
+            std::collections::btree_map::Entry::Vacant(e) => {
+                let source =
+                    fs::read_to_string(file).map_err(|e| format!("test file unavailable ({e})"))?;
+                let parsed =
+                    syn::parse_file(&source).map_err(|e| format!("invalid test source ({e})"))?;
+                e.insert(TestScope::index(&parsed.items))
+            }
+        };
+        Ok(scope)
+    }
+
+    fn check(&mut self, package: &Path, root: &Path, local: &str) -> Result<(), String> {
+        let mut scope = self.read(root)?;
+        let mut parts = local.split("::");
+        let name = parts.next_back().unwrap_or_default();
+        let mut base = root.parent().ok_or("missing test directory")?.to_owned();
+        let mut literal_base = base.clone();
+        for part in parts {
+            let missing = || format!("kill test module `mod {part}` for `{local}` not found");
+            if let Some(child) = scope.inline.get(part) {
+                scope = child;
+                base.push(part);
+                literal_base.clone_from(&base);
+                continue;
+            }
+            // Resolve only declared modules. Never treat a registry string
+            // as a file path or follow a path outside the package.
+            let literal = scope.files.get(part).ok_or_else(missing)?;
+            let file = if let Some(path) = literal {
+                if path.is_absolute() {
+                    return Err(missing());
+                }
+                let path = literal_base.join(path);
+                base = path.parent().ok_or_else(missing)?.to_owned();
+                path
+            } else {
+                let flat = base.join(format!("{part}.rs"));
+                base.push(part);
+                let nested = base.join("mod.rs");
+                match (flat.is_file(), nested.is_file()) {
+                    (true, false) => flat,
+                    (false, true) => nested,
+                    _ => return Err(missing()),
+                }
+            };
+            literal_base = file.parent().ok_or_else(missing)?.to_owned();
+            let actual = file.canonicalize().map_err(|_| missing())?;
+            if !actual.starts_with(package.canonicalize().map_err(|_| missing())?)
+                || !actual.is_file()
+            {
+                return Err(missing());
+            }
+            scope = self.read(&actual)?;
+        }
+        if !scope.tests.contains(name) {
+            return Err(format!("kill test `fn {name}(` for `{local}` not found"));
+        }
+        Ok(())
+    }
+}
+
 /// Validate a mutation registry TOML against the workspace manifests and test files.
 ///
 /// Collects and returns EVERY validation error rather than stopping at the first.
@@ -326,7 +441,7 @@ pub fn validate_registry(repo: &Path, registry_path: &Path) -> Result<Registry, 
 
     let mut seen_ids: BTreeSet<String> = BTreeSet::new();
     let mut registered_by_pkg: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
-    let mut test_src_cache: BTreeMap<PathBuf, Option<String>> = BTreeMap::new();
+    let mut test_src_cache = TestSources::default();
 
     for (idx, row) in registry.mutant.iter().enumerate() {
         let label = format!("mutant[{idx}] (`{}`)", row.id);
@@ -399,51 +514,35 @@ pub fn validate_registry(repo: &Path, registry_path: &Path) -> Result<Registry, 
                 format!("tests/{}.rs", row.test)
             };
             let test_file = pkg.dir.join(&relative);
-            let content = test_src_cache
-                .entry(test_file.clone())
-                .or_insert_with(|| fs::read_to_string(&test_file).ok());
-            match content {
-                None => problems.push(format!(
+            if !test_file.is_file() {
+                problems.push(format!(
                     "{label}: test file `{relative}` not found in package `{}`",
                     pkg.name
-                )),
-                Some(src) => {
-                    let mut seen_kills = BTreeSet::new();
-                    for kill in &row.kills {
-                        if kill.trim().is_empty() {
-                            problems.push(format!("{label}: empty test name in `kills`"));
+                ));
+            } else {
+                let mut seen_kills = BTreeSet::new();
+                for kill in &row.kills {
+                    if kill.trim().is_empty() {
+                        problems.push(format!("{label}: empty test name in `kills`"));
+                        continue;
+                    }
+                    if !seen_kills.insert(kill.as_str()) {
+                        problems.push(format!("{label}: duplicate kill test `{kill}`"));
+                    }
+                    let local = if let Some(suite) = suite {
+                        let Some(name) = kill.strip_prefix(&format!("{suite}::")) else {
+                            problems.push(format!("{label}: kill {kill} outside {suite}"));
                             continue;
-                        }
-                        if !seen_kills.insert(kill.as_str()) {
-                            problems.push(format!("{label}: duplicate kill test `{kill}`"));
-                        }
-                        let local = if let Some(suite) = suite {
-                            let Some(name) = kill.strip_prefix(&format!("{suite}::")) else {
-                                problems.push(format!("{label}: kill {kill} outside {suite}"));
-                                continue;
-                            };
-                            name
-                        } else {
-                            kill.as_str()
                         };
-                        let segs: Vec<&str> = local.split("::").collect();
-                        let fn_name = segs.last().copied().unwrap_or(kill.as_str());
-                        let missing_mod = segs[..segs.len().saturating_sub(1)]
-                            .iter()
-                            .find(|m| !src.contains(&format!("mod {m}")));
-                        if let Some(m) = missing_mod {
-                            problems.push(format!(
-                                "{label}: kill test module `mod {m}` for `{kill}` not found in package `{}` `{relative}`",
-                                pkg.name
-                            ));
-                        }
-                        let needle = format!("fn {fn_name}(");
-                        if !src.contains(&needle) {
-                            problems.push(format!(
-                                "{label}: kill test `{needle}` not found in package `{}` `{relative}`",
-                                pkg.name
-                            ));
-                        }
+                        name
+                    } else {
+                        kill.as_str()
+                    };
+                    if let Err(problem) = test_src_cache.check(&pkg.dir, &test_file, local) {
+                        problems.push(format!(
+                            "{label}: {problem} in package `{}` `{relative}`",
+                            pkg.name
+                        ));
                     }
                 }
             }

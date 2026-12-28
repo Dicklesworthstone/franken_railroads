@@ -16,7 +16,7 @@ use xtask::mutants::{
 };
 
 static SEQ: AtomicU64 = AtomicU64::new(0);
-const REGISTERED_MUTANTS: usize = 323;
+const REGISTERED_MUTANTS: usize = 325;
 
 fn repo_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -406,6 +406,11 @@ fn mutants_registry_checks_module_qualified_kills() {
             "\"fx::no_such_fn_bd0012_3\"",
             "fn no_such_fn_bd0012_3(",
         ),
+        (
+            "kill-sibling",
+            "\"money::late_leg_refused\"",
+            "fn late_leg_refused(",
+        ),
     ] {
         let mutated = raw.replacen("\"fx::late_leg_refused\"", bad, 1);
         assert_ne!(raw, mutated, "{tag}: replacement must modify registry");
@@ -418,6 +423,32 @@ fn mutants_registry_checks_module_qualified_kills() {
             errs.iter()
                 .any(|e| e.contains(want) && e.contains("tests/money.rs")),
             "{tag}: expected an error naming `{want}`, got: {errs:#?}"
+        );
+    }
+}
+
+#[test]
+fn mutants_registry_checks_file_backed_module_scope() {
+    let repo = repo_root();
+    let raw = fs::read_to_string(repo.join(DEFAULT_REGISTRY)).unwrap();
+    let good = "limits::round_cap_default_64";
+    assert!(raw.contains(good));
+    validate_registry(&repo, Path::new(DEFAULT_REGISTRY)).expect("file-backed kernel kills");
+    for (tag, bad) in [
+        ("wrong-file", "derive::round_cap_default_64"),
+        ("wrong-scope", "round_cap_default_64"),
+        ("helper", "limits::round_stop"),
+        ("wrong-parent", "limits::registry_matches_handlers"),
+    ] {
+        let path = scratch_dir(tag).join("registry.toml");
+        fs::write(&path, raw.replacen(good, bad, 1)).unwrap();
+        let errors = validate_registry(&repo, &path).expect_err("only the precise test qualifies");
+        eprintln!("zero_delay_registry: rejected {bad} in place of {good}");
+        assert!(
+            errors
+                .iter()
+                .any(|e| e.contains(bad) && e.contains("tests/zero_delay_registry.rs")),
+            "{tag} {errors:?}"
         );
     }
 }
