@@ -1,6 +1,7 @@
 //! Prove the two-person menus against all reachable duty histories. The
 //! reference timetable records only the first-out path. A named alternative
 //! has its own rest, release and subsequent turn order.
+use crate::family_freeze::menus::{Call, Pair, crew_call};
 use frr_core::{
     Digest,
     key::EntityKey,
@@ -18,7 +19,6 @@ use frr_gen::generated::{GeneratedTables, ShortlineCards, mini::DAYS, shortline:
 const DAY: i64 = 86_400_000;
 const YARD: u32 = 1;
 const US: u32 = 1;
-type Pair = [EntityKey; 2];
 
 pub(super) struct Week {
     pub employees: Vec<Employee>,
@@ -282,15 +282,28 @@ impl Week {
                         return Err("mini qualifications or duty end before release".into());
                     }
                 }
-                accepted.push(pair);
-                leaves += self.branch(&next, day + 1, reference && pair == chosen)?;
+                accepted.push((pair, next));
             }
         }
-        if accepted.as_slice() != expected {
+        if !accepted.iter().map(|(pair, _)| *pair).eq(expected) {
             return Err(format!(
                 "complete eligible rosters changed on day {}",
                 day + 1
             ));
+        }
+        // The binding lists pairs by identity. The board can rotate the
+        // first-out pair, which must also lead the menu on non-default paths.
+        accepted.sort_by_key(|(pair, _)| *pair != chosen);
+        let ordered: Vec<_> = accepted.iter().map(|(pair, _)| *pair).collect();
+        let menu = crew_call(&ordered)?;
+        if menu.first() != Some(&Call::Assign(chosen)) || menu.len() != accepted.len() {
+            return Err("frozen menu missed an eligible turn".into());
+        }
+        for (action, (pair, next)) in menu.into_iter().zip(accepted) {
+            if action != Call::Assign(pair) {
+                return Err("mini crew action broke a roster".into());
+            }
+            leaves += self.branch(&next, day + 1, reference && pair == chosen)?;
         }
         Ok(leaves)
     }

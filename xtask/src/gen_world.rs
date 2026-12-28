@@ -3,6 +3,19 @@
 mod mini;
 mod shortline;
 
+/// Probe the already enrolled family on a public layout. This uses the
+/// generator's full witness and paired-law checks without opening a pool
+/// member or disclosing the address order to the registering tool.
+pub(crate) fn mini_reference(store: &mut Evaluator) -> Result<serde_json::Value, String> {
+    const PUBLIC_LAYOUT: u64 = 42;
+    let world = generate_world(store, frr_gen::generated::mini::ID, PUBLIC_LAYOUT)
+        .map_err(|e| e.to_string())?;
+    let mut report = json!({});
+    mini::check(store, &world, &mut report)?;
+    mini::compare(store, &world, PUBLIC_LAYOUT, &mut report)?;
+    Ok(report)
+}
+
 use frr_gen::{
     generated::{
         generate_world,

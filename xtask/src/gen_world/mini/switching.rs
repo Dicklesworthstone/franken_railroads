@@ -258,25 +258,43 @@ struct Placement<'a> {
 
 impl Placement<'_> {
     fn legal(&self, cut: &SwitchingCut<'_>, local: &LocalSetup, reverse: bool) -> bool {
-        let Ok(request) = cut.spot(
-            local,
-            self.spur,
-            self.track,
-            self.depart,
-            reverse,
-            self.epoch,
-        ) else {
-            return false;
-        };
+        self.finish(cut, local, reverse).is_some()
+    }
+
+    fn finish(&self, cut: &SwitchingCut<'_>, local: &LocalSetup, reverse: bool) -> Option<Tick> {
+        let request = cut
+            .spot(
+                local,
+                self.spur,
+                self.track,
+                self.depart,
+                reverse,
+                self.epoch,
+            )
+            .ok()?;
         let [call] = request.calls() else {
-            return false;
+            return None;
         };
-        call.car == self.car
-            && call.customer == self.spur.customer
-            && call.track == self.spur.track
-            && request
-                .check_at(cut.yard, cut.at, Some(&request.plan))
-                .is_ok_and(|ok| ok.return_at.get() <= self.depart.get() + 300_000)
+        if call.car != self.car
+            || call.customer != self.spur.customer
+            || call.track != self.spur.track
+        {
+            return None;
+        }
+        let admitted = request
+            .check_at(cut.yard, cut.at, Some(&request.plan))
+            .ok()?;
+        if admitted.return_at.get() > self.depart.get().checked_add(300_000)? {
+            return None;
+        }
+        crate::family_freeze::menus::witnessed_spot(
+            self.car,
+            call.track,
+            cut.yard,
+            &request.plan.witness,
+            request.rules(),
+        )
+        .filter(|t| *t >= self.depart && *t <= admitted.return_at)
     }
 }
 
@@ -348,10 +366,42 @@ fn mini_yard_rejects_an_unwitnessed_or_stale_placement() {
         let request = cut
             .spot(local, &spur, track, spur.arrival, reverse, op.epoch)
             .unwrap();
-        assert!(
-            request
-                .check_at(cut.yard, cut.at, Some(&request.plan))
-                .is_ok()
+        let admitted = request
+            .check_at(cut.yard, cut.at, Some(&request.plan))
+            .unwrap();
+        use crate::family_freeze::menus::{Order, ReportedEmpty, car_order, witnessed_spot};
+        let finish = witnessed_spot(
+            spur.car,
+            spur.track,
+            cut.yard,
+            &request.plan.witness,
+            request.rules(),
+        )
+        .unwrap();
+        assert!(finish > spur.arrival && finish < admitted.return_at);
+        let interval = frr_core::time::TickInterval::new(spur.arrival, admitted.return_at).unwrap();
+        let report = ReportedEmpty {
+            car: spur.car,
+            distance_mm: 0,
+            spot_finish: Some(finish),
+        };
+        assert_eq!(
+            car_order(spur.arrival, interval, &[report]).unwrap(),
+            [Order::Fill(spur.car)]
+        );
+        assert_eq!(
+            witnessed_spot(
+                spur.car,
+                track,
+                cut.yard,
+                &request.plan.witness,
+                request.rules()
+            ),
+            None
+        );
+        eprintln!(
+            "mini car spot {finish:?} precedes exclusive return cut {:?}",
+            admitted.return_at
         );
         assert!(request.check_at(cut.yard, cut.at, None).is_err());
         let stale = EventKey {

@@ -75,6 +75,10 @@ mut-fw-name-match-only = []
 # BDX-0019. Negatives in the same per-commit evaluator as the M0 extract.
 mut-ci-skip-as-green = []
 mut-ci-one-lane-ok = []
+# BD-0273. Independent controls for scope, immutability and acceptance.
+mut-freeze-horizon-6d = []
+mut-freeze-unversioned-edit = []
+mut-freeze-four-atom-scorer = []
 
 [dev-dependencies]
 frr-harness.workspace = true

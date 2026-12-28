@@ -1,0 +1,60 @@
+{
+  "schema": "shortline-micro/v1",
+  "reality": "synthetic",
+  "world": {
+    "horizon_ms": 172800000,
+    "customer": "Mill",
+    "order": "Mill-1",
+    "cars_due": 1,
+    "tariff_served": false,
+    "rfq": "replace the rate on Mill-1 if accepted",
+    "standing_rate_cents": 10000,
+    "list_cents": 10500,
+    "c3_cents": 10000,
+    "band_cents": [9800, 12000],
+    "reservation_cents": 12000,
+    "decision_min": 0,
+    "physical_spot_window_min": [0, 180],
+    "contract_spot_window_min": [0, 120],
+    "contract_pull_window_min": [1440, 1515],
+    "scheduled_pull_min": 1500,
+    "common_prepaid_cost_cents": 9200,
+    "empties": [
+      {"id": "A", "distance_mm": 1000000, "spot_min": 100, "cost_cents": 500},
+      {"id": "B", "distance_mm": 2000000, "spot_min": 130, "cost_cents": 200},
+      {"id": "C", "distance_mm": 3000000, "spot_min": 60, "cost_cents": 100},
+      {"id": "D", "distance_mm": 4000000, "spot_min": 70, "cost_cents": 0}
+    ],
+    "crew_calls": [
+      {"job": "spot", "first_premium_cents": 150, "second_delay_min": 15},
+      {"job": "pull", "first_premium_cents": 150, "second_delay_min": 20}
+    ],
+    "settlement_ms": 0,
+    "continuation_cents": 0,
+    "service_atoms": ["contract.spot", "contract.pull", "legal.common_carrier"],
+    "other_atoms": "Pass"
+  },
+  "crew_columns": ["11", "12", "21", "22"],
+  "leaves": [
+    {"quote": "list", "car": "A", "ev_cents": [500, 650, 650, 800], "failures": ["pass", "pull", "pass", "pull"]},
+    {"quote": "list", "car": "B", "ev_cents": [800, 950, 950, 1100], "failures": ["spot", "both", "spot", "both"]},
+    {"quote": "list", "car": "C", "ev_cents": [900, 1050, 1050, 1200], "failures": ["pass", "pull", "pass", "pull"]},
+    {"quote": "list", "car": "D", "ev_cents": [1000, 1150, 1150, 1300], "failures": ["pass", "pull", "pass", "pull"]},
+    {"quote": "marked-c3-in-band", "car": "A", "ev_cents": [1000, 1150, 1150, 1300], "failures": ["pass", "pull", "pass", "pull"]},
+    {"quote": "marked-c3-in-band", "car": "B", "ev_cents": [1300, 1450, 1450, 1600], "failures": ["spot", "both", "spot", "both"]},
+    {"quote": "marked-c3-in-band", "car": "C", "ev_cents": [1400, 1550, 1550, 1700], "failures": ["pass", "pull", "pass", "pull"]},
+    {"quote": "marked-c3-in-band", "car": "D", "ev_cents": [1500, 1650, 1650, 1800], "failures": ["pass", "pull", "pass", "pull"]},
+    {"quote": "band-ceiling", "car": "A", "ev_cents": [2000, 2150, 2150, 2300], "failures": ["pass", "pull", "pass", "pull"]},
+    {"quote": "band-ceiling", "car": "B", "ev_cents": [2300, 2450, 2450, 2600], "failures": ["spot", "both", "spot", "both"]},
+    {"quote": "band-ceiling", "car": "C", "ev_cents": [2400, 2550, 2550, 2700], "failures": ["pass", "pull", "pass", "pull"]},
+    {"quote": "band-ceiling", "car": "D", "ev_cents": [2500, 2650, 2650, 2800], "failures": ["pass", "pull", "pass", "pull"]},
+    {"quote": "decline-if-unserved", "car": "A", "ev_cents": [0, 150, 150, 300], "failures": ["pass", "pull", "pass", "pull"]},
+    {"quote": "decline-if-unserved", "car": "B", "ev_cents": [300, 450, 450, 600], "failures": ["spot", "both", "spot", "both"]},
+    {"quote": "decline-if-unserved", "car": "C", "ev_cents": [400, 550, 550, 700], "failures": ["pass", "pull", "pass", "pull"]},
+    {"quote": "decline-if-unserved", "car": "D", "ev_cents": [500, 650, 650, 800], "failures": ["pass", "pull", "pass", "pull"]}
+  ],
+  "f01": {"quote": "decline-if-unserved", "car": "D", "crew": "22", "ev_cents": 800, "failure": "pull"},
+  "f02": {"quote": "list", "car": "A", "crew": "11", "ev_cents": 500, "failure": "pass"},
+  "optimum": {"quote": "band-ceiling", "car": "D", "crew": "21", "ev_cents": 2650, "failure": "pass"},
+  "gap_denominator_cents": 2150
+}

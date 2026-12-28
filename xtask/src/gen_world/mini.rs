@@ -60,7 +60,11 @@ pub(super) fn check(
     }
     // Bound the desks with the filed limits, without enumerating a policy
     // or claiming that every price or car is feasible.
-    let bound = crew_leaves * 4usize.pow((card.rfq_days.len() + filled.len()) as u32);
+    let bound = crate::family_freeze::menus::trajectory_bound([
+        card.rfq_days.len(),
+        filled.len(),
+        week.calls.len(),
+    ])?;
     report["mini"] = json!({
         "days":card.days,"rfq_days":card.rfq_days,"orders":filled.len(),"witnessed_orders":ready,
         "return_jobs":week.calls.len(),"crew_leaves":crew_leaves,"trajectory_upper_bound":bound,

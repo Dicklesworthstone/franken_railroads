@@ -21,6 +21,7 @@ mod dispatch_crews;
 mod dispatch_freight;
 mod distribute_empties;
 mod equipment_route;
+pub mod family_freeze;
 pub mod frankensim_spike;
 mod fulfill_orders;
 pub mod gate_record;
@@ -235,6 +236,12 @@ pub const CHECKS: &[Check] = &[
         owner: "BD-0328",
         about: "build and seal a synthetic Shortline world from a registered parameter card",
         run: Some(gen_world::run),
+    },
+    Check {
+        name: "family-freeze",
+        owner: "BD-0273",
+        about: "register and check the Shortline mini action space and pre-intake discovery pool",
+        run: Some(family_freeze::run),
     },
     Check {
         name: "check-deps",
@@ -515,6 +522,7 @@ mod tests {
                     | "mutants"
                     | "gen-topology"
                     | "gen-world"
+                    | "family-freeze"
                     | "run-physical"
                     | "replay-corridor"
                     | "run-physical-batch"

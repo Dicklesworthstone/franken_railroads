@@ -125,6 +125,27 @@ kills = ["one_lane_only_fails"]
 bead = "BDX-0019"
 
 [[mutant]]
+id = "mut-freeze-horizon-6d"
+package = "xtask"
+test = "family_freeze"
+kills = ["freeze_record_fields"]
+bead = "BD-0273"
+
+[[mutant]]
+id = "mut-freeze-unversioned-edit"
+package = "xtask"
+test = "family_freeze"
+kills = ["change_needs_new_version"]
+bead = "BD-0273"
+
+[[mutant]]
+id = "mut-freeze-four-atom-scorer"
+package = "xtask"
+test = "family_freeze"
+kills = ["or1_c09_readings_stated"]
+bead = "BD-0273"
+
+[[mutant]]
 id = "mut-adm-prefix-capability"
 package = "xtask"
 test = "consumer_admissions"
