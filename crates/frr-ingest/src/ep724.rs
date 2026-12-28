@@ -18,13 +18,24 @@
 //!   in the first weekly report of each month";
 //! - item (a)(11), carloads by commodity: 12:01 a.m. Sunday to 11:59 p.m. Saturday.
 //!
+//! Not every filer keeps those weeks, and a row carries the week its reporter
+//! filed ([`basis`]). A consolidated column holds the carriers' own filings
+//! of its date: in the Week-0 workbook through 2026-11-18, item 1 intermodal
+//! speed equals the carrier workbook filed that day in 423 of 424 CP filings,
+//! 80 of 80 CPKC, 504 of 504 BNSF and 502 of 502 NS. Each carrier workbook
+//! prints its week ("Date Week Began", "Date Week Ended"). Against the week
+//! derived from the filing date, CP's filings (CPRS, through its last
+//! consolidated column of 2025-05-07) and the Chicago gateway's state a
+//! Sunday–Saturday week for every item. BNSF, CSX and CPKC state their carloads
+//! on the same Saturday–Friday week as their other items. CN, KCS, NS and UP
+//! state carloads Sunday–Saturday, as the rule says.
+//!
 //! Reports are due on Wednesday (§1250.1(b)), and a consolidated column is
-//! headed by that Wednesday. Its Saturday–Friday week is the last one ending
-//! before the filing: the carrier workbook CSX filed for 2026-11-18 prints
-//! "Date Week Began" 2026-11-07 and "Date Week Ended" 2026-11-13. The
-//! Sunday–Saturday week of item (a)(11) is taken the same way, as the last one
-//! ending before the filing: the AgTransport carloads mirror (SRC-US-049) dates
-//! every week by a Saturday "Week Ending Date" four days before its Wednesday
+//! headed by that Wednesday. Its week is the last one on the reporter's basis
+//! that ends before the filing: the carrier workbook CSX filed for 2026-11-18
+//! prints "Date Week Began" 2026-11-07 and "Date Week Ended" 2026-11-13, and
+//! the AgTransport carloads mirror (SRC-US-049) dates every Sunday–Saturday
+//! week by a Saturday "Week Ending Date" four days before its Wednesday
 //! "Submission Date". The month of
 //! item (a)(10) is the one before the month in which the filing's
 //! Saturday–Friday week ends. BNSF reports its turns in that filing only and
@@ -225,9 +236,8 @@ pub struct Receipt {
     pub filings: usize,
     pub first_filed: CivilDate,
     pub through: CivilDate,
-    /// Period basis of each item, for railroad reporters and for the Chicago gateway.
-    pub railroad_items: BTreeMap<u8, PeriodBasis>,
-    pub chicago_items: BTreeMap<u8, PeriodBasis>,
+    /// Period basis of each reporter's items, the Chicago gateway included.
+    pub bases: BTreeMap<String, BTreeMap<u8, PeriodBasis>>,
     /// The measure wording of each item as filed: the metric definitions read with the bytes.
     pub measures: BTreeMap<u8, BTreeSet<String>>,
     pub reporters: BTreeSet<String>,
@@ -368,17 +378,28 @@ pub fn period(basis: PeriodBasis, filed: CivilDate) -> Result<Period, ParseRefus
     Ok(Period { basis, days })
 }
 
-/// The period basis and report kind of an item, or `None` for an unregistered item.
+/// The period basis and report kind of a reporter's item, as its filings state
+/// it (module doc), or `None` for an unregistered item.
 pub fn basis(reporter: &str, item: u8) -> Option<(PeriodBasis, ReportKind)> {
+    let weekly = |sunday: bool| {
+        let basis = if sunday {
+            PeriodBasis::SundaySaturday
+        } else {
+            PeriodBasis::SaturdayFriday
+        };
+        Some((basis, ReportKind::Weekly))
+    };
     if reporter == CHICAGO {
-        return (1..=8)
-            .contains(&item)
-            .then_some((PeriodBasis::SaturdayFriday, ReportKind::Weekly));
+        return if (1..=8).contains(&item) {
+            weekly(true)
+        } else {
+            None
+        };
     }
     match item {
-        1..=9 => Some((PeriodBasis::SaturdayFriday, ReportKind::Weekly)),
+        1..=9 => weekly(reporter == "CP"),
         10 => Some((PeriodBasis::PreviousMonth, ReportKind::Monthly)),
-        11 => Some((PeriodBasis::SundaySaturday, ReportKind::Weekly)),
+        11 => weekly(!matches!(reporter, "BNSF" | "CSX" | "CPKC")),
         _ => None,
     }
 }
@@ -523,8 +544,7 @@ pub fn consolidated(bytes: &[u8]) -> Result<Interpreted, ParseRefusal> {
     let mut occurrences: BTreeMap<(String, u8, String, [String; 3]), u16> = BTreeMap::new();
     let mut counts = ValueCounts::default();
     let mut receipt_measures: BTreeMap<u8, BTreeSet<String>> = BTreeMap::new();
-    let mut railroad_items = BTreeMap::new();
-    let mut chicago_items = BTreeMap::new();
+    let mut bases: BTreeMap<String, BTreeMap<u8, PeriodBasis>> = BTreeMap::new();
     let mut reporters = BTreeSet::new();
     let mut terminals = BTreeSet::new();
     let mut repeated_labels = 0_u64;
@@ -549,11 +569,10 @@ pub fn consolidated(bytes: &[u8]) -> Result<Interpreted, ParseRefusal> {
             repeated_labels += 1;
         }
         let chicago = l.reporter == CHICAGO;
-        if chicago {
-            chicago_items.insert(l.item, basis);
-        } else {
-            railroad_items.insert(l.item, basis);
-        }
+        bases
+            .entry(l.reporter.clone())
+            .or_default()
+            .insert(l.item, basis);
         receipt_measures
             .entry(l.item)
             .or_default()
@@ -608,8 +627,7 @@ pub fn consolidated(bytes: &[u8]) -> Result<Interpreted, ParseRefusal> {
         filings: filings.len(),
         first_filed: filings[0].1,
         through,
-        railroad_items,
-        chicago_items,
+        bases,
         measures: receipt_measures,
         reporters,
         terminals,

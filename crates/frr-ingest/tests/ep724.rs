@@ -138,6 +138,22 @@ fn fixture() -> Vec<R> {
         r("UP", 9, COAL, "", "Loadings Plan", [N("1"), N("2"), N("3")]),
         r("UP", 9, COAL, "", "Loadings Plan", [N("4"), N("5"), N("6")]),
         r(
+            "UP",
+            11,
+            "Weekly Carloads By 22 Commodity Categories",
+            "Chemicals",
+            "Originated",
+            [N("200"), N("201"), N("202")],
+        ),
+        r(
+            "CP",
+            1,
+            SPEED,
+            "Intermodal",
+            "",
+            [N("25.1"), N("25.2"), N("25.3")],
+        ),
+        r(
             "Chicago",
             1,
             "Average Daily Car Counts By Terminal Yard For The Reporting Week",
@@ -355,7 +371,10 @@ fn xlsx_rejects_a_corrupt_member() {
     );
 }
 
-/// Test 1: a speed item is a Saturday-Friday week, a carloads item a Sunday-Saturday week.
+/// Test 1: each item keeps the week its reporter files. By the rule, speed is a
+/// Saturday-Friday week and carloads a Sunday-Saturday week; BNSF files its
+/// carloads on its Saturday-Friday week, and CP and the Chicago gateway file
+/// every item on a Sunday-Saturday week.
 #[test]
 fn ep724_week_basis() {
     let t = interpreted().table;
@@ -366,15 +385,19 @@ fn ep724_week_basis() {
         speed.key.period.days,
         days(day(2026, 10, 31), day(2026, 11, 7))
     );
-    let carloads = cell(&t.rows, "BNSF", 11, "Chemicals", w3);
+    assert_eq!(speed.key.kind, ReportKind::Weekly);
+    let carloads = cell(&t.rows, "UP", 11, "Chemicals", w3);
     assert_eq!(carloads.key.period.basis, PeriodBasis::SundaySaturday);
     assert_eq!(
         carloads.key.period.days,
         days(day(2026, 11, 1), day(2026, 11, 8))
     );
-    assert_eq!(speed.key.kind, ReportKind::Weekly);
+    let bnsf_carloads = cell(&t.rows, "BNSF", 11, "Chemicals", w3);
+    assert_eq!(bnsf_carloads.key.period, speed.key.period);
+    let cp = cell(&t.rows, "CP", 1, "Intermodal", w3);
+    assert_eq!(cp.key.period, carloads.key.period);
     let chicago = cell(&t.rows, ep724::CHICAGO, 1, "Barr", w3);
-    assert_eq!(chicago.key.period, speed.key.period);
+    assert_eq!(chicago.key.period, carloads.key.period);
 }
 
 /// Test 2: grain shuttle turns cover the previous calendar month.
@@ -445,7 +468,7 @@ fn blank_zero_missing() {
     assert_eq!(
         i.receipt.counts,
         ValueCounts {
-            value: 24,
+            value: 30,
             zero: 4,
             blank: 3,
             missing: 2
@@ -497,7 +520,7 @@ fn legacy_golden() {
         .unwrap()
         .check(&i.table)
         .unwrap();
-    assert_eq!(i.table.rows.len(), 33);
+    assert_eq!(i.table.rows.len(), 39);
     assert_eq!(i.receipt.filings, 3);
     assert_eq!(i.receipt.through, day(2026, 11, 11));
     assert_eq!(i.receipt.repeated_labels, 1);
