@@ -2492,3 +2492,19 @@ package = "frr-micro"
 test = "live"
 kills = ["q32_32_checked_mul_overflow_faults"]
 bead = "BD-0264.2"
+
+# DR case 6. The first fails on a 50 J residual and the second on a
+# 50 J loss in a reversible spring. The suite receipt checks the reasons.
+[[mutant]]
+id = "no-storage-term"
+package = "frr-micro"
+test = "fx_kern_13_m1"
+kills = ["stopped_compressed_gear_50j_closes"]
+bead = "BD-0336"
+
+[[mutant]]
+id = "storage-as-dissipation"
+package = "frr-micro"
+test = "fx_kern_13_m1"
+kills = ["stopped_compressed_gear_50j_closes"]
+bead = "BD-0336"

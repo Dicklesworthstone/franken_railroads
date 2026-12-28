@@ -33,6 +33,10 @@ mut-head-grade-point-mass = []
 mut-energy-no-storage = []
 mut-energy-storage-as-dissipation = []
 mut-q32-wrapping-mul = []
+# The M1 case uses the names frozen in DR case 6, independent of the
+# production energy reducer's M2 controls.
+no-storage-term = []
+storage-as-dissipation = []
 
 [lints]
 workspace = true
