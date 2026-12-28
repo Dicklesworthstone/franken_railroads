@@ -3013,6 +3013,7 @@ dependencies = [
  "frr-harness",
  "frr-kernel",
  "frr-ledger",
+ "frr-micro",
  "frr-net-schema",
  "frr-plan",
  "frr-plan-solve",
