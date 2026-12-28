@@ -1,0 +1,22 @@
+{
+  "fixture": "iowa.csv",
+  "sha256": "c6d00f01732dad51b1c68aae06df056248843cc7ce499b799f5ba435717c6882",
+  "capture": {
+    "target_id": "na001-lines-data",
+    "retrieved_at_ms": 1796017834944,
+    "layer_blob_sha256": "70f628f9270417bf34de91d1eb22e117e7c2ed52e78dd3cd802b8acbd8b4fb6e",
+    "pages": 152,
+    "data_last_edit_ms": 1792540079731
+  },
+  "filter": "STATEAB == 'IA'",
+  "columns": {
+    "arc": "FRAARCID",
+    "from": "FRFRANODE",
+    "to": "TOFRANODE",
+    "length_mm": "floor(MILES * 1609344 + 0.5), MILES read as its shortest decimal",
+    "country": "COUNTRY",
+    "net": "NET"
+  },
+  "rows": 4797,
+  "built_by": "census.py (scratch), reading the archive's raw pages"
+}

@@ -897,6 +897,7 @@ dependencies = [
 name = "frr-net"
 version = "0.1.0"
 dependencies = [
+ "frr-core",
  "frr-net-schema",
 ]
 

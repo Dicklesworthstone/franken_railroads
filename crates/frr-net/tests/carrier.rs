@@ -1,0 +1,248 @@
+//! BD-0036 tests 1, 2, 3, 6, 14 and 16 (part): carrier build A1 on a frozen Iowa
+//! NARN extract and small hand-built graphs.
+//!
+//! `fixtures/net/A-NET-1/iowa.csv` is every Week-0 NARN lines arc with
+//! `STATEAB` IA (4,797 arcs, capture na001-lines-data, layer edit
+//! 1792540079731): FRAARCID, end nodes, MILES in mm (half up), country and NET.
+
+use frr_core::{
+    key::{Sha256, SnapshotId},
+    lane::{LicenceLane, SrcId},
+    quantity::Mm,
+    time::UtcMillis,
+};
+use frr_net::carrier::{self, Carrier, SourceArc, SourceNode};
+use frr_net::schema::{AnchorKind, IdContract, LinkShape, ReleaseId};
+
+const IOWA: &str = include_str!("../../../fixtures/net/A-NET-1/iowa.csv");
+
+fn release(source: &str, n: u8, edit: i64) -> ReleaseId {
+    ReleaseId {
+        source: SrcId::new(source).unwrap(),
+        snapshot: SnapshotId(Sha256([n; 32])),
+        published: None,
+        data_edit: Some(UtcMillis::new(edit)),
+    }
+}
+
+fn lines() -> ReleaseId {
+    release("SRC-NA-001", 1, 1_792_540_079_731)
+}
+
+fn nodes() -> ReleaseId {
+    release("SRC-NA-002", 2, 1_792_540_624_611)
+}
+
+fn arc(key: u32, from: u32, to: u32) -> SourceArc {
+    SourceArc {
+        key,
+        from,
+        to,
+        length: Mm::new(1_000 + u64::from(key)),
+        country: "US".into(),
+        net: Some("M".into()),
+        vertices: vec![],
+    }
+}
+
+fn build(arcs: &[SourceArc], nodes_list: &[SourceNode]) -> Carrier {
+    carrier::build(LicenceLane::Open, &lines(), &nodes(), arcs, nodes_list).unwrap()
+}
+
+fn iowa() -> Vec<SourceArc> {
+    IOWA.lines()
+        .skip(1)
+        .map(|line| {
+            let f: Vec<&str> = line.split(',').collect();
+            SourceArc {
+                key: f[0].parse().unwrap(),
+                from: f[1].parse().unwrap(),
+                to: f[2].parse().unwrap(),
+                length: Mm::new(f[3].parse().unwrap()),
+                country: f[4].into(),
+                net: (!f[5].is_empty()).then(|| f[5].to_owned()),
+                vertices: vec![],
+            }
+        })
+        .collect()
+}
+
+/// Test 1. Degree-2 contraction alone gives A-NET-1's 4,030 links from 4,797
+/// arcs (ratio 0.840). Normalizing first (§12.6 A1 step 3, r2) promotes the
+/// ends of parallel arcs to anchors; in Iowa 12 such ends have degree 2, and
+/// each splits one chain: 4,042 links.
+#[test]
+fn a1_degree2_contraction_iowa_ratio() {
+    let arcs = iowa();
+    assert_eq!(arcs.len(), 4_797);
+    let carrier = build(&arcs, &[]);
+    let promoted = carrier
+        .anchors
+        .values()
+        .filter(|(_, k)| *k == AnchorKind::ParallelArcEnd)
+        .count();
+    assert_eq!(promoted, 12);
+    assert_eq!(carrier.links.len(), 4_030 + promoted);
+    assert_eq!(carrier.census.self_loop_total(), 2);
+    assert_eq!(carrier.census.parallel_total(), 483);
+    assert_eq!(carrier.census.closed_total(), 0);
+    // Every arc is in exactly one link.
+    let mut keys: Vec<u32> = carrier
+        .links
+        .iter()
+        .flat_map(|l| l.arcs.iter().map(|(k, _)| *k))
+        .collect();
+    keys.sort_unstable();
+    keys.dedup();
+    assert_eq!(keys.len(), 4_797);
+    eprintln!(
+        "a1_degree2_contraction_iowa_ratio: {} links, ratio {:.3}",
+        carrier.links.len(),
+        carrier.links.len() as f64 / 4_797.0
+    );
+}
+
+/// Test 2 (F-LIN-6 base): a closed three-edge degree-2 component, as is, with
+/// one edge reversed and with ingest permuted, gives one `Closed` link and one
+/// root.
+#[test]
+fn a1_closed_triangle_invariant() {
+    let base = vec![arc(1, 10, 11), arc(2, 11, 12), arc(3, 12, 10)];
+    let reversed = vec![arc(1, 10, 11), arc(2, 12, 11), arc(3, 12, 10)];
+    let permuted = vec![base[2].clone(), base[0].clone(), base[1].clone()];
+    let roots: Vec<_> = [&base, &reversed, &permuted]
+        .iter()
+        .map(|arcs| {
+            let carrier = build(arcs, &[]);
+            assert_eq!(carrier.links.len(), 1);
+            let link = &carrier.links[0];
+            assert!(matches!(link.shape, LinkShape::Closed { .. }));
+            assert_eq!(
+                link.arcs.iter().map(|(k, _)| *k).collect::<Vec<_>>(),
+                [1, 2, 3],
+                "the walk from node 10 that starts on the smaller key"
+            );
+            assert_eq!(carrier.anchors[&10].1, AnchorKind::ClosedRepresentative);
+            assert_eq!(carrier.census.closed_total(), 1);
+            carrier.root()
+        })
+        .collect();
+    assert_eq!(roots[0], roots[1]);
+    assert_eq!(roots[0], roots[2]);
+}
+
+/// Test 3 (F-LIN-7 (a), (b)): a self-loop is one `Closed` link oriented by its
+/// geometry; two parallel arcs between degree-2 nodes stay two links, ordered
+/// by source key.
+#[test]
+fn a1_self_loop_and_parallel() {
+    let mut lap = arc(5, 20, 20);
+    lap.vertices = vec![[3, 0], [1, 1], [0, 2], [3, 0]];
+    let mut back = lap.clone();
+    back.vertices.reverse();
+    let one = build(std::slice::from_ref(&lap), &[]);
+    let other = build(&[back], &[]);
+    assert_eq!(one.links.len(), 1);
+    assert!(matches!(one.links[0].shape, LinkShape::Closed { .. }));
+    assert_eq!(one.root(), other.root());
+    // [3,0],[0,2],[1,1],[3,0] is the smaller sequence: the reversed one.
+    assert_eq!(one.links[0].arcs, [(5, false)]);
+    assert_eq!(other.links[0].arcs, [(5, true)]);
+    assert_eq!(one.census.self_loop_total(), 1);
+
+    let pair = build(&[arc(8, 31, 30), arc(7, 30, 31)], &[]);
+    assert_eq!(pair.links.len(), 2);
+    assert_eq!(pair.links[0].arcs[0].0, 7);
+    assert_eq!(pair.links[1].arcs[0].0, 8);
+    assert_ne!(pair.links[0].id, pair.links[1].id);
+    assert_eq!(pair.anchors[&30].1, AnchorKind::ParallelArcEnd);
+    assert_eq!(pair.census.parallel_total(), 1);
+}
+
+/// Anchor kinds: end of track, junction and an international boundary.
+#[test]
+fn a1_anchor_kinds() {
+    // 1 - 2 - 3 - 4 with a spur 3 - 5; node 2 is on the US-CA boundary.
+    let arcs = [arc(1, 1, 2), arc(2, 2, 3), arc(3, 3, 4), arc(4, 3, 5)];
+    let border = SourceNode {
+        key: 2,
+        country: "US".into(),
+        international: true,
+    };
+    let carrier = build(&arcs, &[border]);
+    assert_eq!(carrier.anchors[&1].1, AnchorKind::EndOfTrack);
+    assert_eq!(carrier.anchors[&3].1, AnchorKind::Junction { degree: 3 });
+    assert!(matches!(carrier.anchors[&2].1, AnchorKind::Border(_)));
+    // The boundary cuts 1-3 into two links: four in all.
+    assert_eq!(carrier.links.len(), 4);
+    let unbounded = build(&arcs, &[]);
+    assert_eq!(unbounded.links.len(), 3);
+}
+
+/// Test 14: the same input in another order, with arcs reversed, gives the
+/// same carrier root.
+#[test]
+fn replay_determinism_d0() {
+    let arcs = iowa();
+    let first = build(&arcs, &[]);
+    let mut shuffled: Vec<SourceArc> = arcs.iter().rev().cloned().collect();
+    for a in shuffled.iter_mut().step_by(3) {
+        if a.from != a.to {
+            std::mem::swap(&mut a.from, &mut a.to);
+        }
+    }
+    let second = build(&shuffled, &[]);
+    assert_eq!(first.root(), second.root());
+    assert_eq!(first.links.len(), second.links.len());
+}
+
+/// Test 16 (minted IDs part): every minted link is internal only, and the
+/// registry holds each birth key.
+#[test]
+fn minted_ids_internal_only() {
+    let carrier = build(&iowa(), &[]);
+    for link in &carrier.links {
+        assert_eq!(link.contract, IdContract::InternalOnly);
+        assert_eq!(carrier.registry.birth_key(link.id), Some(&link.birth));
+    }
+}
+
+#[test]
+fn duplicate_and_empty_arcs_refused() {
+    let dup = carrier::build(
+        LicenceLane::Open,
+        &lines(),
+        &nodes(),
+        &[arc(1, 1, 2), arc(1, 2, 3)],
+        &[],
+    );
+    assert_eq!(dup, Err(carrier::BuildFault::DuplicateArc(1)));
+    let mut empty = arc(2, 1, 2);
+    empty.length = Mm::new(0);
+    let zero = carrier::build(LicenceLane::Open, &lines(), &nodes(), &[empty], &[]);
+    assert_eq!(zero, Err(carrier::BuildFault::ZeroLength(2)));
+}
+
+/// Test 6: a duplicate of equal length cannot make up for an omission; the
+/// covered length is a union, never a sum.
+#[test]
+fn a1_coverage_union_not_sum() {
+    let mut arcs = vec![arc(1, 1, 2), arc(2, 2, 3)];
+    for a in &mut arcs {
+        a.length = Mm::new(1_000);
+    }
+    let carrier = build(&arcs, &[]);
+    let full = carrier::coverage(&arcs, &carrier.footprints(&arcs));
+    assert_eq!((full.covered_mm, full.source_arc_mm), (2_000, 2_000));
+    assert!(full.gaps.is_empty());
+    // Arc 1 twice and arc 2 omitted: the footprint lengths still sum to 2,000.
+    let skewed = carrier::coverage(&arcs, &[(1, 0, 1_000), (1, 0, 1_000)]);
+    assert_eq!(skewed.source_arc_mm, 2_000);
+    assert_eq!(skewed.covered_mm, 1_000);
+    assert_eq!(skewed.duplicated_mm, 1_000);
+    assert_eq!(skewed.gaps, [(2, 0, 1_000)]);
+    // Adjacent intervals are not duplicates; a partial gap is reported.
+    let split = carrier::coverage(&arcs, &[(1, 0, 400), (1, 400, 1_000), (2, 0, 900)]);
+    assert_eq!((split.covered_mm, split.duplicated_mm), (1_900, 0));
+    assert_eq!(split.gaps, [(2, 900, 1_000)]);
+}
