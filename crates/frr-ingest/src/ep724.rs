@@ -235,6 +235,8 @@ impl ValueCounts {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Receipt {
     pub schema: (u16, u16),
+    /// The workbook's blob address.
+    pub workbook: BlobRef,
     pub sheets: Vec<String>,
     pub columns: Vec<String>,
     pub filings: usize,
@@ -626,6 +628,7 @@ pub fn consolidated(bytes: &[u8]) -> Result<Interpreted, ParseRefusal> {
     columns.push("filing date serial (one column per weekly filing)".to_owned());
     let receipt = Receipt {
         schema: (1, 0),
+        workbook: BlobRef::for_bytes(bytes),
         sheets,
         columns,
         filings: filings.len(),
@@ -690,7 +693,7 @@ impl Parser for Ep724LegacyParser {
             return consolidated(&bytes).map(|i| i.table);
         }
         if manifest.schema == carrier::carrier_schema() {
-            return carrier::carrier(&bytes, *blob).map(|i| i.table);
+            return carrier::carrier(&bytes).map(|i| i.table);
         }
         Err(refusal(
             None,

@@ -284,11 +284,30 @@ pub enum WeekSource {
     SheetOne,
 }
 
+/// One item block's registered columns, by column number (A = 1): its header
+/// rows and its value columns with their series labels.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Columns {
+    pub headers: Vec<Vec<(u32, String)>>,
+    pub values: Vec<(u32, String)>,
+}
+
+/// Item 2's system-average row label; it names no terminal.
+const SYSTEM_ROW: &str = "System";
+
+fn owned(row: &[(u32, &str)]) -> Vec<(u32, String)> {
+    row.iter().map(|&(c, l)| (c, l.to_owned())).collect()
+}
+
 /// The interpretation receipt of one carrier workbook (BD-0032.3.1 scope 3).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct CarrierReceipt {
     pub schema: (u16, u16),
+    /// The workbook's blob address, which every key's revision names.
+    pub workbook: BlobRef,
     pub sheets: Vec<String>,
+    /// The registered column map of each item present.
+    pub columns: BTreeMap<u8, Vec<Columns>>,
     /// The helper sheet after the five, if any; it is not interpreted.
     pub helper_sheet: Option<String>,
     /// 4 or 5, as sheet 1's title names it.
@@ -313,6 +332,8 @@ pub struct CarrierReceipt {
     pub chemicals_segment: bool,
     /// The carloads table's railroad column, as filed.
     pub carload_railroads: BTreeSet<String>,
+    /// Terminals named under item (a)(2), without the system-average row.
+    pub terminals: BTreeSet<String>,
     pub gaps: Vec<KnownGap>,
 }
 
@@ -479,8 +500,11 @@ struct Block<'a> {
     rows: Vec<&'a xlsx::Row>,
 }
 
-/// Interpret one carrier workbook whose blob address is `workbook`.
-pub fn carrier(bytes: &[u8], workbook: BlobRef) -> Result<CarrierInterpreted, ParseRefusal> {
+/// Interpret one carrier workbook. Every key's revision names the workbook's
+/// own blob address, hashed here from `bytes`, so no caller can attribute a
+/// workbook's cells to another workbook.
+pub fn carrier(bytes: &[u8]) -> Result<CarrierInterpreted, ParseRefusal> {
+    let workbook = BlobRef::for_bytes(bytes);
     let book = Workbook::open(bytes).map_err(xlsx_refusal)?;
     let names: Vec<String> = book.sheet_names().into_iter().map(str::to_owned).collect();
     let (five, helper) = names.split_at(names.len().min(SHEETS.len()));
@@ -802,9 +826,25 @@ pub fn carrier(bytes: &[u8], workbook: BlobRef) -> Result<CarrierInterpreted, Pa
     if table_rows.is_empty() {
         return Err(refusal(None, "layout: no filing rows"));
     }
+    let mut columns: BTreeMap<u8, Vec<Columns>> = BTreeMap::new();
+    for spec in ITEMS.iter().filter(|spec| items.contains_key(&spec.item)) {
+        columns.entry(spec.item).or_default().push(Columns {
+            headers: spec.headers.iter().copied().map(owned).collect(),
+            values: owned(spec.values),
+        });
+    }
+    let terminals = table_rows
+        .iter()
+        .filter(|r| r.key.item == 2)
+        .filter_map(|r| r.key.series.iter().find(|s| !s.is_empty()))
+        .filter(|name| name.as_str() != SYSTEM_ROW)
+        .cloned()
+        .collect();
     let receipt = CarrierReceipt {
         schema: (2, 0),
+        workbook,
         sheets: names,
+        columns,
         helper_sheet,
         sub_no,
         named,
@@ -819,6 +859,7 @@ pub fn carrier(bytes: &[u8], workbook: BlobRef) -> Result<CarrierInterpreted, Pa
         notes,
         chemicals_segment,
         carload_railroads,
+        terminals,
         gaps,
     };
     Ok(CarrierInterpreted {

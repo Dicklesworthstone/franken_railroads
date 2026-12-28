@@ -15,7 +15,7 @@ use std::{
 use frr_core::time::CivilDate;
 use frr_ingest::{
     BlobRef, CanonicalTable, ParseRefusal,
-    carrier::{self, CarrierInterpreted, SHEETS, WeekSource},
+    carrier::{self, CarrierInterpreted, Columns, SHEETS, WeekSource},
     ep724::{
         self, CellKey, Days, Ep724Row, Period, PeriodBasis, ReportKind, Revision, ValueCounts,
         ValueState,
@@ -565,6 +565,8 @@ fn legacy_golden() {
         .check(&i.table)
         .unwrap();
     assert_eq!(i.table.rows.len(), 39);
+    let bytes = workbook(&sheet_xml("Measure", &fixture()), false);
+    assert_eq!(i.receipt.workbook, BlobRef::for_bytes(&bytes));
     assert_eq!(i.receipt.filings, 3);
     assert_eq!(i.receipt.through, day(2026, 11, 11));
     assert_eq!(i.receipt.repeated_labels, 1);
@@ -579,7 +581,7 @@ fn legacy_golden() {
 }
 
 fn carrier_book_of(bytes: &[u8]) -> Result<CarrierInterpreted, ParseRefusal> {
-    carrier::carrier(bytes, BlobRef::for_bytes(bytes))
+    carrier::carrier(bytes)
 }
 
 /// Test 5: CP's last Sunday-week workbook and CPKC's first Saturday-week
@@ -709,6 +711,35 @@ fn carrier_golden() {
     // NS states a Sunday week on its carloads sheet only, and files no item 10.
     let ns = carrier_book_of(NS_2026_11_18.0).unwrap().receipt;
     assert_eq!(ns.reporter, "NS");
+    // The receipt names its workbook, item 2's registered columns and the
+    // terminals filed there (the independent golden's ten, without "System").
+    assert_eq!(ns.workbook, BlobRef::for_bytes(NS_2026_11_18.0));
+    assert_eq!(
+        ns.columns[&2],
+        [Columns {
+            headers: vec![vec![
+                (1, "Terminal".to_owned()),
+                (2, "Terminal Dwell Time".to_owned()),
+            ]],
+            values: vec![(2, String::new())],
+        }]
+    );
+    assert!(!ns.columns.contains_key(&10));
+    assert_eq!(
+        ns.terminals.iter().map(String::as_str).collect::<Vec<_>>(),
+        [
+            "ATLANTA",
+            "BELLEVUE",
+            "BIRMINGHAM",
+            "CHATTANOOGA",
+            "CONWAY",
+            "DECATUR",
+            "ELKHART",
+            "HARRISBURG",
+            "MACON",
+            "ROANOKE"
+        ]
+    );
     assert_eq!((ns.sub_no, ns.chemicals_segment), (5, true));
     assert_eq!(ns.items[&1], PeriodBasis::SaturdayFriday);
     assert_eq!(ns.items[&11], PeriodBasis::SundaySaturday);
