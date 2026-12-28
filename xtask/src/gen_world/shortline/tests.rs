@@ -4,7 +4,7 @@ use frr_crew::hos::{
     ClauseId, DutyHistory, ScenarioVariantRef,
     synthetic::{ActivityKind, Clause, DutyFault, HistoryBasis},
 };
-use frr_econ::pricing::{GapReason, price_episode};
+use frr_econ::pricing::{GapReason, RateCard, price_episode};
 use frr_gen::generated::generate_world;
 
 fn generated(inspect: impl FnOnce(&GeneratedTables, &ShortlineSetup, Digest)) {
@@ -631,8 +631,9 @@ fn cited_rates_use_econ_and_require_delivery_of_notice() {
             assert_eq!(price_episode(&contract, None).total_cents, Some(110_000));
             let placed = 5_000;
             let hour = 3_600_000;
-            let price =
-                |card, hours: i64| price_episode(card, Some((placed, placed + hours * hour)));
+            let price = |card: &RateCard, hours: i64| {
+                price_episode(card, Some((placed, placed + hours * hour)))
+            };
             let absent = price(&tariff, 72);
             assert_eq!(absent.total_cents, None);
             assert_eq!(absent.gaps[0].reason, GapReason::MissingPriorNotice);
