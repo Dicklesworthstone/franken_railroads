@@ -25,49 +25,93 @@ def metadata(edge):
 
 
 def read_export(path):
+    with path.open(encoding="utf-8") as stream:
+        return parse_export(stream, path.name)
+
+
+def parse_export(lines, name="issues.jsonl"):
     rows = []
-    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+    for number, line in enumerate(lines, 1):
         if line.strip():
             try:
-                rows.append(json.loads(line))
+                row = json.loads(line)
             except json.JSONDecodeError as exc:
-                raise ValueError(f"{path.name} line {number}: {exc}") from exc
-    return rows
+                raise ValueError(f"{name} line {number}: {exc}") from exc
+            if not isinstance(row, dict) or not isinstance(row.get("id"), str) or not row["id"]:
+                raise ValueError(f"{name} line {number}: missing issue ID")
+            for edge in row.get("dependencies") or []:
+                if edge.get("issue_id", row["id"]) != row["id"]:
+                    raise ValueError(f"{name} line {number}: {row['id']} has an edge from {edge['issue_id']}")
+            rows.append(row)
+    return sorted(rows, key=lambda r: r["id"])
 
 
 def read_db(path):
-    # Keep the issues, labels and dependencies on the same WAL snapshot.
-    with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
-        db.row_factory = sqlite3.Row
-        db.execute("PRAGMA query_only = ON")
-        db.execute("BEGIN")
-        fields = ("id, title, priority, description, acceptance_criteria, status, closed_at, "
-                  "close_reason, external_ref, issue_type")
-        out = {r["id"]: dict(r, labels=[], dependencies=[]) for r in db.execute("SELECT " + fields + " FROM issues")}
-        for row in db.execute("SELECT issue_id, label FROM labels"):
-            out[row["issue_id"]]["labels"].append(row["label"])
-        for row in db.execute("SELECT issue_id, depends_on_id, type, metadata FROM dependencies"):
-            out[row["issue_id"]]["dependencies"].append(dict(row))
-        return list(out.values())
+    try:
+        with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
+            return read_snapshot(db)
+    except sqlite3.Error as exc:
+        raise ValueError(f"{path.name}: {exc}") from exc
+
+
+def read_snapshot(db):
+    """Keep all three SELECTs on one read-only snapshot until the caller closes it."""
+    db.row_factory = sqlite3.Row
+    db.execute("PRAGMA query_only = ON")
+    db.execute("BEGIN")
+    fields = ("id, title, priority, description, acceptance_criteria, status, closed_at, "
+              "close_reason, external_ref, issue_type")
+    out = {r["id"]: dict(r, labels=[], dependencies=[])
+           for r in db.execute("SELECT " + fields + " FROM issues ORDER BY id")}
+    for row in db.execute("SELECT issue_id, label FROM labels"):
+        out[row["issue_id"]]["labels"].append(row["label"])
+    for row in db.execute("SELECT issue_id, depends_on_id, type, metadata FROM dependencies"):
+        out[row["issue_id"]]["dependencies"].append(dict(row))
+    return list(out.values())
+
+
+def checked_fields(row):
+    keys = ("id", "external_ref", "title", "priority", "description", "acceptance_criteria",
+            "issue_type", "status", "closed_at", "close_reason")
+    item = {k: row.get(k) for k in keys}
+    # The JSONL writer elides empty optional strings and uses Z for UTC.
+    for field in ("acceptance_criteria", "close_reason"):
+        item[field] = item[field] or None
+    if item["closed_at"]:
+        item["closed_at"] = item["closed_at"].replace("+00:00", "Z")
+    item["labels"] = sorted(row.get("labels") or [])
+    item["edges"] = sorted((e["type"], e["depends_on_id"], e.get("metadata") or "{}")
+                           for e in row.get("dependencies") or [])
+    return item
+
+
+def source_difference(export, database):
+    """Name the first differing ID and column, never print its contents."""
+    left = {r["id"]: r for r in export}
+    right = {r["id"]: r for r in database}
+    counts = dict(export_only=len(left.keys() - right.keys()), database_only=len(right.keys() - left.keys()),
+                  changed=0, first_id=None, field=None)
+    for key in sorted(left.keys() | right.keys()):
+        if key in left and key in right:
+            a, b = checked_fields(left[key]), checked_fields(right[key])
+            if a == b:
+                continue
+            counts["changed"] += 1
+            field = next(k for k in a if a[k] != b[k])
+        else:
+            field = "export_only" if key in left else "database_only"
+        if counts["first_id"] is None:
+            counts.update(first_id=key, field=field)
+    return counts
 
 
 def identity(rows, source):
     """Hash just the columns the checkers read, independent of storage order."""
     digest = hashlib.sha256()
-    keys = ("id", "external_ref", "title", "priority", "description", "acceptance_criteria",
-            "issue_type", "status", "closed_at", "close_reason")
     blocks = 0
     for row in sorted(rows, key=lambda r: r["id"]):
-        item = {k: row.get(k) for k in keys}
-        # The JSONL writer elides empty optional strings and uses Z for UTC.
-        for field in ("acceptance_criteria", "close_reason"):
-            item[field] = item[field] or None
-        if item["closed_at"]:
-            item["closed_at"] = item["closed_at"].replace("+00:00", "Z")
-        item["labels"] = sorted(row.get("labels") or [])
-        edges = row.get("dependencies") or []
-        blocks += sum(e["type"] == "blocks" for e in edges)
-        item["edges"] = sorted((e["type"], e["depends_on_id"], e.get("metadata") or "{}") for e in edges)
+        item = checked_fields(row)
+        blocks += sum(edge[0] == "blocks" for edge in item["edges"])
         digest.update((json.dumps(item, sort_keys=True, separators=(",", ":")) + "\n").encode())
     return dict(source=source, issues=len(rows), closed=sum(r.get("status") == "closed" for r in rows),
                 blocks=blocks, sha256=digest.hexdigest(),
@@ -121,14 +165,20 @@ def validate_seed(root, recs, epoch):
     errs = indicator_errors(root, recs) if epoch == "live" else []
     sanctioned_extra = 0
     if len(by_id) != len(recs) or len(by_ext) != len(recs):
-        errs.append("duplicate or missing tracker identity")
+        ids = Counter(r["id"] for r in recs)
+        refs = Counter(r.get("external_ref") for r in recs)
+        bad = sorted({r["id"] for r in recs if ids[r["id"]] > 1 or not r.get("external_ref")
+                      or refs[r["external_ref"]] > 1})
+        errs.append(f"duplicate or missing tracker identity: {bad}")
 
     wp_ok = sum(1 for w in seed["wps"] if f"frr:{w}" in by_ext)
     bd_ok = sum(1 for b in seed["beads"] if f"frr:{b}" in by_ext)
     if wp_ok != len(seed["wps"]):
-        errs.append(f"WP epics {wp_ok}/{len(seed['wps'])}")
+        missing = sorted(w for w in seed["wps"] if f"frr:{w}" not in by_ext)
+        errs.append(f"WP epics {wp_ok}/{len(seed['wps'])}: missing {missing}")
     if bd_ok != len(seed["beads"]):
-        errs.append(f"beads {bd_ok}/{len(seed['beads'])}")
+        missing = sorted(b for b in seed["beads"] if f"frr:{b}" not in by_ext)
+        errs.append(f"beads {bd_ok}/{len(seed['beads'])}: missing {missing}")
 
     ext_of = {r["id"]: r.get("external_ref") for r in recs}
     edges_seen, purposes, parent_bad = 0, 0, 0
@@ -210,13 +260,14 @@ def main(tracker=None):
         export = read_export(root / ".beads/issues.jsonl")
         database = read_db(root / ".beads/beads.db") if args.from_db else None
         current, other, diverged = compare_sources(export, database)
+        difference = source_difference(export, database) if diverged else None
         rows = database if database is not None else export
         if tracker is None:
             errs, warns, stats = validate_seed(root, rows, args.epoch)
         else:
             errs, warns, stats = tracker(root, rows, args.epoch, args.baseline)
         report = dict(epoch=args.epoch, selected=current, export=other, stats=stats,
-                      diverged=diverged,
+                      diverged=diverged, difference=difference,
                       errors=errs, warnings=warns, ok=not errs)
     except (OSError, sqlite3.Error, ValueError, TypeError, KeyError) as exc:
         print(f"tracker input error: {exc}", file=sys.stderr)
@@ -227,6 +278,8 @@ def main(tracker=None):
         print(f"epoch={args.epoch} selected={current} checks={stats}")
         if other:
             print(f"comparison={other} diverged={report['diverged']}")
+            if difference:
+                print(f"difference={difference}")
         for error in errs[:60]:
             print("ERROR", error)
         for warn in warns[:args.max_warn]:

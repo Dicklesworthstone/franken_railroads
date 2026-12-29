@@ -48,10 +48,10 @@ class TrackerModes(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.graph = read_export(EXPORT)
-        cls.by_ext = {r["external_ref"][4:]: r for r in cls.graph}
         errors, _, _ = validate(ROOT, cls.graph, "live")
         if errors:
             raise AssertionError(f"live control failed: {errors[:4]}")
+        cls.by_ext = {r["external_ref"][4:]: r for r in cls.graph}
 
     def changed(self, *keys):
         edits = {key: deepcopy(self.by_ext[key]) for key in keys}

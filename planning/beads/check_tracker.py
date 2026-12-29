@@ -11,6 +11,7 @@ Checks:
 Usage: python3 -I check_tracker.py <project_root> [--baseline <snapshot.jsonl>] [--from-db] [--epoch planning|live] [--json]
   --from-db reads the live .beads/beads.db read-only (no `br sync` needed); the default reads .beads/issues.jsonl
 """
+from functools import lru_cache
 from graphlib import CycleError, TopologicalSorter
 import re
 import sys
@@ -54,10 +55,41 @@ def validate(root, recs, epoch, baseline=None):
             meta = metadata(d)
             if not meta.get("plan"):
                 errs.append(f"{ext}: blocking edge to {d['depends_on_id']} has no origin metadata")
-    # ---- graph checks under br semantics: a child waits on its ancestors' blockers, and depending on an issue
-    #      means depending on its whole subtree (epic containment)
+    graph_errors, graph_warnings = check_graph(recs, epoch)
+    errs.extend(graph_errors)
+    warns.extend(graph_warnings)
+    if baseline is not None:
+        originals = read_export(baseline)
+        before = {row["id"] for row in originals}
+        now = {r["id"] for r in recs}
+        gone = sorted(before - now)
+        if gone:
+            errs.append(f"issues missing relative to baseline: {gone[:20]}")
+        # epistemic labels must not silently disappear: warn when a bead's count of a label drops below the baseline
+        # (a ruling can legitimately turn HYPOTHESIS into DESIGN, so this is a warning to review, not an error)
+        _lab_re = re.compile(r"\b(HYPOTHESIS|DESIGN|FACT)\b")
+        def _counts(t):
+            out = {}
+            for m in _lab_re.findall(t or ""):
+                out[m] = out.get(m, 0) + 1
+            return out
+        base_desc = {row["id"]: row.get("description") for row in originals}
+        for r in recs:
+            if r["id"] not in base_desc:
+                continue
+            b, c = _counts(base_desc[r["id"]]), _counts(r.get("description"))
+            drops = {k: (b[k], c.get(k, 0)) for k in b if c.get(k, 0) < b[k]}
+            if drops and sum(c.values()) < sum(b.values()):
+                warns.append(f"{(r.get('external_ref') or '')[4:]}: epistemic labels dropped {drops} (review: ruling or loss?)")
+    stats["checked"] = sum(1 for r in recs if re.match(r"frr:BDX?-", r.get("external_ref") or ""))
+    return errs, warns, stats
+
+
+def check_graph(recs, epoch):
+    """A child inherits its ancestors' blockers. Each blocker includes its subtree."""
+    errs, warns = [], []
     BYID = {r["id"]: r for r in recs}
-    EXT = {r["id"]: (r.get("external_ref") or "")[4:] for r in recs}
+    EXT = {r["id"]: (r.get("external_ref") or "")[4:] or r["id"] for r in recs}
     G, PAR = {}, {}
     for r in recs:
         for d in r.get("dependencies") or []:
@@ -87,6 +119,7 @@ def validate(root, recs, epoch, baseline=None):
         KIDS.setdefault(_p, set()).add(_c)
 
 
+    @lru_cache(maxsize=None)
     def _desc(n):
         out, st = set(), [n]
         while st:
@@ -105,13 +138,25 @@ def validate(root, recs, epoch, baseline=None):
         return out
 
 
+    @lru_cache(maxsize=None)
     def _succ(n):
         out = set()
         for a in [n, *_anc(n)]:
             for t in G.get(a, ()):
                 out.add(t)
                 out |= _desc(t)
-        return out
+        return frozenset(out)
+
+    def _via(n, target):
+        """Recover parent/blocker/subtree hops collapsed by _succ."""
+        owners = [n, *_anc(n)]
+        subtree = [target, *_anc(target)]
+        for ix, owner in enumerate(owners):
+            for jx, blocker in enumerate(subtree):
+                if blocker in G.get(owner, ()):
+                    return subtree[1:jx + 1] + owners[ix:0:-1]
+        # BD-0082 also includes its initial descendants, without a blocker.
+        return subtree[1:subtree.index(n)] if n in subtree else []
 
 
     def _lab(i, pre):
@@ -125,7 +170,7 @@ def validate(root, recs, epoch, baseline=None):
     for label, graph in [("parent", {i: {p} for i, p in PAR.items()}),
                          ("blocking", {i: _succ(i) for i in BYID})]:
         try:
-            tuple(TopologicalSorter(graph).static_order())
+            tuple(TopologicalSorter({k: sorted(graph[k]) for k in sorted(graph)}).static_order())
         except CycleError as exc:
             errs.append(f"{label} cycle: {' -> '.join(exc.args[1])}")
 
@@ -155,20 +200,21 @@ def validate(root, recs, epoch, baseline=None):
         if hit is not None:
             path, y = [EXT[hit]], hit
             while y in prev:
+                path.extend(EXT[i] for i in _via(prev[y], y))
                 y = prev[y]
                 path.append(EXT[y])
             errs.append(f"§44.4 rule 34: {root}'s closure reaches {EXT[hit]} via {' <- '.join(path)}")
     # milestone order: no issue waits (directly, or on a subtree member) on a later milestone; MP is unordered
     ORDER = {"W0": -1, "M0": 0, "M1": 1, "M2": 2, "M3": 3, "M4": 4, "M5": 5, "M6": 6}
-    for a, targets in G.items():
+    for a in sorted(BYID):
         ma = _lab(a, "ms:")
         if ma not in ORDER:
             continue
-        for t in targets:
-            for x in {t} | _desc(t):
-                mx = _lab(x, "ms:")
-                if mx in ORDER and ORDER[mx] > ORDER[ma]:
-                    errs.append(f"milestone order: {EXT[a]} ({ma}) waits on {EXT[x]} ({mx}) via the edge to {EXT[t]}")
+        for x in sorted(_succ(a)):
+            mx = _lab(x, "ms:")
+            if mx in ORDER and ORDER[mx] > ORDER[ma]:
+                path = " <- ".join(EXT[i] for i in [x, *_via(a, x), a])
+                errs.append(f"milestone order: {EXT[a]} ({ma}) waits on {EXT[x]} ({mx}) via {path}")
     # OR3-04: BDX-0010 commits the rows of conversion-proposed refusal codes, so every emitter its code rows name must
     # reach it (a warning: an agent may add the emitter to the row before it adds the edge)
     if "BDX-0010" in BY_EXT:
@@ -193,31 +239,7 @@ def validate(root, recs, epoch, baseline=None):
                         _st.append(_y)
             if not _hit:
                 warns.append(f"{_k}: named as an emitter in a BDX-0010 code row but does not wait on BDX-0010 (OR3-04)")
-    if baseline is not None:
-        originals = read_export(baseline)
-        before = {row["id"] for row in originals}
-        now = {r["id"] for r in recs}
-        gone = sorted(before - now)
-        if gone:
-            errs.append(f"issues missing relative to baseline: {gone[:20]}")
-        # epistemic labels must not silently disappear: warn when a bead's count of a label drops below the baseline
-        # (a ruling can legitimately turn HYPOTHESIS into DESIGN, so this is a warning to review, not an error)
-        _lab_re = re.compile(r"\b(HYPOTHESIS|DESIGN|FACT)\b")
-        def _counts(t):
-            out = {}
-            for m in _lab_re.findall(t or ""):
-                out[m] = out.get(m, 0) + 1
-            return out
-        base_desc = {row["id"]: row.get("description") for row in originals}
-        for r in recs:
-            if r["id"] not in base_desc:
-                continue
-            b, c = _counts(base_desc[r["id"]]), _counts(r.get("description"))
-            drops = {k: (b[k], c.get(k, 0)) for k in b if c.get(k, 0) < b[k]}
-            if drops and sum(c.values()) < sum(b.values()):
-                warns.append(f"{(r.get('external_ref') or '')[4:]}: epistemic labels dropped {drops} (review: ruling or loss?)")
-    stats["checked"] = sum(1 for r in recs if re.match(r"frr:BDX?-", r.get("external_ref") or ""))
-    return errs, warns, stats
+    return errs, warns
 
 
 if __name__ == "__main__":
