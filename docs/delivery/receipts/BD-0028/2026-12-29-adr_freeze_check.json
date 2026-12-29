@@ -1,0 +1,206 @@
+{
+  "bead": "BD-0028",
+  "kind": "unit_tests",
+  "date": "2026-12-29",
+  "commit": "988bc23aa71fb6ca6c8b84ae204880481241b323",
+  "lane": "x86_64-linux",
+  "runner": null,
+  "run_dir_digest": null,
+  "summary": {
+    "ci": {
+      "job_id": 162010924826,
+      "run_id": 52378006128,
+      "commit": "988bc23aa71fb6ca6c8b84ae204880481241b323",
+      "lane": "x86_64-linux",
+      "profile": "test",
+      "toolchain": "rustc 1.100.0 (0ef1bc386 2026-11-09)",
+      "command": "rch exec -- cargo test --workspace --locked --no-fail-fast",
+      "workspace_exit": 101,
+      "workspace_failures": [
+        "schema_types_not_redefined",
+        "change_needs_new_version"
+      ]
+    },
+    "selected": 6,
+    "passed": 6,
+    "failed": 0,
+    "ignored": 0,
+    "filtered_out": 0,
+    "adr": "docs/adr/ADR-TBA-provenance-licence-freeze.md",
+    "mutation_runs": [
+      {
+        "commit": "6be888fef68e0aee7c3ac00afc4249e2a9549d15",
+        "target": "x86_64-unknown-linux-gnu",
+        "worker": "hz4",
+        "build_id": "30170088586847898",
+        "command_sha256": "451ff18f0d10ac0784f3d655b9e154200f31d04864b0b2718a8359ef91370955",
+        "receipt_root": "0a895dd1cfe1a0619197b91d85d10d1b8030f2345d116838b4d891480c6a5850",
+        "transferred_files": 2833,
+        "returned_files": 113,
+        "exit": 0,
+        "toolchain": "rustc 1.100.0 (0ef1bc386 2026-11-09)",
+        "started": "2026-12-27T04:30:24Z",
+        "finished": "2026-12-27T04:30:36Z",
+        "passed": 6,
+        "failed": 0,
+        "skipped": 0,
+        "baselines": [
+          {
+            "package": "xtask",
+            "test": "adr_freeze",
+            "ok": true,
+            "exit_code": 0,
+            "duration_ms": 35424,
+            "reason": null
+          }
+        ],
+        "mutants": [
+          {
+            "id": "mut-adr-digest-from-table",
+            "package": "xtask",
+            "test": "adr_freeze",
+            "bead": "BD-0028",
+            "kills": [
+              "type_digest_matches",
+              "additive_rule_lint",
+              "parser_source_contract"
+            ],
+            "failed": [
+              "additive_rule_lint",
+              "parser_source_contract",
+              "type_digest_matches"
+            ],
+            "activation": 3,
+            "exit_code": 101,
+            "verdict": "Killed",
+            "reason": null,
+            "duration_ms": 67141
+          },
+          {
+            "id": "mut-additive-allow-rename",
+            "package": "xtask",
+            "test": "adr_freeze",
+            "bead": "BD-0028",
+            "kills": [
+              "additive_rule_lint"
+            ],
+            "failed": [
+              "additive_rule_lint"
+            ],
+            "activation": 2,
+            "exit_code": 101,
+            "verdict": "Killed",
+            "reason": null,
+            "duration_ms": 49042
+          }
+        ]
+      },
+      {
+        "commit": "6be888fef68e0aee7c3ac00afc4249e2a9549d15",
+        "target": "aarch64-apple-darwin",
+        "worker": "mac-mini-max",
+        "build_id": "30170088586848655",
+        "command_sha256": "97c767cfa355a4dd45e9c14a638e63f24ab66ef93f2eace8bce62cb054b28fab",
+        "receipt_root": "fd2cc3c926eabd246c9f7b9240c843dec083ab61b28a3db297db52925281e206",
+        "transferred_files": 2833,
+        "returned_files": 113,
+        "exit": 0,
+        "toolchain": "rustc 1.100.0 (0ef1bc386 2026-11-09)",
+        "started": "2026-12-27T07:39:31Z",
+        "finished": "2026-12-27T07:39:45Z",
+        "passed": 6,
+        "failed": 0,
+        "skipped": 0,
+        "baselines": [
+          {
+            "package": "xtask",
+            "test": "adr_freeze",
+            "ok": true,
+            "exit_code": 0,
+            "duration_ms": 9695,
+            "reason": null
+          }
+        ],
+        "mutants": [
+          {
+            "id": "mut-adr-digest-from-table",
+            "package": "xtask",
+            "test": "adr_freeze",
+            "bead": "BD-0028",
+            "kills": [
+              "type_digest_matches",
+              "additive_rule_lint",
+              "parser_source_contract"
+            ],
+            "failed": [
+              "additive_rule_lint",
+              "parser_source_contract",
+              "type_digest_matches"
+            ],
+            "activation": 3,
+            "exit_code": 101,
+            "verdict": "Killed",
+            "reason": null,
+            "duration_ms": 44108
+          },
+          {
+            "id": "mut-additive-allow-rename",
+            "package": "xtask",
+            "test": "adr_freeze",
+            "bead": "BD-0028",
+            "kills": [
+              "additive_rule_lint"
+            ],
+            "failed": [
+              "additive_rule_lint"
+            ],
+            "activation": 2,
+            "exit_code": 101,
+            "verdict": "Killed",
+            "reason": null,
+            "duration_ms": 39034
+          }
+        ]
+      }
+    ]
+  },
+  "tests": [
+    {
+      "name": "xtask/tests/adr_freeze.rs::adr_lists_all_frozen_types",
+      "case": 1,
+      "verdict": "pass"
+    },
+    {
+      "name": "xtask/tests/adr_freeze.rs::type_digest_matches",
+      "case": 2,
+      "verdict": "pass"
+    },
+    {
+      "name": "xtask/tests/adr_freeze.rs::additive_rule_lint",
+      "case": 3,
+      "verdict": "pass"
+    },
+    {
+      "name": "xtask/tests/adr_freeze.rs::placement_rule",
+      "case": 4,
+      "verdict": "pass"
+    },
+    {
+      "name": "xtask/tests/adr_freeze.rs::adr_sections_present",
+      "case": 5,
+      "verdict": "pass"
+    },
+    {
+      "name": "xtask/tests/adr_freeze.rs::parser_source_contract",
+      "case": "parser v2 extension",
+      "verdict": "pass"
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "docs/evidence/BD-0028/2026-12-29/adr_freeze.txt",
+      "sha256": "sha256:bc52e200820fe99745fe4b00faffe6ba3621c66eaeb6851055002337d7980bbd"
+    }
+  ],
+  "note": "The CI verdict covers adr_freeze only. The two earlier rch batches tested the same six cases and activated both registered defects. Their commit, baseline and failing cases are recorded separately. BD-0031 owns the freeze gate."
+}

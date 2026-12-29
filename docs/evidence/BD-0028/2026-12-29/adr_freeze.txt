@@ -1,0 +1,139 @@
+GitHub Actions · 988bc23aa71fb6ca6c8b84ae204880481241b323 · run 52378006128 · job 162010924826
+rch exec -- cargo test --workspace --locked --no-fail-fast
+Workspace exit 101 · adr_freeze excerpts only
+
+Running tests/adr_freeze.rs [xtask]
+
+running 6 tests
+test adr_lists_all_frozen_types ... ok
+test parser_source_contract ... ok
+test placement_rule ... ok
+test adr_sections_present ... ok
+test additive_rule_lint ... ok
+test type_digest_matches ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.55s
+
+rch · 6be888fef68e0aee7c3ac00afc4249e2a9549d15 · x86_64-unknown-linux-gnu · 30170088586847898
+adr_freeze · stdout
+running 6 tests
+test additive_rule_lint ... ok
+test adr_lists_all_frozen_types ... ok
+test adr_sections_present ... ok
+test parser_source_contract ... ok
+test placement_rule ... ok
+test type_digest_matches ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 10.18s
+
+adr_freeze · stderr selection
+matched 208 live declarations, including generated IDs and feature-gated fetch
+
+mut-adr-digest-from-table • stdout
+running 6 tests
+test additive_rule_lint ... FAILED
+test adr_lists_all_frozen_types ... ok
+test adr_sections_present ... ok
+test parser_source_contract ... FAILED
+test placement_rule ... ok
+test type_digest_matches ... FAILED
+
+failures:
+
+failures:
+    additive_rule_lint
+    parser_source_contract
+    type_digest_matches
+
+test result: FAILED. 3 passed; 3 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.53s
+
+mut-adr-digest-from-table • stderr activations and locations
+MUTANT_ACTIVATED: mut-adr-digest-from-table
+thread 'additive_rule_lint' (2640744) panicked at xtask/tests/adr_freeze.rs:28:35:
+MUTANT_ACTIVATED: mut-adr-digest-from-table
+thread 'parser_source_contract' (2643660) panicked at xtask/tests/adr_freeze.rs:28:35:
+MUTANT_ACTIVATED: mut-adr-digest-from-table
+thread 'type_digest_matches' (2644410) panicked at xtask/tests/adr_freeze.rs:28:35:
+
+mut-additive-allow-rename • stdout
+running 6 tests
+test additive_rule_lint ... FAILED
+test adr_lists_all_frozen_types ... ok
+test adr_sections_present ... ok
+test parser_source_contract ... ok
+test placement_rule ... ok
+test type_digest_matches ... ok
+
+failures:
+
+failures:
+    additive_rule_lint
+
+test result: FAILED. 5 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.61s
+
+mut-additive-allow-rename • stderr activations and locations
+MUTANT_ACTIVATED: mut-additive-allow-rename
+MUTANT_ACTIVATED: mut-additive-allow-rename
+thread 'additive_rule_lint' (2685057) panicked at xtask/tests/adr_freeze.rs:28:35:
+
+rch · 6be888fef68e0aee7c3ac00afc4249e2a9549d15 · aarch64-apple-darwin · 30170088586848655
+adr_freeze · stdout
+running 6 tests
+test additive_rule_lint ... ok
+test adr_lists_all_frozen_types ... ok
+test adr_sections_present ... ok
+test parser_source_contract ... ok
+test placement_rule ... ok
+test type_digest_matches ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.65s
+
+adr_freeze · stderr selection
+matched 208 live declarations, including generated IDs and feature-gated fetch
+
+mut-adr-digest-from-table • stdout
+running 6 tests
+test additive_rule_lint ... FAILED
+test adr_lists_all_frozen_types ... ok
+test adr_sections_present ... ok
+test parser_source_contract ... FAILED
+test placement_rule ... ok
+test type_digest_matches ... FAILED
+
+failures:
+
+failures:
+    additive_rule_lint
+    parser_source_contract
+    type_digest_matches
+
+test result: FAILED. 3 passed; 3 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.53s
+
+mut-adr-digest-from-table • stderr activations and locations
+MUTANT_ACTIVATED: mut-adr-digest-from-table
+thread 'additive_rule_lint' (165910901) panicked at xtask/tests/adr_freeze.rs:28:35:
+MUTANT_ACTIVATED: mut-adr-digest-from-table
+thread 'parser_source_contract' (165912190) panicked at xtask/tests/adr_freeze.rs:28:35:
+MUTANT_ACTIVATED: mut-adr-digest-from-table
+thread 'type_digest_matches' (165913021) panicked at xtask/tests/adr_freeze.rs:28:35:
+
+mut-additive-allow-rename • stdout
+running 6 tests
+test additive_rule_lint ... FAILED
+test adr_lists_all_frozen_types ... ok
+test adr_sections_present ... ok
+test parser_source_contract ... ok
+test placement_rule ... ok
+test type_digest_matches ... ok
+
+failures:
+
+failures:
+    additive_rule_lint
+
+test result: FAILED. 5 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.91s
+
+mut-additive-allow-rename • stderr activations and locations
+MUTANT_ACTIVATED: mut-additive-allow-rename
+MUTANT_ACTIVATED: mut-additive-allow-rename
+thread 'additive_rule_lint' (165934614) panicked at xtask/tests/adr_freeze.rs:28:35:
