@@ -1,0 +1,254 @@
+{
+  "bead": "BD-0092.2",
+  "kind": "unit_tests",
+  "date": "2026-12-29",
+  "commit": "fad4d0099ffcfb1bd830e8e3220a38fae669a245",
+  "lane": "x86_64-linux",
+  "runner": null,
+  "run_dir_digest": null,
+  "summary": {
+    "ci": {
+      "job_id": 162246409018,
+      "run_id": 52447853867,
+      "commit": "fad4d0099ffcfb1bd830e8e3220a38fae669a245",
+      "lane": "x86_64-linux",
+      "profile": "test",
+      "toolchain": "rustc 1.100.0 (0ef1bc386 2026-11-09)",
+      "command": "rch exec -- cargo test --workspace --locked --no-fail-fast",
+      "workspace_exit": 101,
+      "workspace_failures": [
+        "closure_clean_all_features"
+      ]
+    },
+    "selected": 19,
+    "passed": 19,
+    "failed": 0,
+    "skipped": 0,
+    "library_total": 82,
+    "mutation_runs": [
+      {
+        "run_id": 52097952369,
+        "job_id": 161091915778,
+        "artifact_id": 17975056350,
+        "archive_sha256": "sha256:7883129d0c4f85315c32b2eb0b392338f23298ccc4ce52c8448a32088f644f1e",
+        "host": {
+          "os": "linux",
+          "arch": "x86_64"
+        },
+        "commit": "339bc6b1343fe52741c4b0ce435539c0785c2d11",
+        "baselines": [
+          {
+            "package": "frr-crew",
+            "test": "lib:project::tests",
+            "ok": true,
+            "exit_code": 0,
+            "duration_ms": 10248,
+            "reason": null
+          }
+        ],
+        "mutants": [
+          {
+            "id": "mut-crew-securement-as-limbo",
+            "package": "frr-crew",
+            "test": "lib:project::tests",
+            "bead": "BD-0092.2",
+            "kills": [
+              "project::tests::securement_is_duty"
+            ],
+            "failed": [
+              "project::tests::securement_is_duty"
+            ],
+            "activation": 1,
+            "exit_code": 101,
+            "verdict": "Killed",
+            "reason": null,
+            "duration_ms": 5619
+          },
+          {
+            "id": "mut-crew-per-employee-counter",
+            "package": "frr-crew",
+            "test": "lib:project::tests",
+            "bead": "BD-0092.2",
+            "kills": [
+              "project::tests::per_carrier_276"
+            ],
+            "failed": [
+              "project::tests::per_carrier_276"
+            ],
+            "activation": 265,
+            "exit_code": 101,
+            "verdict": "Killed",
+            "reason": null,
+            "duration_ms": 5526
+          }
+        ]
+      },
+      {
+        "run_id": 52097952369,
+        "job_id": 161091915698,
+        "artifact_id": 17976607950,
+        "archive_sha256": "sha256:0901776ff47a2630e79c860a7312a6ade956ff595ffe71baea12ef3464aa2bb6",
+        "host": {
+          "os": "macos",
+          "arch": "aarch64"
+        },
+        "commit": "339bc6b1343fe52741c4b0ce435539c0785c2d11",
+        "baselines": [
+          {
+            "package": "frr-crew",
+            "test": "lib:project::tests",
+            "ok": true,
+            "exit_code": 0,
+            "duration_ms": 13541,
+            "reason": null
+          }
+        ],
+        "mutants": [
+          {
+            "id": "mut-crew-securement-as-limbo",
+            "package": "frr-crew",
+            "test": "lib:project::tests",
+            "bead": "BD-0092.2",
+            "kills": [
+              "project::tests::securement_is_duty"
+            ],
+            "failed": [
+              "project::tests::securement_is_duty"
+            ],
+            "activation": 1,
+            "exit_code": 101,
+            "verdict": "Killed",
+            "reason": null,
+            "duration_ms": 5460
+          },
+          {
+            "id": "mut-crew-per-employee-counter",
+            "package": "frr-crew",
+            "test": "lib:project::tests",
+            "bead": "BD-0092.2",
+            "kills": [
+              "project::tests::per_carrier_276"
+            ],
+            "failed": [
+              "project::tests::per_carrier_276"
+            ],
+            "activation": 265,
+            "exit_code": 101,
+            "verdict": "Killed",
+            "reason": null,
+            "duration_ms": 5517
+          }
+        ]
+      }
+    ],
+    "suite_total": 27
+  },
+  "tests": [
+    {
+      "case": 1,
+      "name": "frr-crew/src/lib.rs::project::tests::fra_example_14_5_2_5_2_5",
+      "verdict": "pass"
+    },
+    {
+      "case": 2,
+      "name": "frr-crew/src/lib.rs::project::tests::literal_variant_sensitivity",
+      "verdict": "pass"
+    },
+    {
+      "case": 3,
+      "name": "frr-crew/src/lib.rs::project::tests::gb_crew_3_known_answer",
+      "verdict": "pass"
+    },
+    {
+      "case": 4,
+      "name": "frr-crew/src/lib.rs::project::tests::securement_is_duty",
+      "verdict": "pass"
+    },
+    {
+      "case": 5,
+      "name": "frr-crew/src/lib.rs::project::tests::deadhead_purpose_decides",
+      "verdict": "pass"
+    },
+    {
+      "case": 6,
+      "name": "frr-crew/src/lib.rs::project::tests::month_split",
+      "verdict": "pass"
+    },
+    {
+      "case": 7,
+      "name": "frr-crew/src/lib.rs::project::tests::per_carrier_276",
+      "verdict": "pass"
+    },
+    {
+      "case": 8,
+      "name": "frr-crew/src/lib.rs::project::tests::us_a4_day_boundary",
+      "verdict": "pass"
+    },
+    {
+      "case": 9,
+      "name": "frr-crew/src/lib.rs::project::tests::interim_release_4h",
+      "verdict": "pass"
+    },
+    {
+      "case": 10,
+      "name": "frr-crew/src/lib.rs::project::tests::interim_rest_excused_causes",
+      "verdict": "pass"
+    },
+    {
+      "case": 11,
+      "name": "frr-crew/src/lib.rs::project::tests::us_a3_fresh_start",
+      "verdict": "pass"
+    },
+    {
+      "case": 12,
+      "name": "frr-crew/src/lib.rs::project::tests::us_c2_excused_c4_due",
+      "verdict": "pass"
+    },
+    {
+      "case": 13,
+      "name": "frr-crew/src/lib.rs::project::tests::us_c1_historical_cap",
+      "verdict": "pass"
+    },
+    {
+      "case": 14,
+      "name": "frr-crew/src/lib.rs::project::tests::us_d_window",
+      "verdict": "pass"
+    },
+    {
+      "case": 15,
+      "name": "frr-crew/src/lib.rs::project::tests::exception_needs_exogenous_source",
+      "verdict": "pass"
+    },
+    {
+      "case": 16,
+      "name": "frr-crew/src/lib.rs::project::tests::crossing_crew_split",
+      "verdict": "pass"
+    },
+    {
+      "case": 17,
+      "name": "frr-crew/src/lib.rs::project::tests::contiguity_property",
+      "verdict": "pass"
+    },
+    {
+      "case": 18,
+      "name": "frr-crew/src/lib.rs::project::tests::history_seeding",
+      "verdict": "pass"
+    },
+    {
+      "case": 19,
+      "name": "frr-crew/src/lib.rs::project::tests::project_importers_scan",
+      "verdict": "pass"
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "docs/evidence/BD-0092.2/2026-12-29/projection-mutations-52097952369.txt",
+      "sha256": "sha256:38efe07cb2a11e46121314b30e31d9acf077ed14aff27bdb848cf89471951a57"
+    },
+    {
+      "path": "docs/evidence/BD-0092.1/2026-12-29/crew-library-52447853867.txt",
+      "sha256": "sha256:7441a539a2d7e2b1c89755a44ecb1097b19f2d01a7fe2991ed72f058732cca9d"
+    }
+  ],
+  "note": "The numbered cases are a subset of the full Linux library run. The workspace failed the separate xtask kernel_closure target. The archived controls and mutant outcomes come from a separate nightly at the same frr-crew sources. The host reports identify every activated mutant and its actual failing tests. These synthetic fixtures establish simulator behaviour only."
+}
