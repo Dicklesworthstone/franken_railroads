@@ -3,7 +3,8 @@
 //! This slice caches whole projections in memory. The key is a digest of
 //! every input the projector reads:
 //! - the request and the ledger version;
-//! - the carrier root, each source arc and its geodesic length;
+//! - for the meso and the macro carrier, its root and each source arc;
+//! - each source arc's geodesic length;
 //! - both releases and the admitted inputs;
 //! - the evidence cut, the carrier taint and the staleness report.
 //!
@@ -20,7 +21,10 @@ use std::collections::BTreeMap;
 use frr_core::{ContentHash, lane::PrivateScope, time::CivilDate};
 use frr_net_schema::{Graph, Ledger, ProjectionReceipt, ProjectionRequest, ReleaseId};
 
-use crate::project::{CarrierProjector, ProjectFault};
+use crate::{
+    carrier::{Carrier, SourceArc},
+    project::{CarrierProjector, ProjectFault},
+};
 
 const KEY_TAG: &[u8] = b"frr.net.projection_cache_key.v1\0";
 
@@ -124,28 +128,33 @@ fn put_release(out: &mut Vec<u8>, release: &ReleaseId) {
     }
 }
 
+fn put_carrier(out: &mut Vec<u8>, carrier: &Carrier, arcs: &[SourceArc]) {
+    out.extend_from_slice(carrier.root().as_bytes());
+    out.extend_from_slice(&(arcs.len() as u64).to_be_bytes());
+    for arc in arcs {
+        for n in [arc.key, arc.from, arc.to] {
+            out.extend_from_slice(&n.to_be_bytes());
+        }
+        out.extend_from_slice(&arc.length.get().to_be_bytes());
+        put(out, arc.country.as_bytes());
+        match &arc.net {
+            Some(net) => {
+                out.push(1);
+                put(out, net.as_bytes());
+            }
+            None => out.push(0),
+        }
+    }
+}
+
 fn input_key(p: &CarrierProjector<'_>, ledger: &Ledger, req: &ProjectionRequest) -> ContentHash {
     let mut out = KEY_TAG.to_vec();
     put(&mut out, &req.canonical_bytes());
     let version = ledger.version();
     out.extend_from_slice(&version.seq.to_be_bytes());
     out.extend_from_slice(version.root.as_bytes());
-    out.extend_from_slice(p.carrier.root().as_bytes());
-    out.extend_from_slice(&(p.arcs.len() as u64).to_be_bytes());
-    for arc in p.arcs {
-        for n in [arc.key, arc.from, arc.to] {
-            out.extend_from_slice(&n.to_be_bytes());
-        }
-        out.extend_from_slice(&arc.length.get().to_be_bytes());
-        put(&mut out, arc.country.as_bytes());
-        match &arc.net {
-            Some(net) => {
-                out.push(1);
-                put(&mut out, net.as_bytes());
-            }
-            None => out.push(0),
-        }
-    }
+    put_carrier(&mut out, p.carrier, p.arcs);
+    put_carrier(&mut out, p.macro_carrier, p.macro_arcs);
     out.extend_from_slice(&(p.geodesic.len() as u64).to_be_bytes());
     for (key, mm) in p.geodesic {
         out.extend_from_slice(&key.to_be_bytes());

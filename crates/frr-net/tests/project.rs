@@ -745,14 +745,30 @@ fn warm_equals_cold() {
         },
         ..base.projector()
     };
+    // Changed macro carrier: the same meso inputs, with arc 3 a yard track in
+    // the macro build only.
+    let mut yard = arc(3, 11, 13, "US");
+    yard.net = Some("Y".into());
+    let minor = World::with_arcs(vec![
+        arc(1, 10, 11, "US"),
+        arc(2, 11, 12, "US"),
+        yard,
+        arc(4, 12, 20, "CA"),
+    ]);
+    let macro_changed = CarrierProjector {
+        macro_carrier: &minor.macro_carrier,
+        macro_arcs: &minor.macro_arcs,
+        ..base.projector()
+    };
     let split_projector = split.projector();
     let junction_projector = junction.projector();
-    let cases: [(&str, &CarrierProjector<'_>, &Ledger); 5] = [
+    let cases: [(&str, &CarrierProjector<'_>, &Ledger); 6] = [
         ("split", &split_projector, &base_ledger),
         ("changed junction", &junction_projector, &base_ledger),
         ("changed rights claim", &base_projector, &changed_ledger),
         ("changed cut", &cut, &base_ledger),
         ("changed staleness", &stale, &base_ledger),
+        ("changed macro carrier", &macro_changed, &base_ledger),
     ];
     for (name, projector, ledger) in cases {
         let served = cache.project(projector, ledger, &req, &grant).unwrap();
