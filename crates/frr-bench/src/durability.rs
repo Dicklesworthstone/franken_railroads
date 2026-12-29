@@ -207,10 +207,9 @@ pub(crate) fn verify(value: &Value) -> Result<(), String> {
     if r.schema != SCHEMA || r.workload != workload() || r.classes.len() != SIZES.len() {
         return Err("wrong durability workload, version, input or size classes".into());
     }
-    let samples: Vec<_> = r.load_samples_milli.iter().copied().map(Some).collect();
-    if samples.len() != SIZES.len() + 1
-        || r.host.load_milli != r.load_samples_milli.iter().max().copied()
-        || r.host_contended != host::host_contended(r.pinning, r.host.scheduled_cores, &samples)
+    if r.load_samples_milli.len() != SIZES.len() + 1
+        || (r.host.load_milli, r.host_contended)
+            != host::native_load(r.pinning, r.host.scheduled_cores, &r.load_samples_milli)
         || !consistent_allocation(
             &r.declared_allocation,
             r.applied_affinity.as_deref(),
@@ -356,11 +355,7 @@ pub fn measure(allocation: &host::Allocation, out: &std::path::Path) -> Result<V
             native,
         });
     }
-    let contended = host::host_contended(
-        hc.pinning,
-        hc.scheduled_cores,
-        &loads.iter().copied().map(Some).collect::<Vec<_>>(),
-    );
+    let (load_milli, host_contended) = host::native_load(hc.pinning, hc.scheduled_cores, &loads);
     let value = serde_json::to_value(Receipt {
         schema: SCHEMA.into(),
         workload: workload(),
@@ -368,13 +363,13 @@ pub fn measure(allocation: &host::Allocation, out: &std::path::Path) -> Result<V
         host: HostAllocation {
             host: hc.host,
             scheduled_cores: hc.scheduled_cores,
-            load_milli: loads.iter().copied().max(),
+            load_milli,
         },
         declared_allocation: hc.declared,
         applied_affinity: hc.applied_affinity,
         pinning: hc.pinning,
         load_samples_milli: loads,
-        host_contended: contended,
+        host_contended,
     })
     .map_err(|e| e.to_string())?;
     verify(&value)?;

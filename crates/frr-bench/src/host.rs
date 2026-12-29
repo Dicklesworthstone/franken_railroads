@@ -178,3 +178,37 @@ pub fn host_contended(pinning: Pinning, scheduled_cores: u32, samples: &[Option<
         || samples.is_empty()
         || samples.iter().any(|s| s.is_none_or(|l| l > share))
 }
+
+/// Native runs require every sample. Their peak exceeds the allocation
+/// exactly when some sample does. An empty run still has no valid peak.
+pub(crate) fn native_load(pin: Pinning, cores: u32, loads: &[u32]) -> (Option<u32>, bool) {
+    let peak = loads.iter().copied().max();
+    (peak, host_contended(pin, cores, &[peak]))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn native_peak_agrees_with_all_required_samples() {
+        let inputs: &[&[u32]] = &[&[], &[0], &[2_000], &[100, 2_001, 100], &[u32::MAX]];
+        for &loads in inputs {
+            let samples: Vec<_> = loads.iter().copied().map(Some).collect();
+            for cores in [0, 2, u32::MAX] {
+                for pin in [Pinning::None, Pinning::Advisory, Pinning::Enforced] {
+                    let (peak, contended) = native_load(pin, cores, loads);
+                    assert_eq!(peak, loads.iter().max().copied());
+                    assert_eq!(
+                        contended,
+                        host_contended(pin, cores, &samples),
+                        "{pin:?} {cores} {loads:?}"
+                    );
+                }
+            }
+        }
+        eprintln!(
+            "native host load agrees at the threshold, on an interior spike, empty and saturated samples"
+        );
+    }
+}

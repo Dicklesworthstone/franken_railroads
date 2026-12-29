@@ -161,13 +161,12 @@ pub(crate) fn verify(value: &Value) -> Result<(), String> {
     {
         return Err("native backlog trace or measurements disagree".into());
     }
-    let samples: Vec<_> = r.load_samples_milli.iter().copied().map(Some).collect();
     if r.host.host.trim().is_empty()
         || r.host.host == "unknown-host"
         || r.host.scheduled_cores == 0
-        || samples.len() != WAVES + 1
-        || r.host.load_milli != r.load_samples_milli.iter().max().copied()
-        || r.host_contended != host::host_contended(r.pinning, r.host.scheduled_cores, &samples)
+        || r.load_samples_milli.len() != WAVES + 1
+        || (r.host.load_milli, r.host_contended)
+            != host::native_load(r.pinning, r.host.scheduled_cores, &r.load_samples_milli)
         || !durability::consistent_allocation(
             &r.declared_allocation,
             r.applied_affinity.as_deref(),
@@ -317,6 +316,7 @@ pub fn measure(allocation: &host::Allocation, out: &std::path::Path) -> Result<V
     if !reopen.profile().verify_receipt(&native) {
         return Err("backlog reopen profile changed".into());
     }
+    let (load_milli, host_contended) = host::native_load(hc.pinning, hc.scheduled_cores, &loads);
     let receipt = serde_json::to_value(Receipt {
         schema: SCHEMA.into(),
         driver: frr_runtime::DRIVER_VERSION.into(),
@@ -331,16 +331,12 @@ pub fn measure(allocation: &host::Allocation, out: &std::path::Path) -> Result<V
         host: HostAllocation {
             host: hc.host,
             scheduled_cores: hc.scheduled_cores,
-            load_milli: loads.iter().copied().max(),
+            load_milli,
         },
         declared_allocation: hc.declared,
         applied_affinity: hc.applied_affinity,
         pinning: hc.pinning,
-        host_contended: host::host_contended(
-            hc.pinning,
-            hc.scheduled_cores,
-            &loads.iter().copied().map(Some).collect::<Vec<_>>(),
-        ),
+        host_contended,
         load_samples_milli: loads,
         native,
     })
