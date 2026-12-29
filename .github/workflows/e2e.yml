@@ -145,6 +145,10 @@ jobs:
           # Several scripts drive integration-test binaries (core_fixtures,
           # amount_result, timescale, ...) and find them under the target dir.
           rch exec -- cargo test --workspace --locked --no-run
+          # BD-0025.2 AC1: the Fetcher contract builds only under frr-src's
+          # `fetch` feature, which nothing else enables yet. Metadata only, so
+          # no executable is replaced. Drop once a BD-0030 fetcher enables it.
+          rch exec -- cargo check --locked -p frr-src --features fetch --all-targets
           rch exec -- cargo test --locked -p frr-runtime --features native-store --lib --no-run \
             --message-format=json-render-diagnostics > "$RUNNER_TEMP/rt2-build.jsonl"
           rt2="$(jq -Rrs '
