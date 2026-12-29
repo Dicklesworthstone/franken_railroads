@@ -175,6 +175,8 @@ jobs:
           }
           pin_driver frr-gen FRR_TAMPERED_CARDS_BIN test physical_cards test --no-run --features mut-card-digest-skip
           pin_driver frr-gen FRR_SHORTLINE_CARDS_BIN test physical_cards test --no-run
+          pin_driver frr-gen FRR_GEN_DRAWS_BIN test draws test --no-run
+          pin_driver xtask FRR_GEN_DISCLOSURES_BIN test gen_disclosures test --no-run
           pin_driver frr-gen FRR_ISOLATION_LEAK_BIN example e2e_isolation build --features mut-answer-key-leak
           pin_driver frr-gen FRR_ISOLATION_BIN example e2e_isolation build
           pin_driver xtask FRR_YARD_TEST_BIN test yard_battery test --no-run
@@ -186,6 +188,7 @@ jobs:
           python3 -IB e2e/lib/test_gate_epi_7.py
           python3 -IB planning/beads/test_tracker_modes.py ShortlineClosure -v
           python3 -IB -m unittest discover -s e2e/lib -p 'test_gen_shortline_worlds.py'
+          python3 -IB -m unittest discover -s e2e/lib -p 'test_gen_disclosure_draws.py'
           python3 -IB -m unittest discover -s e2e/lib -p 'test_yard_battery.py'
           clean="$(python3 -IB e2e/lib/gen_clean_checkout.py export)"
           test -d "$clean"
@@ -549,6 +552,7 @@ jobs:
           while read -r name; do
             case "$name" in
               gen_mini_freeze) plants="unversioned_edit:edit" ;;
+              gen_disclosure_draws) plants="average_of_means:disclosures" ;;
               gen_shortline_worlds) plants="tampered_card_loads:tampered_card omit_card_citation:card_citations requires_snapshot:clean_rebuild" ;;
               gen_clean_checkout) plants="requires_snapshot:build_mini pass_ingest:plant_ingest_import pass_net:plant_net_import unrefused_claim:public_claim_refused" ;;
               gen_isolation_generated) plants="leak_passes:report_leak wrong_refusal:cross_firm_delivery unequal_twin_bytes:twin_bytes" ;;

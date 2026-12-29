@@ -421,6 +421,9 @@ hosted_expected_failure() {
         any(.records[]; .step == "edit" and .tag == "artifact_step" and
           .verdict == "fail" and .child_exit == 0 and .digest == $digest)
       ' "$dir/validate_log.json" ;;
+    gen_disclosure_draws:average_of_means)
+      [[ "$step" == disclosures ]] &&
+      python3 -IB e2e/lib/gen_disclosure_draws.py verify-average "$dir" ;;
     gen_shortline_worlds:tampered_card_loads)
       # physical_cards publishes the counts before asserting zero acceptances.
       # The planted loader trips that assertion in libtest (101), so require

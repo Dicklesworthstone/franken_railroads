@@ -232,12 +232,17 @@ def average_plant(log, exit_code, rows):
             and b"test result: FAILED. 20 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out;" in log)
 
 
-def battery(step):
-    program = binary(step)
+def executable_digest(program):
     hasher = sha256()
     with program.open("rb") as stream:
         for chunk in iter(lambda: stream.read(1 << 20), b""):
             hasher.update(chunk)
+    return hasher.hexdigest()
+
+
+def battery(step):
+    program = binary(step)
+    binary_hash = executable_digest(program)
     run = subprocess.run([program, "--test-threads=1", "--nocapture"], cwd=ROOT,
                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False)
     log = run.stdout
@@ -248,7 +253,7 @@ def battery(step):
     write(payload, rows)
     report = {
         "reality": "no-claim", "binary_exit": run.returncode, "cases": len(rows),
-        "binary_sha256": hasher.hexdigest(),
+        "binary_sha256": binary_hash,
         "log_sha256": sha256(log).hexdigest(), "case_file": payload.name,
         "case_sha256": sha256(payload.read_bytes()).hexdigest(), "errors": errors,
         "receipts": {row["case"]: row["digest"] for row in rows},
@@ -264,22 +269,59 @@ def battery(step):
         print(log.decode("utf-8", errors="replace")[-3000:], file=sys.stderr)
 
 
-def checked_rows(step):
-    report = json.loads(Path(f"{step}.json").read_bytes())
-    payload = Path(f"{step}-cases.json").read_bytes()
-    log = Path(f"{step}.log").read_bytes()
+def replay(step, directory):
+    raw = (directory / f"{step}.json").read_bytes()
+    report = json.loads(raw)
+    payload = (directory / f"{step}-cases.json").read_bytes()
+    log = (directory / f"{step}.log").read_bytes()
     rows, errors = evaluate(step, log, report["binary_exit"])
-    require(not errors and not report["errors"] and len(rows) == report["cases"], f"{step}: failed cases")
+    require(errors == report["errors"] and len(rows) == report["cases"], f"{step}: inconsistent results")
     require(report["log_sha256"] == sha256(log).hexdigest() and canonical(rows) == payload
             and sha256(payload).hexdigest() == report["case_sha256"], f"{step}: evidence changed")
     require(report["receipts"] == {row["case"]: row["digest"] for row in rows}, "changed receipt")
     require(digest(report["binary_sha256"]) and report["reality"] == "no-claim"
             and report["case_file"] == f"{step}-cases.json", f"{step}: metadata")
+    return report, rows, log, "sha256:" + sha256(raw).hexdigest()
+
+
+def checked_rows(step):
+    report, rows, _, _ = replay(step, Path("."))
+    require(not report["errors"], f"{step}: failed cases")
     if step == "disclosures":
         require(report["claim_type"] == "disclosure" and report["average_plant"] is False, step)
     else:
         require(report["ledger"] == anchors(rows) and len(report["ledger"]) == 7, "ledger mismatch")
     return report["case_sha256"], rows
+
+
+def verify_average(directory, binary_hash):
+    """The producer exits normally. Only the weighted-mean assertion should fail."""
+    report, rows, log, pin = replay("disclosures", directory)
+    require(report["claim_type"] == "disclosure" and report["binary_sha256"] == binary_hash
+            and report["average_plant"] is True and average_plant(log, report["binary_exit"], rows),
+            "wrong EP 724 failure or executable")
+    require(report["errors"] == ["required 21 unfiltered passes, summaries=[], exit=101",
+                                 "missing ep724_16_2_3"] and len(rows) == 20
+            and log.count(b"test result:") == 1 and b"service::ep724_16_2_3" in log,
+            "unexpected disclosure failures")
+    check = json.loads((directory / "validate_log.json").read_bytes())
+    require(check["plan_bead"] == "BD-0083" and check["plan_self_test"] is False
+            and check["plan_plant"] == "average_of_means" and check["exit_code"] == 2
+            and check["verdict"]["verdict"] == "Valid" and check["verdict"]["met"] is False,
+            "wrong validation result")
+    failed, draws_step, bundle, summary = check["records"]
+    require(summary["bead"] == "BD-0083" and summary["denominator"] == 3 and summary["passed"] == 0
+            and summary["unexecuted"] == 2 and summary["first_failing"] == "disclosures"
+            and summary["failed"] == 1 and summary["faults"] == summary["skipped"] == 0,
+            "wrong runner summary")
+    for rec, name, verdict, code in ((failed, "disclosures", "fail", 0),
+                                     (draws_step, "draws", "unexecuted", None),
+                                     (bundle, "bundle", "unexecuted", None)):
+        require(rec["tag"] == "artifact_step" and rec["step"] == name and rec["object"] == name + ".json"
+                and rec["verdict"] == verdict and rec["child_exit"] == code, f"wrong step {name}")
+    require(failed["digest"] == pin and all(failed[k] == v for k, v in report.items()
+                                             if k not in ("claim_type", "reality")),
+            "disclosure report and runner disagree")
 
 
 def bundle_groups(inputs):
@@ -326,4 +368,10 @@ def main(step):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    if sys.argv[1:] and sys.argv[1] == "verify-average":
+        try:
+            verify_average(Path(sys.argv[2]), executable_digest(binary("disclosures")))
+        except (OSError, KeyError, ValueError, TypeError, IndexError) as error:
+            sys.exit(f"average_of_means: {error}")
+    else:
+        main(sys.argv[1])

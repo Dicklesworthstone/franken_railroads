@@ -366,6 +366,26 @@ for variant in intended success wrong_panic missing_card wrong_count wrong_log w
 done
 echo "Shortline tamper requires the named loader fault, assertion, report and child status."
 
+# A matching runner summary alone cannot establish that EP 724 used an
+# unweighted mean. Require the actual collector to reject this empty log.
+ln -s "${runner%/*}/gen_disclosure_draws.py" e2e/lib/gen_disclosure_draws.py
+dir=target/e2e/gen_disclosure_draws/plant-average_of_means
+mkdir -p "$dir"
+jq -n '{exit_code:2,verdict:{verdict:"Valid",met:false},plan_plant:"average_of_means",records:[
+    {step:"disclosures",verdict:"fail",average_plant:true,binary_exit:101},
+    {tag:"summary",script:"gen_disclosure_draws",plant:"average_of_means",run_id:"plant-average_of_means",
+     first_failing:"disclosures",denominator:3,passed:0,failed:1,faults:0,skipped:0,unexecuted:2}]}' \
+  > "$dir/validate_log.json"
+printf '%s\n' '{"binary_exit":101,"average_plant":true,"cases":20,"errors":[]}' > "$dir/disclosures.json"
+printf '%s\n' '[]' > "$dir/disclosures-cases.json"
+touch "$dir/disclosures.log"
+if FRR_GEN_DISCLOSURES_BIN="$(command -v python3)" \
+    hosted_expected_failure gen_disclosure_draws average_of_means disclosures 2 2>"$dir/reason"; then
+  echo "An empty EP 724 log counted as the weighted-mean failure" >&2
+  exit 1
+fi
+grep -F 'average_of_means: disclosures: inconsistent results' "$dir/reason"
+
 # Test the hosted matcher separately from the real native runs.
 for plant in no_host merged_kinds; do
   dir="target/e2e/m1_gate_suite_3/plant-$plant"

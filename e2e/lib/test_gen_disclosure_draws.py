@@ -109,6 +109,45 @@ class ReceiptTests(unittest.TestCase):
         self.rows.pop("span_split_toy_filing")
         self.assertFalse(runner.average_plant(log, 101, self.rows.values()))
 
+    def test_hosted_plant_must_match_the_binary_and_the_replayed_failure(self):
+        self.rows.pop(DWELL)
+        rows = sorted(self.rows.values(), key=lambda r: r["case"])
+        payload = runner.canonical(rows)
+        log = disclosure_log(rows).split(b"test result:")[0] + (
+            b"test service::ep724_16_2_3 ... FAILED\n"
+            b"MUTANT_ACTIVATED: average_of_means (system 15000 thousandths of an hour)\n"
+            b"system dwell must weight eligible visits\n  left: 15000\n right: 16667\n"
+            b"test result: FAILED. 20 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished\n")
+        report = dict(binary_exit=101, cases=20, average_plant=True, binary_sha256=E,
+                      errors=self.check_log(log, 101), case_file="disclosures-cases.json",
+                      log_sha256=sha256(log).hexdigest(), case_sha256=sha256(payload).hexdigest(),
+                      receipts={k: D for k in self.rows})
+
+        def step(name, verdict, code):
+            return dict(tag="artifact_step", object=name + ".json", step=name, verdict=verdict, child_exit=code)
+
+        raw = runner.canonical(dict(report, reality="no-claim", claim_type="disclosure"))
+        failed = dict(step("disclosures", "fail", 0), **report, digest="sha256:" + sha256(raw).hexdigest())
+        summary = dict(tag="summary", bead="BD-0083", denominator=3, passed=0, failed=1, skipped=0,
+                       faults=0, unexecuted=2, first_failing="disclosures")
+        check = dict(exit_code=2, plan_bead="BD-0083", plan_self_test=False, plan_plant="average_of_means",
+                     verdict=dict(verdict="Valid", met=False), records=[
+                         failed, step("draws", "unexecuted", None), step("bundle", "unexecuted", None), summary])
+        files = {"disclosures.log": log, "disclosures.json": raw, "disclosures-cases.json": payload,
+                 "validate_log.json": runner.canonical(check)}
+        with patch.object(Path, "read_bytes", lambda path: files[path.name]):
+            runner.verify_average(Path("."), E)
+            self.assertRaises(ValueError, runner.verify_average, Path("."), D)
+            self.assertRaises(ValueError, runner.checked_rows, "disclosures")
+            for name in ("disclosures.log", "disclosures.json", "disclosures-cases.json"):
+                with patch.dict(files, {name: files[name] + b" "}):
+                    self.assertRaises(ValueError, runner.verify_average, Path("."), E)
+            for obj, mismatch in ((check, dict(plan_self_test=True)), (summary, dict(faults=1)),
+                                  (failed, dict(average_plant=False)), (failed, dict(binary_exit=0)),
+                                  (failed, dict(child_exit=101)), (check["records"][1], dict(verdict="pass"))):
+                with patch.dict(obj, mismatch), patch.dict(files, {"validate_log.json": runner.canonical(check)}):
+                    self.assertRaises(ValueError, runner.verify_average, Path("."), E)
+
     def test_bundle_replays_the_log_and_checks_the_payload_and_index(self):
         log = disclosure_log(self.rows.values())
         rows = sorted(self.rows.values(), key=lambda r: r["case"])
