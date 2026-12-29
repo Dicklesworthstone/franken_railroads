@@ -80,6 +80,17 @@ def declared(root, gate):
     return dict(keys=sorted(active), spec=t["owner_row"], key_sha256=digest(data))
 
 
+def receipt_total(value, count):
+    """Compare an exact receipt count without rounding a rational through float."""
+    if not isinstance(value, str):
+        return False
+    value = value.strip()
+    if re.fullmatch(r"\+?[0-9]+\s*/\s*\+?[0-9]+", value):
+        num, den = map(int, value.split("/"))
+        return den > 0 and num == count * den
+    return re.fullmatch(rf"\+?0*{count}(?:\.0*)?", value) is not None
+
+
 class Ledger:
     def __init__(self, root):
         self.root = root
@@ -152,6 +163,17 @@ class Ledger:
         for k in (POS if key == "mutants" else ["wall" if key == KILL_KEY else key]):
             links.update(self.producers(k, t))
         require(links.keys() == set(t["evidence_links"]), f"different receipt set at {key}")
+        # Compare the distinct resolved receipts only to counts in that
+        # unit. Fixtures and mutants have different denominators.
+        denominator = t["denominator"]
+        if denominator["unit"] == "receipts":
+            count = denominator["count"]
+            require(type(count) is int and count == len(links),
+                    f"wrong receipt denominator at {key}: expected {len(links)}, found {count}")
+        for row in t["measured"]:
+            if (row.get("unit") or row.get("name")) == "receipts":
+                require(receipt_total(row["value"], len(links)),
+                        f"wrong receipt measurement at {key}: expected {len(links)}, found {row['value']}")
         inputs = {self.hashes[name] for name in links}
         for receipt in links.values():
             s = receipt["summary"]

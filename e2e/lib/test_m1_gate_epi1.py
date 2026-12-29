@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -75,7 +76,7 @@ def producer(root, row, scope, number, arm, plant):
     s = dict(po=row["id"], scope_sha256=scope, fixtures=fixtures, profile="debug",
              selected=len(tests), attempted=len(tests), passed=len(tests), skipped=0, failed=0)
     if number == 2:
-        s["confirmed_actor_leak"] = "joint-yard" if plant in ("fired", "no-event") else None
+        s["confirmed_actor_leak"] = "joint-yard" if plant in ("fired", "no-event", "wrong-projection") else None
     if arm and number == 1:
         if plant == "fixture":
             fixtures["gauge"] = "d" * 64
@@ -122,8 +123,10 @@ def record(root, key, links, inputs, plant):
     proof = g.digest(g.read(root, links[0]))
     if plant == "digest" and key == "temporal":
         proof = g.digest(b"wrong")
+    count = 0 if plant == "bad-denominator" and key == "temporal" else len(links)
+    measured = 0 if plant == "bad-measurement" and key == "mutants" else len(links)
     verdict = '"Pass"'
-    if plant in ("fired", "no-event"):
+    if plant in ("fired", "no-event", "wrong-projection"):
         if key == "wall":
             verdict = '"Fail"'
         if gate == g.KILL:
@@ -141,11 +144,11 @@ path = "{links[0]}"
 sha256 = "{proof}"
 [denominator]
 unit = "receipts"
-count = {len(links)}
+count = {count}
 dependence_unit = "host"
 [[measured]]
 name = "receipts"
-value = "{len(links)}"
+value = "{measured}"
 +++
 Fixture only.
 '''
@@ -187,12 +190,14 @@ def prepare(root, scopes, plant=""):
     links[g.KILL_KEY], inputs[g.KILL_KEY] = links["wall"], inputs["wall"]
     for key in (*g.KEYS, g.KILL_KEY):
         names.add(record(root, key, links[key], inputs[key], plant))
-    if plant == "fired":
+    if plant in ("fired", "wrong-projection"):
         path = f"docs/delivery/events/{DATE}-kill-epi-1-fired.md"
         event = dict(gate=g.KILL, date=DATE, event="KillFired", filer=g.FILER,
                      reviewer="FixtureReviewer", evidence_links=links["wall"], fallback="delivered-report",
                      removed_projection="joint-yard", consequence="removed joint-yard from actor use",
                      reinstatement="replacement passes twin replay")
+        if plant == "wrong-projection":
+            event["removed_projection"] = "other-yard"
         fields = "".join(f"{k} = {json.dumps(v)}\n" for k, v in event.items())
         g.write(root / path, f"+++\n{fields}+++\nFixture only.\n".encode())
         names.add(path)
@@ -200,21 +205,73 @@ def prepare(root, scopes, plant=""):
     return g.Ledger(root)
 
 
-class Filing(unittest.TestCase):
+class LedgerFixtures:
+    native = False
+
     @classmethod
     def setUpClass(cls):
         cls.scratch = Path(tempfile.mkdtemp(prefix="epi1-", dir=os.environ.get("RUNNER_TEMP"))).resolve()
-        if os.environ.get("FRR_PROOF_BIN"):
+        if cls.native and os.environ.get("FRR_PROOF_BIN"):
             check = [os.environ["FRR_PROOF_BIN"], "audit", g.REPO, g.REPO, COMMIT]
             cls.scopes = json.loads(subprocess.check_output(check, timeout=180))["scopes"]
         else:
-            # For explicitly selected ledger-only tests, never accepted by audit.
+            # Only the file checks can use fixture scopes. The native audit
+            # requires the scopes returned by the proof executable.
             cls.scopes = {f"PO-EPI-{n}": g.digest(str(n).encode()) for n in g.POS.values()}
         cls.clean = cls.fixture("")
 
     @classmethod
     def fixture(cls, plant):
         return prepare(cls.scratch / (plant or "control-ledger"), cls.scopes, plant)
+
+
+class LedgerChecks(LedgerFixtures, unittest.TestCase):
+    """Read the real gate keys and fixture index without invoking native tools."""
+
+    def test_linked_receipts(self):
+        for key in g.KEYS:
+            with self.subTest(key=key):
+                _, record, links = g.check_record(self.clean, key, COMMIT)
+                expected = 2 * len(g.POS) if key == "mutants" else 2
+                self.assertEqual(len(links), expected)
+                self.assertEqual(record["denominator"]["count"], expected)
+                self.assertEqual({r["lane"] for r in links.values()}, {"x86_64-linux", "aarch64-macos"})
+
+    def test_receipt_totals_match_index(self):
+        for plant, key, category in (("bad-denominator", "temporal", "denominator"),
+                                     ("bad-measurement", "mutants", "measurement")):
+            with self.subTest(plant=plant), self.assertRaisesRegex(ValueError, category):
+                g.check_record(self.fixture(plant), key, COMMIT)
+
+    def test_receipt_units_and_exact_values(self):
+        _, record = self.clean.record("temporal")
+        record["measured"] = [{"unit": "receipts", "name": "linked", "value": "4 / 2"},
+                              {"unit": "fixtures", "name": "selected", "value": "37"}]
+        record["denominator"] = {"unit": "fixtures", "count": 37, "dependence_unit": "family"}
+        for value in ("4 / 2", "2.000"):
+            record["measured"][0]["value"] = value
+            self.assertEqual(len(self.clean.bindings("temporal", record)), 2)
+        for value in ("2.00000000000000001", "0/0", "3/2", "2e0", 2.0):
+            record["measured"][0]["value"] = value
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, "measurement"):
+                self.clean.bindings("temporal", record)
+
+    def test_filing_identity(self):
+        with self.assertRaisesRegex(ValueError, "wrong build"):
+            g.check_record(self.clean, "identity", "b" * 40)
+        mixed = g.Ledger(self.clean.root)
+        mixed.rows["PO-EPI-1"]["receipts"][1] = mixed.rows["PO-EPI-2"]["receipts"][1]
+        with self.assertRaisesRegex(ValueError, "wrong producer, build or PO"):
+            g.check_record(mixed, "temporal", COMMIT)
+
+    def test_leak_event_requires_the_projection(self):
+        self.assertIsNone(g.kill(self.clean)["event"])
+        with self.assertRaisesRegex(ValueError, "missing or inconsistent kill consequence"):
+            g.kill(self.fixture("wrong-projection"))
+
+
+class Filing(LedgerFixtures, unittest.TestCase):
+    native = True
 
     def test_receipts_eligible(self):
         for key in g.KEYS:
@@ -304,4 +361,10 @@ class Filing(unittest.TestCase):
 
 
 if __name__ == "__main__":
+    if len(sys.argv) == 1:
+        required = ("XTASK_BIN", "FRR_HARNESS_BIN", "FRR_PROOF_BIN")
+        missing = [key for key in required if not shutil.which(os.environ.get(key, ""))]
+        if missing:
+            sys.exit("Full Gauge replay needs executables for " + ", ".join(missing)
+                     + ". Use LedgerChecks for the ledger-only tests.")
     unittest.main(verbosity=2)

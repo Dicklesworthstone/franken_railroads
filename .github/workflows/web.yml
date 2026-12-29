@@ -73,7 +73,14 @@ jobs:
           # libraries the e2e scripts import.
           for f in e2e/lib/test_*.py; do
             grep -qE '^(import|from) unittest' "$f" || continue
-            check "$(basename "$f" .py).py" . python3 -B "$f"
+            # The Gauge replay also uses three native executables. e2e.yml
+            # runs the entire module after building them, including these
+            # ledger checks. This job has only the checked-in inputs.
+            args=()
+            if [[ "$f" == e2e/lib/test_m1_gate_epi1.py ]]; then
+              args=(LedgerChecks)
+            fi
+            check "$(basename "$f" .py).py" . python3 -B "$f" "${args[@]}"
           done
           check test_terrain.py web python3 -B test/test_terrain.py
           check "bun test" web bun test test/
