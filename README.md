@@ -6698,8 +6698,9 @@ python3 -IB planning/beads/verify_seed.py . --epoch live --json
 
 Once `br` has imported the export locally, add `--from-db` to select a read-only transaction on the
 git-ignored `.beads/beads.db`. The result also identifies the export and reports `diverged` when the
-checked fields differ, even at equal counts. Local edits may be ahead of the export. Neither checker
-imports, writes or synchronizes issues.
+checked fields differ, even at equal counts. When the inputs differ, `difference` counts records
+unique to each source and changed records they share. It names the first differing ID and field.
+Local edits may be ahead of the export. Neither checker imports, writes or synchronizes issues.
 
 ```bash
 python3 -IB planning/beads/check_tracker.py . --epoch live --json --from-db
@@ -6716,9 +6717,15 @@ from BD-0203 (`frr-bf5.1`) to BDX-0033 (`frr-880.8`) only with its December 3, 2
 CV-13 direct use and indicator rendering purpose. The bids confer no tariff or operating authority.
 
 Exit 0 means the selected checks passed, 1 reports violations and 2 indicates a usage or input fault.
-Omit `--json` for text. Run `python3 -IB planning/beads/test_tracker_modes.py -v` for the in-memory
-negative cases. With both sources and a built `FRR_HARNESS_BIN`, `e2e/m0_tracker_modes.sh` replays both
-epochs through the shared runner and validates its log. Tracker integrity alone cannot certify a gate.
+Omit `--json` for text. Run `python3 -IB planning/beads/test_tracker_modes.py -v` for the original
+graph tests and `python3 -IB planning/beads/test_tracker_snapshots.py -v` for source isolation,
+unexported work and inherited dependencies.
+
+With a built `FRR_HARNESS_BIN`, `e2e/m0_tracker_modes.sh` replays both epochs through the shared
+runner and validates its log. A fresh checkout checks the export and requires an explicit input
+error for each database request. When the database exists, the script checks it too. If another
+writer changes an input during the run, the observation is invalid. Run it again on stable inputs.
+Tracker integrity alone cannot certify a gate.
 
 ## How the plan was produced
 

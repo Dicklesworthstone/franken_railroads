@@ -66,10 +66,6 @@ hosted_local_input() {
       if [[ -z "${SIMULATOR+x}" && ! -e web/data/simulator.html && ! -L web/data/simulator.html ]]; then
         echo "pinned web/data/simulator.html"
       fi ;;
-    m0_tracker_modes)
-      if [[ ! -e .beads/beads.db ]]; then
-        echo "live Beads database alongside its export"
-      fi ;;
     w0_gate_ep724_archive)
       if [[ -z "${W0_GATE_RECORD:-}" ]] && hosted_unfiled GATE-SRC-EP724-ARCHIVE ""; then
         echo "GATE-SRC-EP724-ARCHIVE filing"

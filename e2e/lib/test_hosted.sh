@@ -12,9 +12,14 @@ unset W0_RETAINED_MANIFEST W0_ARCHIVE_MANIFEST W0_GATE_RECORD FRANKENSIM_CHECKOU
 mkdir -p docs/delivery/gates .beads second
 index=docs/delivery/_index.jsonl
 printf '%s\n' '{"path":"docs/delivery/gates/other/entry.md"}' > "$index"
-for name in week0_archive_verify week0_service_periods m0_tracker_modes m0_frankensim_spike w0_gate_ep724_archive; do
+for name in week0_archive_verify week0_service_periods m0_frankensim_spike w0_gate_ep724_archive; do
   [[ -n "$(hosted_local_input "$name")" ]] || { echo "missing prerequisite ignored for $name" >&2; exit 1; }
 done
+# A checkout with only the tracked export must exercise the no-DB operator
+# path. Even a missing export is a broken checkout, never a local-only skip.
+[[ -z "$(hosted_local_input m0_tracker_modes)" ]]
+touch .beads/issues.jsonl
+[[ -z "$(hosted_local_input m0_tracker_modes)" ]]
 [[ -z "$(hosted_local_input gen_shortline_worlds)" ]]
 unset FRR_MINI_MANIFEST_DIGEST
 hosted_mini_unfiled
