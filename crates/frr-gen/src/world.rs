@@ -6,12 +6,14 @@ mod access;
 mod address;
 mod campaign;
 mod hazard;
+mod independence;
 mod seal;
 
 pub use access::*;
 pub use address::*;
 pub use campaign::*;
 pub use hazard::*;
+pub use independence::*;
 pub use seal::*;
 
 use frr_core::{

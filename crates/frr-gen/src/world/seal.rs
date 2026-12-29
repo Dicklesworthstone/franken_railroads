@@ -95,6 +95,7 @@ struct ShortlineLaw {
 
 #[derive(Default)]
 pub struct Evaluator {
+    pub(super) reviews: BTreeMap<Digest, Bet7Review>,
     shortline: Option<ShortlineLaw>,
     pub(super) issuer: Arc<()>,
     records: BTreeMap<WorldCommitment, Arc<Stored>>,
@@ -346,11 +347,28 @@ impl Evaluator {
         Ok((&row.truth, &row.disclosure))
     }
 
-    pub fn open(&self, grant: &Recipient, world: &SealedWorld) -> Result<AnswerKey<'_>, Denied> {
+    /// Replay the registered demand process in the scorer lane. Neither
+    /// the other streams nor the evaluator's seed leave the store.
+    pub fn demand_draws(
+        &self,
+        grant: &Recipient,
+        world: &SealedWorld,
+    ) -> Result<ProcessDraws, WorldError> {
+        let row = self
+            .scorer_record(grant, world)
+            .map_err(|_| invalid("scorer and matching world required"))?;
+        row.disclosure.streams.draws(Process::Demand)
+    }
+
+    fn scorer_record(&self, grant: &Recipient, world: &SealedWorld) -> Result<&Stored, Denied> {
         if !grant.issued_by(self) || !grant.scorer() {
             return Err(Denied::Access);
         }
-        let row = self.record(world)?;
+        self.record(world)
+    }
+
+    pub fn open(&self, grant: &Recipient, world: &SealedWorld) -> Result<AnswerKey<'_>, Denied> {
+        let row = self.scorer_record(grant, world)?;
         let t = &row.truth;
         Ok(AnswerKey {
             generated: t.generated.as_ref().map(|written| &written.tables),
