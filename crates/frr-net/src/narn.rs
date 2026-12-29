@@ -66,6 +66,10 @@ pub struct NarnCarrier {
     pub carrier: Carrier,
     /// The source arcs it was built from, for coverage.
     pub arcs: Vec<SourceArc>,
+    /// The macro carrier: the same build over [`carrier::macro_arcs`].
+    pub macro_carrier: Carrier,
+    /// The macro subset of `arcs`.
+    pub macro_arcs: Vec<SourceArc>,
     /// The coherence receipt, as a `ProjectionReceipt` names it.
     pub coherence_ref: CoherenceReceiptRef,
     /// The receipt's verdict, copied.
@@ -202,10 +206,20 @@ pub fn build(
     )?;
     let (arcs, source_nodes) = sources(&lines.rows, &nodes.rows)?;
     let carrier = carrier::build(lane, lines_release, nodes_release, &arcs, &source_nodes)?;
+    let macro_arcs = carrier::macro_arcs(&arcs);
+    let macro_carrier = carrier::build(
+        lane,
+        lines_release,
+        nodes_release,
+        &macro_arcs,
+        &source_nodes,
+    )?;
     let (geodesic, length_check) = lengths(&lines.rows)?;
     Ok(NarnCarrier {
         carrier,
         arcs,
+        macro_carrier,
+        macro_arcs,
         coherence_ref: CoherenceReceiptRef::new(receipt.reference().0),
         coherence: receipt.coherence.clone(),
         geodesic,

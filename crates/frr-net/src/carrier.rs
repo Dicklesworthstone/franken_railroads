@@ -288,6 +288,20 @@ pub fn build(
     build_cut(lane, lines, nodes_release, arcs, nodes, &[])
 }
 
+/// The macro subset (plan §12.6 A9): arcs whose `NET` is `M` (`Main`) or `I`
+/// (`MajorIndustrialLead`). Built as a carrier, the subset's links run between
+/// nodes whose degree within it is not 2, borders and parallel-arc ends, so a
+/// yard, siding or minor lead leaving a main line no longer splits it: the
+/// plan's links "contracted between major junctions, terminals and borders".
+/// HYPOTHESIS: this is B1 A-002's sizing rule (US 18,836 macro links); the
+/// plan defines "major junction" no further.
+pub fn macro_arcs(arcs: &[SourceArc]) -> Vec<SourceArc> {
+    arcs.iter()
+        .filter(|a| matches!(a.net.as_deref(), Some("M" | "I")))
+        .cloned()
+        .collect()
+}
+
 /// [`build`], with each arc also cut at its internal anchors (F-LIN-7 (c)).
 pub fn build_cut(
     lane: LicenceLane,

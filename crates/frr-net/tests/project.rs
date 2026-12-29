@@ -1,4 +1,4 @@
-//! BD-0036 scope 4, first slice: the macro record projection over a small
+//! BD-0036 scope 4: the meso and macro record projections over a small
 //! hand-built carrier, test 12 (`realized_filtered_from_record`) and test 15
 //! (`admitted_inputs_match_manifest`).
 //!
@@ -6,6 +6,10 @@
 //! (12–20). Node 12 is an international boundary, so it stays an anchor and
 //! the four arcs give four links. Its lines and nodes snapshots are admitted
 //! by a release-set manifest with those two members.
+//!
+//! `macro_contracts_minor_track` turns arc 3 into a yard track: meso keeps
+//! the junction at node 11, and macro, built over the main lines only, runs
+//! one link through it.
 //!
 //! Test 7 (`coherence_copied_structural_only`) instead builds the carrier
 //! from the committed NARN fixture rows, admitted by the manifest of their own
@@ -154,6 +158,8 @@ struct World {
     nodes: ReleaseId,
     arcs: Vec<SourceArc>,
     carrier: Carrier,
+    macro_arcs: Vec<SourceArc>,
+    macro_carrier: Carrier,
     geodesic: BTreeMap<u32, Mm>,
     /// The lines and nodes admissions, in that order.
     receipts: Vec<AdmissionReceipt>,
@@ -177,7 +183,11 @@ impl World {
             country: "US".into(),
             international: true,
         };
-        let carrier = carrier::build(LicenceLane::Open, &lines, &nodes, &arcs, &[border]).unwrap();
+        let carrier =
+            carrier::build(LicenceLane::Open, &lines, &nodes, &arcs, &[border.clone()]).unwrap();
+        let macro_arcs = carrier::macro_arcs(&arcs);
+        let macro_carrier =
+            carrier::build(LicenceLane::Open, &lines, &nodes, &macro_arcs, &[border]).unwrap();
         let geodesic = arcs.iter().map(|a| (a.key, a.length)).collect();
         let receipts = vec![
             admit::real("narn-lines", lines.snapshot),
@@ -193,6 +203,8 @@ impl World {
             nodes,
             arcs,
             carrier,
+            macro_arcs,
+            macro_carrier,
             geodesic,
             receipts,
             admitted,
@@ -211,6 +223,8 @@ impl World {
         CarrierProjector {
             carrier: &self.carrier,
             arcs: &self.arcs,
+            macro_carrier: &self.macro_carrier,
+            macro_arcs: &self.macro_arcs,
             geodesic: &self.geodesic,
             lines: &self.lines,
             nodes: &self.nodes,
@@ -505,9 +519,9 @@ fn unsupported_requests_refuse() {
     let base = request("US", LicenceLane::Open);
     let mut cases: Vec<(&str, ProjectionRequest, ProjectFault)> = Vec::new();
 
-    let mut meso = base.clone();
-    meso.level = Level::Meso;
-    cases.push(("meso", meso, ProjectFault::Unsupported("level")));
+    let mut micro = base.clone();
+    micro.level = Level::Micro;
+    cases.push(("micro", micro, ProjectFault::Unsupported("level")));
     let mut parity = base.clone();
     parity.mode = ViewMode::NarnParity(world.lines.clone());
     cases.push(("parity", parity, ProjectFault::Unsupported("view mode")));
@@ -770,10 +784,10 @@ fn schema_projector_surfaces_registered_refusals() {
     let typed = projector.try_project(&book, &req).unwrap();
     assert_eq!(Projector::project(&projector, &book, &req).unwrap(), typed);
 
-    let mut meso = req.clone();
-    meso.level = Level::Meso;
-    let refusal = Projector::project(&projector, &book, &meso).unwrap_err();
-    eprintln!("meso: RC-{} {}", refusal.code.raw(), refusal.message);
+    let mut micro = req.clone();
+    micro.level = Level::Micro;
+    let refusal = Projector::project(&projector, &book, &micro).unwrap_err();
+    eprintln!("micro: RC-{} {}", refusal.code.raw(), refusal.message);
     assert_eq!(refusal.code.raw(), 620);
 
     let partner = Taint::new(
@@ -901,6 +915,8 @@ impl NarnSet {
         CarrierProjector {
             carrier: &self.narn.carrier,
             arcs: &self.narn.arcs,
+            macro_carrier: &self.narn.macro_carrier,
+            macro_arcs: &self.narn.macro_arcs,
             geodesic: &self.narn.geodesic,
             lines: &self.lines,
             nodes: &self.nodes,
@@ -1092,4 +1108,68 @@ fn coherence_copied_structural_only() {
         mixed.view(&ledger(vec![]), T0 + DAY),
         Err(TraversalFault::Excluded)
     );
+}
+
+/// Meso serves the full carrier, and macro the carrier over the main lines and
+/// major industrial leads (plan §12.6 A9; B1 A-002). A yard track leaving a
+/// main line makes a meso junction there; the macro link runs through it.
+#[test]
+fn macro_contracts_minor_track() {
+    let mut yard = arc(3, 11, 13, "US");
+    yard.net = Some("Y".into());
+    let world = World::with_arcs(vec![
+        arc(1, 10, 11, "US"),
+        arc(2, 11, 12, "US"),
+        yard,
+        arc(4, 12, 20, "CA"),
+    ]);
+    let on_junction = claim(
+        1,
+        Subject::Anchor(world.anchor(11)),
+        "track_count",
+        EvidenceClass::Reported,
+        Taint::default(),
+    );
+    let ledger = ledger(vec![on_junction]);
+    let macro_req = request("US", LicenceLane::Open);
+    let mut meso_req = macro_req.clone();
+    meso_req.level = Level::Meso;
+    let projector = world.projector();
+    let (meso, meso_receipt) = projector.try_project(&ledger, &meso_req).unwrap();
+    let (main, macro_receipt) = projector.try_project(&ledger, &macro_req).unwrap();
+    eprintln!(
+        "meso {} edges, macro {} edges",
+        meso.edges().len(),
+        main.edges().len()
+    );
+
+    assert_eq!(meso.level(), Level::Meso);
+    assert_eq!(main.level(), Level::Macro);
+    assert_eq!(meso.edges().len(), 3, "links 1, 2 and the yard track 3");
+    let mut ends = vec![world.anchor(10), world.anchor(12)];
+    ends.sort();
+    assert_eq!(main.anchors(), ends.as_slice(), "node 11 has main degree 2");
+    assert_eq!(main.edges().len(), 1);
+    let link = world
+        .macro_carrier
+        .links
+        .iter()
+        .find(|l| l.id == main.edges()[0].0)
+        .unwrap();
+    let mut keys: Vec<u32> = link.arcs.iter().map(|(k, _)| *k).collect();
+    keys.sort();
+    assert_eq!(keys, [1, 2]);
+    // A macro anchor is the meso anchor of the same node.
+    assert!(ends.iter().all(|a| meso.anchors().binary_search(a).is_ok()));
+
+    // The junction's claim is on the meso graph only.
+    assert_eq!(meso_receipt.counts.claims, 1);
+    assert_eq!(macro_receipt.counts.claims, 0);
+    // Coverage is over each level's own arcs.
+    let mm = |keys: &[u64]| keys.iter().map(|k| 10_000 + k).sum::<u64>();
+    assert_eq!(meso_receipt.coverage.source_arc_mm, mm(&[1, 2, 3]));
+    assert_eq!(macro_receipt.coverage.source_arc_mm, mm(&[1, 2]));
+    assert!(meso_receipt.conservation.within_tolerance);
+    assert!(macro_receipt.conservation.within_tolerance);
+    assert_ne!(meso_receipt.merkle_root, macro_receipt.merkle_root);
 }

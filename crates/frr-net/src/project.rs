@@ -1,10 +1,19 @@
-//! The projector (BD-0036 scope 4; plan §12.5). This first slice covers
-//! `Level::Macro`, `ViewMode::Record` and `NetSelection::AsKnown` over a
-//! built carrier, and refuses every other level, mode and selection.
+//! The projector (BD-0036 scope 4; plan §12.5). This slice covers
+//! `Level::Meso` and `Level::Macro`, `ViewMode::Record` and
+//! `NetSelection::AsKnown` over a built carrier, and refuses every other
+//! level, mode and selection.
+//!
+//! Meso is the full carrier (§12.6 A9: "carrier links"). Macro is the carrier
+//! built over [`carrier::macro_arcs`], the main lines and major industrial
+//! leads, so its links run between major junctions, terminals and borders;
+//! its coverage and conservation are over that subset's arcs. Anchor IDs are
+//! one formula over the nodes release, so a macro anchor is the meso anchor
+//! of the same node.
 //!
 //! The graph holds the selected links as edges between their end anchors. It
 //! carries no spans: a span names a geometry version, and the carrier mints
-//! none yet. A link is selected when any of its source arcs lies in a country
+//! none yet, so meso's track slots and sidings are not spans here (a siding
+//! is its own link). A link is selected when any of its source arcs lies in a country
 //! the request's region names. HYPOTHESIS: the plan's `Region` is Train
 //! Sheet's (§15) and has no grammar yet, so this slice reads it as
 //! comma-separated two-letter country codes and refuses anything else.
@@ -109,9 +118,14 @@ impl From<SchemaError> for ProjectFault {
 /// A built carrier and the receipt inputs this crate does not produce.
 #[derive(Clone, Debug)]
 pub struct CarrierProjector<'a> {
+    /// The full carrier, served as `Level::Meso`.
     pub carrier: &'a Carrier,
     /// The source arcs the carrier was built from.
     pub arcs: &'a [SourceArc],
+    /// The carrier over [`carrier::macro_arcs`], served as `Level::Macro`.
+    pub macro_carrier: &'a Carrier,
+    /// The source arcs the macro carrier was built from.
+    pub macro_arcs: &'a [SourceArc],
     /// Step 6's geodesic length of each arc, by `FRAARCID`.
     pub geodesic: &'a BTreeMap<u32, Mm>,
     pub lines: &'a ReleaseId,
@@ -153,9 +167,11 @@ impl CarrierProjector<'_> {
         ledger: &Ledger,
         req: &ProjectionRequest,
     ) -> Result<(Graph, ProjectionReceipt), ProjectFault> {
-        if !matches!(req.level, Level::Macro) {
-            return Err(ProjectFault::Unsupported("level"));
-        }
+        let (carrier, source_arcs) = match req.level {
+            Level::Meso => (self.carrier, self.arcs),
+            Level::Macro => (self.macro_carrier, self.macro_arcs),
+            Level::Micro => return Err(ProjectFault::Unsupported("level")),
+        };
         if !matches!(req.mode, ViewMode::Record) {
             return Err(ProjectFault::Unsupported("view mode"));
         }
@@ -172,8 +188,7 @@ impl CarrierProjector<'_> {
             }
         }
         let countries = countries(&req.region)?;
-        let arcs: Vec<SourceArc> = self
-            .arcs
+        let arcs: Vec<SourceArc> = source_arcs
             .iter()
             .filter(|a| countries.contains(a.country.as_str()))
             .cloned()
@@ -182,7 +197,7 @@ impl CarrierProjector<'_> {
 
         let mut anchors = BTreeSet::new();
         let mut edges = Vec::new();
-        for link in &self.carrier.links {
+        for link in &carrier.links {
             if !link.arcs.iter().any(|(key, _)| keys.contains(key)) {
                 continue;
             }
@@ -193,12 +208,7 @@ impl CarrierProjector<'_> {
             anchors.extend([from, to]);
             edges.push((link.id, from, to));
         }
-        let graph = Graph::new(
-            Level::Macro,
-            anchors.into_iter().collect(),
-            edges,
-            Vec::new(),
-        )?;
+        let graph = Graph::new(req.level, anchors.into_iter().collect(), edges, Vec::new())?;
 
         let links: BTreeSet<LinkId> = graph.edges().iter().map(|e| e.0).collect();
         let on_graph = |subject: &Subject| match subject {
@@ -229,11 +239,11 @@ impl CarrierProjector<'_> {
                 .collect()
         };
         let census = Census {
-            closed_components: keep(&self.carrier.census.closed_components),
-            self_loops: keep(&self.carrier.census.self_loops),
-            parallel_pairs: keep(&self.carrier.census.parallel_pairs),
+            closed_components: keep(&carrier.census.closed_components),
+            self_loops: keep(&carrier.census.self_loops),
+            parallel_pairs: keep(&carrier.census.parallel_pairs),
         };
-        let footprints = self.carrier.footprints(&arcs);
+        let footprints = carrier.footprints(&arcs);
         let coverage = carrier::coverage(self.lines, &arcs, &footprints, &census)?;
         let mut lengths = LengthCheck::default();
         for arc in &arcs {
