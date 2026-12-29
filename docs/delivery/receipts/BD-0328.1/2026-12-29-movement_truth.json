@@ -1,0 +1,243 @@
+{
+  "bead": "BD-0328.1",
+  "kind": "unit_tests",
+  "date": "2026-12-29",
+  "commit": "988bc23aa71fb6ca6c8b84ae204880481241b323",
+  "lane": "x86_64-linux",
+  "runner": null,
+  "run_dir_digest": null,
+  "summary": {
+    "ci": {
+      "job_id": 162010924826,
+      "run_id": 52378006128,
+      "commit": "988bc23aa71fb6ca6c8b84ae204880481241b323",
+      "lane": "x86_64-linux",
+      "profile": "test",
+      "toolchain": "rustc 1.100.0 (0ef1bc386 2026-11-09)",
+      "command": "rch exec -- cargo test --workspace --locked --no-fail-fast",
+      "workspace_exit": 101,
+      "workspace_failures": [
+        "schema_types_not_redefined",
+        "change_needs_new_version"
+      ]
+    },
+    "selected": 10,
+    "passed": 10,
+    "failed": 0,
+    "skipped": 0,
+    "cross_isa": {
+      "movement": {
+        "algorithm": "87a013a577424d9d12fce3bd1f4e568147c9f3bae5cff846bdfded129f5156c5",
+        "bytes": "7b4e3f90f517e56dcd013d4408642256605cb5e033ad2d9db470e5aad739c309",
+        "kg_mm": 8681587772134,
+        "rows": 14,
+        "table": "1a0f5b2637c20dafe803419441a61980cb78e50f89302b2e0cf38c95b1273785",
+        "truth": "f0d96dfd249a42f4f9130b134bc6c281925045cd100b93a4c6418f53793d6c1e",
+        "world": "fb5e24372881563215e679edb02026232501170cb3d1d67b27aa9e8aa71f8ca6"
+      },
+      "runs": [
+        {
+          "commit": "6be888fef68e0aee7c3ac00afc4249e2a9549d15",
+          "target": "x86_64-unknown-linux-gnu",
+          "worker": "hz4",
+          "build_id": "30170088586847898",
+          "command_sha256": "451ff18f0d10ac0784f3d655b9e154200f31d04864b0b2718a8359ef91370955",
+          "receipt_root": "0a895dd1cfe1a0619197b91d85d10d1b8030f2345d116838b4d891480c6a5850",
+          "transferred_files": 2833,
+          "returned_files": 113,
+          "exit": 0,
+          "toolchain": "rustc 1.100.0 (0ef1bc386 2026-11-09)",
+          "started": "2026-12-27T04:31:25Z",
+          "finished": "2026-12-27T04:32:04Z",
+          "invoked_units": 48,
+          "library": "sha256:275131472f1275976064fa2d4b5150c14825b5f845a5cb59083d26f51abd34f2",
+          "edges": 43,
+          "baselines": [
+            {
+              "package": "frr-gen",
+              "test": "movement_accounting",
+              "ok": true,
+              "exit_code": 0,
+              "duration_ms": 22647,
+              "reason": null
+            }
+          ],
+          "mutants": [
+            {
+              "id": "mut-acc-f64",
+              "package": "frr-gen",
+              "test": "movement_accounting",
+              "bead": "BD-0328.1",
+              "kills": [
+                "i128_accumulator_exact",
+                "refuses_mass_distance_and_denominator_overflow"
+              ],
+              "failed": [
+                "i128_accumulator_exact",
+                "refuses_mass_distance_and_denominator_overflow"
+              ],
+              "activation": 7,
+              "exit_code": 101,
+              "verdict": "Killed",
+              "reason": null,
+              "duration_ms": 10668
+            },
+            {
+              "id": "mut-prorate-whole-span",
+              "package": "frr-gen",
+              "test": "movement_accounting",
+              "bead": "BD-0328.1",
+              "kills": [
+                "proration_at_support_boundary",
+                "partial_traversal_crosses_disjoint_parts_of_one_support"
+              ],
+              "failed": [
+                "partial_traversal_crosses_disjoint_parts_of_one_support",
+                "proration_at_support_boundary"
+              ],
+              "activation": 2,
+              "exit_code": 101,
+              "verdict": "Killed",
+              "reason": null,
+              "duration_ms": 10128
+            }
+          ]
+        },
+        {
+          "commit": "6be888fef68e0aee7c3ac00afc4249e2a9549d15",
+          "target": "aarch64-apple-darwin",
+          "worker": "mac-mini-max",
+          "build_id": "30170088586848655",
+          "command_sha256": "97c767cfa355a4dd45e9c14a638e63f24ab66ef93f2eace8bce62cb054b28fab",
+          "receipt_root": "fd2cc3c926eabd246c9f7b9240c843dec083ab61b28a3db297db52925281e206",
+          "transferred_files": 2833,
+          "returned_files": 113,
+          "exit": 0,
+          "toolchain": "rustc 1.100.0 (0ef1bc386 2026-11-09)",
+          "started": "2026-12-27T07:40:48Z",
+          "finished": "2026-12-27T07:41:15Z",
+          "invoked_units": 49,
+          "library": "sha256:c5a8330a48e97b1a585a3036fd8212305d689e851c37bff4de9cac2dc91a5707",
+          "edges": 43,
+          "baselines": [
+            {
+              "package": "frr-gen",
+              "test": "movement_accounting",
+              "ok": true,
+              "exit_code": 0,
+              "duration_ms": 1141,
+              "reason": null
+            }
+          ],
+          "mutants": [
+            {
+              "id": "mut-acc-f64",
+              "package": "frr-gen",
+              "test": "movement_accounting",
+              "bead": "BD-0328.1",
+              "kills": [
+                "i128_accumulator_exact",
+                "refuses_mass_distance_and_denominator_overflow"
+              ],
+              "failed": [
+                "i128_accumulator_exact",
+                "refuses_mass_distance_and_denominator_overflow"
+              ],
+              "activation": 7,
+              "exit_code": 101,
+              "verdict": "Killed",
+              "reason": null,
+              "duration_ms": 11046
+            },
+            {
+              "id": "mut-prorate-whole-span",
+              "package": "frr-gen",
+              "test": "movement_accounting",
+              "bead": "BD-0328.1",
+              "kills": [
+                "proration_at_support_boundary",
+                "partial_traversal_crosses_disjoint_parts_of_one_support"
+              ],
+              "failed": [
+                "partial_traversal_crosses_disjoint_parts_of_one_support",
+                "proration_at_support_boundary"
+              ],
+              "activation": 2,
+              "exit_code": 101,
+              "verdict": "Killed",
+              "reason": null,
+              "duration_ms": 10232
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "tests": [
+    {
+      "case": 1,
+      "name": "frr-gen/tests/movement_accounting.rs::i128_accumulator_exact",
+      "verdict": "pass"
+    },
+    {
+      "case": 2,
+      "name": "frr-gen/tests/movement_accounting.rs::proration_at_support_boundary",
+      "verdict": "pass"
+    },
+    {
+      "case": 3,
+      "name": "frr-gen/tests/movement_accounting.rs::route_vs_track_mile_denominators",
+      "verdict": "pass"
+    },
+    {
+      "case": 4,
+      "name": "frr-gen/src/lib.rs::tyc5::tests::meets_feasible_on_single_track",
+      "verdict": "pass"
+    },
+    {
+      "case": 5,
+      "name": "xtask/tests/gen_world.rs::family_agnostic_closure",
+      "verdict": "pass"
+    },
+    {
+      "case": 6,
+      "name": "frr-gen/src/lib.rs::tyc5::tests::same_generator_both_families",
+      "verdict": "pass"
+    },
+    {
+      "case": 7,
+      "name": "frr-gen/src/lib.rs::tyc5::tests::streams_stable",
+      "verdict": "pass"
+    },
+    {
+      "case": 8,
+      "name": "frr-gen/tests/movement_truth.rs::truth_table_evaluation_only",
+      "verdict": "pass"
+    },
+    {
+      "case": 9,
+      "name": "frr-gen/tests/movement_truth.rs::deterministic_cross_isa",
+      "verdict": "pass"
+    },
+    {
+      "case": 10,
+      "name": "frr-gen/src/lib.rs::tyc5::tests::tyc5_start_cases_registered",
+      "verdict": "pass"
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "docs/evidence/BD-0328.1/2026-12-29/movement.txt",
+      "sha256": "sha256:ab647c697f5b816a9b51309afdac78e13718773eed73eef21ecf57076e11b86f"
+    },
+    {
+      "path": "docs/evidence/BD-0328.1/2026-12-29/linux-check-deps.json",
+      "sha256": "sha256:3bd1b6e0c965a19d41dc380ce9f24bf760555784478568e72838f29b3c206ed4"
+    },
+    {
+      "path": "docs/evidence/BD-0328.1/2026-12-29/macos-check-deps.json",
+      "sha256": "sha256:e99ac943e8cbfe58476edcfd0ff772a40ac5ccf1ee612ea8e7ab18e74c2d715b"
+    }
+  ],
+  "note": "Cases 1–10 refer to the selected hosted tests. The two earlier rch jobs measured the identical 6be888fe movement fixture on both hosts, captured its production dependency graph and ran the two mutations. Those digests describe that fixture only. The later seven-day Shortline inputs have changed."
+}

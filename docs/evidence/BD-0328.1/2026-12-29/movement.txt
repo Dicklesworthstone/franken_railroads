@@ -1,0 +1,260 @@
+GitHub Actions · 988bc23aa71fb6ca6c8b84ae204880481241b323 · run 52378006128 · job 162010924826
+rch exec -- cargo test --workspace --locked --no-fail-fast
+Workspace exit 101 · movement excerpts only
+
+Running tests/movement_accounting.rs [frr-gen]
+
+running 7 tests
+test partial_traversal_crosses_disjoint_parts_of_one_support ... ok
+test refuses_invalid_partitions_and_incompatible_geometry ... ok
+test proration_at_support_boundary ... ok
+test refuses_mass_distance_and_denominator_overflow ... ok
+test route_vs_track_mile_denominators ... ok
+test siding_on_a_separate_link_counts_track_and_actual_traversal_only ... ok
+test i128_accumulator_exact ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.15s
+
+Running unittests src/lib.rs [frr-gen]
+
+running 15 tests
+test generated::shortline::hazard::sample::tests::lognormal_anchor_scale_and_tail ... ok
+test generated::physical::tests::each_world_pin_is_checked_against_the_decoded_inputs ... ok
+test generated::tests::fictitious_no_real_adjacency ... ok
+test generated::tests::no_projection_receipt_in_lineage ... ok
+test generated::hump::rows::tests::terminal_commitment_covers_realized_rows ... ok
+test generated::tests::real_fragment_mutant_refused ... ok
+test tyc5::tests::meets_feasible_on_single_track ... ok
+test generated::tests::infra_provenance_header ... ok
+test tyc5::tests::streams_stable ... ok
+test tyc5::tests::tyc5_start_cases_registered ... ok
+test world::hazard::tests::exponential_enclosures ... ok
+test world::hazard::tests::single_rounding_and_unresolved_bounds ... ok
+test generated::tests::reused_local_power_must_clear_and_return ... ok
+test tyc5::tests::same_generator_both_families ... ok
+test generated::tests::routability_checked ... ok
+
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.83s
+
+Running tests/movement_truth.rs [frr-gen]
+
+running 3 tests
+test truth_table_evaluation_only ... ok
+test authorized_setouts_and_exact_exposure ... ok
+test deterministic_cross_isa ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.49s
+
+Running tests/gen_world.rs [xtask]
+
+running 12 tests
+test clean_checkout_builds ... ok
+test clean_checkout_complete_cards ... ok
+test closure_rule_34 ... ok
+test closure_rule_34_parent ... ok
+test no_runtime_types_named ... ok
+test planted_adapter_import_fails ... ok
+test public_claim_refused_in_clean_checkout ... ok
+test hump_card_builds_and_refuses_unregistered_loads ... ok
+test same_yard_digest_across_worlds ... ok
+test discovery_seeds_stay_out_of_gen_world_reports ... ok
+test family_agnostic_closure ... ok
+test registered_families_check_the_selected_checkout ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 8.10s
+
+rch · 6be888fef68e0aee7c3ac00afc4249e2a9549d15 · x86_64-unknown-linux-gnu · 30170088586847898
+
+tests/movement_accounting.rs · stdout
+running 7 tests
+test i128_accumulator_exact ... ok
+test partial_traversal_crosses_disjoint_parts_of_one_support ... ok
+test proration_at_support_boundary ... ok
+test refuses_invalid_partitions_and_incompatible_geometry ... ok
+test refuses_mass_distance_and_denominator_overflow ... ok
+test route_vs_track_mile_denominators ... ok
+test siding_on_a_separate_link_counts_track_and_actual_traversal_only ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.34s
+
+unittests src/lib.rs · stdout
+running 12 tests
+test generated::physical::tests::each_world_pin_is_checked_against_the_decoded_inputs ... ok
+test generated::tests::fictitious_no_real_adjacency ... ok
+test generated::tests::infra_provenance_header ... ok
+test generated::tests::no_projection_receipt_in_lineage ... ok
+test generated::tests::real_fragment_mutant_refused ... ok
+test generated::tests::routability_checked ... ok
+test tyc5::tests::meets_feasible_on_single_track ... ok
+test tyc5::tests::same_generator_both_families ... ok
+test tyc5::tests::streams_stable ... ok
+test tyc5::tests::tyc5_start_cases_registered ... ok
+test world::hazard::tests::exponential_enclosures ... ok
+test world::hazard::tests::single_rounding_and_unresolved_bounds ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.91s
+
+tests/movement_truth.rs · stdout
+running 3 tests
+test authorized_setouts_and_exact_exposure ... ok
+test deterministic_cross_isa ... ok
+test truth_table_evaluation_only ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.54s
+
+movement_truth · stderr digest
+MOVEMENT_D0 {"algorithm":"87a013a577424d9d12fce3bd1f4e568147c9f3bae5cff846bdfded129f5156c5","bytes":"7b4e3f90f517e56dcd013d4408642256605cb5e033ad2d9db470e5aad739c309","kg_mm":8681587772134,"rows":14,"table":"1a0f5b2637c20dafe803419441a61980cb78e50f89302b2e0cf38c95b1273785","truth":"f0d96dfd249a42f4f9130b134bc6c281925045cd100b93a4c6418f53793d6c1e","world":"fb5e24372881563215e679edb02026232501170cb3d1d67b27aa9e8aa71f8ca6"}
+
+check-deps --source-imports
+{"checked":["ban/generated-topology-imports"],"findings":[],"package":"frr-gen","scope":"source-imports"}
+
+mut-acc-f64 • stdout
+running 7 tests
+test i128_accumulator_exact ... FAILED
+test partial_traversal_crosses_disjoint_parts_of_one_support ... ok
+test proration_at_support_boundary ... ok
+test refuses_invalid_partitions_and_incompatible_geometry ... ok
+test refuses_mass_distance_and_denominator_overflow ... FAILED
+test route_vs_track_mile_denominators ... ok
+test siding_on_a_separate_link_counts_track_and_actual_traversal_only ... ok
+
+failures:
+
+failures:
+    i128_accumulator_exact
+    refuses_mass_distance_and_denominator_overflow
+
+test result: FAILED. 5 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.39s
+
+mut-acc-f64 • stderr activations and locations
+MUTANT_ACTIVATED: mut-acc-f64 (floating kg·mm sum)
+thread 'i128_accumulator_exact' (2712939) panicked at crates/frr-gen/tests/movement_accounting.rs:76:5:
+MUTANT_ACTIVATED: mut-acc-f64 (floating kg·mm sum)
+MUTANT_ACTIVATED: mut-acc-f64 (floating kg·mm sum)
+MUTANT_ACTIVATED: mut-acc-f64 (floating kg·mm sum)
+MUTANT_ACTIVATED: mut-acc-f64 (floating kg·mm sum)
+thread 'refuses_mass_distance_and_denominator_overflow' (2713135) panicked at crates/frr-gen/tests/movement_accounting.rs:181:5:
+MUTANT_ACTIVATED: mut-acc-f64 (floating kg·mm sum)
+MUTANT_ACTIVATED: mut-acc-f64 (floating kg·mm sum)
+
+mut-prorate-whole-span • stdout
+running 7 tests
+test i128_accumulator_exact ... ok
+test partial_traversal_crosses_disjoint_parts_of_one_support ... FAILED
+test proration_at_support_boundary ... FAILED
+test refuses_invalid_partitions_and_incompatible_geometry ... ok
+test refuses_mass_distance_and_denominator_overflow ... ok
+test route_vs_track_mile_denominators ... ok
+test siding_on_a_separate_link_counts_track_and_actual_traversal_only ... ok
+
+failures:
+
+failures:
+    partial_traversal_crosses_disjoint_parts_of_one_support
+    proration_at_support_boundary
+
+test result: FAILED. 5 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.33s
+
+mut-prorate-whole-span • stderr activations and locations
+MUTANT_ACTIVATED: mut-prorate-whole-span (first support gets all)
+thread 'partial_traversal_crosses_disjoint_parts_of_one_support' (2718601) panicked at crates/frr-gen/tests/movement_accounting.rs:129:5:
+MUTANT_ACTIVATED: mut-prorate-whole-span (first support gets all)
+thread 'proration_at_support_boundary' (2718603) panicked at crates/frr-gen/tests/movement_accounting.rs:95:5:
+
+rch · 6be888fef68e0aee7c3ac00afc4249e2a9549d15 · aarch64-apple-darwin · 30170088586848655
+
+tests/movement_accounting.rs · stdout
+running 7 tests
+test i128_accumulator_exact ... ok
+test partial_traversal_crosses_disjoint_parts_of_one_support ... ok
+test proration_at_support_boundary ... ok
+test refuses_invalid_partitions_and_incompatible_geometry ... ok
+test refuses_mass_distance_and_denominator_overflow ... ok
+test route_vs_track_mile_denominators ... ok
+test siding_on_a_separate_link_counts_track_and_actual_traversal_only ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.26s
+
+unittests src/lib.rs · stdout
+running 12 tests
+test generated::physical::tests::each_world_pin_is_checked_against_the_decoded_inputs ... ok
+test generated::tests::fictitious_no_real_adjacency ... ok
+test generated::tests::infra_provenance_header ... ok
+test generated::tests::no_projection_receipt_in_lineage ... ok
+test generated::tests::real_fragment_mutant_refused ... ok
+test generated::tests::routability_checked ... ok
+test tyc5::tests::meets_feasible_on_single_track ... ok
+test tyc5::tests::same_generator_both_families ... ok
+test tyc5::tests::streams_stable ... ok
+test tyc5::tests::tyc5_start_cases_registered ... ok
+test world::hazard::tests::exponential_enclosures ... ok
+test world::hazard::tests::single_rounding_and_unresolved_bounds ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.72s
+
+tests/movement_truth.rs · stdout
+running 3 tests
+test authorized_setouts_and_exact_exposure ... ok
+test deterministic_cross_isa ... ok
+test truth_table_evaluation_only ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.38s
+
+movement_truth · stderr digest
+MOVEMENT_D0 {"algorithm":"87a013a577424d9d12fce3bd1f4e568147c9f3bae5cff846bdfded129f5156c5","bytes":"7b4e3f90f517e56dcd013d4408642256605cb5e033ad2d9db470e5aad739c309","kg_mm":8681587772134,"rows":14,"table":"1a0f5b2637c20dafe803419441a61980cb78e50f89302b2e0cf38c95b1273785","truth":"f0d96dfd249a42f4f9130b134bc6c281925045cd100b93a4c6418f53793d6c1e","world":"fb5e24372881563215e679edb02026232501170cb3d1d67b27aa9e8aa71f8ca6"}
+
+check-deps --source-imports
+{"checked":["ban/generated-topology-imports"],"findings":[],"package":"frr-gen","scope":"source-imports"}
+
+mut-acc-f64 • stdout
+running 7 tests
+test i128_accumulator_exact ... FAILED
+test partial_traversal_crosses_disjoint_parts_of_one_support ... ok
+test proration_at_support_boundary ... ok
+test refuses_invalid_partitions_and_incompatible_geometry ... ok
+test refuses_mass_distance_and_denominator_overflow ... FAILED
+test route_vs_track_mile_denominators ... ok
+test siding_on_a_separate_link_counts_track_and_actual_traversal_only ... ok
+
+failures:
+
+failures:
+    i128_accumulator_exact
+    refuses_mass_distance_and_denominator_overflow
+
+test result: FAILED. 5 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.22s
+
+mut-acc-f64 • stderr activations and locations
+MUTANT_ACTIVATED: mut-acc-f64 (floating kg·mm sum)
+thread 'i128_accumulator_exact' (165942413) panicked at crates/frr-gen/tests/movement_accounting.rs:76:5:
+MUTANT_ACTIVATED: mut-acc-f64 (floating kg·mm sum)
+MUTANT_ACTIVATED: mut-acc-f64 (floating kg·mm sum)
+MUTANT_ACTIVATED: mut-acc-f64 (floating kg·mm sum)
+MUTANT_ACTIVATED: mut-acc-f64 (floating kg·mm sum)
+thread 'refuses_mass_distance_and_denominator_overflow' (165942600) panicked at crates/frr-gen/tests/movement_accounting.rs:181:5:
+MUTANT_ACTIVATED: mut-acc-f64 (floating kg·mm sum)
+MUTANT_ACTIVATED: mut-acc-f64 (floating kg·mm sum)
+
+mut-prorate-whole-span • stdout
+running 7 tests
+test i128_accumulator_exact ... ok
+test partial_traversal_crosses_disjoint_parts_of_one_support ... FAILED
+test proration_at_support_boundary ... FAILED
+test refuses_invalid_partitions_and_incompatible_geometry ... ok
+test refuses_mass_distance_and_denominator_overflow ... ok
+test route_vs_track_mile_denominators ... ok
+test siding_on_a_separate_link_counts_track_and_actual_traversal_only ... ok
+
+failures:
+
+failures:
+    partial_traversal_crosses_disjoint_parts_of_one_support
+    proration_at_support_boundary
+
+test result: FAILED. 5 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.19s
+
+mut-prorate-whole-span • stderr activations and locations
+MUTANT_ACTIVATED: mut-prorate-whole-span (first support gets all)
+thread 'partial_traversal_crosses_disjoint_parts_of_one_support' (165948473) panicked at crates/frr-gen/tests/movement_accounting.rs:129:5:
+MUTANT_ACTIVATED: mut-prorate-whole-span (first support gets all)
+thread 'proration_at_support_boundary' (165948474) panicked at crates/frr-gen/tests/movement_accounting.rs:95:5:
