@@ -84,6 +84,7 @@ pub struct LiveTrain {
     position: Q32_32,
     v: Q32_32,
     limit: Option<Q32_32>,
+    brake: Option<motion::Brake>,
     started: bool,
     consumed: usize,
     history: Blake3,
@@ -106,6 +107,7 @@ impl LiveTrain {
             position: profile::metres(profile.entry.pos_mm)?,
             v: profile.entry.v,
             limit: None,
+            brake: None,
             started: false,
             profile: Arc::new(profile),
             consumed: 0,
@@ -144,12 +146,18 @@ impl LiveTrain {
     /// Lossless continuation commitment. Include unrounded position and
     /// the realized authority prefix, even when the displayed mm coincide.
     pub fn canonical(&self) -> Vec<u8> {
-        let mut bytes = b"frr.micro.live.train.v1\0".to_vec();
+        let mut bytes = b"frr.micro.live.train.v2\0".to_vec();
         bytes.extend(self.identity.digest().as_bytes());
         bytes.extend(self.at.get().to_le_bytes());
         bytes.extend(self.position.bits().to_le_bytes());
         bytes.extend(self.v.bits().to_le_bytes());
         bytes.extend(self.limit.unwrap_or(Q32_32::ZERO).bits().to_le_bytes());
+        bytes.push(u8::from(self.brake.is_some()));
+        if let Some(brake) = self.brake {
+            for n in [brake.end, brake.exit, brake.left] {
+                bytes.extend(n.bits().to_le_bytes());
+            }
+        }
         bytes.push(u8::from(self.started));
         bytes.extend((self.consumed as u64).to_le_bytes());
         bytes.extend(self.history.as_bytes());

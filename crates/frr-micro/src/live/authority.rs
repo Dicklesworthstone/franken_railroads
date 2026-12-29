@@ -102,10 +102,10 @@ impl Effective {
         let mut next = if end == stop || p.stop_at_target() {
             Q::ZERO
         } else {
-            let mut speed = approach(Q::ZERO, p.decel, metres(stop - end)?)?;
+            let mut speed = approach(Q::ZERO, p.decel_mm_s2, stop - end)?;
             for &(start, _, cap) in &self.caps {
                 if start >= end && start < stop {
-                    speed = speed.min(approach(cap, p.decel, metres(start - end)?)?);
+                    speed = speed.min(approach(cap, p.decel_mm_s2, start - end)?);
                 }
             }
             speed
@@ -129,20 +129,28 @@ impl Effective {
                 exit,
                 row,
             });
-            next = limit.min(approach(exit, p.decel, metres(b - a)?)?);
+            next = limit.min(approach(exit, p.decel_mm_s2, b - a)?);
         }
         spans.reverse();
         Ok(spans)
     }
 }
 
-// v² = u² + 2 a x in Q64.64. All three nonnegative operands are
-// bounded by i64::MAX, so even the sum is strictly below 3 * 2^126.
-// Floor the integer root to stay on the safe side of the service curve.
-fn approach(exit: Q, decel: Q, distance: Q) -> Result<Q, Fault> {
-    let positive = |v: Q| u128::try_from(v.bits()).map_err(|_| Fault::Geometry);
-    let v = positive(exit)?;
-    let squared = v * v + 2 * positive(decel)? * positive(distance)?;
+// v² = u² + 2 a x. Keep a and x in the declared mm units through
+// multiplication. Rounding 0.4 first would make a 125 m approach
+// require a spurious speed reduction just before a 10 m/s release.
+fn approach(exit: Q, decel_mm_s2: u32, distance_mm: i64) -> Result<Q, Fault> {
+    let v = u128::try_from(exit.bits()).map_err(|_| Fault::Geometry)?;
+    let x = u128::try_from(distance_mm).map_err(|_| Fault::Geometry)?;
+    let gain = 2 * u128::from(decel_mm_s2) * x;
+    // Split before shifting to Q64.64. A gain >= 2^62 m²/s²
+    // already exceeds the largest squared Q32.32 speed.
+    let whole = gain / 1_000_000;
+    if whole >= 1 << 62 {
+        return Err(Fault::Overflow);
+    }
+    let fraction = ((gain % 1_000_000) << 64) / 1_000_000;
+    let squared = v * v + (whole << 64) + fraction;
     Ok(Q::from_bits(
         i64::try_from(squared.isqrt()).map_err(|_| Fault::Overflow)?,
     ))

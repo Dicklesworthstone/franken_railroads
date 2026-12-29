@@ -11,7 +11,7 @@ use frr_micro::{
         AuthorityTimeline, Comparison, Differential, Fault, Inputs, LiveTrain, Mark, PoMicro5,
         Profile, Q32_32 as Q, advance, fixed_trial, step,
     },
-    table::ExitState,
+    table::{EntryState, ExitState},
     tpc::{Cards, FuelBasis, TimingPoints, Track, Vehicle},
 };
 
@@ -228,6 +228,18 @@ fn advance_along_authority() {
         .chain(&held.milestones)
         .copied()
         .collect::<Vec<_>>();
+    assert_eq!(
+        split, fixed.milestones,
+        "a scheduler cut cannot add a limit transition"
+    );
+    assert_eq!(
+        split
+            .iter()
+            .filter(|m| matches!(m.kind, Mark::Limit(_)))
+            .map(|m| m.state.pos_mm)
+            .collect::<Vec<_>>(),
+        [2_000_000, 2_600_000, 2_800_000],
+    );
     for marks in [&fixed.milestones, &split] {
         eprintln!("restriction, tail release, actual stop {marks:?}");
         for (mm, ms, v) in [
@@ -248,6 +260,101 @@ fn advance_along_authority() {
     assert_eq!(next.train.state().pos_mm, 2_930_000);
     assert_eq!(next.train.state().v, Q::ONE);
     assert!(next.train.fuel().unwrap().ml_per_engine > held.train.fuel().unwrap().ml_per_engine);
+}
+
+#[test]
+fn service_stop_survives_a_cut_one_tick_before_rest() {
+    let (track, cards, engine) = analytic(0);
+    // x = 0.2 t² and v = 0.4 t for these approaches, with no drag.
+    // Include a substep, a fractional interval and exact whole seconds.
+    for (ms, mm, mm_s) in [
+        (500, 50, 200),
+        (1_000, 200, 400),
+        (2_500, 1_250, 1_000),
+        (25_000, 125_000, 10_000),
+        (50_000, 500_000, 20_000),
+    ] {
+        let mut tpc = model(&cards, &track);
+        tpc.key.entry = EntryState::Approach;
+        tpc.control.entry_mm_s = mm_s;
+        let p = Profile::compile(&tpc, engine.train()).unwrap();
+        let stop = p.initial().pos_mm + mm;
+        let start = i64::MAX - 100_003;
+        let at = |offset| Tick::new(start + offset);
+        let timeline = AuthorityTimeline {
+            events: vec![(at(0), Grant { limit_mm: stop })],
+        };
+        let pin = fixture_receipt(&p);
+        for evidence in [None, Some((pin.digest(), &pin))] {
+            let initial = LiveTrain::new(p.clone(), at(0), evidence).unwrap();
+            let all = advance(&initial, at(0), at(ms + 10), &timeline).unwrap();
+            let mut split = initial;
+            let mut marks = Vec::new();
+            for cut in [ms / 3, ms - 1, ms - 1, ms] {
+                let update = advance(&split, split.at(), at(cut), &timeline).unwrap();
+                marks.extend(update.milestones);
+                split = update.train;
+                if cut < ms {
+                    assert!(split.state().v > Q::ZERO);
+                    assert!(!marks.iter().any(|m| m.kind == Mark::StopComplete));
+                }
+            }
+            eprintln!(
+                "service brake ms={ms} mm={mm} fixed={} marks={marks:?}",
+                evidence.is_some()
+            );
+            assert_eq!(marks, all.milestones);
+            let last = marks.last().unwrap();
+            assert_eq!((last.kind, last.at), (Mark::StopComplete, at(ms)));
+            assert_eq!((last.state.pos_mm, last.state.v), (stop, Q::ZERO));
+            assert_eq!(split.state(), all.train.state());
+            assert!(split.energy().closes && all.train.energy().closes);
+        }
+    }
+}
+
+#[test]
+fn extended_grant_releases_a_braking_train() {
+    let (track, cards, engine) = analytic(0);
+    let mut tpc = model(&cards, &track);
+    tpc.key.entry = EntryState::Approach;
+    tpc.control.entry_mm_s = 10_000;
+    let p = Profile::compile(&tpc, engine.train()).unwrap();
+    let mut timeline = AuthorityTimeline {
+        events: vec![(
+            Tick::ZERO,
+            Grant {
+                limit_mm: 2_125_000,
+            },
+        )],
+    };
+    let release = Tick::new(5_000);
+    timeline.events.push((
+        release,
+        Grant {
+            limit_mm: 30_000_000,
+        },
+    ));
+    let pin = fixture_receipt(&p);
+    for evidence in [None, Some((pin.digest(), &pin))] {
+        let initial = LiveTrain::new(p.clone(), Tick::ZERO, evidence).unwrap();
+        let at = advance(&initial, Tick::ZERO, release, &timeline).unwrap();
+        assert_eq!(at.train.state().pos_mm, 2_045_000);
+        let after = advance(&at.train, release, Tick::new(25_000), &timeline).unwrap();
+        eprintln!(
+            "brake released at 5s, state at former stop time {:?}",
+            after.train.state()
+        );
+        assert_eq!(after.train.state().pos_mm, 2_225_000);
+        assert!(after.train.state().v > at.train.state().v);
+        assert!(
+            !after
+                .milestones
+                .iter()
+                .any(|m| m.kind == Mark::StopComplete)
+        );
+        assert!(after.train.energy().closes);
+    }
 }
 
 #[test]
@@ -323,7 +430,7 @@ fn brake_capacity_grade_and_davis_are_physical_inputs() {
         tpc.key.exit = ExitState::Stop;
         let p = Profile::compile(&tpc, consist.train()).unwrap();
         assert!(p.grades().all(|g| g.mass_weighted_ppm == grade));
-        let actual = fixed_trial(p, Tick::ZERO, Tick::new(1000_000), &unrestricted()).unwrap();
+        let actual = fixed_trial(p, Tick::ZERO, Tick::new(1_000_000), &unrestricted()).unwrap();
         assert_eq!(actual.state.v, Q::ZERO);
         assert!(actual.balance.closes, "{:?}", actual.balance);
         assert!(actual.balance.terms.w_braking_j > 0.);
@@ -338,7 +445,7 @@ fn brake_capacity_grade_and_davis_are_physical_inputs() {
         tpc.control.curve.as_mut().unwrap().pneumatic_mm_s2 = 0;
         let weak = Profile::compile(&tpc, consist.train()).unwrap();
         assert_eq!(
-            fixed_trial(weak, Tick::ZERO, Tick::new(1000_000), &unrestricted()).unwrap_err(),
+            fixed_trial(weak, Tick::ZERO, Tick::new(1_000_000), &unrestricted()).unwrap_err(),
             Fault::BrakeCapacity
         );
     }

@@ -12,9 +12,13 @@ fn instant(start: Tick, elapsed: Q, end: Tick) -> Result<Tick, Fault> {
     let offset = elapsed
         .ceil_ms()?
         .min(end.checked_sub(start).map_err(|_| Fault::Time)?);
-    Ok(Tick::new(
-        start.get().checked_add(offset).ok_or(Fault::Time)?,
-    ))
+    let at = start.get().checked_add(offset).ok_or(Fault::Time)?;
+    // A millisecond endpoint can round up in Q. Choose the first
+    // representable tick that covers the elapsed interval.
+    if offset > 0 && Q::interval(start.get(), at - 1)? >= elapsed {
+        return Ok(Tick::new(at - 1));
+    }
+    Ok(Tick::new(at))
 }
 
 fn window<S: Scalar>(result: &mut Advance, effective: &Effective, to: Tick) -> Result<(), Fault> {
@@ -36,7 +40,8 @@ fn window<S: Scalar>(result: &mut Advance, effective: &Effective, to: Tick) -> R
     let mut position = S::of(train.position);
     let mut v = S::of(train.v);
     let mut elapsed = S::ZERO;
-    let duration = S::of(Q::ratio(ms, 1000)?);
+    let duration = S::of(Q::interval(from.get(), to.get())?);
+    let previous = train.brake.take();
     let mark = |kind, at, x: S, speed: S| -> Result<Milestone, Fault> {
         Ok(Milestone {
             kind,
@@ -59,12 +64,22 @@ fn window<S: Scalar>(result: &mut Advance, effective: &Effective, to: Tick) -> R
                 .push(mark(Mark::Limit(span.limit), start, position, v)?);
             train.limit = Some(span.limit);
         }
+        let continuing = previous.filter(|b| b.end == span.end && b.exit == span.exit);
         if elapsed >= duration {
             motion::feasible(p, span, position, v)?;
+            train.brake = continuing;
             break;
         }
+        let mut brake_left = continuing.map(|b| S::of(b.left));
         while elapsed < duration {
-            let piece = motion::integrate(p, span, position, v, duration.minus(elapsed)?)?;
+            let piece = motion::integrate(
+                p,
+                span,
+                position,
+                v,
+                duration.minus(elapsed)?,
+                &mut brake_left,
+            )?;
             train.account.record(&piece, span.row.grade_n)?;
             let next = elapsed.plus(piece.motion.seconds)?;
             if next <= elapsed {
@@ -96,6 +111,18 @@ fn window<S: Scalar>(result: &mut Advance, effective: &Effective, to: Tick) -> R
                     .milestones
                     .push(mark(Mark::HeadAtTimingPoint, at, position, v)?);
                 train.finished = true;
+            }
+            break;
+        }
+        if position < S::of(span.end) {
+            // The observation ended inside this span. Do not apply a
+            // later limit (or report its milestone) at the current head.
+            if let Some(left) = brake_left {
+                train.brake = Some(motion::Brake {
+                    end: span.end,
+                    exit: span.exit,
+                    left: left.quantize()?,
+                });
             }
             break;
         }

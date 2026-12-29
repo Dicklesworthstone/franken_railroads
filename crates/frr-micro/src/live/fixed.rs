@@ -72,6 +72,13 @@ impl Q32_32 {
         let n = i128::from(self.0) * 1000;
         i64::try_from(-(-n).div_euclid(SCALE)).map_err(|_| Fault::Overflow)
     }
+    /// Subtract rounded endpoints so splitting an interval at a kernel
+    /// tick cannot create or lose a Q time unit. Only the difference
+    /// must fit Q32.32, even when the absolute ticks are very large.
+    pub(super) fn interval(from: i64, to: i64) -> Result<Self, Fault> {
+        let at = |t| rounded(i128::from(t) * SCALE, 1000);
+        narrow(at(to)? - at(from)?)
+    }
 }
 
 // Both backends follow the same decisions, including splits at physical
@@ -85,6 +92,8 @@ pub(super) trait Scalar: Copy + PartialOrd {
     fn plus(self, other: Self) -> Result<Self, Fault>;
     fn minus(self, other: Self) -> Result<Self, Fault>;
     fn times(self, other: Self) -> Result<Self, Fault>;
+    /// Apply a declared acceleration in mm/s² before rounding to SI.
+    fn per_thousand(self, n: i64) -> Result<Self, Fault>;
     fn over(self, other: Self) -> Result<Self, Fault>;
     fn smaller(self, other: Self) -> Self {
         if self < other { self } else { other }
@@ -112,6 +121,9 @@ impl Scalar for Q32_32 {
     }
     fn times(self, x: Self) -> Result<Self, Fault> {
         self.checked_mul(x)
+    }
+    fn per_thousand(self, n: i64) -> Result<Self, Fault> {
+        self.scaled(n, 1000)
     }
     fn over(self, x: Self) -> Result<Self, Fault> {
         self.checked_div(x)
@@ -150,6 +162,9 @@ impl Scalar for f64 {
     }
     fn times(self, x: Self) -> Result<Self, Fault> {
         finite(self * x)
+    }
+    fn per_thousand(self, n: i64) -> Result<Self, Fault> {
+        finite(self * n as f64 / 1000.)
     }
     fn over(self, x: Self) -> Result<Self, Fault> {
         if x == 0.0 {

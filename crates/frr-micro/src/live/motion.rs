@@ -12,6 +12,15 @@ pub(super) struct Span {
     pub row: Rail,
 }
 
+/// Time to a particular target, retained across scheduler calls. Near
+/// rest the remaining distance alone loses too many significant bits.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Brake {
+    pub end: Q,
+    pub exit: Q,
+    pub left: Q,
+}
+
 #[derive(Clone, Copy)]
 pub(super) struct Motion<S> {
     pub distance: S,
@@ -43,22 +52,38 @@ fn free<S: Scalar>(v: S, a: S, seconds: S) -> Result<Motion<S>, Fault> {
 struct Boundary<S> {
     distance: S,
     exit: S,
-    twice_decel: S,
+    twice_decel_mm_s2: i64,
 }
 
 impl<S: Scalar> Boundary<S> {
+    fn duration(self, v: S) -> Result<S, Fault> {
+        let sum = v.plus(self.exit)?;
+        // For exact mm inputs use their original ratio. For example,
+        // 50 mm at 200 mm/s down to rest takes exactly half a second.
+        let x = self.distance.quantize()?.milli()?;
+        let speed = sum.quantize()?.milli()?;
+        if x > 0
+            && speed > 0
+            && self.distance == S::of(Q::ratio(x, 1000)?)
+            && sum == S::of(Q::ratio(speed, 1000)?)
+        {
+            return Ok(S::of(Q::ratio(2 * x, speed)?));
+        }
+        self.distance.plus(self.distance)?.over(sum)
+    }
+
     // Keep the braking test in squared speeds. Acceleration and grade
     // changes need no floating-point root, even on the D2 path.
     fn margin(self, m: Motion<S>) -> Result<S, Fault> {
         let left = self.distance.minus(m.distance)?;
         self.exit
             .square()?
-            .plus(self.twice_decel.times(left)?)?
+            .plus(left.per_thousand(self.twice_decel_mm_s2)?)?
             .minus(m.velocity.square()?)
     }
 
     fn crosses(self, m: Motion<S>) -> Result<bool, Fault> {
-        Ok(m.distance >= self.distance || self.margin(m)? <= S::ZERO)
+        Ok(m.distance >= self.distance || (m.velocity > self.exit && self.margin(m)? <= S::ZERO))
     }
 
     fn first(self, v: S, a: S, mut high: Motion<S>) -> Result<(Motion<S>, bool), Fault> {
@@ -92,10 +117,11 @@ pub(super) fn feasible<S: Scalar>(
     v: S,
 ) -> Result<(), Fault> {
     let distance = S::of(span.end).minus(position)?;
-    let decel = S::of(profile.decel);
+    let rate = i64::from(profile.decel_mm_s2);
+    let decel = S::ONE.per_thousand(rate)?;
     let end = S::of(span.exit)
         .square()?
-        .plus(decel.plus(decel)?.times(distance)?)?;
+        .plus(distance.per_thousand(2 * rate)?)?;
     let rounding = S::of(Q::from_bits(16))
         .times(v.plus(S::ONE)?)?
         .times(decel.plus(S::ONE)?)?;
@@ -111,16 +137,18 @@ pub(super) fn integrate<S: Scalar>(
     position: S,
     v: S,
     remaining: S,
+    brake_left: &mut Option<S>,
 ) -> Result<Piece<S>, Fault> {
     let limit = S::of(span.limit);
     if v > limit || v < S::ZERO {
         return Err(Fault::Overspeed);
     }
-    let decel = S::of(profile.decel);
+    let rate = i64::from(profile.decel_mm_s2);
+    let decel = S::ONE.per_thousand(rate)?;
     let boundary = Boundary {
         distance: S::of(span.end).minus(position)?,
         exit: S::of(span.exit),
-        twice_decel: decel.plus(decel)?,
+        twice_decel_mm_s2: 2 * rate,
     };
     let margin = boundary.margin(free(v, S::ZERO, S::ZERO)?)?;
     // A quantized intersection is bracketed within one Q time unit.
@@ -153,15 +181,16 @@ pub(super) fn integrate<S: Scalar>(
     } else {
         full
     };
-    let braking = v > boundary.exit && margin <= eps;
+    let continuing = brake_left.take();
+    let braking = v > boundary.exit && (continuing.is_some() || margin <= eps);
     let mut arrived = false;
     let motion = if braking && full >= S::ZERO.minus(decel)? {
-        // Land on the target rather than rounding the last second up,
-        // overshooting, and moving the train backwards.
-        let duration = boundary
-            .distance
-            .plus(boundary.distance)?
-            .over(v.plus(boundary.exit)?)?;
+        // Solve the intersection once. Recomputing 2x/(v+u) from each
+        // rounded position can leave positive speed at zero distance.
+        let duration = match continuing {
+            Some(left) => left,
+            None => boundary.duration(v)?,
+        };
         a = boundary.exit.minus(v)?.over(duration)?;
         if duration <= dt {
             arrived = true;
@@ -171,7 +200,15 @@ pub(super) fn integrate<S: Scalar>(
                 seconds: duration,
             }
         } else {
-            free(v, a, dt)?
+            let left = duration.minus(dt)?;
+            *brake_left = Some(left);
+            let velocity = v.plus(a.times(dt)?)?;
+            let gap = velocity.plus(boundary.exit)?.half()?.times(left)?;
+            Motion {
+                distance: boundary.distance.minus(gap)?,
+                velocity,
+                seconds: dt,
+            }
         }
     } else {
         if a <= S::ZERO && v == S::ZERO {
@@ -187,7 +224,7 @@ pub(super) fn integrate<S: Scalar>(
             m = free(v, a, dt)?;
             m.velocity = S::ZERO;
         }
-        if m.distance >= boundary.distance || (!braking && boundary.margin(m)? <= S::ZERO) {
+        if m.distance >= boundary.distance || (!braking && boundary.crosses(m)?) {
             (m, arrived) = boundary.first(v, a, m)?;
         }
         m

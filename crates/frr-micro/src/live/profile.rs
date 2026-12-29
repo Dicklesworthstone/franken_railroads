@@ -32,7 +32,7 @@ pub struct Profile {
     pub(super) clear_mm: i64,
     pub(super) length_mm: i64,
     pub(super) mass: Q,
-    pub(super) decel: Q,
+    pub(super) decel_mm_s2: u32,
     pub(super) air_n: Q,
     pub(super) rails: Vec<Rail>,
     pub(super) powered: u32,
@@ -145,7 +145,7 @@ impl Profile {
             *dst = Q::ratio(signed(value)?, 1000)?;
         }
 
-        let mut bytes = b"frr.micro.live.profile.v1\0".to_vec();
+        let mut bytes = b"frr.micro.live.profile.v2\0".to_vec();
         key.encode(&mut bytes);
         let revision = consist.revision();
         bytes.extend(revision.train.to_bytes());
@@ -223,7 +223,7 @@ impl Profile {
             rails,
             davis,
             efforts,
-            decel: metres(i64::from(brake.decel_mm_s2))?,
+            decel_mm_s2: brake.decel_mm_s2,
             air_n: mass.scaled(i64::from(brake.pneumatic_mm_s2), 1000)?,
             powered: parts.powered,
             fuel: model.cards.fuel,
