@@ -1,0 +1,274 @@
+{
+  "bead": "BD-0092.3",
+  "kind": "unit_tests",
+  "date": "2026-12-29",
+  "commit": "fad4d0099ffcfb1bd830e8e3220a38fae669a245",
+  "lane": "x86_64-linux",
+  "runner": null,
+  "run_dir_digest": null,
+  "summary": {
+    "ci": {
+      "job_id": 162246409018,
+      "run_id": 52447853867,
+      "commit": "fad4d0099ffcfb1bd830e8e3220a38fae669a245",
+      "lane": "x86_64-linux",
+      "profile": "test",
+      "toolchain": "rustc 1.100.0 (0ef1bc386 2026-11-09)",
+      "command": "rch exec -- cargo test --workspace --locked --no-fail-fast",
+      "workspace_exit": 101,
+      "workspace_failures": [
+        "closure_clean_all_features"
+      ]
+    },
+    "selected": 13,
+    "passed": 13,
+    "failed": 0,
+    "skipped": 0,
+    "library_total": 82,
+    "mutation_runs": [
+      {
+        "run_id": 52097952369,
+        "job_id": 161091915778,
+        "artifact_id": 17975056350,
+        "archive_sha256": "sha256:7883129d0c4f85315c32b2eb0b392338f23298ccc4ce52c8448a32088f644f1e",
+        "host": {
+          "os": "linux",
+          "arch": "x86_64"
+        },
+        "commit": "339bc6b1343fe52741c4b0ce435539c0785c2d11",
+        "baselines": [
+          {
+            "package": "frr-crew",
+            "test": "lib:plan::tests",
+            "ok": true,
+            "exit_code": 0,
+            "duration_ms": 223,
+            "reason": null
+          }
+        ],
+        "mutants": [
+          {
+            "id": "mut-crew-average-member",
+            "package": "frr-crew",
+            "test": "lib:plan::tests",
+            "bead": "BD-0092.3",
+            "kills": [
+              "plan::tests::two_member_limiting",
+              "plan::tests::us_d_extension_scoped"
+            ],
+            "failed": [
+              "plan::tests::two_member_limiting",
+              "plan::tests::us_d_extension_scoped"
+            ],
+            "activation": 1004,
+            "exit_code": 101,
+            "verdict": "Killed",
+            "reason": null,
+            "duration_ms": 5778
+          },
+          {
+            "id": "mut-crew-phase-before-duty",
+            "package": "frr-crew",
+            "test": "lib:plan::tests",
+            "bead": "BD-0092.3",
+            "kills": [
+              "plan::tests::same_tick_envelope"
+            ],
+            "failed": [
+              "plan::tests::same_tick_envelope"
+            ],
+            "activation": 1,
+            "exit_code": 101,
+            "verdict": "Killed",
+            "reason": null,
+            "duration_ms": 5486
+          },
+          {
+            "id": "mut-crew-single-deadline",
+            "package": "frr-crew",
+            "test": "lib:plan::tests",
+            "bead": "BD-0092.3",
+            "kills": [
+              "plan::tests::two_member_limiting",
+              "plan::tests::projected_through_final_release",
+              "plan::tests::mutant_single_deadline_minus_securement_fails",
+              "plan::tests::us_d_extension_scoped"
+            ],
+            "failed": [
+              "plan::tests::mutant_single_deadline_minus_securement_fails",
+              "plan::tests::projected_through_final_release",
+              "plan::tests::two_member_limiting",
+              "plan::tests::us_d_extension_scoped"
+            ],
+            "activation": 1224,
+            "exit_code": 101,
+            "verdict": "Killed",
+            "reason": null,
+            "duration_ms": 5593
+          }
+        ]
+      },
+      {
+        "run_id": 52097952369,
+        "job_id": 161091915698,
+        "artifact_id": 17976607950,
+        "archive_sha256": "sha256:0901776ff47a2630e79c860a7312a6ade956ff595ffe71baea12ef3464aa2bb6",
+        "host": {
+          "os": "macos",
+          "arch": "aarch64"
+        },
+        "commit": "339bc6b1343fe52741c4b0ce435539c0785c2d11",
+        "baselines": [
+          {
+            "package": "frr-crew",
+            "test": "lib:plan::tests",
+            "ok": true,
+            "exit_code": 0,
+            "duration_ms": 245,
+            "reason": null
+          }
+        ],
+        "mutants": [
+          {
+            "id": "mut-crew-average-member",
+            "package": "frr-crew",
+            "test": "lib:plan::tests",
+            "bead": "BD-0092.3",
+            "kills": [
+              "plan::tests::two_member_limiting",
+              "plan::tests::us_d_extension_scoped"
+            ],
+            "failed": [
+              "plan::tests::two_member_limiting",
+              "plan::tests::us_d_extension_scoped"
+            ],
+            "activation": 1004,
+            "exit_code": 101,
+            "verdict": "Killed",
+            "reason": null,
+            "duration_ms": 5400
+          },
+          {
+            "id": "mut-crew-phase-before-duty",
+            "package": "frr-crew",
+            "test": "lib:plan::tests",
+            "bead": "BD-0092.3",
+            "kills": [
+              "plan::tests::same_tick_envelope"
+            ],
+            "failed": [
+              "plan::tests::same_tick_envelope"
+            ],
+            "activation": 1,
+            "exit_code": 101,
+            "verdict": "Killed",
+            "reason": null,
+            "duration_ms": 5433
+          },
+          {
+            "id": "mut-crew-single-deadline",
+            "package": "frr-crew",
+            "test": "lib:plan::tests",
+            "bead": "BD-0092.3",
+            "kills": [
+              "plan::tests::two_member_limiting",
+              "plan::tests::projected_through_final_release",
+              "plan::tests::mutant_single_deadline_minus_securement_fails",
+              "plan::tests::us_d_extension_scoped"
+            ],
+            "failed": [
+              "plan::tests::mutant_single_deadline_minus_securement_fails",
+              "plan::tests::projected_through_final_release",
+              "plan::tests::two_member_limiting",
+              "plan::tests::us_d_extension_scoped"
+            ],
+            "activation": 1224,
+            "exit_code": 101,
+            "verdict": "Killed",
+            "reason": null,
+            "duration_ms": 5866
+          }
+        ]
+      }
+    ],
+    "suite_total": 23
+  },
+  "tests": [
+    {
+      "case": 1,
+      "name": "frr-crew/src/lib.rs::plan::tests::two_member_limiting",
+      "verdict": "pass"
+    },
+    {
+      "case": 2,
+      "name": "frr-crew/src/lib.rs::plan::tests::same_tick_envelope",
+      "verdict": "pass"
+    },
+    {
+      "case": 3,
+      "name": "frr-crew/src/lib.rs::plan::tests::projected_through_final_release",
+      "verdict": "pass"
+    },
+    {
+      "case": 4,
+      "name": "frr-crew/src/lib.rs::plan::tests::mutant_single_deadline_minus_securement_fails",
+      "verdict": "pass"
+    },
+    {
+      "case": 5,
+      "name": "frr-crew/src/lib.rs::plan::tests::rest_start_refused",
+      "verdict": "pass"
+    },
+    {
+      "case": 6,
+      "name": "frr-crew/src/lib.rs::plan::tests::regained_eligibility_permitted",
+      "verdict": "pass"
+    },
+    {
+      "case": 7,
+      "name": "frr-crew/src/lib.rs::plan::tests::inclusive_boundary",
+      "verdict": "pass"
+    },
+    {
+      "case": 8,
+      "name": "frr-crew/src/lib.rs::plan::tests::tied_clauses_preserved",
+      "verdict": "pass"
+    },
+    {
+      "case": 9,
+      "name": "frr-crew/src/lib.rs::plan::tests::us_d_extension_scoped",
+      "verdict": "pass"
+    },
+    {
+      "case": 10,
+      "name": "frr-crew/src/lib.rs::plan::tests::missing_history_refused",
+      "verdict": "pass"
+    },
+    {
+      "case": 11,
+      "name": "frr-crew/src/lib.rs::plan::tests::history_plus_commitments",
+      "verdict": "pass"
+    },
+    {
+      "case": 12,
+      "name": "frr-crew/src/lib.rs::plan::tests::securement_proof_activities_count",
+      "verdict": "pass"
+    },
+    {
+      "case": 13,
+      "name": "frr-crew/src/lib.rs::plan::tests::deterministic_output",
+      "verdict": "pass"
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "docs/evidence/BD-0092.3/2026-12-29/deadline-mutations-52097952369.txt",
+      "sha256": "sha256:c68a9f45f4740f08fdcf2b857cee5e17c85a8845ca9446849ef59fa9d894e734"
+    },
+    {
+      "path": "docs/evidence/BD-0092.1/2026-12-29/crew-library-52447853867.txt",
+      "sha256": "sha256:7441a539a2d7e2b1c89755a44ecb1097b19f2d01a7fe2991ed72f058732cca9d"
+    }
+  ],
+  "note": "The numbered cases are a subset of the full Linux library run. The workspace failed the separate xtask kernel_closure target. The archived controls and mutant outcomes come from a separate nightly at the same frr-crew sources. The host reports identify every activated mutant and its actual failing tests. These synthetic fixtures establish simulator behaviour only."
+}

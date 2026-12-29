@@ -1,0 +1,15 @@
+GitHub Actions · 339bc6b1343fe52741c4b0ce435539c0785c2d11 · run 52097952369 · job 161091915778 · x86_64-linux · artifact 17975056350 sha256:7883129d0c4f85315c32b2eb0b392338f23298ccc4ce52c8448a32088f644f1e
+cargo run -p xtask -- mutants
+Selected controls and outcomes from the full report
+{"package":"frr-crew","test":"lib:plan::tests","ok":true,"exit_code":0,"duration_ms":223,"reason":null}
+{"id":"mut-crew-average-member","package":"frr-crew","test":"lib:plan::tests","bead":"BD-0092.3","kills":["plan::tests::two_member_limiting","plan::tests::us_d_extension_scoped"],"failed":["plan::tests::two_member_limiting","plan::tests::us_d_extension_scoped"],"activation":1004,"exit_code":101,"verdict":"Killed","reason":null,"duration_ms":5778}
+{"id":"mut-crew-phase-before-duty","package":"frr-crew","test":"lib:plan::tests","bead":"BD-0092.3","kills":["plan::tests::same_tick_envelope"],"failed":["plan::tests::same_tick_envelope"],"activation":1,"exit_code":101,"verdict":"Killed","reason":null,"duration_ms":5486}
+{"id":"mut-crew-single-deadline","package":"frr-crew","test":"lib:plan::tests","bead":"BD-0092.3","kills":["plan::tests::two_member_limiting","plan::tests::projected_through_final_release","plan::tests::mutant_single_deadline_minus_securement_fails","plan::tests::us_d_extension_scoped"],"failed":["plan::tests::mutant_single_deadline_minus_securement_fails","plan::tests::projected_through_final_release","plan::tests::two_member_limiting","plan::tests::us_d_extension_scoped"],"activation":1224,"exit_code":101,"verdict":"Killed","reason":null,"duration_ms":5593}
+
+GitHub Actions · 339bc6b1343fe52741c4b0ce435539c0785c2d11 · run 52097952369 · job 161091915698 · aarch64-macos · artifact 17976607950 sha256:0901776ff47a2630e79c860a7312a6ade956ff595ffe71baea12ef3464aa2bb6
+cargo run -p xtask -- mutants
+Selected controls and outcomes from the full report
+{"package":"frr-crew","test":"lib:plan::tests","ok":true,"exit_code":0,"duration_ms":245,"reason":null}
+{"id":"mut-crew-average-member","package":"frr-crew","test":"lib:plan::tests","bead":"BD-0092.3","kills":["plan::tests::two_member_limiting","plan::tests::us_d_extension_scoped"],"failed":["plan::tests::two_member_limiting","plan::tests::us_d_extension_scoped"],"activation":1004,"exit_code":101,"verdict":"Killed","reason":null,"duration_ms":5400}
+{"id":"mut-crew-phase-before-duty","package":"frr-crew","test":"lib:plan::tests","bead":"BD-0092.3","kills":["plan::tests::same_tick_envelope"],"failed":["plan::tests::same_tick_envelope"],"activation":1,"exit_code":101,"verdict":"Killed","reason":null,"duration_ms":5433}
+{"id":"mut-crew-single-deadline","package":"frr-crew","test":"lib:plan::tests","bead":"BD-0092.3","kills":["plan::tests::two_member_limiting","plan::tests::projected_through_final_release","plan::tests::mutant_single_deadline_minus_securement_fails","plan::tests::us_d_extension_scoped"],"failed":["plan::tests::mutant_single_deadline_minus_securement_fails","plan::tests::projected_through_final_release","plan::tests::two_member_limiting","plan::tests::us_d_extension_scoped"],"activation":1224,"exit_code":101,"verdict":"Killed","reason":null,"duration_ms":5866}
