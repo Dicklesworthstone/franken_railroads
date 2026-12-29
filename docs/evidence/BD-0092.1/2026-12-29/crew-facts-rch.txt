@@ -1,0 +1,116 @@
+RCH · 2ac2096d3008e5dd4a7c59e99b786286d8e2364e · aarch64-apple-darwin · mac-mini-max · build 30170088586846471
+rustc 1.100.0 (0ef1bc386 2026-11-09)
+binary: rustc
+commit-hash: 0ef1bc386059596dada8fb65b50425aab2ea637a
+commit-date: 2026-11-09
+host: aarch64-apple-darwin
+release: 1.100.0
+LLVM version: 23.1.5
+frr-crew lib
+running 9 tests
+test hos::tests::assignment_ref_is_core_reexport ... ok
+test hos::tests::calendar_zone_never_defaults_utc ... ok
+test hos::tests::district_basis_and_colour_separate ... ok
+test hos::tests::duty_history_missing_names_clause ... ok
+test hos::tests::evidenced_bounds_non_negative ... ok
+test hos::tests::hos_is_schema_only ... ok
+test hos::tests::no_std_time_reachable ... ok
+test hos::tests::planned_assignment_orders_by_service_run ... ok
+test hos::tests::round_trip_all_types ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+
+RCH · 7e4ce72b9766306911db23d5de385d50d5f8d10a · x86_64-unknown-linux-gnu · vmi1264463 · build 30170088586847651
+rustc 1.100.0 (0ef1bc386 2026-11-09)
+binary: rustc
+commit-hash: 0ef1bc386059596dada8fb65b50425aab2ea637a
+commit-date: 2026-11-09
+host: x86_64-unknown-linux-gnu
+release: 1.100.0
+LLVM version: 23.1.5
+frr-crew lib
+running 82 tests
+test hos::tests::assignment_ref_is_core_reexport ... ok
+test hos::tests::calendar_zone_never_defaults_utc ... ok
+test hos::tests::district_basis_and_colour_separate ... ok
+test hos::tests::duty_history_missing_names_clause ... ok
+test hos::tests::evidenced_bounds_non_negative ... ok
+test hos::tests::hos_is_schema_only ... ok
+test hos::tests::no_std_time_reachable ... ok
+test hos::tests::planned_assignment_orders_by_service_run ... ok
+test hos::tests::round_trip_all_types ... ok
+test plan::tests::boundaries::a_closed_month_can_no_longer_bind_the_new_report ... ok
+test plan::tests::boundaries::a_gap_before_a_fixed_commitment_is_not_rest ... ok
+test plan::tests::boundaries::additional_rest_carries_across_report ... ok
+test plan::tests::boundaries::an_open_activity_counts_once_without_a_release ... ok
+test plan::tests::boundaries::cannot_jump_over_an_uncovered_millisecond ... ok
+test plan::tests::boundaries::even_an_immediate_stop_may_be_infeasible ... ok
+test plan::tests::boundaries::invalid_prefix_or_suffix_is_never_a_successful_empty_crew ... ok
+test plan::tests::boundaries::opening_rest_is_part_of_the_same_uninterrupted_break ... ok
+test plan::tests::boundaries::tick_oracle_matches_the_two_adjacent_completions ... ok
+test plan::tests::boundaries::unknown_anchors_do_not_create_credit ... ok
+test plan::tests::deterministic_output ... ok
+test plan::tests::history_plus_commitments ... ok
+test plan::tests::inclusive_boundary ... ok
+test plan::tests::missing_history_refused ... ok
+test plan::tests::mutant_single_deadline_minus_securement_fails ... ok
+test plan::tests::projected_through_final_release ... ok
+test plan::tests::regained_eligibility_permitted ... ok
+test plan::tests::rest_start_refused ... ok
+test plan::tests::same_tick_envelope ... ok
+test plan::tests::securement_proof_activities_count ... ok
+test plan::tests::tied_clauses_preserved ... ok
+test plan::tests::two_member_limiting ... ok
+test plan::tests::us_d_extension_scoped ... ok
+test project::tests::boundaries::a_later_fragment_does_not_supply_an_unknown_extension_balance ... ok
+test project::tests::boundaries::enforcement_discretion_cannot_clear_a_counter ... ok
+test project::tests::boundaries::extension_cannot_reset_at_release ... ok
+test project::tests::boundaries::malformed_inputs_and_missing_pins_are_not_totals ... ok
+test project::tests::boundaries::one_cited_event_overlapping_windows_partial_credit ... ok
+test project::tests::boundaries::release_survives_split_but_not_a_location_change ... ok
+test project::tests::boundaries::sixth_away_seventh_and_home_obligations ... ok
+test project::tests::boundaries::synthetic_anchored_and_sliding_caps ... ok
+test project::tests::contiguity_property ... ok
+test project::tests::crossing_crew_split ... ok
+test project::tests::deadhead_purpose_decides ... ok
+test project::tests::exception_needs_exogenous_source ... ok
+test project::tests::fra_example_14_5_2_5_2_5 ... ok
+test project::tests::gb_crew_3_known_answer ... ok
+test project::tests::history_seeding ... ok
+test project::tests::interim_release_4h ... ok
+test project::tests::interim_rest_excused_causes ... ok
+test project::tests::literal_variant_sensitivity ... ok
+test project::tests::month_split ... ok
+test project::tests::per_carrier_276 ... ok
+test project::tests::project_importers_scan ... ok
+test project::tests::securement_is_duty ... ok
+test project::tests::us_a3_fresh_start ... ok
+test project::tests::us_a4_day_boundary ... ok
+test project::tests::us_c1_historical_cap ... ok
+test project::tests::us_c2_excused_c4_due ... ok
+test project::tests::us_d_window ... ok
+test roster::tests::blanket_invalidation_mutant_fails ... ok
+test roster::tests::callback_disruption_and_recovery ... ok
+test roster::tests::candidates_at_the_same_report_are_not_interchangeable ... ok
+test roster::tests::check_order ... ok
+test roster::tests::crossing_preserves_member_margins_and_rows ... ok
+test roster::tests::crossing_run_binds_earliest_regime ... ok
+test roster::tests::crossing_run_needs_ca_cert ... ok
+test roster::tests::dated_size_exception ... ok
+test roster::tests::delivered_facts_round_trip_and_reject_wrong_cuts ... ok
+test roster::tests::delivery_and_lead_are_counted_once ... ok
+test roster::tests::duplicate_member ... ok
+test roster::tests::duplicate_role ... ok
+test roster::tests::hos_through_final_release ... ok
+test roster::tests::incomplete_crew ... ok
+test roster::tests::missing_clock_route_and_balances_fail_closed ... ok
+test roster::tests::publication_day_switch_mutant_fails ... ok
+test roster::tests::reserved_by_other_action ... ok
+test roster::tests::rest_not_complete ... ok
+test roster::tests::s6_one_day_less ... ok
+test roster::tests::s6_twelve_months ... ok
+test roster::tests::single_predicate_scan ... ok
+test roster::tests::territory_expired ... ok
+test roster::tests::third_anniversary_and_operative_version ... ok
+
+test result: ok. 82 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.23s

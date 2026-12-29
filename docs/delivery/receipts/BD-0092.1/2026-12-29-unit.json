@@ -1,0 +1,159 @@
+{
+  "bead": "BD-0092.1",
+  "kind": "unit_tests",
+  "date": "2026-12-29",
+  "commit": "fad4d0099ffcfb1bd830e8e3220a38fae669a245",
+  "lane": "x86_64-linux",
+  "runner": null,
+  "run_dir_digest": null,
+  "summary": {
+    "ci": {
+      "job_id": 162246409018,
+      "run_id": 52447853867,
+      "commit": "fad4d0099ffcfb1bd830e8e3220a38fae669a245",
+      "lane": "x86_64-linux",
+      "profile": "test",
+      "toolchain": "rustc 1.100.0 (0ef1bc386 2026-11-09)",
+      "command": "rch exec -- cargo test --workspace --locked --no-fail-fast",
+      "workspace_exit": 101,
+      "workspace_failures": [
+        "closure_clean_all_features"
+      ]
+    },
+    "selected": 9,
+    "passed": 9,
+    "failed": 0,
+    "skipped": 0,
+    "library_total": 82,
+    "rch": [
+      {
+        "commit": "2ac2096d3008e5dd4a7c59e99b786286d8e2364e",
+        "target": "aarch64-apple-darwin",
+        "worker": "mac-mini-max",
+        "build_id": "30170088586846471",
+        "command_sha256": "04c51aa286992eb11b5f2ad03c1228b072c5a2853fa5d0e86e06c28e600a0c7c",
+        "receipt_root": "b1f047aac7c1627f732e97108e2d89077ed2def999326eadc32d82dd553f1a6d",
+        "transferred_files": 2801,
+        "returned_files": 30,
+        "exit": 0,
+        "toolchain": "rustc 1.100.0 (0ef1bc386 2026-11-09)",
+        "library_total": 9,
+        "selected": 9,
+        "passed": 9
+      },
+      {
+        "commit": "7e4ce72b9766306911db23d5de385d50d5f8d10a",
+        "target": "x86_64-unknown-linux-gnu",
+        "worker": "vmi1264463",
+        "build_id": "30170088586847651",
+        "command_sha256": "c1860c66c44b4e20e42497a7d071ee0ba0e3c23bf332dcf825fccf64a61c1326",
+        "receipt_root": "8586557d12033c402c258509a9f106286e5831a1928404648e80cf72d4dcc102",
+        "transferred_files": 2840,
+        "returned_files": 72,
+        "exit": 0,
+        "toolchain": "rustc 1.100.0 (0ef1bc386 2026-11-09)",
+        "library_total": 82,
+        "selected": 9,
+        "passed": 9
+      }
+    ],
+    "delivered_call_controls": [
+      {
+        "commit": "339bc6b1343fe52741c4b0ce435539c0785c2d11",
+        "run_id": 52097952369,
+        "job_id": 161091915778,
+        "host": {
+          "os": "linux",
+          "arch": "x86_64"
+        },
+        "artifact_id": 17975056350,
+        "archive_sha256": "sha256:7883129d0c4f85315c32b2eb0b392338f23298ccc4ce52c8448a32088f644f1e",
+        "control": {
+          "package": "frr-crew",
+          "test": "lib:roster::tests",
+          "ok": true,
+          "exit_code": 0,
+          "duration_ms": 406,
+          "reason": null
+        }
+      },
+      {
+        "commit": "339bc6b1343fe52741c4b0ce435539c0785c2d11",
+        "run_id": 52097952369,
+        "job_id": 161091915698,
+        "host": {
+          "os": "macos",
+          "arch": "aarch64"
+        },
+        "artifact_id": 17976607950,
+        "archive_sha256": "sha256:0901776ff47a2630e79c860a7312a6ade956ff595ffe71baea12ef3464aa2bb6",
+        "control": {
+          "package": "frr-crew",
+          "test": "lib:roster::tests",
+          "ok": true,
+          "exit_code": 0,
+          "duration_ms": 321,
+          "reason": null
+        }
+      }
+    ]
+  },
+  "tests": [
+    {
+      "case": 1,
+      "name": "frr-crew/src/lib.rs::hos::tests::round_trip_all_types",
+      "verdict": "pass"
+    },
+    {
+      "case": 2,
+      "name": "frr-crew/src/lib.rs::hos::tests::hos_is_schema_only",
+      "verdict": "pass"
+    },
+    {
+      "case": 3,
+      "name": "frr-crew/src/lib.rs::hos::tests::duty_history_missing_names_clause",
+      "verdict": "pass"
+    },
+    {
+      "case": 4,
+      "name": "frr-crew/src/lib.rs::hos::tests::evidenced_bounds_non_negative",
+      "verdict": "pass"
+    },
+    {
+      "case": 5,
+      "name": "frr-crew/src/lib.rs::hos::tests::calendar_zone_never_defaults_utc",
+      "verdict": "pass"
+    },
+    {
+      "case": 6,
+      "name": "frr-crew/src/lib.rs::hos::tests::district_basis_and_colour_separate",
+      "verdict": "pass"
+    },
+    {
+      "case": 7,
+      "name": "frr-crew/src/lib.rs::hos::tests::assignment_ref_is_core_reexport",
+      "verdict": "pass"
+    },
+    {
+      "case": 8,
+      "name": "frr-crew/src/lib.rs::hos::tests::planned_assignment_orders_by_service_run",
+      "verdict": "pass"
+    },
+    {
+      "case": 9,
+      "name": "frr-crew/src/lib.rs::hos::tests::no_std_time_reachable",
+      "verdict": "pass"
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "docs/evidence/BD-0092.1/2026-12-29/crew-library-52447853867.txt",
+      "sha256": "sha256:7441a539a2d7e2b1c89755a44ecb1097b19f2d01a7fe2991ed72f058732cca9d"
+    },
+    {
+      "path": "docs/evidence/BD-0092.1/2026-12-29/crew-facts-rch.txt",
+      "sha256": "sha256:b6dc52d3e384e157c898ca6d03a26e38082eab4b456ebc406f38b64e08a66910"
+    }
+  ],
+  "note": "The two RCH runs each passed all nine named schema tests. Their commits differ. The Mac run predates the optional DeliveredTimekeeping.calls field, the legacy absence check and the inclusion of calls.rs in the schema scan. Both later roster controls include delivered_facts_round_trip_and_reject_wrong_cuts for that field. They do not establish a rerun of the entire updated schema suite on macOS. The Linux workspace failed the separate xtask kernel_closure target. All inputs are synthetic."
+}
