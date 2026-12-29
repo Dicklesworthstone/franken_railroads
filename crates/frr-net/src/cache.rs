@@ -63,14 +63,25 @@ impl ProjectionCache {
         req: &ProjectionRequest,
         access: &dyn Access,
     ) -> Result<Served, CacheFault> {
-        access.authorize(req).map_err(CacheFault::Denied)?;
+        let skip_warm = cfg!(feature = "mut-net-warm-skips-access");
+        if !skip_warm {
+            access.authorize(req).map_err(CacheFault::Denied)?;
+        }
         let key = input_key(projector, ledger, req);
         if let Some((graph, receipt)) = self.entries.get(&key) {
+            if skip_warm {
+                eprintln!(
+                    "MUTANT_ACTIVATED: mut-net-warm-skips-access (warm hit served without the access recheck)"
+                );
+            }
             return Ok(Served {
                 graph: graph.clone(),
                 receipt: receipt.clone(),
                 warm: true,
             });
+        }
+        if skip_warm {
+            access.authorize(req).map_err(CacheFault::Denied)?;
         }
         let (graph, receipt) = projector
             .try_project(ledger, req)

@@ -1,0 +1,244 @@
+//! Dated traversal (BD-0036 test 7; plan §12.6 A3 "Dated traversal"): the
+//! view routing reads in place of coverage-graph adjacency (PO-NET-13).
+//!
+//! Every unordered pair of distinct links incident at an anchor is a candidate
+//! turn. A shared node preserves incidence only, so a turn is supported only
+//! by turn evidence: a current ledger claim on the anchor whose attribute is
+//! [`TURN`] and whose exact value is [`Turn::value`] (HYPOTHESIS: the plan
+//! names neither). A diamond's straight-through continuations are links of
+//! their own and need no turn. Each candidate is:
+//!
+//! - **unresolved, no turn evidence**, without such a claim;
+//! - **unresolved, unverified join**, when the release set is `StructuralOnly`
+//!   and no supporting claim is independent of it. The turn rests on the
+//!   line–node join the set does not verify (BD-0032.2). A claim is
+//!   independent when its lineage names sources, none of them a raw artifact
+//!   of the set's members, and every ancestor is current;
+//! - otherwise decided by the supporting claims' valid windows at the
+//!   requested civil instant ([`frr_claim::valid_at`]): a window that holds
+//!   makes it **traversable**, one that excludes the instant makes it
+//!   **unavailable** (kept, so present but unavailable track stays
+//!   inspectable), and an uncertain or conflicted lifecycle transition
+//!   leaves it **unresolved**.
+//!
+//! A `Mixed` set is excluded: no view is given. The carrier must be the one
+//! whose coherence receipt the admitted manifest names.
+//!
+//! Not built: span support (links carry no lifecycle claims yet) and the
+//! named, labelled scenario assumptions that admit unresolved turns.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use frr_claim::{EvidenceRead, Membership, valid_at};
+use frr_core::{
+    ContentHash,
+    time::{SourceArtifactRef, UtcMillis},
+};
+use frr_ingest::narn_set::{Coherence, Traversal};
+use frr_net_schema::{
+    AnchorId, AsOf, AttrKey, ClaimId, ClaimValue, CoherenceReceiptRef, Ledger, LinkId, LinkShape,
+    NetClaim, NetValue, Subject, ValidWindow,
+};
+
+use crate::{
+    admitted::AdmittedInputs,
+    ledger::{LedgerStore, ReadFault},
+    narn::NarnCarrier,
+};
+
+/// The attribute of turn evidence (HYPOTHESIS name).
+pub const TURN: &str = "turn";
+
+const TURN_TAG: &[u8] = b"frr.net.turn.v1\0";
+
+/// A candidate turn between two distinct links at an anchor; `a < b`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Turn {
+    pub at: AnchorId,
+    pub a: LinkId,
+    pub b: LinkId,
+}
+
+impl Turn {
+    /// The turn between two links at `at`, named in either order.
+    pub fn new(at: AnchorId, x: LinkId, y: LinkId) -> Self {
+        let (a, b) = if x <= y { (x, y) } else { (y, x) };
+        Self { at, a, b }
+    }
+
+    /// The exact claim value of turn evidence for this pair of links.
+    pub fn value(&self) -> NetValue {
+        let mut bytes = TURN_TAG.to_vec();
+        bytes.extend_from_slice(&self.a.to_bytes());
+        bytes.extend_from_slice(&self.b.to_bytes());
+        NetValue::Hash(ContentHash::hash(&bytes))
+    }
+}
+
+/// Why a turn is unresolved.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Gap {
+    /// A shared node with no turn evidence.
+    NoTurnEvidence,
+    /// Only claims that rest on the unverified line–node join.
+    UnverifiedJoin,
+    /// The instant falls in an uncertain or conflicted lifecycle transition.
+    Lifecycle,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Traversability {
+    Traversable,
+    Unavailable,
+    Unresolved(Gap),
+}
+
+/// The dated traversal view of one carrier at one civil instant.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DatedTraversal {
+    /// The coherence receipt the view rests on, as the projection receipt names it.
+    pub coherence: CoherenceReceiptRef,
+    /// What the set's verdict lets traversal take from it.
+    pub verdict: Traversal,
+    pub turns: BTreeMap<Turn, Traversability>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum TraversalFault {
+    /// The carrier's coherence receipt is not the admitted manifest's.
+    CoherenceMismatch,
+    /// A `Mixed` set is excluded from dated traversal.
+    Excluded,
+    Read(ReadFault),
+}
+
+/// The dated traversal view of `narn` at civil instant `at`, from the claims
+/// current as of `as_of`. `set_sources` are the raw artifacts of the release
+/// set's member snapshots, as source claims name them; `evidence` resolves
+/// witnessed unbounded endpoints at the cut's anchor.
+pub fn dated(
+    narn: &NarnCarrier,
+    admitted: &AdmittedInputs,
+    ledger: &Ledger,
+    as_of: &AsOf,
+    at: UtcMillis,
+    set_sources: &BTreeSet<SourceArtifactRef>,
+    evidence: &dyn EvidenceRead,
+) -> Result<DatedTraversal, TraversalFault> {
+    if narn.coherence_ref != admitted.coherence {
+        return Err(TraversalFault::CoherenceMismatch);
+    }
+    let verdict = match narn.coherence {
+        Coherence::Coherent { .. } => Traversal::Usable,
+        Coherence::StructuralOnly => Traversal::NeedsIndependentSupport,
+        Coherence::Mixed { .. } => return Err(TraversalFault::Excluded),
+    };
+    let current: BTreeMap<ClaimId, &NetClaim> = ledger
+        .current(as_of)
+        .map_err(TraversalFault::Read)?
+        .into_iter()
+        .map(|c| (c.id, c))
+        .collect();
+    let turn = AttrKey::new(TURN).expect("a non-empty attribute");
+    let mut evidence_at: BTreeMap<AnchorId, Vec<&NetClaim>> = BTreeMap::new();
+    for claim in current.values().copied() {
+        if let Subject::Anchor(anchor) = claim.subject
+            && claim.attr == turn
+        {
+            evidence_at.entry(anchor).or_default().push(claim);
+        }
+    }
+    let mut incident: BTreeMap<AnchorId, BTreeSet<LinkId>> = BTreeMap::new();
+    for link in &narn.carrier.links {
+        let ends = match link.shape {
+            LinkShape::Open { from, to } => [from, to],
+            LinkShape::Closed { at: anchor, .. } => [anchor, anchor],
+        };
+        for end in ends {
+            incident.entry(end).or_default().insert(link.id);
+        }
+    }
+    let mut turns = BTreeMap::new();
+    for (anchor, links) in &incident {
+        let links: Vec<LinkId> = links.iter().copied().collect();
+        let claims = evidence_at.get(anchor).map(Vec::as_slice).unwrap_or(&[]);
+        for (i, x) in links.iter().enumerate() {
+            for y in &links[i + 1..] {
+                let candidate = Turn::new(*anchor, *x, *y);
+                let value = candidate.value();
+                let supporting: Vec<&NetClaim> = claims
+                    .iter()
+                    .copied()
+                    .filter(|c| matches!(&c.value, ClaimValue::Exact(v) if *v == value))
+                    .collect();
+                let support = decide(&supporting, verdict, &current, set_sources, |windows| {
+                    valid_at(windows, at, as_of.anchor(), evidence)
+                });
+                turns.insert(candidate, support);
+            }
+        }
+    }
+    Ok(DatedTraversal {
+        coherence: narn.coherence_ref,
+        verdict,
+        turns,
+    })
+}
+
+fn decide(
+    supporting: &[&NetClaim],
+    verdict: Traversal,
+    current: &BTreeMap<ClaimId, &NetClaim>,
+    set_sources: &BTreeSet<SourceArtifactRef>,
+    membership: impl Fn(&[ValidWindow]) -> Membership,
+) -> Traversability {
+    if supporting.is_empty() {
+        return Traversability::Unresolved(Gap::NoTurnEvidence);
+    }
+    let windows: Vec<ValidWindow> = supporting
+        .iter()
+        .filter(|c| {
+            verdict != Traversal::NeedsIndependentSupport || independent(c, current, set_sources)
+        })
+        .map(|c| c.time.valid.window)
+        .collect();
+    if windows.is_empty() {
+        return Traversability::Unresolved(Gap::UnverifiedJoin);
+    }
+    match membership(&windows) {
+        Membership::Holds => Traversability::Traversable,
+        Membership::Inactive => Traversability::Unavailable,
+        Membership::Unresolved | Membership::Conflicted => {
+            Traversability::Unresolved(Gap::Lifecycle)
+        }
+    }
+}
+
+/// Whether a claim's lineage names sources, none of them the set's, with
+/// every ancestor current. An ancestor outside the read set fails it.
+fn independent(
+    claim: &NetClaim,
+    current: &BTreeMap<ClaimId, &NetClaim>,
+    set_sources: &BTreeSet<SourceArtifactRef>,
+) -> bool {
+    let mut seen = BTreeSet::new();
+    let mut stack = vec![claim];
+    let mut named = false;
+    while let Some(c) = stack.pop() {
+        if !seen.insert(c.id) {
+            continue;
+        }
+        let sources = c.provenance.sources();
+        if sources.iter().any(|s| set_sources.contains(s)) {
+            return false;
+        }
+        named |= !sources.is_empty();
+        for parent in c.provenance.parents() {
+            match current.get(parent) {
+                Some(&found) => stack.push(found),
+                None => return false,
+            }
+        }
+    }
+    named
+}

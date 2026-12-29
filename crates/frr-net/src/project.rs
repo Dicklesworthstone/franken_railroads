@@ -261,6 +261,15 @@ impl CarrierProjector<'_> {
             merkle.extend_from_slice(ContentHash::hash(&claim.canonical_bytes()).as_bytes());
         }
         let snapshots = vec![self.lines.snapshot, self.nodes.snapshot];
+        #[cfg(not(feature = "mut-net-drop-coherence"))]
+        let coherence = self.admitted.coherence;
+        #[cfg(feature = "mut-net-drop-coherence")]
+        let coherence = {
+            eprintln!(
+                "MUTANT_ACTIVATED: mut-net-drop-coherence (receipt names no coherence receipt)"
+            );
+            frr_net_schema::CoherenceReceiptRef::new(ContentHash::hash(b""))
+        };
         let receipt = ProjectionReceipt {
             request: Sha256(*ContentHash::hash(&req.canonical_bytes()).as_bytes()),
             twin_version: ledger.version(),
@@ -291,7 +300,7 @@ impl CarrierProjector<'_> {
             det: Determinism::D0,
             linkage: Vec::new(),
             topology_lineage: TopologyLineage::RealAdjacency { snapshots },
-            coherence: self.admitted.coherence,
+            coherence,
         };
         Ok((graph, receipt))
     }

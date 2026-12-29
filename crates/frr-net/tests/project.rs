@@ -6,14 +6,18 @@
 //! (12–20). Node 12 is an international boundary, so it stays an anchor and
 //! the four arcs give four links. Its lines and nodes snapshots are admitted
 //! by a release-set manifest with those two members.
+//!
+//! Test 7 (`coherence_copied_structural_only`) instead builds the carrier
+//! from the committed NARN fixture rows, admitted by the manifest of their own
+//! coherence receipt, and reads the dated traversal view over it.
 
 use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 
 use frr_claim::{
-    Additivity, AggregateRef, AsOf, ClaimValue, EvidenceClass, EvidenceColour, IdentificationRef,
-    InformationCut, KnowledgeState, MeasureRef, PeriodRef, PopulationRef, Provenance, ReadSetRef,
-    RecipeRef, SpatialSupport, Support, TimeBound, ValidWindow,
+    Additivity, AggregateRef, AsOf, ClaimValue, EvidenceClass, EvidenceColour, FixtureEvidence,
+    IdentificationRef, InformationCut, KnowledgeState, MeasureRef, PeriodRef, PopulationRef,
+    Provenance, ReadSetRef, RecipeRef, SpatialSupport, Support, TimeBound, ValidWindow,
 };
 use frr_core::{
     ContentHash,
@@ -21,23 +25,30 @@ use frr_core::{
     key::{Sha256, SnapshotId},
     lane::{LicenceLane, PartnerId, PrivateScope, SrcId, Taint},
     quantity::Mm,
-    time::{AvailabilityWitnessRef, CivilDate, UtcMillis, witness::RecordStamp},
+    time::{AvailabilityWitnessRef, CivilDate, SourceArtifactRef, UtcMillis, witness::RecordStamp},
+};
+use frr_ingest::{
+    CanonicalTable,
+    narn::{self as rows, NarnArc, NarnNode},
+    narn_set::{self, Capture, Coherence, PublisherBundle, Traversal},
 };
 use frr_net::{
     admitted::{AdmittedFault, AdmittedInputs},
     cache::{Access, CacheFault, Denied, ProjectionCache},
     carrier::{self, Carrier, SourceArc, SourceNode},
     ledger::{LedgerStore, ReadFault},
+    narn::{self as roadbed, NarnCarrier},
     project::{CarrierProjector, ProjectFault},
     schema::{
         Admissibility, AnchorId, AttrKey, AttrSet, CoherenceReceiptRef, Determinism, FirstKnown,
-        Ledger, Level, NetClaim, NetClaimSpec, NetSelection, NetTime, NetValue, ProjectionReceipt,
-        ProjectionRequest, Projector, Region, ReleaseId, Staleness, Subject, TopologyLineage,
-        ValidBasis, ValidSpan, ViewMode,
+        InstrumentRef, Ledger, Level, NetClaim, NetClaimSpec, NetSelection, NetTime, NetValue,
+        ProjectionReceipt, ProjectionRequest, Projector, Region, ReleaseId, Staleness, Subject,
+        TopologyLineage, ValidBasis, ValidSpan, ViewMode,
     },
-    valid_time::Evidence,
+    traversal::{self, DatedTraversal, Gap, TURN, Traversability, TraversalFault, Turn},
+    valid_time::{Evidence, InstrumentEvidence},
 };
-use frr_src::admission::{AdmissionId, AdmissionReceipt, MemberRole};
+use frr_src::admission::{AdmissionId, AdmissionReceipt, MemberRole, ReaderRosterVersion};
 
 /// Real admissions of a member snapshot, as BD-0025.5's tests build them,
 /// and a release-set manifest over them.
@@ -784,4 +795,301 @@ fn schema_projector_surfaces_registered_refusals() {
         refusal.message
     );
     assert_eq!(refusal.code.raw(), 330);
+}
+
+macro_rules! fixture {
+    ($src:literal, $file:literal) => {
+        include_bytes!(concat!("../../../fixtures/ingest/", $src, "/1.0/", $file))
+    };
+}
+
+/// The committed BD-0032.2 fixture rows (SRC-NA-001/002 1.0).
+fn lines_table() -> CanonicalTable<NarnArc> {
+    rows::lines(
+        fixture!("SRC-NA-001", "layer.json"),
+        fixture!("SRC-NA-001", "ids.json"),
+        &[fixture!("SRC-NA-001", "page-1.json").to_vec()],
+    )
+    .unwrap()
+}
+
+fn nodes_table() -> CanonicalTable<NarnNode> {
+    rows::nodes(
+        fixture!("SRC-NA-002", "layer.json"),
+        fixture!("SRC-NA-002", "ids.json"),
+        &[fixture!("SRC-NA-002", "page-1.json").to_vec()],
+    )
+    .unwrap()
+}
+
+/// The fixture arcs whose end nodes are all in the nodes fixture.
+fn resolving(lines: CanonicalTable<NarnArc>) -> CanonicalTable<NarnArc> {
+    CanonicalTable::new(
+        lines
+            .rows
+            .into_iter()
+            .filter(|a| a.arc != 328175 && a.arc != 315770)
+            .collect(),
+    )
+}
+
+/// The one raw artifact the NARN lines capture is read from, as source
+/// claims name it.
+fn narn_artifact() -> SourceArtifactRef {
+    SourceArtifactRef::from_digest(hash(b"SRC-NA-001 page-1.json"))
+}
+
+/// A NARN release set over the fixture rows, admitted by the manifest its
+/// coherence receipt names. A publisher bundle naming both snapshots makes it
+/// Coherent; without one it is StructuralOnly.
+struct NarnSet {
+    lines: ReleaseId,
+    nodes: ReleaseId,
+    narn: NarnCarrier,
+    admitted: AdmittedInputs,
+}
+
+impl NarnSet {
+    fn new(lines_rows: CanonicalTable<NarnArc>, bundled: bool) -> Self {
+        let nodes_rows = nodes_table();
+        let (lines, nodes) = (release("SRC-NA-001", 1), release("SRC-NA-002", 2));
+        let receipts = vec![
+            admit::real("narn-lines", lines.snapshot),
+            admit::real("narn-nodes", nodes.snapshot),
+        ];
+        let bundle = PublisherBundle {
+            evidence: SnapshotId(Sha256([7; 32])),
+            names: BTreeSet::from([lines.snapshot, nodes.snapshot]),
+        };
+        let receipt = narn_set::receipt(
+            &Capture {
+                admission: receipts[0].id(),
+                snapshot: lines.snapshot,
+                retrieved_at: UtcMillis::new(T0),
+                data_last_edit: UtcMillis::new(T0 - DAY),
+                table: &lines_rows,
+            },
+            &Capture {
+                admission: receipts[1].id(),
+                snapshot: nodes.snapshot,
+                retrieved_at: UtcMillis::new(T0),
+                data_last_edit: UtcMillis::new(T0 - 2 * DAY),
+                table: &nodes_rows,
+            },
+            bundled.then_some(&bundle),
+        );
+        let manifest = receipt.manifest(None, ReaderRosterVersion(hash(b"roster")));
+        let admitted = AdmittedInputs::from_manifest(&manifest, &receipts).unwrap();
+        let narn = roadbed::build(
+            LicenceLane::Open,
+            &lines,
+            &nodes,
+            &receipt,
+            &lines_rows,
+            &nodes_rows,
+        )
+        .unwrap();
+        Self {
+            lines,
+            nodes,
+            narn,
+            admitted,
+        }
+    }
+
+    fn projector(&self) -> CarrierProjector<'_> {
+        CarrierProjector {
+            carrier: &self.narn.carrier,
+            arcs: &self.narn.arcs,
+            geodesic: &self.narn.geodesic,
+            lines: &self.lines,
+            nodes: &self.nodes,
+            admitted: &self.admitted,
+            cut: EvidenceCutId::from_digest(hash(b"resolved-cut")),
+            carrier_taint: Taint::default(),
+            staleness: Staleness {
+                oldest_input: CivilDate::new(2025, 12, 1).unwrap(),
+                stale_sources: vec![],
+            },
+        }
+    }
+
+    fn view(&self, ledger: &Ledger, at: i64) -> Result<DatedTraversal, TraversalFault> {
+        view(&self.narn, &self.admitted, ledger, at)
+    }
+}
+
+fn view(
+    narn: &NarnCarrier,
+    admitted: &AdmittedInputs,
+    ledger: &Ledger,
+    at: i64,
+) -> Result<DatedTraversal, TraversalFault> {
+    let req = request("US", LicenceLane::Open);
+    traversal::dated(
+        narn,
+        admitted,
+        ledger,
+        &req.as_of,
+        UtcMillis::new(at),
+        &BTreeSet::from([narn_artifact()]),
+        &FixtureEvidence::new(),
+    )
+}
+
+/// Turn evidence for `turn`, dated by `basis`, with the given lineage.
+fn turn_claim(
+    tag: u8,
+    turn: Turn,
+    (window, basis): (ValidWindow, InstrumentRef),
+    parents: Vec<ClaimId>,
+    sources: Vec<SourceArtifactRef>,
+) -> NetClaim {
+    let mut c = claim(
+        tag,
+        Subject::Anchor(turn.at),
+        TURN,
+        EvidenceClass::Reported,
+        Taint::default(),
+    );
+    c.value = ClaimValue::Exact(turn.value());
+    c.time.valid = ValidSpan {
+        window,
+        start_basis: ValidBasis::Instrument(basis),
+        end_basis: ValidBasis::Instrument(basis),
+    };
+    c.provenance = Provenance::new(
+        parents,
+        sources,
+        Some(RecipeRef::from_digest(hash(&[b'p', tag]))),
+        EvidenceCutId::from_digest(hash(b"cut-1")),
+        ReadSetRef::from_digest(hash(b"used-1")),
+        ReadSetRef::from_digest(hash(b"access-1")),
+        vec![],
+    );
+    c
+}
+
+/// Test 7 (`coherence_copied_structural_only`): the projection receipt names
+/// the set's `StructuralOnly` coherence receipt, and a turn that rests on the
+/// unverified line–node join stays unresolved, never traversable. Only
+/// independent turn evidence decides it, by its own dated window.
+#[test]
+fn coherence_copied_structural_only() {
+    let set = NarnSet::new(resolving(lines_table()), false);
+    assert_eq!(set.narn.coherence, Coherence::StructuralOnly);
+    let (_, receipt) = set
+        .projector()
+        .try_project(&ledger(vec![]), &request("US", LicenceLane::Open))
+        .unwrap();
+    assert_eq!(receipt.coherence, set.narn.coherence_ref);
+
+    // A shared node preserves incidence only.
+    let bare = set.view(&ledger(vec![]), T0 + DAY).unwrap();
+    assert_eq!(bare.coherence, set.narn.coherence_ref);
+    assert_eq!(bare.verdict, Traversal::NeedsIndependentSupport);
+    eprintln!("candidate turns: {}", bare.turns.len());
+    assert!(!bare.turns.is_empty());
+    assert!(
+        bare.turns
+            .values()
+            .all(|s| *s == Traversability::Unresolved(Gap::NoTurnEvidence))
+    );
+    let turn = *bare.turns.keys().next().unwrap();
+
+    // In service from T0 to T0 + 10 days; a removal at an uncertain instant
+    // between T0 + 1 and T0 + 5 days.
+    let exact = |days: i64| TimeBound::Exact(UtcMillis::new(T0 + days * DAY));
+    let service = ValidWindow::new(exact(0), exact(10)).unwrap();
+    let removal = ValidWindow::new(
+        exact(0),
+        TimeBound::Between {
+            not_before: UtcMillis::new(T0 + DAY),
+            not_after: UtcMillis::new(T0 + 5 * DAY),
+        },
+    )
+    .unwrap();
+    let chart = InstrumentRef::new(hash(b"track chart, in service ten days"));
+    let notice = InstrumentRef::new(hash(b"removal notice, date uncertain"));
+    let established = |w: ValidWindow| InstrumentEvidence {
+        operative: true,
+        start: Some(w.start()),
+        end: Some(w.end()),
+    };
+    let instruments = BTreeMap::from([
+        (chart, established(service)),
+        (notice, established(removal)),
+    ]);
+    let book = |claims: Vec<NetClaim>| {
+        let lags = BTreeMap::new();
+        let mut book = Ledger::empty(hash(b"ledger-genesis"));
+        book.admit(
+            claims,
+            Evidence {
+                instruments: &instruments,
+                lags: &lags,
+            },
+        )
+        .unwrap();
+        book
+    };
+    let at = |book: &Ledger, t: i64| set.view(book, t).unwrap().turns[&turn];
+    let scan = SourceArtifactRef::from_digest(hash(b"track chart scan"));
+
+    // Read off the NARN pair itself, or copied from such a claim: the join.
+    let derived = turn_claim(40, turn, (service, chart), vec![], vec![narn_artifact()]);
+    let copied = turn_claim(41, turn, (service, chart), vec![derived.id], vec![scan]);
+    let on_join = book(vec![derived.clone(), copied]);
+    assert_eq!(
+        at(&on_join, T0 + DAY),
+        Traversability::Unresolved(Gap::UnverifiedJoin)
+    );
+
+    // An independent chart decides it by its window; the present but
+    // unavailable turn stays in the view.
+    let charted = turn_claim(42, turn, (service, chart), vec![], vec![scan]);
+    let both = book(vec![derived.clone(), charted]);
+    assert_eq!(at(&both, T0 + DAY), Traversability::Traversable);
+    assert_eq!(at(&both, T0 + 20 * DAY), Traversability::Unavailable);
+
+    // Inside the uncertain removal the alternatives disagree.
+    let removed = book(vec![turn_claim(
+        43,
+        turn,
+        (removal, notice),
+        vec![],
+        vec![scan],
+    )]);
+    assert_eq!(at(&removed, T0 + DAY / 2), Traversability::Traversable);
+    assert_eq!(
+        at(&removed, T0 + 3 * DAY),
+        Traversability::Unresolved(Gap::Lifecycle)
+    );
+    assert_eq!(at(&removed, T0 + 6 * DAY), Traversability::Unavailable);
+
+    // Control: a Coherent set verifies the join, so the NARN-derived claim is
+    // usable. The carrier, and so the turn, is the same.
+    let coherent = NarnSet::new(resolving(lines_table()), true);
+    assert!(matches!(
+        coherent.narn.coherence,
+        Coherence::Coherent { .. }
+    ));
+    let derived_only = book(vec![derived]);
+    assert_eq!(
+        coherent.view(&derived_only, T0 + DAY).unwrap().turns[&turn],
+        Traversability::Traversable
+    );
+
+    // The carrier must be the one the admitted manifest names, and a Mixed
+    // set gives no view.
+    assert_eq!(
+        view(&set.narn, &coherent.admitted, &derived_only, T0 + DAY),
+        Err(TraversalFault::CoherenceMismatch)
+    );
+    let mixed = NarnSet::new(lines_table(), false);
+    assert!(matches!(mixed.narn.coherence, Coherence::Mixed { .. }));
+    assert_eq!(
+        mixed.view(&ledger(vec![]), T0 + DAY),
+        Err(TraversalFault::Excluded)
+    );
 }

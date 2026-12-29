@@ -665,6 +665,12 @@ pub fn coverage(
                     1 => covered_mm += x - at,
                     n => {
                         covered_mm += x - at;
+                        if cfg!(feature = "mut-net-coverage-sum") {
+                            eprintln!(
+                                "MUTANT_ACTIVATED: mut-net-coverage-sum (overlapping footprints summed instead of unioned)"
+                            );
+                            covered_mm += (x - at) * u64::try_from(n - 1).unwrap_or(0);
+                        }
                         let multiplicity = u8::try_from(n).unwrap_or(u8::MAX);
                         overlaps.push((source(arc.key), range(at, x)?, multiplicity));
                     }

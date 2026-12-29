@@ -2508,3 +2508,31 @@ package = "frr-micro"
 test = "fx_kern_13_m1"
 kills = ["stopped_compressed_gear_50j_closes"]
 bead = "BD-0336"
+
+[[mutant]]
+id = "mut-net-coverage-sum"
+package = "frr-net"
+test = "carrier"
+kills = ["a1_coverage_union_not_sum"]
+bead = "BD-0036"
+
+[[mutant]]
+id = "mut-net-drop-coherence"
+package = "frr-net"
+test = "project"
+kills = ["coherence_copied_structural_only"]
+bead = "BD-0036"
+
+[[mutant]]
+id = "mut-net-widen-ceiling"
+package = "frr-net"
+test = "ceiling"
+kills = ["lane_ceiling_refusal"]
+bead = "BD-0036"
+
+[[mutant]]
+id = "mut-net-warm-skips-access"
+package = "frr-net"
+test = "project"
+kills = ["cache_rechecks_access"]
+bead = "BD-0036"

@@ -30,6 +30,10 @@ impl CeilingRefusal {
 /// set, fits under `ceiling`.
 pub fn within_ceiling(ceiling: LicenceLane, read_set: &Taint) -> Result<(), CeilingRefusal> {
     let lane = read_set.lane();
+    if cfg!(feature = "mut-net-widen-ceiling") {
+        eprintln!("MUTANT_ACTIVATED: mut-net-widen-ceiling (read set admitted above the ceiling)");
+        return Ok(());
+    }
     if lane <= ceiling {
         Ok(())
     } else {
