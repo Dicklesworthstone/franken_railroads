@@ -52,7 +52,13 @@ impl Q32_32 {
         self.0.checked_sub(rhs.0).map(Self).ok_or(Fault::Overflow)
     }
     pub fn checked_mul(self, rhs: Self) -> Result<Self, Fault> {
-        let scaled = rounded(i128::from(self.0) * i128::from(rhs.0), SCALE)?;
+        let product = i128::from(self.0) * i128::from(rhs.0);
+        // The arithmetic shift floors even a negative product. Bias by
+        // just under half a unit when the floor is even, exactly half
+        // when it is odd. Thus a tie selects the even neighbour on either
+        // side of zero. |product| <= 2^126 leaves room for the bias.
+        let odd = (product >> 32) & 1;
+        let scaled = (product + (SCALE / 2 - 1) + odd) >> 32;
         if cfg!(feature = "mut-q32-wrapping-mul") && i64::try_from(scaled).is_err() {
             eprintln!("MUTANT_ACTIVATED: mut-q32-wrapping-mul (truncate the scaled product)");
             return Ok(Self(scaled as i64));

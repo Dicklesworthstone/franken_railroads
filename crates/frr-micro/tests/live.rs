@@ -112,6 +112,55 @@ fn q32_32_checked_mul_overflow_faults() {
             expected
         );
     }
+    check_nearest_products();
+}
+
+fn check_nearest_products() {
+    use std::cmp::Ordering;
+
+    // Independently compare exact distances to both adjacent grid
+    // points, including values that round outside the signed wire range.
+    let scale = i128::from(Q::ONE.bits());
+    let mut values = vec![i64::MIN, i64::MIN + 1, 0, i64::MAX - 1, i64::MAX];
+    for power in 0..=62 {
+        let x = 1_i64 << power;
+        for n in [x - 1, x, x + 1] {
+            values.extend([n, -n]);
+        }
+    }
+    values.sort_unstable();
+    values.dedup();
+    let mut ties = 0;
+    let mut overflows = 0;
+    for &a in &values {
+        for &b in &values {
+            let product = i128::from(a) * i128::from(b);
+            let lo = product.div_euclid(scale);
+            let hi = lo + 1;
+            let nearest = match (product - lo * scale).cmp(&(hi * scale - product)) {
+                Ordering::Less => lo,
+                Ordering::Greater => hi,
+                Ordering::Equal => {
+                    ties += 1;
+                    if lo % 2 == 0 { lo } else { hi }
+                }
+            };
+            let expected = i64::try_from(nearest)
+                .map(Q::from_bits)
+                .map_err(|_| Fault::Overflow);
+            overflows += usize::from(expected.is_err());
+            assert_eq!(
+                Q::from_bits(a).checked_mul(Q::from_bits(b)),
+                expected,
+                "nearest product for raw {a} × {b}"
+            );
+        }
+    }
+    assert!(ties > 0 && overflows > 0);
+    eprintln!(
+        "Q32 products={} ties={ties} overflow={overflows}",
+        values.len().pow(2)
+    );
 }
 
 #[test]
