@@ -1,0 +1,36 @@
+name: Both-ISA unit tests
+
+# Runs the named unit tests of beads whose acceptance requires both reference
+# ISAs, on hosted x86_64 Linux and AArch64 macOS, with readable logs (see
+# e2e/lib/isa_units.sh). Evidence collection only: it does not feed the lanes
+# merge gate and changes no check, test or expected-red entry.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: isa-units-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  CARGO_NET_GIT_FETCH_WITH_CLI: "true"
+
+jobs:
+  units:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Run the named unit tests that need both ISAs
+        run: bash e2e/lib/isa_units.sh
