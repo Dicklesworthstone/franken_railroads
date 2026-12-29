@@ -1,0 +1,165 @@
+{
+  "bead": "BD-0082.4",
+  "kind": "unit_tests",
+  "date": "2026-12-29",
+  "lane": "x86_64-linux",
+  "commit": "fad4d0099ffcfb1bd830e8e3220a38fae669a245",
+  "runner": null,
+  "run_dir_digest": null,
+  "summary": {
+    "ci": {
+      "job_id": 162246409018,
+      "run_id": 52447853867,
+      "commit": "fad4d0099ffcfb1bd830e8e3220a38fae669a245",
+      "lane": "x86_64-linux",
+      "profile": "test",
+      "toolchain": "rustc 1.100.0 (0ef1bc386 2026-11-09)",
+      "command": "rch exec -- cargo test --workspace --locked --no-fail-fast",
+      "workspace_exit": 101,
+      "workspace_failures": [
+        "closure_clean_all_features"
+      ]
+    },
+    "selected": 4,
+    "passed": 4,
+    "failed": 0,
+    "skipped": 0,
+    "world": {
+      "run_id": 52387651641,
+      "job_id": 162082665962,
+      "commit": "9e1920165c6e3819931b8ad103747a322e09452a",
+      "archive": 18099152139,
+      "archive_sha256": "sha256:3fb64a80d325eebd29330b818b0c41cee4af54a395348ac9cae1510ea13a4618",
+      "script": "e2e/gen_shortline_worlds.sh",
+      "script_exit": 0,
+      "run": "20261228T230836Z-26761",
+      "log_sha256": "07678be240d5bddf5673d78d2d733020f85a410fa08e2fbafe20a725e146c04c",
+      "step": "hump_fixture",
+      "report_sha256": "sha256:8153abe851b4a127b47d038277306af87f855621131b1e7456c9283946d45790",
+      "card": "gen:hump-fixture/v1",
+      "seed": 42,
+      "world_card_digest": "b5555272a769ae43968f75faed2093db30230b3a0450d716703ea5f418a4ab3a",
+      "world_digest": "85c0e0e661feecea9fb1ffc68a8395b862c1494bccbfe66c155453a09c56cb4e",
+      "fx_hump_1_digest": "41fd5bbb2ecc2d4b530f28122cc06cd6d720549b9f92afa246908be078ff57fd"
+    },
+    "mutations": [
+      {
+        "run_id": 52097952369,
+        "job_id": 161091915778,
+        "artifact_id": 17975056350,
+        "archive_sha256": "sha256:7883129d0c4f85315c32b2eb0b392338f23298ccc4ce52c8448a32088f644f1e",
+        "host": {
+          "os": "linux",
+          "arch": "x86_64"
+        },
+        "commit": "339bc6b1343fe52741c4b0ce435539c0785c2d11",
+        "baselines": [
+          {
+            "package": "frr-gen",
+            "test": "hump_fixture",
+            "ok": true,
+            "exit_code": 0,
+            "duration_ms": 8200,
+            "reason": null
+          }
+        ],
+        "mutants": [
+          {
+            "id": "mut-hump-skip-digest",
+            "package": "frr-gen",
+            "test": "hump_fixture",
+            "bead": "BD-0082.4",
+            "kills": [
+              "hump_spec_digest_pinned"
+            ],
+            "failed": [
+              "hump_spec_digest_pinned"
+            ],
+            "activation": 1,
+            "exit_code": 101,
+            "verdict": "Killed",
+            "reason": null,
+            "duration_ms": 15221
+          }
+        ]
+      },
+      {
+        "run_id": 52097952369,
+        "job_id": 161091915698,
+        "artifact_id": 17976607950,
+        "archive_sha256": "sha256:0901776ff47a2630e79c860a7312a6ade956ff595ffe71baea12ef3464aa2bb6",
+        "host": {
+          "os": "macos",
+          "arch": "aarch64"
+        },
+        "commit": "339bc6b1343fe52741c4b0ce435539c0785c2d11",
+        "baselines": [
+          {
+            "package": "frr-gen",
+            "test": "hump_fixture",
+            "ok": true,
+            "exit_code": 0,
+            "duration_ms": 3578,
+            "reason": null
+          }
+        ],
+        "mutants": [
+          {
+            "id": "mut-hump-skip-digest",
+            "package": "frr-gen",
+            "test": "hump_fixture",
+            "bead": "BD-0082.4",
+            "kills": [
+              "hump_spec_digest_pinned"
+            ],
+            "failed": [
+              "hump_spec_digest_pinned"
+            ],
+            "activation": 1,
+            "exit_code": 101,
+            "verdict": "Killed",
+            "reason": null,
+            "duration_ms": 12339
+          }
+        ]
+      }
+    ]
+  },
+  "tests": [
+    {
+      "case": 1,
+      "name": "frr-gen/tests/hump_fixture.rs::hump_spec_digest_pinned",
+      "verdict": "pass"
+    },
+    {
+      "case": 2,
+      "name": "frr-gen/tests/hump_fixture.rs::hump_parameters_match",
+      "verdict": "pass"
+    },
+    {
+      "case": 3,
+      "name": "frr-gen/tests/hump_fixture.rs::hump_volume_variants",
+      "verdict": "pass"
+    },
+    {
+      "case": 4,
+      "name": "frr-gen/tests/hump_fixture.rs::hump_operating_setup_rows",
+      "verdict": "pass"
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "docs/evidence/BD-0082.4/2026-12-29/hump-fixture-52447853867.txt",
+      "sha256": "sha256:94c79427fa2145157213e2eda7f576d06b094706e87274cacce9614647d7e684"
+    },
+    {
+      "path": "docs/evidence/BD-0082.4/2026-12-29/hump_fixture.json",
+      "sha256": "sha256:8153abe851b4a127b47d038277306af87f855621131b1e7456c9283946d45790"
+    },
+    {
+      "path": "docs/evidence/BD-0082.4/2026-12-29/hump-mutations-52097952369.txt",
+      "sha256": "sha256:ea99f8d9e3a1817e3d0be0752267b6fb157e743f7b2e2d1ed53e47af6573a784"
+    }
+  ],
+  "note": "The four cases and the additional CLI control passed at fad4d009. The workspace failed xtask kernel_closure. The archived generator result belongs to 9e192016 and each activated skip-digest plant to 339bc6b1. These are distinct measurements. The synthetic fixture does not qualify a real yard or file GATE-YARD-1."
+}

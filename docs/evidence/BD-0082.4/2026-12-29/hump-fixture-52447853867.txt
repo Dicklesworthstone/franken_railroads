@@ -1,0 +1,37 @@
+GitHub Actions · fad4d0099ffcfb1bd830e8e3220a38fae669a245 · run 52447853867 · job 162246409018
+rch exec -- cargo test --workspace --locked --no-fail-fast
+Workspace exit 101 · hump fixture excerpts only
+
+Running tests/hump_fixture.rs [frr-gen]
+
+running 4 tests
+test hump_spec_digest_pinned ... ok
+test hump_parameters_match ... ok
+test hump_operating_setup_rows ... ok
+test hump_volume_variants ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.53s
+
+Running tests/gen_world.rs [xtask]
+
+running 12 tests
+test clean_checkout_builds ... ok
+test clean_checkout_complete_cards ... ok
+test closure_rule_34 ... ok
+test closure_rule_34_parent ... ok
+test no_runtime_types_named ... ok
+test planted_adapter_import_fails ... ok
+test hump_card_builds_and_refuses_unregistered_loads ... ok
+test public_claim_refused_in_clean_checkout ... ok
+test same_yard_digest_across_worlds ... ok
+test family_agnostic_closure ... ok
+test discovery_seeds_stay_out_of_gen_world_reports ... ok
+test registered_families_check_the_selected_checkout ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 8.69s
+
+GitHub Actions · 9e1920165c6e3819931b8ad103747a322e09452a · run 52387651641 · job 162082665962 · selected script
+[e2e-ci] gen_shortline_worlds exit=0 seconds=9 free=40085M
+[e2e-ci] gen_shortline_worlds run=20261228T230836Z-26761 log.jsonl sha256=07678be240d5bddf5673d78d2d733020f85a410fa08e2fbafe20a725e146c04c
+{"tag":"artifact_step","ts_utc":"2026-12-28T23:08:41.251Z","run_id":"20261228T230836Z-26761","script":"gen_shortline_worlds","step":"hump_fixture","object":"hump_fixture.json","digest":"sha256:8153abe851b4a127b47d038277306af87f855621131b1e7456c9283946d45790","verdict":"pass","duration_ms":685,"alloc":{"cores":4,"load1":1.39},"predicate":"child_exit == 0 && status == \"built\" && card == \"gen:hump-fixture/v1\" && reality == \"synthetic\" && len(claims) == 0 && len(world_digest) == 64 && world_digest == world_commitment && len(yard_digest) == 64 && yard_digest == fx_hump_1_digest && yard_digest == table_digests.yard && hump.load_per_mille == 800 && hump.arrivals_per_day == 48 && len(table_digests.yard_opening) == 64 && len(table_digests.yard_schedule) == 64","child_exit":0,"verb":null,"argv_digest":null,"world_digest":null,"artifact_digest":null,"input_digest":null,"output_digest":null,"exit_code":null,"refusal_code":null,"flags":null,"claim_type":null,"reality":null,"card":"gen:hump-fixture/v1","fx_hump_1_digest":"41fd5bbb2ecc2d4b530f28122cc06cd6d720549b9f92afa246908be078ff57fd","hump":{"arrivals_per_day":48,"basis":"Synthetic","card_digest":"b80fb74cb00cfe0bdf81384d74bd243e4d3b65c4a25b3bf5776ef032e2643499","fx_hump_1_digest":"41fd5bbb2ecc2d4b530f28122cc06cd6d720549b9f92afa246908be078ff57fd","load_per_mille":800},"world_commitment":"85c0e0e661feecea9fb1ffc68a8395b862c1494bccbfe66c155453a09c56cb4e","yard_digest":"41fd5bbb2ecc2d4b530f28122cc06cd6d720549b9f92afa246908be078ff57fd"}
+{"tag":"summary","ts_utc":"2026-12-28T23:08:45.078Z","run_id":"20261228T230836Z-26761","script":"gen_shortline_worlds","denominator":7,"passed":7,"failed":0,"skipped":0,"unexecuted":0,"first_failing":null,"run_manifest":"run_manifest.json","bead":"BD-0082","replay_refs":[],"faults":0,"runner":"frr-harness-e2e/1","budget":{"byte_budget":1048576,"bytes_used":12505,"summary_reserve_bytes":4096,"interruption_reserve_bytes":4096,"sampled_bytes_admitted":1221,"truncated":false}}

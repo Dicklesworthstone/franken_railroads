@@ -1,0 +1,11 @@
+GitHub Actions · 339bc6b1343fe52741c4b0ce435539c0785c2d11 · run 52097952369 · job 161091915778 · x86_64-linux · artifact 17975056350 sha256:7883129d0c4f85315c32b2eb0b392338f23298ccc4ce52c8448a32088f644f1e
+cargo run -p xtask -- mutants
+Selected controls and outcomes from the full report
+{"package":"frr-gen","test":"hump_fixture","ok":true,"exit_code":0,"duration_ms":8200,"reason":null}
+{"id":"mut-hump-skip-digest","package":"frr-gen","test":"hump_fixture","bead":"BD-0082.4","kills":["hump_spec_digest_pinned"],"failed":["hump_spec_digest_pinned"],"activation":1,"exit_code":101,"verdict":"Killed","reason":null,"duration_ms":15221}
+
+GitHub Actions · 339bc6b1343fe52741c4b0ce435539c0785c2d11 · run 52097952369 · job 161091915698 · aarch64-macos · artifact 17976607950 sha256:0901776ff47a2630e79c860a7312a6ade956ff595ffe71baea12ef3464aa2bb6
+cargo run -p xtask -- mutants
+Selected controls and outcomes from the full report
+{"package":"frr-gen","test":"hump_fixture","ok":true,"exit_code":0,"duration_ms":3578,"reason":null}
+{"id":"mut-hump-skip-digest","package":"frr-gen","test":"hump_fixture","bead":"BD-0082.4","kills":["hump_spec_digest_pinned"],"failed":["hump_spec_digest_pinned"],"activation":1,"exit_code":101,"verdict":"Killed","reason":null,"duration_ms":12339}
