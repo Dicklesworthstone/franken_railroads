@@ -4,8 +4,9 @@ mod fixtures;
 use fixtures::*;
 use frr_core::{Blake3, key::SegId, quantity::Determinism, time::Tick};
 use frr_micro::{
+    revision::{RevisionError, TableHistory},
     table::*,
-    tpc::{RawBound, RawRun, Vehicle},
+    tpc::{RawBound, RawRun, Restriction, Track, Vehicle},
 };
 use std::collections::BTreeSet;
 
@@ -385,4 +386,193 @@ fn physical_units_round_only_at_the_producer_boundary() {
     p.cards[..2].copy_from_slice(&c.card_digests());
     let t = RunTimeTable::compile(p, &[run], vec![]).unwrap();
     assert_eq!((t.rows[0].1.wheel_j, t.rows[0].1.fuel_ml), (3_000_002, 2));
+}
+
+fn restricted(speed: u32) -> RunTimeTable {
+    let track = Track::new(
+        &profile(None),
+        &[section(0, END, 12000)],
+        TIMING,
+        &[Restriction {
+            from_mm: 0,
+            to_mm: END,
+            limit_mm_s: speed,
+        }],
+        &[],
+    )
+    .unwrap();
+    let c = cards();
+    let m = model(&c, &track);
+    let fleet = Fleet::loaded(20, 120000);
+    let (run, rating) = m
+        .run_and_rate(fleet.train(), family(&[fleet.train()]).id, M1)
+        .unwrap();
+    RunTimeTable::compile(inputs().0, &[run.raw], vec![rating.row]).unwrap()
+}
+
+fn history<'a>(t: &RunTimeTable, store: &'a CardStore) -> TableHistory<'a> {
+    TableHistory::load(
+        &t.canonical_bytes().unwrap(),
+        t.digest,
+        &t.producer.cards,
+        t.producer.profile,
+        store,
+    )
+    .unwrap()
+}
+
+fn assert_support(history: &TableHistory<'_>, expected: &RunTimeTable) {
+    for (key, row) in &expected.rows {
+        assert_eq!(history.row(*key), Some(row));
+    }
+    for (key, use_, bound) in &expected.bounds {
+        assert_eq!(history.bound(*key, *use_), Some(*bound));
+    }
+    for r in &expected.tonnage {
+        assert_eq!(history.rating(r.traversal, r.basis), Some(r));
+    }
+}
+
+#[test]
+fn restricted_traversal_requires_commit_and_replays_from_bytes() {
+    let (_, store) = inputs();
+    let base = table();
+    let a = restricted(8_000);
+    let b = restricted(5_000);
+    let mut live = history(&base, &store);
+    let first = live.prepare(&a).unwrap().unwrap();
+    let competing = live.prepare(&b).unwrap().unwrap();
+    let (key, slow) = a.rows[0];
+    assert!(slow.expected_run.0.get() > base.rows[0].1.expected_run.0.get());
+    assert!(b.rows[0].1.expected_run.0.get() > slow.expected_run.0.get());
+    assert_eq!(live.row(key), None);
+    assert_eq!(live.bound(key, BoundUse::Headway), None);
+    assert_eq!(live.rating(key, a.tonnage[0].basis), None);
+    assert_eq!(live.head(), base.digest);
+    live.apply_committed(first.pin, &first.bytes).unwrap();
+    assert!(live.prepare(&a).unwrap().is_none());
+    for stale in [&first, &competing] {
+        assert_eq!(
+            live.apply_committed(stale.pin, &stale.bytes),
+            Err(RevisionError::StalePredecessor)
+        );
+    }
+    assert_eq!(live.head(), first.pin);
+    assert_eq!(live.row(b.rows[0].0), None);
+    let second = live.prepare(&b).unwrap().unwrap();
+    assert_ne!(second.pin, competing.pin);
+    live.apply_committed(second.pin, &second.bytes).unwrap();
+    let mut cold = history(&base, &store);
+    assert_eq!(
+        cold.apply_committed(second.pin, &second.bytes),
+        Err(RevisionError::StalePredecessor)
+    );
+    for event in [&first, &second] {
+        cold.apply_committed(event.pin, &event.bytes).unwrap();
+        assert_eq!(cold.head(), event.pin);
+    }
+    for t in [&base, &a, &b] {
+        assert_support(&live, t);
+        assert_support(&cold, t);
+    }
+    assert_eq!(cold.head(), live.head());
+    eprintln!(
+        "unrestricted {}, 8 m/s {}, 5 m/s {}, restored {}",
+        base.digest,
+        first.pin,
+        second.pin,
+        cold.head()
+    );
+}
+
+#[test]
+fn invalid_revision_cannot_publish_or_replace_support() {
+    let (_, store) = inputs();
+    let base = table();
+    let a = restricted(8_000);
+    let mut chain = history(&base, &store);
+    let event = chain.prepare(&a).unwrap().unwrap();
+    let cut = &event.bytes[..event.bytes.len() - 1];
+    assert_eq!(
+        chain.apply_committed(event.pin, cut),
+        Err(RevisionError::WrongPin)
+    );
+    assert!(matches!(
+        chain.apply_committed(Blake3::hash(cut), cut),
+        Err(RevisionError::Load(_))
+    ));
+    assert_eq!(
+        chain.apply_committed(base.digest, &base.canonical_bytes().unwrap()),
+        Err(RevisionError::BadEncoding)
+    );
+    assert_eq!(chain.prepare(&base), Err(RevisionError::InvalidScope));
+
+    let revise = |edit: fn(&mut RunTimeTable)| {
+        let mut t = a.clone();
+        edit(&mut t);
+        RunTimeTable::from_parts(t.producer, t.rows, t.bounds, t.tonnage).unwrap()
+    };
+    let other = revise(|t| t.producer.code_rev = Blake3::hash(b"other compiler"));
+    assert_eq!(chain.prepare(&other), Err(RevisionError::DifferentProducer));
+    // Rehash a different payload under the real predecessor. A valid
+    // content address does not entitle it to change compiler identity.
+    let mut changed = event.bytes.clone();
+    changed.truncate(changed.len() - a.canonical_bytes().unwrap().len());
+    changed.extend(other.canonical_bytes().unwrap());
+    assert_eq!(
+        chain.apply_committed(Blake3::hash(&changed), &changed),
+        Err(RevisionError::DifferentProducer)
+    );
+    let unsupported = revise(|t| {
+        t.rows[0].0.adhesion = AdhesionClass::WET;
+        t.bounds.clear();
+        t.tonnage.clear();
+    });
+    assert_eq!(
+        chain.prepare(&unsupported),
+        Err(RevisionError::UnsupportedTraversal)
+    );
+    assert_eq!(chain.head(), base.digest);
+    assert_support(&chain, &base);
+    chain.apply_committed(event.pin, &event.bytes).unwrap();
+    for rewrite in [
+        revise(|t| t.rows[0].1.wheel_j += 1),
+        revise(|t| t.bounds.clear()),
+        revise(|t| t.tonnage.clear()),
+    ] {
+        assert_eq!(chain.prepare(&rewrite), Err(RevisionError::Rewrite));
+    }
+    assert_support(&chain, &a);
+    assert_eq!(chain.head(), event.pin);
+    eprintln!(
+        "retained {} after bad bytes, wrong producer, missing bin and immutable-key conflicts",
+        event.pin
+    );
+}
+
+#[test]
+fn precompiled_restrictions_and_denials_remain_pinned() {
+    let (_, store) = inputs();
+    let mut base = table();
+    let allowed = restricted(8_000);
+    let denied = restricted(5_000);
+    base.rows.extend_from_slice(&allowed.rows);
+    base.bounds.extend_from_slice(&allowed.bounds);
+    base.tonnage.extend_from_slice(&allowed.tonnage);
+    let mut denial = denied.tonnage[0].clone();
+    denial.max_admitted_gross_kg = None;
+    base.tonnage.push(denial.clone());
+    let base =
+        RunTimeTable::from_parts(base.producer, base.rows, base.bounds, base.tonnage).unwrap();
+    let chain = history(&base, &store);
+    assert_eq!(chain.prepare(&allowed), Ok(None));
+    assert_eq!(chain.prepare(&denied), Err(RevisionError::Rewrite));
+    assert_eq!(chain.row(denial.traversal), None);
+    assert_eq!(chain.rating(denial.traversal, denial.basis), Some(&denial));
+    assert_eq!(chain.head(), base.digest);
+    assert_support(&chain, &base);
+    eprintln!(
+        "base {} retains both cached support and an explicit denial",
+        base.digest
+    );
 }

@@ -7,5 +7,6 @@
 pub mod energy;
 pub mod live;
 pub mod ltd;
+pub mod revision;
 pub mod table;
 pub mod tpc;
