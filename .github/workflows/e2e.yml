@@ -33,6 +33,13 @@ jobs:
   e2e-x86_64-linux:
     runs-on: ubuntu-24.04
     timeout-minutes: 240
+    # The workspace tests, FSIM firewall and both ID-57 runs retain separate
+    # build trees. With line tables, job 162016136775 exhausted its disk
+    # before the planted rule ran. Both fresh captures timed out in 162082665962.
+    # Omit debug info for this job, including Cargo invoked by check-deps.
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
