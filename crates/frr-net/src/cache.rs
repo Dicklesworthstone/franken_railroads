@@ -9,8 +9,10 @@
 //! - the evidence cut, the carrier taint and the staleness report.
 //!
 //! Reuse therefore requires the same input closure, and any changed input
-//! misses. The plan's shard-level cache, with registered invalidation of
-//! neighbouring shards, aggregates and priors, is not built.
+//! misses. A `ValidAt` projection is never stored: it reads the caller's
+//! evidence reader, which has no digest. The plan's shard-level cache, with
+//! registered invalidation of neighbouring shards, aggregates and priors, is
+//! not built.
 //!
 //! Current access is rechecked on every retrieval, warm hits included, before
 //! any input or cached result is read (§12.5). A cached projection never
@@ -19,7 +21,9 @@
 use std::collections::BTreeMap;
 
 use frr_core::{ContentHash, lane::PrivateScope, time::CivilDate};
-use frr_net_schema::{Graph, Ledger, ProjectionReceipt, ProjectionRequest, ReleaseId};
+use frr_net_schema::{
+    Graph, Ledger, NetSelection, ProjectionReceipt, ProjectionRequest, ReleaseId,
+};
 
 use crate::{
     carrier::{Carrier, SourceArc},
@@ -90,7 +94,11 @@ impl ProjectionCache {
         let (graph, receipt) = projector
             .try_project(ledger, req)
             .map_err(CacheFault::Project)?;
-        self.entries.insert(key, (graph.clone(), receipt.clone()));
+        // A dated projection also reads the caller's evidence reader, which
+        // has no digest to key on, so it is served cold and never stored.
+        if !matches!(req.selection, NetSelection::ValidAt { .. }) {
+            self.entries.insert(key, (graph.clone(), receipt.clone()));
+        }
         Ok(Served {
             graph,
             receipt,

@@ -29,7 +29,11 @@ use frr_core::{
     key::{Sha256, SnapshotId},
     lane::{LicenceLane, PartnerId, PrivateScope, SrcId, Taint},
     quantity::Mm,
-    time::{AvailabilityWitnessRef, CivilDate, SourceArtifactRef, UtcMillis, witness::RecordStamp},
+    time::{
+        AvailabilityWitnessRef, CivilDate, CivilInstant, LocalDateTime, LocalTime,
+        LocalTimeEvidence, SourceArtifactRef, UtcMillis, calendar::ZoneRulesId,
+        witness::RecordStamp,
+    },
 };
 use frr_ingest::{
     CanonicalTable,
@@ -42,7 +46,7 @@ use frr_net::{
     carrier::{self, Carrier, SourceArc, SourceNode},
     ledger::{LedgerStore, ReadFault},
     narn::{self as roadbed, NarnCarrier},
-    project::{CarrierProjector, ProjectFault},
+    project::{CarrierProjector, ProjectFault, ValidAtInputs},
     schema::{
         Admissibility, AnchorId, AttrKey, AttrSet, CoherenceReceiptRef, Determinism, FirstKnown,
         InstrumentRef, Ledger, Level, NetClaim, NetClaimSpec, NetSelection, NetTime, NetValue,
@@ -235,6 +239,7 @@ impl World {
                 oldest_input: CivilDate::new(2025, 12, 1).unwrap(),
                 stale_sources: vec![],
             },
+            valid_at: None,
         }
     }
 }
@@ -943,6 +948,7 @@ impl NarnSet {
                 oldest_input: CivilDate::new(2025, 12, 1).unwrap(),
                 stale_sources: vec![],
             },
+            valid_at: None,
         }
     }
 
@@ -1188,4 +1194,137 @@ fn macro_contracts_minor_track() {
     assert!(meso_receipt.conservation.within_tolerance);
     assert!(macro_receipt.conservation.within_tolerance);
     assert_ne!(meso_receipt.merkle_root, macro_receipt.merkle_root);
+}
+
+/// `NetSelection::ValidAt`: the record view keeps the claims whose window
+/// holds at the caller's resolved instant and leaves out the inactive ones.
+/// An unresolved one is withheld and counted refused. A request whose
+/// instant the caller did not resolve is refused, and a dated projection is
+/// never served warm.
+#[test]
+fn valid_at_record_view() {
+    let world = World::new();
+    let exact = |days: i64| TimeBound::Exact(UtcMillis::new(T0 + days * DAY));
+    let service = ValidWindow::new(exact(0), exact(10)).unwrap();
+    let removal = ValidWindow::new(
+        exact(0),
+        TimeBound::Between {
+            not_before: UtcMillis::new(T0 + DAY),
+            not_after: UtcMillis::new(T0 + 5 * DAY),
+        },
+    )
+    .unwrap();
+    let chart = InstrumentRef::new(hash(b"track chart, in service ten days"));
+    let notice = InstrumentRef::new(hash(b"removal notice, date uncertain"));
+    let dated = |tag: u8, node: u32, (window, basis): (ValidWindow, InstrumentRef)| {
+        let mut c = claim(
+            tag,
+            Subject::Anchor(world.anchor(node)),
+            "track_count",
+            EvidenceClass::Reported,
+            Taint::default(),
+        );
+        c.time.valid = ValidSpan {
+            window,
+            start_basis: ValidBasis::Instrument(basis),
+            end_basis: ValidBasis::Instrument(basis),
+        };
+        c
+    };
+    let established = |w: ValidWindow| InstrumentEvidence {
+        operative: true,
+        start: Some(w.start()),
+        end: Some(w.end()),
+    };
+    let instruments = BTreeMap::from([
+        (chart, established(service)),
+        (notice, established(removal)),
+    ]);
+    let lags = BTreeMap::new();
+    let mut book = Ledger::empty(hash(b"ledger-genesis"));
+    // Node 12's claim is undated: an `Open` end supplies no authority.
+    let undated = claim(
+        3,
+        Subject::Anchor(world.anchor(12)),
+        "track_count",
+        EvidenceClass::Reported,
+        Taint::default(),
+    );
+    book.admit(
+        vec![
+            dated(1, 10, (service, chart)),
+            dated(2, 11, (removal, notice)),
+            undated,
+        ],
+        Evidence {
+            instruments: &instruments,
+            lags: &lags,
+        },
+    )
+    .unwrap();
+
+    let civil = |hour: u8| {
+        CivilInstant::new(
+            LocalDateTime::new(
+                CivilDate::new(2026, 6, 15).unwrap(),
+                LocalTime::new(hour, 0, 0, 0).unwrap(),
+            ),
+            ZoneRulesId::new("America/Chicago").unwrap(),
+            hash(b"tzdata-2026a"),
+            LocalTimeEvidence::None,
+        )
+    };
+    let instant = civil(10);
+    let mut req = request("US", LicenceLane::Open);
+    req.selection = NetSelection::ValidAt { t: instant.clone() };
+    let evidence = FixtureEvidence::new();
+    let resolved = |t: i64| CarrierProjector {
+        valid_at: Some(ValidAtInputs {
+            instant: &instant,
+            at: UtcMillis::new(t),
+            evidence: &evidence,
+        }),
+        ..world.projector()
+    };
+    let counts = |t: i64| {
+        let receipt = resolved(t).try_project(&book, &req).unwrap().1;
+        eprintln!("t = T0 + {} ms: {:?}", t - T0, receipt.counts);
+        (receipt.counts.claims, receipt.counts.refused)
+    };
+    // Both dated claims hold before the uncertain removal.
+    assert_eq!(counts(T0 + DAY / 2), (2, 1));
+    // Inside it, the removed track's membership is unresolved.
+    assert_eq!(counts(T0 + 3 * DAY), (1, 2));
+    // After both windows, only the undated claim is left, still refused.
+    assert_eq!(counts(T0 + 20 * DAY), (0, 1));
+    // AsKnown reads all three.
+    let known = request("US", LicenceLane::Open);
+    let (_, all) = resolved(T0).try_project(&book, &known).unwrap();
+    assert_eq!((all.counts.claims, all.counts.refused), (3, 0));
+
+    // No resolution, or a resolution of another instant, is refused.
+    assert_eq!(
+        world.projector().try_project(&book, &req).unwrap_err(),
+        ProjectFault::UnresolvedInstant
+    );
+    let other = civil(11);
+    let mismatched = CarrierProjector {
+        valid_at: Some(ValidAtInputs {
+            instant: &other,
+            at: UtcMillis::new(T0),
+            evidence: &evidence,
+        }),
+        ..world.projector()
+    };
+    let refusal = Projector::project(&mismatched, &book, &req).unwrap_err();
+    assert_eq!(refusal.code.raw(), 543);
+
+    // The cache projects a dated request cold every time.
+    let grant = Grant(Cell::new(true));
+    let mut cache = ProjectionCache::default();
+    let projector = resolved(T0 + DAY / 2);
+    for _ in 0..2 {
+        let served = cache.project(&projector, &book, &req, &grant).unwrap();
+        assert!(!served.warm);
+    }
 }

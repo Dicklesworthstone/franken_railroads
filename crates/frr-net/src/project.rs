@@ -1,7 +1,16 @@
 //! The projector (BD-0036 scope 4; plan §12.5). This slice covers
-//! `Level::Meso` and `Level::Macro`, `ViewMode::Record` and
-//! `NetSelection::AsKnown` over a built carrier, and refuses every other
-//! level, mode and selection.
+//! `Level::Meso` and `Level::Macro`, `ViewMode::Record`, and
+//! `NetSelection::AsKnown` and `ValidAt` over a built carrier, and refuses
+//! every other level, mode and selection.
+//!
+//! `ValidAt { t }` reads the same current claims, then keeps those whose
+//! valid window holds at `t` (§6.3 membership, [`valid_at`]). A claim
+//! inactive at `t` is left out. One whose membership is unresolved, for
+//! instance an end bound known only to a range containing `t`, or
+//! conflicted, is withheld and counted in `counts.refused`. The caller
+//! resolves `t` ([`ValidAtInputs`]); a request without that resolution, or
+//! with one for another instant, is refused. The graph is the carrier's at
+//! every instant: links carry no dated lifecycle yet.
 //!
 //! Meso is the full carrier (§12.6 A9: "carrier links"). Macro is the carrier
 //! built over [`carrier::macro_arcs`], the main lines and major industrial
@@ -44,15 +53,19 @@
 //!   HYPOTHESIS: RC-620 is a Gym-family row; the catalogue has no Roadbed
 //!   projection row.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fmt,
+};
 
-use frr_claim::claim::registered_refusal_by_code;
+use frr_claim::{EvidenceRead, Membership, claim::registered_refusal_by_code, valid_at};
 use frr_core::{
     ContentHash,
     key::Sha256,
     lane::Taint,
     quantity::Mm,
     refusal::{Refusal, RefusalCode},
+    time::{CivilInstant, UtcMillis},
 };
 use frr_net_schema::{
     ConservationReport, Counts, Determinism, EvidenceClass, EvidenceColour, EvidenceCutId, Graph,
@@ -75,6 +88,9 @@ const MERKLE_TAG: &[u8] = b"frr.net.projection_merkle.v1\0";
 pub enum ProjectFault {
     /// A level, view mode, selection or region this slice does not project.
     Unsupported(&'static str),
+    /// A `ValidAt` request without the caller's resolution of its instant,
+    /// or with a resolution of another instant.
+    UnresolvedInstant,
     /// A selected arc has no geodesic length (step 6).
     MissingLength(u32),
     /// The manifest does not admit the carrier's input for this role: the
@@ -94,6 +110,7 @@ impl ProjectFault {
             Self::Ceiling(_) => (330, "NL-11"),
             Self::Read(_) | Self::Unadmitted(_) => (250, "§6.3"),
             Self::MissingLength(_) | Self::Schema(_) => (543, "§12.6"),
+            Self::UnresolvedInstant => (543, "§32.4"),
             Self::Unsupported(_) => (620, "§12.5"),
         }
     }
@@ -137,6 +154,31 @@ pub struct CarrierProjector<'a> {
     /// The carrier inputs' own taint.
     pub carrier_taint: Taint,
     pub staleness: Staleness,
+    /// The caller's resolution of a `NetSelection::ValidAt` instant. `None`
+    /// serves `AsKnown` only.
+    pub valid_at: Option<ValidAtInputs<'a>>,
+}
+
+/// The caller's inputs for a `NetSelection::ValidAt` request: the instant it
+/// resolved under its pinned zone rules and operating calendar (§32.4), and
+/// the reader that resolves bounded window ends (§6.3). The projector does not
+/// resolve civil time itself: an ambiguous or nonexistent local time has no
+/// registered refusal yet (`PendingRegistryReview`).
+#[derive(Clone, Copy)]
+pub struct ValidAtInputs<'a> {
+    /// The request's instant, as resolved.
+    pub instant: &'a CivilInstant,
+    pub at: UtcMillis,
+    pub evidence: &'a dyn EvidenceRead,
+}
+
+impl fmt::Debug for ValidAtInputs<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ValidAtInputs")
+            .field("instant", self.instant)
+            .field("at", &self.at)
+            .finish_non_exhaustive()
+    }
 }
 
 fn countries(region: &Region) -> Result<BTreeSet<&str>, ProjectFault> {
@@ -175,9 +217,14 @@ impl CarrierProjector<'_> {
         if !matches!(req.mode, ViewMode::Record) {
             return Err(ProjectFault::Unsupported("view mode"));
         }
-        if !matches!(req.selection, NetSelection::AsKnown) {
-            return Err(ProjectFault::Unsupported("selection"));
-        }
+        let dated = match &req.selection {
+            NetSelection::AsKnown => None,
+            NetSelection::ValidAt { t } => match self.valid_at {
+                Some(inputs) if inputs.instant == t => Some(inputs),
+                _ => return Err(ProjectFault::UnresolvedInstant),
+            },
+            NetSelection::SourceRelease(_) => return Err(ProjectFault::Unsupported("selection")),
+        };
         for (role, release) in [
             (MemberRole::NarnLines, self.lines),
             (MemberRole::NarnNodes, self.nodes),
@@ -227,6 +274,26 @@ impl CarrierProjector<'_> {
                     && on_graph(&c.subject)
             })
             .collect();
+        // `ValidAt` keeps the claims whose window holds at the instant. An
+        // unresolved or conflicted membership is withheld and counted refused.
+        let mut refused: u64 = 0;
+        let read: Vec<&NetClaim> = match dated {
+            None => read,
+            Some(inputs) => read
+                .into_iter()
+                .filter(|c| {
+                    let windows = [c.time.valid.window];
+                    match valid_at(&windows, inputs.at, req.as_of.anchor(), inputs.evidence) {
+                        Membership::Holds => true,
+                        Membership::Inactive => false,
+                        Membership::Unresolved | Membership::Conflicted => {
+                            refused += 1;
+                            false
+                        }
+                    }
+                })
+                .collect(),
+        };
         let taint = read
             .iter()
             .fold(self.carrier_taint.clone(), |t, c| t.join(c.taint()));
@@ -303,7 +370,7 @@ impl CarrierProjector<'_> {
                 anchors: graph.anchors().len() as u64,
                 links: graph.edges().len() as u64,
                 claims: read.len() as u64,
-                refused: 0,
+                refused,
             },
             coverage,
             conservation,
