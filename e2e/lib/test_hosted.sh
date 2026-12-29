@@ -318,6 +318,49 @@ for plant in omit_card_citation requires_snapshot; do
 done
 echo "Shortline citation and snapshot controls bind their measured artifacts."
 
+# libtest writes the report before the planted physical-card assertion.
+# Vary one observation at a time, recomputing the digest for changed counts.
+plant=tampered_card_loads
+dir="target/e2e/gen_shortline_worlds/plant-$plant"
+mkdir -p "$dir/steps/tampered_card"
+for variant in intended success wrong_panic missing_card wrong_count wrong_log wrong_bytes; do
+  code=101 loaded=9 reason='a substituted physical card loaded'
+  case "$variant" in
+    success) code=0 ;;
+    wrong_panic) reason='another assertion failed' ;;
+    wrong_count) loaded=6 ;;
+  esac
+  jq -n --argjson loaded "$loaded" '{reality:"no-claim",synthetic:true,checked:3,
+      loaded_cards:$loaded,refused:false,rejected:[],card_refusal_code:null,refusal_exit:null}' \
+    > "$dir/tamper.json"
+  sha="$(sha256sum < "$dir/tamper.json")"
+  jq --arg plant "$plant" --arg variant "$variant" --argjson code "$code" \
+      --arg digest "sha256:${sha%% *}" '
+    {exit_code:2,verdict:{verdict:"Valid",met:false},plan_plant:$plant,records:[
+      (del(.reality,.synthetic) + {tag:"artifact_step",step:"tampered_card",object:"tamper.json",
+        verdict:"fail",child_exit:$code,digest:$digest} |
+        if $variant == "wrong_log" then .loaded_cards = 6 else . end),
+      {tag:"summary",script:"gen_shortline_worlds",bead:"BD-0082",plant:$plant,run_id:("plant-"+$plant),
+       first_failing:"tampered_card",denominator:7,passed:4,failed:1,faults:0,skipped:0,unexecuted:2}]}
+  ' "$dir/tamper.json" > "$dir/validate_log.json"
+  if [[ "$variant" == wrong_bytes ]]; then printf '\n' >> "$dir/tamper.json"; fi
+  {
+    echo 'test card_digest_mismatch_refused ... FAILED'
+    for card in davis tedb profile; do
+      if [[ "$variant:$card" == missing_card:tedb ]]; then continue; fi
+      echo "MUTANT_ACTIVATED: mut-card-digest-skip (accepted substituted $card:sl1-synthetic/v1)"
+    done
+    printf "assertion \`left == right\` failed: %s\n  left: 3\n right: 0\n" "$reason"
+  } > "$dir/steps/tampered_card/producer.diag"
+  if hosted_expected_failure gen_shortline_worlds "$plant" tampered_card 2; then
+    [[ "$variant" == intended ]] || { echo "accepted unrelated tamper evidence: $variant" >&2; exit 1; }
+  elif [[ "$variant" == intended ]]; then
+    echo "missed the physical-card assertion" >&2
+    exit 1
+  fi
+done
+echo "Shortline tamper requires the named loader fault, assertion, report and child status."
+
 # Test the hosted matcher separately from the real native runs.
 for plant in no_host merged_kinds; do
   dir="target/e2e/m1_gate_suite_3/plant-$plant"

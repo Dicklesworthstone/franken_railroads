@@ -426,13 +426,24 @@ hosted_expected_failure() {
           .verdict == "fail" and .child_exit == 0 and .digest == $digest)
       ' "$dir/validate_log.json" ;;
     gen_shortline_worlds:tampered_card_loads)
-      hosted_shortline_artifact "$dir" tampered_card tamper.json 4 0 &&
-      jq -e '.synthetic and .checked == 3 and .refused == false and
-        .rejected == [] and .loaded_cards == (3 * .checked) and
-        has("card_refusal_code") and .card_refusal_code == null and .refusal_exit == null' \
-        "$dir/tamper.json" &&
-      grep -Fq 'MUTANT_ACTIVATED: mut-card-digest-skip (accepted substituted ' \
-        "$dir/steps/tampered_card/producer.diag" ;;
+      # physical_cards publishes the counts before asserting zero acceptances.
+      # The planted loader trips that assertion in libtest (101), so require
+      # the particular failure as well as the runner's unmet predicate (2).
+      [[ "$step" == tampered_card ]] &&
+      hosted_shortline_artifact "$dir" tampered_card tamper.json 4 101 &&
+      jq -e --slurpfile report "$dir/tamper.json" \
+            --rawfile diag "$dir/steps/tampered_card/producer.diag" '
+        ($report == [{reality:"no-claim", synthetic:true, checked:3, loaded_cards:9,
+          refused:false, rejected:[], card_refusal_code:null, refusal_exit:null}]) and
+        any(.records[]; .step == "tampered_card" and .object == "tamper.json" and
+          ({checked, loaded_cards, refused, rejected, card_refusal_code, refusal_exit}
+            == ($report[0] | del(.reality, .synthetic)))) and
+        ($diag | split("\n") as $lines |
+          ($lines | index("test card_digest_mismatch_refused ... FAILED") != null) and
+          all("davis", "tedb", "profile"; . as $card |
+            $lines | index("MUTANT_ACTIVATED: mut-card-digest-skip (accepted substituted \($card):sl1-synthetic/v1)") != null) and
+          contains("assertion `left == right` failed: a substituted physical card loaded\n  left: 3\n right: 0\n"))
+      ' "$dir/validate_log.json" ;;
     gen_shortline_worlds:omit_card_citation)
       jq -e '
         .citation_errors == ["gen:shortline-mini/v1.comparison"] and
