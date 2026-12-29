@@ -360,11 +360,12 @@ impl TestSources {
 
     fn check(&mut self, package: &Path, root: &Path, local: &str) -> Result<(), String> {
         let mut scope = self.read(root)?;
-        let mut parts = local.split("::");
-        let name = parts.next_back().unwrap_or_default();
+        let (modules, name) = local
+            .rsplit_once("::")
+            .map_or((None, local), |(prefix, name)| (Some(prefix), name));
         let mut base = root.parent().ok_or("missing test directory")?.to_owned();
         let mut literal_base = base.clone();
-        for part in parts {
+        for part in modules.into_iter().flat_map(|prefix| prefix.split("::")) {
             let missing = || format!("kill test module `mod {part}` for `{local}` not found");
             if let Some(child) = scope.inline.get(part) {
                 scope = child;
