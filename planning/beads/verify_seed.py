@@ -39,7 +39,15 @@ def parse_export(lines, name="issues.jsonl"):
                 raise ValueError(f"{name} line {number}: {exc}") from exc
             if not isinstance(row, dict) or not isinstance(row.get("id"), str) or not row["id"]:
                 raise ValueError(f"{name} line {number}: missing issue ID")
-            for edge in row.get("dependencies") or []:
+            dependencies = row.get("dependencies", [])
+            if not isinstance(dependencies, list):
+                raise ValueError(f"{name} line {number}: {row['id']} dependencies must be a list")
+            for position, edge in enumerate(dependencies, 1):
+                if not isinstance(edge, dict) or not all(
+                    isinstance(edge.get(field), str) and edge[field] for field in ("type", "depends_on_id")
+                ):
+                    raise ValueError(f"{name} line {number}: {row['id']} dependency {position} "
+                                     "needs a type and depends_on_id")
                 if edge.get("issue_id", row["id"]) != row["id"]:
                     raise ValueError(f"{name} line {number}: {row['id']} has an edge from {edge['issue_id']}")
             rows.append(row)
@@ -47,6 +55,8 @@ def parse_export(lines, name="issues.jsonl"):
 
 
 def read_db(path):
+    if not path.is_file():
+        raise ValueError(f"{path.name}: no local tracker database. Omit --from-db to check the export.")
     try:
         with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
             return read_snapshot(db)
@@ -246,14 +256,29 @@ def compare_sources(export, database=None):
 
 
 def main(tracker=None):
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("root", type=Path)
-    parser.add_argument("--epoch", choices=("planning", "live"), default="planning")
-    parser.add_argument("--from-db", action="store_true")
+    description = ("Check the dependency graph and the approved seed in a read-only tracker snapshot."
+                   if tracker is not None else __doc__)
+    parser = argparse.ArgumentParser(
+        description=description, formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="""Exit 0 when the checks pass, 1 for violations and 2 for an input or usage error.
+With --from-db, difference counts IDs unique to each source and changed rows
+they share. It names the first differing ID and field, even at equal totals.
+
+Run both tracker suites from the repository root.
+  python3 -IB planning/beads/test_tracker_modes.py -v
+  python3 -IB planning/beads/test_tracker_snapshots.py -v
+With FRR_HARNESS_BIN set, e2e/m0_tracker_modes.sh replays both epochs and
+checks for an explicit input error if the database is absent. If the source
+changes during the run, repeat the check with stable inputs.""")
+    parser.add_argument("root", type=Path, help="project root containing .beads/issues.jsonl")
+    parser.add_argument("--epoch", choices=("planning", "live"), default="planning",
+                        help="use live for ongoing work or planning for historical replay (default)")
+    parser.add_argument("--from-db", action="store_true",
+                        help="check a read-only transaction on .beads/beads.db and compare it with the export")
     if tracker is not None:
-        parser.add_argument("--baseline", type=Path)
-    parser.add_argument("--max-warn", type=int, default=20)
-    parser.add_argument("--json", action="store_true")
+        parser.add_argument("--baseline", type=Path, help="check for issues removed since this JSONL snapshot")
+    parser.add_argument("--max-warn", type=int, default=20, help="maximum warnings in text output (default 20)")
+    parser.add_argument("--json", action="store_true", help="include every finding and source digest as JSON")
     args = parser.parse_args()
     root = args.root.resolve()
     try:

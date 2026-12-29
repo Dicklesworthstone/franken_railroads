@@ -100,9 +100,24 @@ class TrackerSnapshots(unittest.TestCase):
         rows = read_export(source)
         ids, edges = keys(rows)
         self.assertEqual(len(ids), len(rows))
+        # A damaged dependency is an input fault, before graph validation.
+        # Never replace the export used by the real checkout or the control.
+        staging = ROOT.parent / ".release-staging"
+        staging.mkdir(exist_ok=True)
+        broken = Path(tempfile.mkdtemp(prefix="frr-bad-export-", dir=staging))
+        (broken / ".beads").mkdir()
+        with (broken / ".beads/issues.jsonl").open("xb") as out:
+            out.write(b'{"id":"valid"}\n{"id":"damaged","dependencies":[null]}\n')
         for checker in ("verify_seed", "check_tracker"):
             command = [sys.executable, "-IB", str(HERE / (checker + ".py")), str(root),
                        "--epoch", "live", "--json"]
+            with self.subTest(checker=checker, source="broken"):
+                fault = subprocess.run([*command[:3], str(broken), *command[4:]],
+                                       capture_output=True, timeout=30)
+                self.assertEqual((fault.returncode, fault.stdout), (2, b""), fault.stderr[-220:])
+                self.assertIn(b"tracker input error: issues.jsonl line 2: damaged", fault.stderr)
+                self.assertIn(b"dependency 1", fault.stderr)
+                self.assertNotIn(b"Traceback", fault.stderr)
             run = subprocess.run(command, capture_output=True, timeout=90)
             self.assertIn(run.returncode, (0, 1), run.stderr[:150])
             report = json.loads(run.stdout)
@@ -126,6 +141,7 @@ class TrackerSnapshots(unittest.TestCase):
             missing = subprocess.run(command + ["--from-db"], capture_output=True, timeout=90)
             self.assertEqual((missing.returncode, missing.stdout), (2, b""))
             self.assertIn(b"tracker input error: beads.db:", missing.stderr)
+            self.assertIn(b"Omit --from-db", missing.stderr)
             self.assertFalse((root / ".beads/beads.db").exists())
             record("export_only", command=checker, ids=len(ids), edges=sum(edges.values()),
                    expected=int(bool(errors)), actual=run.returncode, missing_db=missing.returncode,
