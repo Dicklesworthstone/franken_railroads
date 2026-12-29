@@ -7,6 +7,9 @@ use frr_store::object::BlobStore;
 
 use crate::custody::{CanonicalRow, CanonicalTable, ParserVersion, Snapshot};
 
+mod canonical;
+pub use canonical::{CanonicalDecoder, JsonRow};
+
 /// A typed parse refusal: the code, the offending row if any, and a detail.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ParseRefusal {
