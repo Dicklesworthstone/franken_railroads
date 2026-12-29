@@ -63,6 +63,13 @@ const CP_2025_05_14: (&[u8], &str, &str) = carrier_fixture!("cp-2025-05-14/");
 const NS_2026_11_18: (&[u8], &str, &str) = carrier_fixture!("ns-2026-11-18/");
 const BNSF_2026_11_18: &[u8] =
     include_bytes!("../../../fixtures/ingest/SRC-US-041/2.0/bnsf-2026-11-18/input.xlsx");
+/// A synthetic fault fixture, not a filing: `cp-2025-05-14/input.xlsx` with
+/// shared strings 135 and 136 ("Average Turns", "Planned Turns"), used only
+/// at sheet 4 B20 and C20, changed to "Trip Plan" and "Trip Performance".
+/// Every other member and string is the original's. No stored workbook files
+/// item 10 by the trip map, so this only checks how that map is read.
+const CP_TRIP_SYNTHETIC: &[u8] =
+    include_bytes!("../../../fixtures/ingest/SRC-US-041/2.0/synthetic-cp-item10-trip/input.xlsx");
 
 fn day(y: i32, m: u8, d: u8) -> CivilDate {
     CivilDate::new(y, m, d).unwrap()
@@ -773,6 +780,61 @@ fn carrier_golden() {
                 basis: PeriodBasis::PreviousMonth,
                 days: days(day(2025, 4, 1), day(2025, 5, 1)),
             }));
+}
+
+/// Item 10 read by CP's trip map: the receipt names the header and value
+/// columns the block matched, not item 10's own, and the keys carry the same
+/// labels. Every other item's columns, and every value, match the original.
+#[test]
+fn carrier_trip_columns_follow_matched_block() {
+    let cp = carrier_book_of(CP_2025_05_14.0).unwrap();
+    let trip = carrier_book_of(CP_TRIP_SYNTHETIC).unwrap();
+    let map = |b: &str, c: &str| Columns {
+        headers: vec![vec![
+            (1, "Region (Please Specify Destination Region)".to_owned()),
+            (2, b.to_owned()),
+            (3, c.to_owned()),
+        ]],
+        values: vec![(2, b.to_owned()), (3, c.to_owned())],
+    };
+    assert_eq!(
+        cp.receipt.columns[&10],
+        [map("Average Turns", "Planned Turns")]
+    );
+    assert_eq!(
+        trip.receipt.columns[&10],
+        [map("Trip Plan", "Trip Performance")]
+    );
+    let others = |i: &CarrierInterpreted| {
+        let mut columns = i.receipt.columns.clone();
+        columns.remove(&10);
+        columns
+    };
+    assert_eq!(others(&trip), others(&cp));
+    assert_eq!(trip.table.rows.len(), cp.table.rows.len());
+    let mut item10 = 0;
+    for (a, b) in cp.table.rows.iter().zip(&trip.table.rows) {
+        let mut series = a.key.series.clone();
+        if a.key.item == 10 {
+            item10 += 1;
+            series[2] = match series[2].as_str() {
+                "Average Turns" => "Trip Plan",
+                "Planned Turns" => "Trip Performance",
+                other => panic!("item 10 column {other:?} outside its map"),
+            }
+            .to_owned();
+        }
+        assert_eq!(
+            (b.key.item, &b.key.series, &b.value),
+            (a.key.item, &series, &a.value)
+        );
+    }
+    assert!(item10 > 0);
+    eprintln!(
+        "item 10: {item10} cells relabelled; {} rows and {} other items' columns equal",
+        cp.table.rows.len(),
+        others(&cp).len()
+    );
 }
 
 /// A five-sheet carrier workbook: sheet 1 states NS's week of 2026-11-07 and

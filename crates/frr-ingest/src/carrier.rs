@@ -492,9 +492,12 @@ fn previous_month(week: Days) -> Result<Period, ParseRefusal> {
     })
 }
 
+/// One item block as read: the header rows and value columns it matched,
+/// which for CP's item 10 may be the trip map rather than the item's own.
 struct Block<'a> {
     sheet: usize,
     spec: &'static Item,
+    headers: Vec<HeaderRow>,
     values: Values,
     measure: String,
     rows: Vec<&'a xlsx::Row>,
@@ -665,6 +668,7 @@ pub fn carrier(bytes: &[u8]) -> Result<CarrierInterpreted, ParseRefusal> {
             };
             i += 1;
             let mut values = spec.values;
+            let mut headers: Vec<HeaderRow> = spec.headers.to_vec();
             for (h, &header) in spec.headers.iter().enumerate() {
                 while rows.get(i).is_some_and(|&r| blank(r)) {
                     i += 1;
@@ -680,6 +684,7 @@ pub fn carrier(bytes: &[u8]) -> Result<CarrierInterpreted, ParseRefusal> {
                 };
                 if !header_matches(row, header) {
                     if spec.item == 10 && h == 0 && header_matches(row, TRIP_HEADER) {
+                        headers[h] = TRIP_HEADER;
                         values = TRIP_VALUES;
                     } else {
                         return Err(unmatched(at(row)));
@@ -717,6 +722,7 @@ pub fn carrier(bytes: &[u8]) -> Result<CarrierInterpreted, ParseRefusal> {
             blocks.push(Block {
                 sheet: s + 1,
                 spec,
+                headers,
                 values,
                 measure,
                 rows: data,
@@ -826,11 +832,13 @@ pub fn carrier(bytes: &[u8]) -> Result<CarrierInterpreted, ParseRefusal> {
     if table_rows.is_empty() {
         return Err(refusal(None, "layout: no filing rows"));
     }
+    // The columns each block matched, in sheet and template order (the
+    // order of `ITEMS`), so the receipt names the map its keys were read by.
     let mut columns: BTreeMap<u8, Vec<Columns>> = BTreeMap::new();
-    for spec in ITEMS.iter().filter(|spec| items.contains_key(&spec.item)) {
-        columns.entry(spec.item).or_default().push(Columns {
-            headers: spec.headers.iter().copied().map(owned).collect(),
-            values: owned(spec.values),
+    for b in &blocks {
+        columns.entry(b.spec.item).or_default().push(Columns {
+            headers: b.headers.iter().copied().map(owned).collect(),
+            values: owned(b.values),
         });
     }
     let terminals = table_rows
