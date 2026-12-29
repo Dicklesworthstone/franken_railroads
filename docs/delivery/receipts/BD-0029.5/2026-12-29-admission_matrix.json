@@ -1,0 +1,163 @@
+{
+  "bead": "BD-0029.5",
+  "kind": "unit_tests",
+  "date": "2026-12-29",
+  "commit": "988bc23aa71fb6ca6c8b84ae204880481241b323",
+  "lane": "x86_64-linux",
+  "runner": null,
+  "run_dir_digest": null,
+  "summary": {
+    "selected": 17,
+    "passed": 17,
+    "failed": 0,
+    "ignored": 0,
+    "filtered_out": 0,
+    "scope": "PO-SRC-11 M0 memory contract with fixture-adapter",
+    "archived_tables": 16,
+    "archived_sources": 15,
+    "separate_synthetic_source": "SRC-US-066",
+    "seed": 2905,
+    "control": {
+      "worker": "trj",
+      "build": "30172987679175751",
+      "command": "rch exec -- cargo test -p frr-ingest -p frr-src --features frr-ingest/fixture-adapter --test admission_matrix --test release --test narn --test excerpts --target x86_64-unknown-linux-gnu --locked -j 1 --config 'profile.dev.debug=0' --config 'profile.test.debug=0' --config 'profile.dev.incremental=false' --config 'profile.test.incremental=false' -- --nocapture '--test-threads=1'",
+      "exit": 0,
+      "source_files": 3265,
+      "receipt_root": "b54df8b610676985aef2ec448f1ae18ba16202d2292b66a25d281b4a8d321396",
+      "command_sha256": "sha256:3a63f5e39be2fae82b9b6a94f4eb558f25e37b0765b0529f74c56e6dab91a7ed",
+      "full_log_sha256": "sha256:27d0fcd8375ac7094b61ddffbe2a4cf5c6ee1ba0371b5c699ef75b5a322e0b71",
+      "activations": 0,
+      "passed": 17,
+      "failed": []
+    },
+    "mut_cas_head_only": {
+      "worker": "ovh-b",
+      "build": "30172987679175810",
+      "command": "rch exec -- cargo test -p frr-ingest --features fixture-adapter,frr-src/mut-cas-head-only --test admission_matrix --target x86_64-unknown-linux-gnu --locked -j 1 --config 'profile.dev.debug=0' --config 'profile.test.debug=0' --config 'profile.dev.incremental=false' --config 'profile.test.incremental=false' -- --nocapture '--test-threads=1'",
+      "exit": 101,
+      "source_files": 3265,
+      "receipt_root": "7a4cdab7eb9d537c3752e4552f60aac144cd4f2cdcc13b7d48c3fa64a914bbbd",
+      "command_sha256": "sha256:3cb96e4e11b5930024db1ef912c539578094b5bd994fccc626af23ab74ccc4ae",
+      "full_log_sha256": "sha256:5e4d87379f29a382bcb9d9d1e44d34cdb241372193dab399c464108b003fbf88",
+      "activations": 86,
+      "passed": 14,
+      "failed": [
+        "enrollment_then_promotion",
+        "mutant_head_only_cas",
+        "promotion_then_enrollment"
+      ]
+    },
+    "clippy": {
+      "worker": "hz4",
+      "build": "30172987679175245",
+      "command": "rch exec -- cargo clippy -p frr-ingest -p frr-src --features frr-ingest/fixture-adapter --test admission_matrix --test release --test narn --test excerpts --target x86_64-unknown-linux-gnu --locked -j 1 --config 'profile.dev.debug=0' --config 'profile.test.debug=0' --config 'profile.dev.incremental=false' --config 'profile.test.incremental=false' -- -D warnings",
+      "exit": 0,
+      "source_files": 3265,
+      "receipt_root": "f6fce7214acde015df50281fea8773109b966255bca5407754856276eedd9bfd",
+      "command_sha256": "sha256:48e386b645b1ffa26af17ef2225d87e92fc6301aff5adfc2e8fffb87fd62c1a8",
+      "full_log_sha256": "sha256:62fc575417d4dad79df786c36e43e9abacd1417f7fb558be6b6b90e4ca52664c"
+    }
+  },
+  "tests": [
+    {
+      "name": "frr-ingest/tests/admission_matrix.rs::crash_retry_at_object_staging",
+      "case": 34,
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-ingest/tests/admission_matrix.rs::crash_retry_at_persistence",
+      "case": 35,
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-ingest/tests/admission_matrix.rs::crash_retry_at_fence_check",
+      "case": 36,
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-ingest/tests/admission_matrix.rs::crash_retry_at_metadata_commit",
+      "case": 37,
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-ingest/tests/admission_matrix.rs::crash_retry_at_acknowledgement",
+      "case": 38,
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-ingest/tests/admission_matrix.rs::exact_retry_after_head_advance",
+      "case": 39,
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-ingest/tests/admission_matrix.rs::duplicate_page",
+      "case": 40,
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-ingest/tests/admission_matrix.rs::equal_cardinality_mixed_release",
+      "case": 41,
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-ingest/tests/admission_matrix.rs::two_racing_successors",
+      "case": 42,
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-ingest/tests/admission_matrix.rs::interrupted_after_member_admission",
+      "case": 43,
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-ingest/tests/admission_matrix.rs::enrollment_then_promotion",
+      "case": 44,
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-ingest/tests/admission_matrix.rs::promotion_then_enrollment",
+      "case": 45,
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-ingest/tests/admission_matrix.rs::unchanged_reader_precedes_promotion",
+      "case": 46,
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-ingest/tests/admission_matrix.rs::old_cut_whole",
+      "case": 47,
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-ingest/tests/admission_matrix.rs::reference_reader_fixtures",
+      "case": 51,
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-ingest/tests/admission_matrix.rs::staged_material_unreadable",
+      "case": 53,
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-ingest/tests/admission_matrix.rs::mutant_head_only_cas",
+      "case": 55,
+      "verdict": "pass"
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "docs/evidence/BD-0029.5/2026-12-29/admission_matrix.txt",
+      "sha256": "sha256:7b03fae8c0effb0fa8140cfad47ef2c8b4de94a3f539a4f1953f2c41cbfe9d6d"
+    },
+    {
+      "path": "docs/evidence/BD-0029.5/2026-12-29/mut-cas-head-only.txt",
+      "sha256": "sha256:5ba73361b87b04b8066200a582032389e523aa2737791a72acad887e33d45ef2"
+    },
+    {
+      "path": "fixtures/admission_matrix.toml",
+      "sha256": "sha256:f85a33d2d11d93e39bf1cb374a2ef46461e31fa16f10d3aaacf87f6772e4aba7"
+    }
+  ],
+  "note": "The excerpts retain the matrix diagnostics and libtest output. The mutant committed with a stale head or reader roster in cases 44, 45 and 55. Native durability, complete source coverage and live publisher acquisition remain outside this run."
+}

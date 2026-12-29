@@ -1,0 +1,165 @@
+MUTANT_ACTIVATED: mut-cas-head-only (compare head, ignore roster)
+MUTANT_ACTIVATED: mut-cas-head-only (compare head, ignore roster)
+MUTANT_ACTIVATED: mut-cas-head-only (compare head, ignore roster)
+MUTANT_ACTIVATED: mut-cas-head-only (compare head, ignore roster)
+acknowledgement -> cut 2, retry seq 3, fault Cell(Durability)
+MUTANT_ACTIVATED: mut-cas-head-only (compare head, ignore roster)
+MUTANT_ACTIVATED: mut-cas-head-only (compare head, ignore roster)
+MUTANT_ACTIVATED: mut-cas-head-only (compare head, ignore roster)
+MUTANT_ACTIVATED: mut-cas-head-only (compare head, ignore roster)
+MUTANT_ACTIVATED: mut-cas-head-only (compare head, ignore roster)
+MUTANT_ACTIVATED: mut-cas-head-only (compare head, ignore roster)
+fence_check -> cut 1, retry seq 3, fault Cell(Durability)
+MUTANT_ACTIVATED: mut-cas-head-only (compare head, ignore roster)
+MUTANT_ACTIVATED: mut-cas-head-only (compare head, ignore roster)
+MUTANT_ACTIVATED: mut-cas-head-only (compare head, ignore roster)
+MUTANT_ACTIVATED: mut-cas-head-only (compare head, ignore roster)
+MUTANT_ACTIVATED: mut-cas-head-only (compare head, ignore roster)
+MUTANT_ACTIVATED: mut-cas-head-only (compare head, ignore roster)
+metadata_commit -> cut 1, retry seq 3, fault Cell(Durability)
+MUTANT_ACTIVATED: mut-cas-head-only (compare head, ignore roster)
+MUTANT_ACTIVATED: mut-cas-head-only (compare head, ignore roster)
+MUTANT_ACTIVATED: mut-cas-head-only (compare head, ignore roster)
+MUTANT_ACTIVATED: mut-cas-head-only (compare head, ignore roster)
+MUTANT_ACTIVATED: mut-cas-head-only (compare head, ignore roster)
+MUTANT_ACTIVATED: mut-cas-head-only (compare head, ignore roster)
+object_staging -> cut 1, retry seq 3, fault Object(Durability)
+MUTANT_ACTIVATED: mut-cas-head-only (compare head, ignore roster)
+MUTANT_ACTIVATED: mut-cas-head-only (compare head, ignore roster)
+MUTANT_ACTIVATED: mut-cas-head-only (compare head, ignore roster)
+MUTANT_ACTIVATED: mut-cas-head-only (compare head, ignore roster)
+MUTANT_ACTIVATED: mut-cas-head-only (compare head, ignore roster)
+MUTANT_ACTIVATED: mut-cas-head-only (compare head, ignore roster)
+persistence -> cut 1, retry seq 3, fault Object(Durability)
+40 duplicate_page, cuts [2, 2], expect duplicate-object
+MUTANT_ACTIVATED: mut-cas-head-only (compare head, ignore roster)
+MUTANT_ACTIVATED: mut-cas-head-only (compare head, ignore roster)
+SRC-NA-001 pinned rows reproduced, swapped layer and object IDs refused
+44 enrollment_then_promotion, cuts [2], expect stale-roster
+MUTANT_ACTIVATED: mut-cas-head-only (compare head, ignore roster)
+MUTANT_ACTIVATED: mut-cas-head-only (compare head, ignore roster)
+MUTANT_ACTIVATED: mut-cas-head-only (compare head, ignore roster)
+MUTANT_ACTIVATED: mut-cas-head-only (compare head, ignore roster)
+
+thread 'enrollment_then_promotion' (1036217) panicked at crates/frr-ingest/tests/admission_matrix.rs:261:5:
+assertion `left == right` failed: promotion skipped the new reader
+  left: Ok(HeadCommit { head: ReleaseSetId(Blake3(c71c97891fc9bbfed3631e89973ff155eca4cd7994943025cf7ebbed19c9e43b)), predecessor: Some(ReleaseSetId(Blake3(16878d26410518065b76c2fe19056a6eb1c6032e83adb39d3d4f0cce624f7dd7))), roster: ReaderRosterVersion(Blake3(f8db4a1902bd5c9be9fd76504ab145a316c2d3e4acbf6014e781925586102525)), seq: 4 })
+ right: Err(Cell(StaleExpected { current: CellCommitRef(Blake3(bf443bcbfd6d2df952dffd21dce3e78fd54ff9369b3677af4c069039279affa2)) }))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+41 equal_cardinality_mixed_release, cuts [2, 3], expect not-coherent
+MUTANT_ACTIVATED: mut-cas-head-only (compare head, ignore roster)
+MUTANT_ACTIVATED: mut-cas-head-only (compare head, ignore roster)
+39 exact_retry_after_head_advance, cuts [2, 3, 2], expect original-reply
+MUTANT_ACTIVATED: mut-cas-head-only (compare head, ignore roster)
+MUTANT_ACTIVATED: mut-cas-head-only (compare head, ignore roster)
+MUTANT_ACTIVATED: mut-cas-head-only (compare head, ignore roster)
+MUTANT_ACTIVATED: mut-cas-head-only (compare head, ignore roster)
+MUTANT_ACTIVATED: mut-cas-head-only (compare head, ignore roster)
+MUTANT_ACTIVATED: mut-cas-head-only (compare head, ignore roster)
+43 interrupted_after_member_admission, cuts [2], expect old-head
+MUTANT_ACTIVATED: mut-cas-head-only (compare head, ignore roster)
+MUTANT_ACTIVATED: mut-cas-head-only (compare head, ignore roster)
+MUTANT_ACTIVATED: mut-cas-head-only (compare head, ignore roster)
+MUTANT_ACTIVATED: mut-cas-head-only (compare head, ignore roster)
+55 mutant_head_only_cas, cuts [2], expect stale-roster
+MUTANT_ACTIVATED: mut-cas-head-only (compare head, ignore roster)
+MUTANT_ACTIVATED: mut-cas-head-only (compare head, ignore roster)
+MUTANT_ACTIVATED: mut-cas-head-only (compare head, ignore roster)
+MUTANT_ACTIVATED: mut-cas-head-only (compare head, ignore roster)
+
+thread 'mutant_head_only_cas' (1036651) panicked at crates/frr-ingest/tests/admission_matrix.rs:464:5:
+assertion `left == right` failed
+  left: Ok(HeadCommit { head: ReleaseSetId(Blake3(c71c97891fc9bbfed3631e89973ff155eca4cd7994943025cf7ebbed19c9e43b)), predecessor: Some(ReleaseSetId(Blake3(16878d26410518065b76c2fe19056a6eb1c6032e83adb39d3d4f0cce624f7dd7))), roster: ReaderRosterVersion(Blake3(8f923965201873a3daa778a489474cdf4c3f562af793ece1cb169facb7324395)), seq: 4 })
+ right: Err(Cell(StaleExpected { current: CellCommitRef(Blake3(3d32cb374048b0362805de81f2785e07d1ba485ef51653e2cbc4946307dfc7c5)) }))
+47 old_cut_whole, cuts [2, 3], expect history-intact
+MUTANT_ACTIVATED: mut-cas-head-only (compare head, ignore roster)
+MUTANT_ACTIVATED: mut-cas-head-only (compare head, ignore roster)
+MUTANT_ACTIVATED: mut-cas-head-only (compare head, ignore roster)
+MUTANT_ACTIVATED: mut-cas-head-only (compare head, ignore roster)
+MUTANT_ACTIVATED: mut-cas-head-only (compare head, ignore roster)
+MUTANT_ACTIVATED: mut-cas-head-only (compare head, ignore roster)
+45 promotion_then_enrollment, cuts [2, 3], expect stale-head
+MUTANT_ACTIVATED: mut-cas-head-only (compare head, ignore roster)
+MUTANT_ACTIVATED: mut-cas-head-only (compare head, ignore roster)
+MUTANT_ACTIVATED: mut-cas-head-only (compare head, ignore roster)
+MUTANT_ACTIVATED: mut-cas-head-only (compare head, ignore roster)
+MUTANT_ACTIVATED: mut-cas-head-only (compare head, ignore roster)
+MUTANT_ACTIVATED: mut-cas-head-only (compare head, ignore roster)
+
+thread 'promotion_then_enrollment' (1036908) panicked at crates/frr-ingest/tests/admission_matrix.rs:323:5:
+assertion `left == right` failed: re-enrolment was invisible to the second promotion
+  left: Ok(HeadCommit { head: ReleaseSetId(Blake3(fc90a58f5abb433db375154457483c78c6e21944790ae0d3f13a1756e04e7e3c)), predecessor: Some(ReleaseSetId(Blake3(c71c97891fc9bbfed3631e89973ff155eca4cd7994943025cf7ebbed19c9e43b))), roster: ReaderRosterVersion(Blake3(f8db4a1902bd5c9be9fd76504ab145a316c2d3e4acbf6014e781925586102525)), seq: 5 })
+ right: Err(Cell(StaleExpected { current: CellCommitRef(Blake3(caae025bd3d288710548050fdf38a4f7e7018229d6a45341612597ebf1afff0f)) }))
+51 reference_reader_fixtures, cuts [1], expect pinned-tables
+archive SRC-US-043 1.0: agtransport.SRC-US-043 7 rows, f5af001600e817dd77e4af3e61ad8ea176f821f590dfdd5087b3c4b51330e741, wrong source RC-275
+archive SRC-US-044 1.0: agtransport.SRC-US-044 4 rows, 9daab7a72c0536d1f36a2bb3046f455d04fed50494cdc429ff74b5ff939c91bc, wrong source RC-275
+archive SRC-US-045 1.0: agtransport.SRC-US-045 4 rows, 449d5fb03b8dc6f5ab202ca2029bdceb2b9d900bce8da9109bf0892096634736, wrong source RC-275
+archive SRC-US-046 1.0: agtransport.SRC-US-046 3 rows, 1cd7a897f9899c5fdd411c128bcedcce4b47431755342be8745686c21c73e8ac, wrong source RC-275
+archive SRC-US-047 1.0: agtransport.SRC-US-047 6 rows, e367cb435260ebe79a83ff38c453ca948ac9e90f5022f947bd67c46c308e8367, wrong source RC-275
+archive SRC-US-048 1.0: agtransport.SRC-US-048 6 rows, a8207649c90733bb0a3c711fa0ee43ade0457f2947ab8caedf7d1db979847320, wrong source RC-275
+archive SRC-US-049 1.0: agtransport.SRC-US-049 4 rows, 46b2c51755f7887c31e0a4cfdefb57d60a81694a2061eac026371bb53573a905, wrong source RC-275
+archive SRC-US-050 1.0: agtransport.SRC-US-050 4 rows, 6852ff51f483a63f9ca982327c5853ef9e0329888a533cbd5eeeb34033552685, wrong source RC-275
+archive SRC-US-051 1.0: agtransport.SRC-US-051 4 rows, c8400bf400eecf83dd00febc010c881873f9593f2bd689ebf15e8e043990fa6c, wrong source RC-275
+archive SRC-US-041 2.0: ep724.legacy 502 rows, 2ca1fa408fe45b293ab46b78b4f629f046c780f41f3a045b4d886bdd754a8d0a, wrong source RC-275
+archive SRC-US-042 1.0: ep724.portal 29 rows, 6ba9f55fe9a078050dabb6545d3cb9b65a4440dcff1ffb455206fa2d4dd8cf8f, wrong source RC-275
+archive SRC-US-042 2.0: ep724.portal.chicago 16 rows, adbc858d6d2fbc7ecb90c811d724f99dd0126a0c06cfc5a89f5ccd952c21e088, wrong source RC-275
+archive SRC-US-021 1.0: form71.current 38 rows, 1efea35744ab83c0ccd7630444374caca69f1dc75b7bfca9b79f2b3437e0cd09, wrong source RC-275
+archive SRC-US-022 1.0: form71.history 30 rows, d0f16c56f97a204d22a3ad9dc809c9380e580f6676801581bf2b1cb9ad82c22e, wrong source RC-275
+archive SRC-NA-001 1.0: narn.lines 20 rows, 1cc691db49c4e6918db16ecb084a71da0a1c0257df5b0b5a19c6db1d1086a556, wrong source RC-275
+archive SRC-NA-002 1.0: narn.nodes 30 rows, 7dd97591a5830b7d4d6c6b4916435f84fea9e39228bf8c15fe2c6beeb40b152c, wrong source RC-275
+separate synthetic SRC-US-066 fixture, malformed input refused
+MUTANT_ACTIVATED: mut-cas-head-only (compare head, ignore roster)
+MUTANT_ACTIVATED: mut-cas-head-only (compare head, ignore roster)
+53 staged_material_unreadable, cuts [2], expect staging-refused
+MUTANT_ACTIVATED: mut-cas-head-only (compare head, ignore roster)
+MUTANT_ACTIVATED: mut-cas-head-only (compare head, ignore roster)
+MUTANT_ACTIVATED: mut-cas-head-only (compare head, ignore roster)
+MUTANT_ACTIVATED: mut-cas-head-only (compare head, ignore roster)
+42 two_racing_successors, cuts [2, 3], expect one-winner
+MUTANT_ACTIVATED: mut-cas-head-only (compare head, ignore roster)
+MUTANT_ACTIVATED: mut-cas-head-only (compare head, ignore roster)
+MUTANT_ACTIVATED: mut-cas-head-only (compare head, ignore roster)
+MUTANT_ACTIVATED: mut-cas-head-only (compare head, ignore roster)
+MUTANT_ACTIVATED: mut-cas-head-only (compare head, ignore roster)
+MUTANT_ACTIVATED: mut-cas-head-only (compare head, ignore roster)
+MUTANT_ACTIVATED: mut-cas-head-only (compare head, ignore roster)
+MUTANT_ACTIVATED: mut-cas-head-only (compare head, ignore roster)
+MUTANT_ACTIVATED: mut-cas-head-only (compare head, ignore roster)
+MUTANT_ACTIVATED: mut-cas-head-only (compare head, ignore roster)
+MUTANT_ACTIVATED: mut-cas-head-only (compare head, ignore roster)
+MUTANT_ACTIVATED: mut-cas-head-only (compare head, ignore roster)
+46 unchanged_reader_precedes_promotion, cuts [2], expect missing-reader
+MUTANT_ACTIVATED: mut-cas-head-only (compare head, ignore roster)
+MUTANT_ACTIVATED: mut-cas-head-only (compare head, ignore roster)
+MUTANT_ACTIVATED: mut-cas-head-only (compare head, ignore roster)
+MUTANT_ACTIVATED: mut-cas-head-only (compare head, ignore roster)
+MUTANT_ACTIVATED: mut-cas-head-only (compare head, ignore roster)
+MUTANT_ACTIVATED: mut-cas-head-only (compare head, ignore roster)
+
+running 17 tests
+test crash_retry_at_acknowledgement ... ok
+test crash_retry_at_fence_check ... ok
+test crash_retry_at_metadata_commit ... ok
+test crash_retry_at_object_staging ... ok
+test crash_retry_at_persistence ... ok
+test duplicate_page ... ok
+test enrollment_then_promotion ... FAILED
+test equal_cardinality_mixed_release ... ok
+test exact_retry_after_head_advance ... ok
+test interrupted_after_member_admission ... ok
+test mutant_head_only_cas ... FAILED
+test old_cut_whole ... ok
+test promotion_then_enrollment ... FAILED
+test reference_reader_fixtures ... ok
+test staged_material_unreadable ... ok
+test two_racing_successors ... ok
+test unchanged_reader_precedes_promotion ... ok
+
+failures:
+
+failures:
+    enrollment_then_promotion
+    mutant_head_only_cas
+    promotion_then_enrollment
+
+test result: FAILED. 14 passed; 3 failed; 0 ignored; 0 measured; 0 filtered out; finished in 14.27s
