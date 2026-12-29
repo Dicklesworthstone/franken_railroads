@@ -14,13 +14,15 @@ determinism = "D0"
 [dependencies]
 frr-core.workspace = true
 frr-crew.workspace = true
-frr-micro.workspace = true
 frr-net-schema.workspace = true
 frr-plan.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
+# Exercise real T2a dispatch without linking the floating-point compiler
+# into the D0 scheduler or any of its production consumers.
+frr-micro.workspace = true
 syn.workspace = true
 toml.workspace = true
 

@@ -167,10 +167,36 @@ impl LiveTrain {
     }
 }
 
-#[derive(Clone, Debug)]
-pub struct Advance {
-    pub train: LiveTrain,
-    pub milestones: Vec<Milestone>,
+pub type Advance = frr_core::live::Advance<LiveTrain>;
+
+impl frr_core::live::LiveMotion for LiveTrain {
+    type Authority = AuthorityTimeline;
+    type Milestone = Milestone;
+    type Fault = Fault;
+
+    fn entity(&self) -> EntityKey {
+        self.entity()
+    }
+    fn at(&self) -> Tick {
+        self.at()
+    }
+    fn binding(&self) -> (Blake3, frr_core::quantity::Determinism) {
+        (self.identity.digest(), self.identity.determinism())
+    }
+    fn canonical(&self) -> Vec<u8> {
+        self.canonical()
+    }
+    fn latest_order(authority: &AuthorityTimeline) -> Option<Tick> {
+        authority.events.iter().map(|(at, _)| *at).max()
+    }
+    fn advance(
+        &self,
+        from: Tick,
+        to: Tick,
+        authority: &AuthorityTimeline,
+    ) -> Result<Advance, Fault> {
+        advance(self, from, to, authority)
+    }
 }
 
 pub fn advance(

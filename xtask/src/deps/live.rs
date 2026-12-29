@@ -1,5 +1,5 @@
-//! BD-0264.2, H-006. Cargo permits the pure micro leaf. Its public event
-//! boundary is narrower than the Cargo edge, including behind inactive cfg.
+//! BD-0264.2, H-006. The kernel uses the shared event contract. Only
+//! integration tests may import the T2a implementation, even behind cfg.
 
 use super::{ClosureViolation, PackageId, RuleRef, Workspace, movement};
 use crate::{det, loc};
@@ -81,6 +81,11 @@ impl<'ast> Visit<'ast> for EventOnly {
             {
                 self.hits.insert("live advance inside loop");
             }
+            // LiveMotion takes (from, to, authority). Other domain
+            // handlers also advance state, e.g. a five-argument handoff.
+            Expr::MethodCall(m) if self.depth > 0 && m.method == "advance" && m.args.len() == 3 => {
+                self.hits.insert("live advance inside loop");
+            }
             _ => {}
         }
         visit::visit_expr(self, e);
@@ -100,19 +105,10 @@ impl<'ast> Visit<'ast> for EventOnly {
                 .first()
                 .is_some_and(|s| s.ident == "frr_micro")
         {
-            let names: Vec<_> = path.segments.iter().map(|s| s.ident.to_string()).collect();
-            if !permitted(&names) {
-                self.hits.insert("absolute path outside event interface");
-            }
+            self.hits.insert("absolute path to micro implementation");
         }
         visit::visit_path(self, path);
     }
-}
-
-fn permitted(names: &[String]) -> bool {
-    matches!(names, [_, m, name] if m == "live" &&
-        matches!(name.as_str(),"advance"|"Advance"|"AuthorityTimeline"|"AuthorityStep"|
-            "Fault"|"LiveTrain"|"Milestone"|"Mark"|"State"))
 }
 
 fn scan(w: &Workspace, id: &PackageId) -> Result<Vec<String>, String> {
@@ -125,15 +121,11 @@ fn scan(w: &Workspace, id: &PackageId) -> Result<Vec<String>, String> {
             if p.segs.first().is_none_or(|s| s != "frr_micro") {
                 continue;
             }
-            // Import only event data and the one allowed call. An alias of
-            // the whole module or a glob would obscure the actual boundary.
-            if !permitted(&p.segs) {
-                out.push(format!(
-                    "{file}:{}: outside event interface: {}",
-                    p.line,
-                    p.segs.join("::")
-                ));
-            }
+            out.push(format!(
+                "{file}:{}: direct micro import: {}",
+                p.line,
+                p.segs.join("::")
+            ));
         }
         let parsed = syn::parse_file(&src).map_err(|e| format!("{file}: {e}"))?;
         let mut guard = EventOnly::default();

@@ -43,7 +43,7 @@ edge = [
     { from = "frr-plan-solve", to = "frr-net-schema", kind = "dev", feature = "" },
     { from = "xtask", to = "frr-crew", kind = "normal", feature = "" },
     { from = "frr-kernel", to = "frr-crew", kind = "normal", feature = "" },
-    { from = "frr-kernel", to = "frr-micro", kind = "normal", feature = "" },
+    { from = "frr-kernel", to = "frr-micro", kind = "dev", feature = "" },
     { from = "frr-crew", to = "frr-core", kind = "normal", feature = "" },
     { from = "frr-crew", to = "frr-regime", kind = "normal", feature = "" },
     { from = "frr-yard", to = "frr-core", kind = "normal", feature = "" },

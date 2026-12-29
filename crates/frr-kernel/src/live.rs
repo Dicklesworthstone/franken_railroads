@@ -8,27 +8,24 @@ use crate::{
     frontier::Frontier,
     scheduler::{EventView, Payload, Request, Scheduler, WorldIdentity},
 };
-use frr_core::{ContentHash, quantity::Determinism};
-use frr_micro::live::{Advance, AuthorityTimeline, Fault, LiveTrain, Milestone, advance};
+use frr_core::{
+    ContentHash,
+    live::{Advance, LiveMotion},
+    quantity::Determinism,
+};
 use std::collections::BTreeMap;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub enum LiveFault {
+pub enum LiveFault<E> {
     Kernel(KernelFault),
-    Physics(Fault),
+    Physics(E),
     UnknownTrain(EntityKey),
     FutureAuthority,
 }
 
-impl From<KernelFault> for LiveFault {
+impl<E> From<KernelFault> for LiveFault<E> {
     fn from(e: KernelFault) -> Self {
         Self::Kernel(e)
-    }
-}
-
-impl From<Fault> for LiveFault {
-    fn from(e: Fault) -> Self {
-        Self::Physics(e)
     }
 }
 
@@ -40,22 +37,23 @@ pub struct LiveWorldIdentity {
 
 /// Live classes are part of the world's checkpoint binding. Adding even
 /// one unqualified train lowers the entire run to at least D2.
-pub struct LiveWorld<P> {
+pub struct LiveWorld<P, T> {
     scheduler: Scheduler<P>,
-    trains: BTreeMap<EntityKey, LiveTrain>,
+    trains: BTreeMap<EntityKey, T>,
     identity: LiveWorldIdentity,
 }
 
-impl<P: Payload> LiveWorld<P> {
+impl<P: Payload, T: LiveMotion> LiveWorld<P, T> {
     pub fn new(
         mut config: WorldIdentity,
         base_class: Determinism,
-        initial: impl IntoIterator<Item = LiveTrain>,
+        initial: impl IntoIterator<Item = T>,
     ) -> Result<Self, KernelFault> {
         let mut trains = BTreeMap::new();
         let mut determinism = base_class;
         for train in initial {
-            determinism = determinism.max(train.identity().determinism());
+            let (_, class) = train.binding();
+            determinism = determinism.max(class);
             if trains.insert(train.entity(), train).is_some() {
                 return Err(KernelFault::InvalidInput("duplicate live train"));
             }
@@ -91,7 +89,7 @@ impl<P: Payload> LiveWorld<P> {
     pub fn scheduler(&self) -> &Scheduler<P> {
         &self.scheduler
     }
-    pub fn train(&self, entity: EntityKey) -> Option<&LiveTrain> {
+    pub fn train(&self, entity: EntityKey) -> Option<&T> {
         self.trains.get(&entity)
     }
 
@@ -100,7 +98,7 @@ impl<P: Payload> LiveWorld<P> {
         expected: Frontier,
         origin: EntityKey,
         requests: Vec<Request<P>>,
-    ) -> Result<Vec<EventKey>, LiveFault> {
+    ) -> Result<Vec<EventKey>, LiveFault<T::Fault>> {
         if let Some(r) = requests
             .iter()
             .find(|r| !self.trains.contains_key(&r.target))
@@ -115,11 +113,11 @@ impl<P: Payload> LiveWorld<P> {
     /// same transaction checks as other event handlers.
     pub fn dispatch<F>(
         &mut self,
-        authority: &AuthorityTimeline,
+        authority: &T::Authority,
         children: F,
-    ) -> Result<Option<Advance>, LiveFault>
+    ) -> Result<Option<Advance<T>>, LiveFault<T::Fault>>
     where
-        F: FnOnce(&EventView<'_, P>, &Advance) -> Result<Vec<Request<P>>, KernelFault>,
+        F: FnOnce(&EventView<'_, P>, &Advance<T>) -> Result<Vec<Request<P>>, KernelFault>,
     {
         let Some((key, _)) = self.scheduler.next() else {
             return Ok(None);
@@ -128,7 +126,13 @@ impl<P: Payload> LiveWorld<P> {
             .trains
             .get(&key.target)
             .ok_or(LiveFault::UnknownTrain(key.target))?;
-        let update = advance(train, train.at(), key.t, authority)?;
+        let update = T::advance(train, train.at(), key.t, authority).map_err(LiveFault::Physics)?;
+        if update.train.entity() != key.target
+            || update.train.at() != key.t
+            || update.train.binding() != train.binding()
+        {
+            return Err(KernelFault::StaleBoundary.into());
+        }
         self.scheduler.dispatch(
             |view, txn| {
                 if view.record(key.target) != Some(train.canonical().as_slice()) {
@@ -152,14 +156,14 @@ impl<P: Payload> LiveWorld<P> {
 
 /// Predict from the current event under *only* the authority already
 /// issued. A prediction never commits authority, work, or position.
-pub fn predict(
-    train: &LiveTrain,
+pub fn predict<T: LiveMotion>(
+    train: &T,
     horizon: Tick,
-    realized: &AuthorityTimeline,
-) -> Result<Vec<Milestone>, LiveFault> {
-    if realized.events.iter().any(|(t, _)| *t > train.at()) {
+    realized: &T::Authority,
+) -> Result<Vec<T::Milestone>, LiveFault<T::Fault>> {
+    if T::latest_order(realized).is_some_and(|at| at > train.at()) {
         return Err(LiveFault::FutureAuthority);
     }
-    let forecast = advance(train, train.at(), horizon, realized)?;
+    let forecast = T::advance(train, train.at(), horizon, realized).map_err(LiveFault::Physics)?;
     Ok(forecast.milestones)
 }

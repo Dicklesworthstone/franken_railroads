@@ -58,7 +58,13 @@ fn kernel_has_no_fixed_step_loop() {
     let dir = repo.join("crates/frr-kernel/src");
     let count = grep(&dir);
     let adapter = fs::read_to_string(dir.join("live.rs")).unwrap();
-    assert!(adapter.contains("advance(train, train.at(), key.t, authority)"));
+    assert!(adapter.contains("T::advance(train, train.at(), key.t, authority)"));
+    let manifest: toml::Value = fs::read_to_string(repo.join("crates/frr-kernel/Cargo.toml"))
+        .unwrap()
+        .parse()
+        .unwrap();
+    assert!(manifest["dependencies"].get("frr-micro").is_none());
+    assert!(manifest["dev-dependencies"].get("frr-micro").is_some());
     assert!(count > 1);
     eprintln!("check-deps plus grep of {count} kernel sources, actual event adapter connected");
 }
@@ -72,9 +78,10 @@ fn kernel_event_driven_only() {
     fs::write(
         dir.join("lib.rs"),
         r#"
-        use frr_micro::live::{advance, AuthorityTimeline};
+        use frr_core::live::{Advance, LiveMotion};
         // while t < limit { t += dt; frr_micro::live::step(); }
-        fn handle() { let _ = "live::step()"; advance(train, from, to, orders); }
+        fn handle<T: LiveMotion>() { let _ = "live::step()"; T::advance(train, from, to, orders); }
+        fn replay() { for handoff in work { carrier.advance(state, roster, handoff, arrivals, cuts); } }
     "#,
     )
     .unwrap();
@@ -89,6 +96,10 @@ fn kernel_event_driven_only() {
         "fn f() { loop { now = now.checked_add(DurationMs::new(5))?; } }",
         "fn f() { for t in (0..end).step_by(5) {} }",
         "fn f() { for i in 0..100 { advance(train, i, i+1, orders); } }",
+        "use frr_micro::live::{advance, AuthorityTimeline};",
+        "#[cfg(any())] use frr_micro::live::LiveTrain as Train;",
+        "fn f() { for i in 0..100 { T::advance(train, i, i+1, orders); } }",
+        "fn f() { for i in 0..100 { train.advance(i, i+1, orders); } }",
     ];
     for (i, program) in plants.iter().enumerate() {
         fs::write(dir.join(format!("plant{i}.rs")), program).unwrap();
