@@ -31,6 +31,10 @@ fn net_coverage_over_narn_excerpts() {
     assert_eq!(data["countries"], serde_json::json!(["US"]));
     assert_eq!(data["arcs"], 17);
     assert_eq!(data["links"], 18);
+    // The macro carrier keeps the 12 NET M and I arcs; an independent walk
+    // over the excerpt features (anchors at degree != 2, BNDRY 2 and parallel
+    // ends) counts 5 links, and the same walk gives the 18 above.
+    assert_eq!(data["macro_links"], 5);
     let coverage = &data["coverage"];
     assert_eq!(coverage["source_arc_mm"], 24_577_403);
     assert_eq!(coverage["covered_mm"], 24_577_403);

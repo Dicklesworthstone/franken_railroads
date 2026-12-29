@@ -1,7 +1,8 @@
 //! Local, read-only `net.coverage` over the committed NARN excerpts (BD-0036):
 //! carrier build A1 on the excerpt's lines and nodes, and the build's source
 //! coverage as an interval union (PO-NET-13), and the step-6 check of geodesic
-//! lengths against MILES. The excerpts are not an admitted
+//! lengths against MILES. `macro_links` counts the macro carrier over the
+//! same excerpts (`carrier::macro_arcs`). The excerpts are not an admitted
 //! release set, so no coherence verdict is given; no request is submitted and
 //! no admission minted.
 use std::collections::{BTreeMap, BTreeSet};
@@ -79,17 +80,21 @@ fn coverage(
     let built = narn::sources(&lines.table.rows, &nodes.table.rows)
         .map_err(|fault| format!("{fault:?}"))
         .and_then(|(arcs, source_nodes)| {
-            carrier::build(
-                LicenceLane::Open,
-                &lines_release,
-                &nodes_release,
-                &arcs,
-                &source_nodes,
-            )
-            .map(|built| (arcs, built))
-            .map_err(|fault| format!("{fault:?}"))
+            let build = |arcs: &[carrier::SourceArc]| {
+                carrier::build(
+                    LicenceLane::Open,
+                    &lines_release,
+                    &nodes_release,
+                    arcs,
+                    &source_nodes,
+                )
+                .map_err(|fault| format!("{fault:?}"))
+            };
+            let full = build(&arcs)?;
+            let main = build(&carrier::macro_arcs(&arcs))?;
+            Ok((arcs, full, main))
         });
-    let (arcs, built) = match built {
+    let (arcs, built, main) = match built {
         Ok(pair) => pair,
         Err(why) => {
             return json!({"verb": verb, "served": false, "why": why});
@@ -136,6 +141,7 @@ fn coverage(
             "countries": countries,
             "arcs": selected.len(),
             "links": built.links.len(),
+            "macro_links": main.links.len(),
             "carrier_root": built.root().to_string(),
             "lengths": {
                 "arcs": length_check.arcs, "over": length_check.over,
