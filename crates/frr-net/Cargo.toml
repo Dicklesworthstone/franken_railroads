@@ -25,13 +25,15 @@ frr-src.workspace = true
 default = []
 # §39.6 potency mutant (BD-0327 case 14): wrap schema types instead of unchanged re-export.
 mut-net-wrap-schema = []
-# §39.6 potency mutants (BD-0036 tests 6, 7, 9, 10): sum overlapping footprints
+# §39.6 potency mutants (BD-0036 tests 2, 6, 7, 9, 10): sum overlapping footprints
 # instead of their union; drop the receipt's coherence; admit a read set above
-# the lane ceiling; serve warm hits without the access recheck.
+# the lane ceiling; serve warm hits without the access recheck; start
+# closed walks in ingest order instead of at the smallest key.
 mut-net-coverage-sum = []
 mut-net-drop-coherence = []
 mut-net-widen-ceiling = []
 mut-net-warm-skips-access = []
+mut-net-mint-visit-order = []
 
 [lints]
 workspace = true

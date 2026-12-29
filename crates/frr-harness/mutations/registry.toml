@@ -2536,3 +2536,10 @@ package = "frr-net"
 test = "project"
 kills = ["cache_rechecks_access"]
 bead = "BD-0036"
+
+[[mutant]]
+id = "mut-net-mint-visit-order"
+package = "frr-net"
+test = "carrier"
+kills = ["a1_closed_triangle_invariant"]
+bead = "BD-0036"

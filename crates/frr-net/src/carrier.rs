@@ -459,10 +459,28 @@ pub fn build_cut(
     // Anchorless components. Nodes are visited in key order, so the first
     // node seen in a component is its smallest: the representative. Cut nodes
     // are anchors, so a representative is always an FRA node.
-    let rest: BTreeSet<Node> = (0..segs.len())
+    let mut rest: Vec<Node> = (0..segs.len())
         .filter(|s| !used[*s])
         .flat_map(|s| [segs[s].from, segs[s].to])
+        .collect::<BTreeSet<Node>>()
+        .into_iter()
         .collect();
+    if cfg!(feature = "mut-net-mint-visit-order") {
+        // Potency mutant: start each closed walk at the first node in ingest
+        // order instead of the smallest key, so the birth key follows the
+        // visit order.
+        eprintln!("MUTANT_ACTIVATED: mut-net-mint-visit-order");
+        let mut unused: Vec<usize> = (0..segs.len()).filter(|s| !used[*s]).collect();
+        unused.sort_by_key(|s| segs[*s].arc);
+        rest.clear();
+        for s in unused {
+            for node in [segs[s].from, segs[s].to] {
+                if !rest.contains(&node) {
+                    rest.push(node);
+                }
+            }
+        }
+    }
     for node in rest {
         let Some(&first) = graph.adj[&node].iter().find(|(s, _)| !used[*s]) else {
             continue;
