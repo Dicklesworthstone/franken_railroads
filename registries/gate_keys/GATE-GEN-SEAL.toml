@@ -1,0 +1,9 @@
+# §14.9. SHA-256 of the GATE-GEN-SEAL owner row including its final LF.
+gate = "GATE-GEN-SEAL"
+owner_row = "sha256:5fd63599e15eee0cf04e8a148cd48170c187176aa9fe685afab6d7aa1d504251"
+
+[keys.generated]
+filer = "BD-0330"
+kind = "Integrity"
+criterion = "All access and topology admission fixtures pass, and each planted escape is detected. Report the exercised access paths and seed denominators."
+since = "2026-12-30"
