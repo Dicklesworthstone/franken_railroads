@@ -236,6 +236,7 @@ jobs:
           set -euo pipefail
           bash e2e/lib/test_hosted.sh
           python3 -IB e2e/lib/test_gate_epi_7.py
+          FRR_BIN="$CARGO_TARGET_DIR/debug/frr" python3 -IB e2e/lib/test_net_coverage_by_country.py
           python3 -IB planning/beads/test_tracker_modes.py ShortlineClosure -v
           python3 -IB -m unittest discover -s e2e/lib -p 'test_gen_shortline_worlds.py'
           python3 -IB -m unittest discover -s e2e/lib -p 'test_gen_disclosure_draws.py'
@@ -663,6 +664,7 @@ jobs:
               m1_ballast_battery) plants="lost_obligation:restart-battery surviving_mutant:mutation-pass skip:t-kern-17-dry-run" ;;
               m1_yard_battery) plants="drop_replication:ta4-endpoint-filter one_fewer_receiving:queue-references" ;;
               micro_t2a_compile) plants="unchanged:change clean:substitute both:world" ;;
+              net_coverage_by_country) plants="missing_country:countries silent_omission:mexico raw_rows:residuals" ;;
               *) plants="$(awk '/case "\$\{E2E_PLANT:-\}" in/{f=1} f && /""\|/{ if (match($0, /""\|[^)]*\)/)) { s=substr($0, RSTART+3, RLENGTH-4); gsub(/\|/, " ", s); print s }; exit }' "e2e/$name.sh")" ;;
             esac
             for entry in $plants; do

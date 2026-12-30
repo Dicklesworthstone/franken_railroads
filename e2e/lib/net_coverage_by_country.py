@@ -27,7 +27,10 @@ def inventory():
 
 def envelope(run, step):
     path = run / "steps" / step / "envelope.json"
-    env = json.loads(path.read_bytes())
+    return decode(json.loads(path.read_bytes()))
+
+
+def decode(env):
     data = env["data"]
     require(env["event"] == "frr.net.coverage/1" and data["served"] is True, "wrong Cab response")
     require(env["reality"] == "no-claim" and data["admitted"] is False, "excerpt promoted")
@@ -50,10 +53,10 @@ def check_union(measures, total):
 
 def countries(data):
     source = inventory()
+    require(set(data["rows"]) == {"US", "CA", "MX"}, "missing country")
     require(data["synthetic"] is False and data["coverage_scope"] == "All", "wrong scope")
     require(data["respondent_assignments"] == "Unavailable" and data["residuals"] == [],
             "source ownership candidates treated as R-1 respondents")
-    require(set(data["rows"]) == {"US", "CA", "MX"}, "missing country")
     require(data["arcs"] == len(source), "wrong source count")
     total = sum(a["length_mm"] for a in source.values())
     require(data["coverage"]["source_arc_mm"] == data["coverage"]["covered_mm"] == total,

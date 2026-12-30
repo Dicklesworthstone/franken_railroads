@@ -457,6 +457,38 @@ hosted_expected_failure() {
   case "$name:$plant" in
     regime_register:*) hosted_regime_failure "$dir" "$plant" "$step" ;;
     micro_t2a_compile:*) hosted_micro_compile_failure "$dir" "$plant" "$step" ;;
+    net_coverage_by_country:*)
+      local file expected hash
+      jq -e '.records[-1] | .bead == "BD-0039" and .denominator == 5' \
+        "$dir/validate_log.json" || return 1
+      case "$plant:$step" in
+        missing_country:countries)
+          expected="missing country"
+          jq -e '.data | .coverage_scope == null and (.rows | keys) == ["MX","US"]' \
+            "$dir/steps/capture/envelope.json" || return 1 ;;
+        raw_rows:residuals)
+          expected="raw rows masked the gap"
+          jq -e '.data.rows.MX.coverage | .covered_mm == 0 and .source_arc_mm == 439296' \
+            "$dir/steps/mexico/envelope.json" || return 1 ;;
+        silent_omission:mexico)
+          # The plant repeats the control command. A crash or refusal is unrelated.
+          jq -e --slurpfile mx "$dir/steps/mexico/envelope.json" '
+            .records[0].artifact_digest as $pin |
+            (.records[3] | .step == "mexico" and .tag == "cab_step" and .exit_code == 0 and
+              .refusal_code == null and .artifact_digest == $pin and .verdict == "fail") and
+            ($mx[0] | .artifact_digest == $pin and .data.synthetic == false and
+              .data.rows.MX.disposition.kind == "Included")
+          ' "$dir/validate_log.json"
+          return ;;
+        *) return 1 ;;
+      esac
+      file="$dir/$step.json"
+      hash="$(sha256sum < "$file")" || return 1
+      jq -e --arg step "$step" --arg digest "sha256:${hash%% *}" '
+        any(.records[]; .tag == "artifact_step" and .step == $step and
+          .child_exit == 2 and .digest == $digest and .verdict == "fail")
+      ' "$dir/validate_log.json" &&
+        jq -e --arg expected "$expected" '. == {error:$expected}' "$file" ;;
     kernel_border_and_disruption_payloads:*)
       local field checksum
       case "$plant:$step" in
