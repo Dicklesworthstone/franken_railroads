@@ -1,0 +1,34 @@
+== x86_64-linux isa-units job 163295192680 (run 52700937903 attempt 2, commit 1716ee291634967c23a09141d45429e699ec1029)
+cargo test --locked -p frr-src --test drift -- --nocapture
+test schema_rename_quarantine ... ok
+test identity_cpkc_notice ... ok
+test granularity_form55_notice ... ok
+test unit_x1000_quarantine ... ok
+test unit_factor_jump_no_identity ... ok
+test unit_factor_below_share ... ok
+test unit_scope_discrepancy ... ok
+test vintage_frozen ... ok
+test location_301_relocate ... ok
+test location_403_manual ... ok
+test restamp_stale_unchanged ... ok
+test all_eight_keys_present ... ok
+test row_delta_input ... ok
+test detector_set_digest_frozen ... ok
+detector_set_digest_frozen: DetectorSetVersion DetectorSetVersion(Blake3(8da4933b8d0b5748749e48132e98020d45648c78b90219477dc17b5e1b9838f6))
+== aarch64-darwin isa-units job 163295188766 (run 52700937903 attempt 2, commit 1716ee291634967c23a09141d45429e699ec1029)
+cargo test --locked -p frr-src --test drift -- --nocapture
+test schema_rename_quarantine ... ok
+test identity_cpkc_notice ... ok
+test granularity_form55_notice ... ok
+test unit_x1000_quarantine ... ok
+test unit_factor_jump_no_identity ... ok
+test unit_factor_below_share ... ok
+test unit_scope_discrepancy ... ok
+test vintage_frozen ... ok
+test location_301_relocate ... ok
+test location_403_manual ... ok
+test restamp_stale_unchanged ... ok
+test all_eight_keys_present ... ok
+test row_delta_input ... ok
+test detector_set_digest_frozen ... ok
+detector_set_digest_frozen: DetectorSetVersion DetectorSetVersion(Blake3(8da4933b8d0b5748749e48132e98020d45648c78b90219477dc17b5e1b9838f6))
