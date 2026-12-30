@@ -1,0 +1,55 @@
+https://github.com/Dicklesworthstone/franken_railroads/actions/runs/52467542551/job/162962350950
+ISA_HOST Linux x86_64 host: x86_64-unknown-linux-gnu commit fc0935991b039152d471600e7174191eb62bc66d
+  1.100.0-x86_64-unknown-linux-gnu installed - rustc 1.100.0 (0ef1bc386 2026-11-09)
+
+##[group]frr-neo.1.3,frr-neo.5.2: cargo test -p frr-src --test taint
+     Running tests/taint.rs (/home/runner/work/_temp/frr-build/target/debug/build/frr-src/edc133d659e6a393/out/taint-edc133d659e6a393)
+
+running 12 tests
+test lic8_metric_unreadable ... ok
+test contract::tnet3_osm_tag_mutant ... ok
+test human_attestation_layers ... ok
+test mixed_private_scopes ... ok
+test mutant_taint_by_values ... ok
+test registry_lanes_and_fail_closed ... ok
+test session::committed_snapshot_binding ... ok
+test unused_capability_negative_control ... ok
+test unused_capability_taints ... ok
+test session::eligible_inputs_still_require_a_grant ... ok
+test producer_access_open_vs_sharealike ... ok
+test contract::taint_dag_property ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.18s
+
+ISA_UNIT frr-neo.1.3,frr-neo.5.2 ok: -p frr-src --test taint
+
+https://github.com/Dicklesworthstone/franken_railroads/actions/runs/52467542551/job/162962348428
+ISA_HOST Darwin arm64 host: aarch64-apple-darwin commit fc0935991b039152d471600e7174191eb62bc66d
+  1.100.0-aarch64-apple-darwin installed - rustc 1.100.0 (0ef1bc386 2026-11-09)
+
+##[group]frr-neo.1.3,frr-neo.5.2: cargo test -p frr-src --test taint
+     Running tests/taint.rs (/Users/runner/work/_temp/frr-build/target/debug/build/frr-src/b8d1d97d4f7a5cb7/out/taint-b8d1d97d4f7a5cb7)
+
+running 12 tests
+test human_attestation_layers ... ok
+test contract::tnet3_osm_tag_mutant ... ok
+test lic8_metric_unreadable ... ok
+test mixed_private_scopes ... ok
+test mutant_taint_by_values ... ok
+test registry_lanes_and_fail_closed ... ok
+test session::committed_snapshot_binding ... ok
+test session::eligible_inputs_still_require_a_grant ... ok
+test unused_capability_negative_control ... ok
+test unused_capability_taints ... ok
+test producer_access_open_vs_sharealike ... ok
+test contract::taint_dag_property ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.31s
+
+ISA_UNIT frr-neo.1.3,frr-neo.5.2 ok: -p frr-src --test taint
+
+https://github.com/Dicklesworthstone/franken_railroads/actions/runs/52515464308/job/162471445395
+fc0935991b039152d471600e7174191eb62bc66d
+rch exec -- cargo run -p xtask --locked -- mutants --report "$RUNNER_TEMP/mutation-x86_64-linux.json"
+[mutants] mut-taint-by-values-used: Killed (failed=["mutant_taint_by_values", "producer_access_open_vs_sharealike", "unused_capability_negative_control", "unused_capability_taints"], activation=15)
+mutants: 333 registered, 329 killed, 0 survived, 4 invalid_run (exit 3)
