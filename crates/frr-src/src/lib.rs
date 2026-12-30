@@ -12,6 +12,7 @@ pub mod admission;
 pub mod check;
 pub mod custody;
 pub mod cut;
+pub mod drift;
 #[cfg(feature = "fetch")]
 pub mod fetch;
 pub mod holdout;
