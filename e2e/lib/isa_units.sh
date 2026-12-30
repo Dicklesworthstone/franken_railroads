@@ -52,6 +52,7 @@ run frr-neo.1.3 -p frr-core --test taint_lattice
 run frr-neo.1.3,frr-neo.5.2 -p frr-src --test taint
 run frr-neo.1.3 -p xtask --test lic
 run frr-neo.1.4 -p frr-src --test roles
+run frr-neo.8.1 -p frr-src --test drift
 run frr-neo.5.4 -p frr-ingest --features fixture-adapter --test evidence_cut
 run frr-ily.1.1 -p frr-crew --lib hos::tests
 run frr-rv4.1.2 -p frr-regime --test bundle
