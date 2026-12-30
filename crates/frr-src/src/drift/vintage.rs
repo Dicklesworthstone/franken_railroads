@@ -18,8 +18,8 @@ pub fn check(candidate: &VintageView, last: Option<&Admitted<VintageView>>) -> D
             since: candidate.period_end,
         };
     }
-    let advanced = candidate.period_end.days_since_unix_epoch()
-        - last.view.period_end.days_since_unix_epoch();
+    let advanced =
+        candidate.period_end.days_since_unix_epoch() - last.view.period_end.days_since_unix_epoch();
     DriftCheck::Clear {
         stat: stat(
             DriftValue::Count(u64::try_from(advanced).unwrap_or(0)),
