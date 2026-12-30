@@ -1,0 +1,43 @@
+Running frr-core/tests/taint_lattice.rs
+test internal_only ... ok
+test internal_only ... ok
+test taint_join_monotone ... ok
+test taint_join_monotone ... ok
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.20s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.20s
+Running frr-src/tests/custody.rs
+test drift_verdict_all_kinds ... ok
+test fetch_feature_isolation ... ok
+test snapshotid_binds_retrieval ... ok
+test synthetic_origin_refused ... ok
+test table_digest_row_order ... ok
+test visibility_cursor_xor_dated ... ok
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+Running frr-src/tests/registry.rs
+test admissibility_computed ... ok
+test deny_match_rc210 ... ok
+test refusal_bases_nonempty ... ok
+test registry_append_only ... ok
+test schema_minor_adds_only ... ok
+test srcid_format ... ok
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+Running frr-src/tests/release.rs
+test cas_crash_points ... ok
+test cas_exact_retry ... ok
+test cas_superseded_roster ... ok
+test cas_two_successors ... ok
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+Running frr-src/tests/roles.rs
+test alpha_schedule_known_answer ... ok
+test holdout_id_is_body_hash ... ok
+test max_uses_sealed_only ... ok
+test roleplan_immutable_after_validate_read ... ok
+test roleplan_two_roles_rejected ... ok
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+Running frr-src/tests/taint.rs
+test unused_capability_taints ... ok
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.19s
+Running xtask/tests/lic.rs
+test lic2_one_way_refs ... ok
+test lic_enforcement_map_complete ... ok
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.75s
