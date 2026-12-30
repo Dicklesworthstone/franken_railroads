@@ -7,6 +7,10 @@
 use frr_ingest::excerpts::{
     self, Excerpts, FORM71, FORM71_HISTORY, LEGACY, NARN_LINES, NARN_NODES, PORTAL, PORTAL_CHICAGO,
 };
+use frr_ingest::{
+    BlobStore, CanonicalTable, ParseRefusal, Parser, ParserVersion, Snapshot, SrcId,
+    narn::{NarnArc, NarnLinesParser},
+};
 use serde_json::Value;
 
 macro_rules! pinned {
@@ -102,5 +106,55 @@ fn excerpts_refuse_unregistered_requests() {
         loaded
             .interpret(&"0".repeat(64), &excerpts::parser_id("SRC-US-043"))
             .is_err()
+    );
+}
+
+#[test]
+fn typed_layer_requires_the_pinned_result_even_for_a_valid_table() {
+    // Keep the genuine parser identity, input and row hashes. A subset
+    // has a valid root of its own, but it is not the registered excerpt.
+    struct Reordered {
+        drop_arc: bool,
+    }
+    impl Parser for Reordered {
+        type Row = NarnArc;
+        fn source(&self) -> SrcId {
+            NarnLinesParser.source()
+        }
+        fn version(&self) -> ParserVersion {
+            NarnLinesParser.version()
+        }
+        fn parse(
+            &self,
+            snapshot: &Snapshot,
+            blobs: &dyn BlobStore,
+        ) -> Result<CanonicalTable<Self::Row>, ParseRefusal> {
+            let mut rows = NarnLinesParser.parse(snapshot, blobs)?.rows;
+            assert_eq!(rows.len(), 20);
+            rows.reverse();
+            if self.drop_arc {
+                rows.pop().unwrap();
+            }
+            let table = CanonicalTable::new(rows);
+            assert!(table.verify());
+            Ok(table)
+        }
+    }
+    let mut loaded = Excerpts::load().unwrap();
+    let layer = loaded
+        .layer(NARN_LINES, &Reordered { drop_arc: false })
+        .unwrap();
+    let record = loaded
+        .interpret(&layer.snapshot.0.to_string(), NARN_LINES)
+        .unwrap();
+    assert_eq!(layer.table.digest, record.canonical);
+    let Err(err) = loaded.layer(NARN_LINES, &Reordered { drop_arc: true }) else {
+        panic!("published a valid 19-arc subset as the 20-arc NARN excerpt");
+    };
+    assert_eq!(err.code.raw(), 275);
+    assert_eq!(err.detail, "interpretation does not match pinned excerpt");
+    assert_eq!(loaded.narn().unwrap().0.table.digest, record.canonical);
+    eprintln!(
+        "NARN: Cab and typed roots agree on all 20 arcs in reverse order, rehashed 19-arc subset refused"
     );
 }

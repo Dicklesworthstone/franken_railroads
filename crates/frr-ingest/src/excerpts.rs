@@ -7,8 +7,8 @@
 //! their layer description and object-id list (BTS / FRA, public domain).
 //! Each excerpt's manifest is pinned in
 //! `fixtures/ingest/<SRC>/<schema>/snapshots.json` (snapshot id and blob
-//! address computed outside this crate); a mismatch is refused. Nothing here
-//! fetches, admits or publishes.
+//! address computed outside this crate). Its table must also match the
+//! companion expected.digest. Nothing here fetches, admits or publishes.
 
 use frr_core::time::{CivilDate, UtcMillis};
 use frr_src::{
@@ -22,7 +22,7 @@ use serde::Deserialize;
 
 use crate::{
     BlobRef, BlobStore, CanonicalTable, CommittedSnapshots, Interpretation, ParseRefusal, Parser,
-    ParserRegistration, ParserRegistry, SchemaVersion, Snapshot, SnapshotId, SrcId,
+    ParserRegistration, ParserRegistry, SchemaVersion, Snapshot, SnapshotId, SrcId, TableDigest,
     agtransport::{self, AuctionBidParser, FuelSurchargeParser, MirrorParser},
     carrier,
     ep724::Ep724LegacyParser,
@@ -68,6 +68,7 @@ struct Excerpt {
     schema: &'static str,
     reader: Reader,
     pins: &'static str,
+    expected: &'static str,
     /// The raw blobs, in manifest order.
     inputs: &'static [&'static [u8]],
 }
@@ -88,6 +89,9 @@ macro_rules! excerpt {
                 "/",
                 $schema,
                 "/snapshots.json"
+            )),
+            expected: include_str!(concat!(
+                "../../../fixtures/ingest/", $src, "/", $schema, "/expected.digest"
             )),
             inputs: &[$(include_bytes!(concat!(
                 "../../../fixtures/ingest/",
@@ -337,12 +341,18 @@ fn iso(text: &str) -> Result<CivilDate, ParseRefusal> {
     portal::iso_date(text).ok_or_else(|| refusal(None, "excerpt pins: expected a YYYY-MM-DD date"))
 }
 
+struct Entry {
+    name: &'static str,
+    snapshot: SnapshotId,
+    registration: ParserRegistration,
+    expected: TableDigest,
+}
+
 /// The committed excerpts, each registered with its parser.
 pub struct Excerpts {
     snapshots: CommittedSnapshots,
     registry: ParserRegistry,
-    /// Parser id, pinned snapshot and registration, in [`EXCERPTS`] order.
-    entries: Vec<(&'static str, SnapshotId, ParserRegistration)>,
+    entries: Vec<Entry>,
 }
 
 impl Excerpts {
@@ -390,7 +400,20 @@ impl Excerpts {
                 parser: excerpt.version()?,
             };
             excerpt.register(&mut out.registry, registration.clone())?;
-            out.entries.push((excerpt.parser, id, registration));
+            let expected = excerpt
+                .expected
+                .strip_suffix('\n')
+                .unwrap_or(excerpt.expected);
+            out.entries.push(Entry {
+                name: excerpt.parser,
+                snapshot: id,
+                registration,
+                expected: TableDigest(
+                    expected
+                        .parse()
+                        .map_err(|_| refusal(None, "excerpt pins: invalid table digest"))?,
+                ),
+            });
         }
         Ok(out)
     }
@@ -399,8 +422,8 @@ impl Excerpts {
     pub fn snapshot_of(&self, parser: &str) -> Option<SnapshotId> {
         self.entries
             .iter()
-            .find(|(name, ..)| *name == parser)
-            .map(|(_, snapshot, _)| *snapshot)
+            .find(|e| e.name == parser)
+            .map(|e| e.snapshot)
     }
 
     /// Interpret a committed excerpt with the parser named `parser`.
@@ -414,13 +437,17 @@ impl Excerpts {
                 .parse()
                 .map_err(|_| refusal(None, "expected a snapshot id"))?,
         );
-        let registration = self
+        let entry = self
             .entries
             .iter()
-            .find(|(name, ..)| *name == parser)
-            .map(|(_, _, registration)| registration.clone())
+            .find(|e| e.name == parser)
             .ok_or_else(|| refusal(None, "unregistered excerpt parser"))?;
-        self.registry.interpret(&self.snapshots, id, &registration)
+        self.registry.interpret_checked(
+            &self.snapshots,
+            id,
+            &entry.registration,
+            Some((entry.snapshot, entry.expected)),
+        )
     }
 
     /// The NARN lines and nodes excerpts, parsed, for a carrier build over
@@ -436,23 +463,28 @@ impl Excerpts {
     /// registration before exposing the sealed input to its parser.
     /// Like `interpret`, this never admits the resulting table.
     pub fn layer<P: Parser>(&self, name: &str, parser: &P) -> Result<Layer<P::Row>, ParseRefusal> {
-        let (_, snapshot, key) = self
+        let entry = self
             .entries
             .iter()
-            .find(|(id, ..)| *id == name)
+            .find(|e| e.name == name)
             .ok_or_else(|| refusal(None, "unregistered excerpt parser"))?;
+        let key = &entry.registration;
         if key.source != parser.source() || key.parser != parser.version() {
             return Err(refusal(None, "excerpt parser does not match registration"));
         }
-        let snapshot = *snapshot;
+        let snapshot = entry.snapshot;
         self.snapshots.read(snapshot, |sealed, blobs| {
             let edit = match &sealed.manifest().upstream {
                 UpstreamMeta::ArcGisEditDate(ms) => Some(*ms),
                 _ => None,
             };
             let table = parser.parse(sealed, blobs)?;
-            if !table.verify() {
-                return Err(refusal(None, "parser digest does not match its rows"));
+            key.verify_output(parser, &table)?;
+            if table.digest != entry.expected {
+                return Err(refusal(
+                    None,
+                    "interpretation does not match pinned excerpt",
+                ));
             }
             Ok(Layer {
                 snapshot,
@@ -468,4 +500,41 @@ pub struct Layer<R> {
     pub snapshot: SnapshotId,
     pub edit: Option<UtcMillis>,
     pub table: CanonicalTable<R>,
+}
+
+#[test]
+fn excerpt_pin_precedes_the_first_interpretation() {
+    let mut loaded = Excerpts::load().unwrap();
+    let lines = loaded
+        .entries
+        .iter()
+        .find(|e| e.name == NARN_LINES)
+        .unwrap();
+    let nodes = loaded
+        .entries
+        .iter()
+        .find(|e| e.name == NARN_NODES)
+        .unwrap();
+    let key = &lines.registration;
+    for wrong in [
+        (nodes.snapshot, lines.expected),
+        (lines.snapshot, nodes.expected),
+    ] {
+        let err = loaded
+            .registry
+            .interpret_checked(&loaded.snapshots, lines.snapshot, key, Some(wrong))
+            .unwrap_err();
+        assert_eq!(err.code.raw(), 275);
+        assert_eq!(err.detail, "interpretation does not match pinned excerpt");
+        assert_eq!(loaded.registry.interpretations().len(), 0);
+    }
+    let expected = lines.expected;
+    let id = lines.snapshot.0.to_string();
+    let accepted = loaded.interpret(&id, NARN_LINES).unwrap();
+    assert_eq!(accepted.canonical, expected);
+    assert_eq!(loaded.interpret(&id, NARN_LINES).unwrap(), accepted);
+    assert_eq!(loaded.registry.interpretations().len(), 1);
+    eprintln!(
+        "NARN: wrong snapshot and wrong result refused before insertion, one pinned record on replay"
+    );
 }

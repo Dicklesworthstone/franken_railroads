@@ -82,6 +82,8 @@ enum Plant {
     None,
     ForeignRead,
     ChangeOnRepeat,
+    ChangeSource,
+    ChangeVersion,
     ForgedDigest,
 }
 
@@ -106,9 +108,15 @@ impl Probe {
 impl Parser for Probe {
     type Row = FreightRow;
     fn source(&self) -> SrcId {
+        if matches!(self.plant, Plant::ChangeSource) && self.read.get() {
+            return source("SRC-US-028");
+        }
         self.source.clone()
     }
     fn version(&self) -> ParserVersion {
+        if matches!(self.plant, Plant::ChangeVersion) && self.read.get() {
+            return ParserVersion(ContentHash::hash(b"next revision"));
+        }
         self.version
     }
 
@@ -119,6 +127,7 @@ impl Parser for Probe {
     ) -> Result<CanonicalTable<Self::Row>, ParseRefusal> {
         let mut table = FreightParser.parse(snapshot, blobs)?;
         match self.plant {
+            Plant::ChangeSource | Plant::ChangeVersion => self.read.set(true),
             Plant::ForeignRead => {
                 for foreign in [MALFORMED, b"../another/snapshot.csv".as_slice()] {
                     assert_eq!(blobs.read(&BlobRef::for_bytes(foreign)), None);
@@ -137,6 +146,25 @@ impl Parser for Probe {
         }
         Ok(table)
     }
+}
+
+#[test]
+fn parser_identity_must_survive_the_first_read() {
+    let fixtures = Fixtures::load().unwrap();
+    let key = registration("SRC-US-066", 1);
+    for plant in [Plant::ChangeSource, Plant::ChangeVersion] {
+        let mut registry = ParserRegistry::default();
+        registry
+            .register(key.clone(), Probe::for_key(&key, plant))
+            .unwrap();
+        let err = registry
+            .interpret(fixtures.snapshots(), fixtures.input, &key)
+            .unwrap_err();
+        assert_eq!(err.code.raw(), 275);
+        assert_eq!(err.detail, "parser identity changed during interpretation");
+        assert_eq!(registry.interpretations().len(), 0);
+    }
+    eprintln!("Source drift and version drift during parse both refused before the first record");
 }
 
 fn registration(id: &str, revision: u8) -> ParserRegistration {

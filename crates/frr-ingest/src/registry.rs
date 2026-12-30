@@ -3,8 +3,8 @@
 use std::collections::BTreeMap;
 
 use crate::{
-    BlobStore, CommittedSnapshots, Interpretation, ParseRefusal, Parser, ParserVersion,
-    SchemaVersion, Snapshot, SnapshotId, SrcId, TableDigest, refusal,
+    BlobStore, CanonicalTable, CommittedSnapshots, Interpretation, ParseRefusal, Parser,
+    ParserVersion, SchemaVersion, Snapshot, SnapshotId, SrcId, TableDigest, refusal,
 };
 
 /// Building bead of each covered parser family, independent of adapter features.
@@ -31,6 +31,27 @@ pub struct ParserRegistration {
     pub source: SrcId,
     pub schema: SchemaVersion,
     pub parser: ParserVersion,
+}
+
+impl ParserRegistration {
+    /// Check the result before it escapes the scoped read. Parser::parse
+    /// takes &self, but a parser can still change its identity during a run.
+    pub(crate) fn verify_output<P: Parser>(
+        &self,
+        parser: &P,
+        table: &CanonicalTable<P::Row>,
+    ) -> Result<(), ParseRefusal> {
+        if parser.source() != self.source || parser.version() != self.parser {
+            return Err(refusal(
+                None,
+                "parser identity changed during interpretation",
+            ));
+        }
+        if !table.verify() {
+            return Err(refusal(None, "parser digest does not match its rows"));
+        }
+        Ok(())
+    }
 }
 
 type Run = dyn Fn(&Snapshot, &dyn BlobStore) -> Result<TableDigest, ParseRefusal>;
@@ -82,9 +103,7 @@ impl ParserRegistry {
                     return Err(refusal(None, "parser identity changed after registration"));
                 }
                 let table = parser.parse(snapshot, blobs)?;
-                if !table.verify() {
-                    return Err(refusal(None, "parser digest does not match its rows"));
-                }
+                identity.verify_output(&parser, &table)?;
                 Ok(table.digest)
             }),
         );
@@ -108,6 +127,18 @@ impl ParserRegistry {
         id: SnapshotId,
         key: &ParserRegistration,
     ) -> Result<Interpretation, ParseRefusal> {
+        self.interpret_checked(snapshots, id, key, None)
+    }
+
+    /// An excerpt has an independently reviewed input and result. Check
+    /// both before inserting even the first record for this registration.
+    pub(crate) fn interpret_checked(
+        &mut self,
+        snapshots: &CommittedSnapshots,
+        id: SnapshotId,
+        key: &ParserRegistration,
+        pin: Option<(SnapshotId, TableDigest)>,
+    ) -> Result<Interpretation, ParseRefusal> {
         let run = self
             .parsers
             .get(key)
@@ -122,6 +153,12 @@ impl ParserRegistry {
             }
             run(snapshot, blobs)
         })?;
+        if pin.is_some_and(|expected| expected != (id, canonical)) {
+            return Err(refusal(
+                None,
+                "interpretation does not match pinned excerpt",
+            ));
+        }
         let record = Interpretation {
             snapshot: id,
             parser: key.parser,
