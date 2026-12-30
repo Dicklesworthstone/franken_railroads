@@ -26,6 +26,9 @@ frr-net-schema.workspace = true
 serde.workspace = true
 toml.workspace = true
 
+[dev-dependencies]
+serde_json.workspace = true
+
 [features]
 mut-grade-sign-flipped = []
 mut-travel-row-as-rating = []
@@ -33,6 +36,12 @@ mut-head-grade-point-mass = []
 mut-energy-no-storage = []
 mut-energy-storage-as-dissipation = []
 mut-q32-wrapping-mul = []
+# BD-0086. Each feature changes one recorded bound or one decision in
+# the independent evaluator, leaving the archived producer unchanged.
+mut-nearest-rounding-on-bounds = []
+mut-expected-arrival-substitution = []
+mut-grant-as-origin = []
+mut-release-at-predicted-clearance = []
 # The M1 case uses the names frozen in DR case 6, independent of the
 # production energy reducer's M2 controls.
 no-storage-term = []

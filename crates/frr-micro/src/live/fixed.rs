@@ -129,7 +129,18 @@ impl Scalar for Q32_32 {
         self.checked_mul(x)
     }
     fn per_thousand(self, n: i64) -> Result<Self, Fault> {
-        self.scaled(n, 1000)
+        // On each braking test the rate is in mm/s². Most products
+        // fit before conversion to SI, even over a long authority.
+        // A wide product may still have a representable quotient.
+        let Some(product) = self.0.checked_mul(n) else {
+            return self.scaled(n, 1000);
+        };
+        let whole = product / 1000;
+        let remainder = (product % 1000).abs();
+        let away = remainder > 500 || (remainder == 500 && whole & 1 != 0);
+        // Division truncates towards zero. The remainder is at most
+        // 999 in magnitude and the quotient has room for one more unit.
+        Ok(Self(whole + i64::from(away) * product.signum()))
     }
     fn over(self, x: Self) -> Result<Self, Fault> {
         self.checked_div(x)
@@ -141,6 +152,69 @@ impl Scalar for Q32_32 {
         let floor = self.0 >> 1;
         Ok(Self(floor + (self.0 & floor & 1)))
     }
+}
+
+#[test]
+fn per_thousand_preserves_ties_and_wide_quotients() {
+    let mut ties = 0;
+    let mut wide = 0;
+    let mut rejected = 0;
+    for raw in (i64::MIN..=i64::MIN + 16)
+        .chain(-4000..=4000)
+        .chain(i64::MAX - 16..=i64::MAX)
+        .chain([1_000_000_i64 << 32])
+    {
+        for rate in [
+            -1001,
+            -1000,
+            -501,
+            -500,
+            -3,
+            -1,
+            0,
+            1,
+            2,
+            125,
+            250,
+            399,
+            400,
+            500,
+            699,
+            700,
+            800,
+            999,
+            1000,
+            1001,
+            1200,
+            2 * i64::from(u32::MAX),
+            i64::MIN,
+            i64::MAX,
+        ] {
+            let observed = Q32_32::from_bits(raw).per_thousand(rate);
+            let product = i128::from(raw) * i128::from(rate);
+            // Independent rounding intervals in thousandths of a raw
+            // unit. MIN is even so accepts its lower tie, MAX is odd.
+            if product < i128::from(i64::MIN) * 1000 - 500
+                || product >= i128::from(i64::MAX) * 1000 + 500
+            {
+                assert_eq!(observed, Err(Fault::Overflow), "{raw} * {rate}");
+                rejected += 1;
+                continue;
+            }
+            let bits = observed.unwrap().bits();
+            let error = (1000 * i128::from(bits) - product).abs();
+            assert!(error <= 500, "{raw} * {rate} / 1000 gave {bits}");
+            if error == 500 {
+                assert_eq!(bits & 1, 0, "odd tie for {raw} * {rate}");
+                ties += 1;
+            }
+            if i64::try_from(product).is_err() {
+                wide += 1;
+            }
+        }
+    }
+    eprintln!("Q32 SI scaling: {ties} ties, {wide} wide products retained, {rejected} overflows");
+    assert_eq!((ties, wide, rejected), (12_020, 4_506, 12_209));
 }
 
 #[test]

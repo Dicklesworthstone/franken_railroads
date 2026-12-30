@@ -1,0 +1,63 @@
+{
+  "table_digest": "0ea3151433b3d71068916bda3464332ef2ea1181e54e05190c41f39a5300bcd7",
+  "key": {
+    "segment": 1,
+    "class": 1,
+    "entry": "Stopped",
+    "exit": "Pass",
+    "adhesion": "Dry",
+    "restriction": "None"
+  },
+  "bound_use": "Occupancy",
+  "from": "HeadEntry(This)",
+  "to": "TailClear(This)",
+  "expected_run_ms": 179000,
+  "max_ms": 163000,
+  "vectors": [
+    {
+      "name": "immediate",
+      "grant_ms": 0,
+      "head_entry_ms": 0,
+      "tail_clear_ms": 161000,
+      "as_of_ms": 161000,
+      "deadline_ms": 163000,
+      "release_ms": 161000
+    },
+    {
+      "name": "delayed",
+      "grant_ms": 0,
+      "head_entry_ms": 30000,
+      "tail_clear_ms": 191000,
+      "as_of_ms": 191000,
+      "deadline_ms": 193000,
+      "release_ms": 191000
+    },
+    {
+      "name": "on_boundary",
+      "grant_ms": 2100,
+      "head_entry_ms": 34678,
+      "tail_clear_ms": 197678,
+      "as_of_ms": 197678,
+      "deadline_ms": 197678,
+      "release_ms": 197678
+    },
+    {
+      "name": "still_occupied",
+      "grant_ms": 0,
+      "head_entry_ms": 30000,
+      "tail_clear_ms": null,
+      "as_of_ms": 211000,
+      "deadline_ms": 193000,
+      "release_ms": null
+    },
+    {
+      "name": "late_tail",
+      "grant_ms": 0,
+      "head_entry_ms": 30000,
+      "tail_clear_ms": 212000,
+      "as_of_ms": 212000,
+      "deadline_ms": 193000,
+      "release_ms": 212000
+    }
+  ]
+}

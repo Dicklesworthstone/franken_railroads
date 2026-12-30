@@ -4,14 +4,81 @@
 
 use crate::table::{
     BoundUse, CardDigest, CardStore, EnforcedTimingBound, RestrictionProfileId, RunTimeRow,
-    RunTimeTable, TableError, TableKey, TableLoadRefusal, TonnageRatingRow, load_pinned_table,
-    load_table,
+    RunTimeTable, TableError, TableKey, TableLoadRefusal, TonnageRatingRow, TrainClassId,
+    load_pinned_table, load_table,
 };
+use crate::tpc::{Error, Restriction};
 use frr_core::Blake3;
 use frr_net_schema::ProfileDigest;
 use std::collections::BTreeMap;
 
 const TAG: &[u8] = b"frr.micro.table-revision.v1\0";
+
+/// Identity of the order whose slices were projected onto this segment.
+/// A clearance names a revision, never an interval or an effective speed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct RestrictionRevision {
+    pub source: Blake3,
+    pub revision: u64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RestrictionScope {
+    All,
+    Class(TrainClassId),
+}
+
+/// Keep the original slices until clearance. A minimum over overlapping
+/// orders loses both the movement selector and any temporarily hidden cap.
+#[derive(Clone, Debug, Default)]
+pub struct SegmentRestrictions {
+    orders: BTreeMap<RestrictionRevision, (RestrictionScope, Vec<Restriction>)>,
+}
+
+impl SegmentRestrictions {
+    /// Install all slices atomically. Replacing an active revision with
+    /// different coverage would change the meaning of a recorded clearance.
+    pub fn impose(
+        &mut self,
+        id: RestrictionRevision,
+        scope: RestrictionScope,
+        slices: &[Restriction],
+    ) -> Result<(), Error> {
+        if slices.is_empty()
+            || slices
+                .iter()
+                .any(|r| r.from_mm >= r.to_mm || r.limit_mm_s == 0)
+        {
+            return Err(Error::Restriction);
+        }
+        if let Some((old_scope, old)) = self.orders.get(&id) {
+            return if *old_scope == scope && old == slices {
+                Ok(())
+            } else {
+                Err(Error::Restriction)
+            };
+        }
+        self.orders.insert(id, (scope, slices.to_vec()));
+        Ok(())
+    }
+
+    /// False means this exact source and revision was not active.
+    pub fn clear(&mut self, id: RestrictionRevision) -> bool {
+        self.orders.remove(&id).is_some()
+    }
+
+    /// Supply these movement-filtered slices to [`crate::tpc::Track::new`].
+    /// Only that compiler resolves overlaps and hashes the effective profile.
+    pub fn for_class(&self, class: TrainClassId) -> Vec<Restriction> {
+        self.orders
+            .values()
+            .filter(|(scope, _)| {
+                matches!(scope, RestrictionScope::All) || *scope == RestrictionScope::Class(class)
+            })
+            .flat_map(|(_, slices)| slices.iter().copied())
+            .collect()
+    }
+}
 
 /// One movement key, including its sparse bounds and rating bases. The
 /// replay pin commits to the whole prior history as well as this addition.
@@ -87,6 +154,37 @@ impl<'a> TableHistory<'a> {
 
     pub fn rating(&self, key: TableKey, basis: Blake3) -> Option<&TonnageRatingRow> {
         self.table(key).rating(key, basis)
+    }
+
+    /// Resolve exact support before paying for an offline compilation.
+    /// A recorded denial with no travel row is final, not a cache miss.
+    /// A successful proposal still needs to be committed before use.
+    pub fn prepare_on_miss(
+        &self,
+        key: TableKey,
+        compile: impl FnOnce() -> Result<RunTimeTable, RevisionError>,
+    ) -> Result<Option<TableRevision>, RevisionError> {
+        if self.row(key).is_some() {
+            return Ok(None);
+        }
+        let ordinary = TableKey {
+            restriction: RestrictionProfileId::NONE,
+            ..key
+        };
+        if self.base.row(ordinary).is_none()
+            || self
+                .base
+                .tonnage
+                .binary_search_by_key(&key, |r| r.traversal)
+                .is_ok()
+        {
+            return Err(RevisionError::UnsupportedTraversal);
+        }
+        let delta = compile()?;
+        if !matches!(delta.rows.as_slice(), [(actual, _)] if *actual == key) {
+            return Err(RevisionError::InvalidScope);
+        }
+        self.prepare(&delta)
     }
 
     /// Supply a freshly compiled, single-key table only on a miss. Seeing
