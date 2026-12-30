@@ -197,7 +197,15 @@ fn documents(
     routes: &BTreeMap<Direction, Crossing>,
     rows: Vec<BorderInput>,
 ) -> Result<(Vec<BorderInput>, Vec<u32>), KernelFault> {
-    let cars: BTreeSet<_> = replay.roster().cars().map(|c| c.key).collect();
+    // Yard work can change the roster after arrival. A physical report
+    // must name cars that departed on this run, even if they have since
+    // been set out. Ordinary filings do not require a departure.
+    let aboard = std::cell::LazyCell::new(|| {
+        replay
+            .departures()
+            .map(|d| (d.train, d.car))
+            .collect::<BTreeSet<_>>()
+    });
     let mut sorted = BTreeMap::new();
     let mut anchors = BTreeMap::new();
     let mut order = Vec::with_capacity(rows.len());
@@ -218,6 +226,9 @@ fn documents(
                 }) {
                     return Err(KernelFault::InvalidInput("foreign border arrival"));
                 }
+                if cars.iter().any(|&car| !aboard.contains(&(*train, car))) {
+                    return Err(KernelFault::InvalidInput("foreign arrival car"));
+                }
                 Some(cars)
             }
             BorderInputBody::FilingReceived { cars, .. }
@@ -229,7 +240,7 @@ fn documents(
             if list.is_empty()
                 || list
                     .iter()
-                    .any(|car| !cars.contains(car) || !seen.insert(*car))
+                    .any(|car| replay.roster().location(*car).is_none() || !seen.insert(*car))
             {
                 return Err(KernelFault::InvalidInput("border document cars"));
             }

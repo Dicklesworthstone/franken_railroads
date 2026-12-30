@@ -16,7 +16,7 @@ pub use codec::{CODEC, ExoEvent, NodeRef, RailEvent, TrainEvent, TrainKey};
 pub use world::{Crossing, Delivery, InfraChange, Manifest, PassageWorld, TABLE_VERSION, Visit};
 
 use crate::{
-    EntityKey, EventKey, KernelFault, Phase, Tick,
+    EventKey, KernelFault, Phase,
     frontier::Frontier,
     scheduler::{EventView, Payload, Request, Scheduler, Transaction},
     snapshot::Checkpoint,

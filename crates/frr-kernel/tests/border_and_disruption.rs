@@ -282,7 +282,9 @@ fn passage_is_physical() {
             .filter_map(|(k, e)| match e {
                 RailEvent::Exogenous(ExoEvent::Border { input }) => {
                     match &world.document(*input).unwrap().body {
-                        BorderInputBody::Disposition { kind, .. } => Some((k.t.get(), *kind)),
+                        BorderInputBody::Disposition { kind, .. } => {
+                            Some((k.t.get(), kind.clone()))
+                        }
                         _ => panic!("wrong document"),
                     }
                 }
@@ -309,6 +311,34 @@ fn passage_is_physical() {
     assert!(
         boundaries(&finish(&world)).is_empty(),
         "paperwork and planned motion cannot prove passage"
+    );
+    // Even a correctly scoped arrival report is only an external input.
+    // All three cars exist, but only one departed on train 1.
+    let mut notice = manifest(&before, false, Some(40), false);
+    let arrival = |train, car| BorderInputBody::PhysicalArrival {
+        crossing: BorderCrossingId::new(23),
+        train: key(2, train),
+        cars: vec![key(3, car)],
+    };
+    notice.border[0].body = arrival(1, 1);
+    let early = PassageWorld::bind(&before, notice.clone()).unwrap();
+    let done = finish(&early);
+    assert!(done.observations().unwrap().iter().any(|(k, event)| {
+        k.t == Tick::new(40)
+            && matches!(event, RailEvent::Exogenous(ExoEvent::Border { input })
+            if early.document(*input).unwrap().body == arrival(1, 1))
+    }));
+    assert!(boundaries(&done).is_empty());
+    assert!(done.journal(train(1)).unwrap().unwrap().closed.is_empty());
+    notice.border[0].body = arrival(1, 2);
+    assert_eq!(
+        PassageWorld::bind(&before, notice.clone()).unwrap_err(),
+        KernelFault::InvalidInput("foreign arrival car")
+    );
+    notice.border[0].body = arrival(2, 2);
+    assert_eq!(
+        PassageWorld::bind(&before, notice).unwrap_err(),
+        KernelFault::InvalidInput("foreign border arrival")
     );
     let twice = motion(125, true);
     let world = PassageWorld::bind(&twice, manifest(&twice, false, Some(40), true)).unwrap();

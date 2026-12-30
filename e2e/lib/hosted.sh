@@ -398,6 +398,32 @@ hosted_expected_failure() {
   ' "$dir/validate_log.json" || return 1
   case "$name:$plant" in
     regime_register:*) hosted_regime_failure "$dir" "$plant" "$step" ;;
+    kernel_border_and_disruption_payloads:*)
+      local field checksum
+      case "$plant:$step" in
+        clearance_split:apply_typed_events) field=physical_tick ;;
+        duplicate:apply_typed_events) field=boundary_count ;;
+        same_employee:apply_typed_events) field=employees ;;
+        lose_tick:apply_typed_events) field=endpoints ;;
+        alias_cause:apply_typed_events) field=cause ;;
+        swap_table:compare_resume) field=swap ;;
+        legacy:compare_resume) field=legacy ;;
+        drop_cut:compare_resume) field=resumes ;;
+        *) return 1 ;;
+      esac
+      checksum="$(sha256sum < "$dir/$step.json")" || return 1
+      jq -e --arg step "$step" --arg sha "sha256:${checksum%% *}" '
+        (.records[-1] | .bead == "BDX-0126" and .denominator == 3 and
+         .passed == (if $step == "apply_typed_events" then 1 else 2 end)) and
+        any(.records[]; .tag == "artifact_step" and .step == $step and
+          .child_exit == 0 and .digest == $sha and .verdict == "fail")
+      ' "$dir/validate_log.json" &&
+      jq -e --arg plant "$plant" --arg field "$field" '
+        .plant == $plant and .activated == 1 and .violations == 1 and
+        .planned == 12 and .checked == .planned and (.cases | length) == .planned and
+        (.errors | length) == 1 and .errors[0].case == "relief-40-disrupted" and
+        .errors[0].field == $field and .errors[0].expected != .errors[0].actual
+      ' "$dir/$step.json" ;;
     m1_gate_suite_3:*) hosted_store_failure "$dir" "$plant" "$step" ;;
     net_schema_purity:forbidden_dep)
       jq -e '.exit_code == 0 and .forbidden_in_closure == ["frr-ingest"] and
