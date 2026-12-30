@@ -1,0 +1,22 @@
+https://github.com/Dicklesworthstone/franken_railroads/actions/runs/52467542475/job/162311099804
+fc0935991b039152d471600e7174191eb62bc66d
+rustc 1.100.0 (0ef1bc386 2026-11-09)
+rch exec -- cargo test --workspace --locked --no-fail-fast
+
+     Running tests/isolation_generated.rs (/home/runner/work/_temp/frr-build/target/debug/build/frr-gen/6de2a3c423f68759/out/isolation_generated-6de2a3c423f68759)
+
+running 12 tests
+test no_projection_receipt ... ok
+test cross_firm_delivery_rejected ... ok
+test illicit_truth_fork_rejected ... ok
+test answer_key_leak_planted_fails ... ok
+test privileged_channels_disabled_in_scoring ... ok
+test truth_field_in_report_rejected ... ok
+test twin_ab_bytes_equal ... ok
+test twin_ab_mask_and_reward_leak_detected ... ok
+test twin_ab_timestamp_leak_detected ... ok
+test twin_ab_refusal_leak_detected ... ok
+test renamed_real_graph_refused ... ok
+test wall_location_matrix ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 9.82s
