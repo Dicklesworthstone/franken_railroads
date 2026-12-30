@@ -2577,3 +2577,26 @@ package = "frr-net"
 test = "carrier"
 kills = ["a1_closed_triangle_invariant"]
 bead = "BD-0036"
+
+# BD-0039. Testing the country consumer is independent of BD-0036's
+# original aggregate coverage and projection targets.
+[[mutant]]
+id = "mut-country-sum-footprints"
+package = "frr-net"
+test = "country"
+kills = ["union_not_sum_mutant"]
+bead = "BD-0039"
+
+[[mutant]]
+id = "mut-country-raw-rows"
+package = "frr-net"
+test = "country"
+kills = ["fallback_ca_fail", "parity_passes_coverage_fails", "residual_table_per_respondent_state", "union_not_sum_mutant", "us_fail_blocks"]
+bead = "BD-0039"
+
+[[mutant]]
+id = "mut-country-us-fallback"
+package = "frr-net"
+test = "country"
+kills = ["us_fail_blocks"]
+bead = "BD-0039"
