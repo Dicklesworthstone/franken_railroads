@@ -498,7 +498,7 @@ impl TryFrom<u8> for TrackEnd {
 
 integer_keys! {
     TrackId(u32), BlockId(u32), LeadId(u32),
-    UnitId(u32), SegId(u32), GrantId(u64), RailroadId(u32),
+    UnitId(u32), SegId(u32), InfraChangeId(u32), GrantId(u64), RailroadId(u32),
     InterchangeId(u32), HandoffLineageId(u64), HandoffAttemptId(u64),
     ShipmentId(u64), ShipperSiteId(u64), ChargeId(u64), SettlementId(u64),
     PartyId(u64), QuoteId(u64), RfqId(u64), AfeId(u64), DecisionId(u64), AltId(u64),
