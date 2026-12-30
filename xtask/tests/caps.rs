@@ -506,7 +506,23 @@ fn t2a_segment_control_and_decode_sites_are_exact() {
     );
 }
 
+/// BDX-0126. The two train tags and the infrastructure tag restore
+/// existing identities. A sibling function cannot decode any of them.
+#[test]
+fn passage_payload_keys_are_guarded_at_decode() {
+    assert_key_constructions(
+        "frr_kernel::passage::codec::decode",
+        "decode",
+        "crates/frr-kernel/src/passage/codec.rs",
+        &["UnitId", "UnitId", "InfraChangeId"],
+    );
+}
+
 fn assert_key_site(site: &str, role: &str, path: &str, key: &str) {
+    assert_key_constructions(site, role, path, &[key]);
+}
+
+fn assert_key_constructions(site: &str, role: &str, path: &str, keys: &[&str]) {
     let original = root().join(caps::KEY_SITES);
     let registry = caps::load_key_sites(&original).unwrap();
     let mut rows = registry.site.iter().filter(|s| s.site == site);
@@ -515,7 +531,7 @@ fn assert_key_site(site: &str, role: &str, path: &str, key: &str) {
     let text = fs::read_to_string(original).unwrap();
     let changed = text.replacen(site, &format!("{site}_other"), 1);
     assert_ne!(changed, text);
-    let copy = fixture(key).join(caps::KEY_SITES);
+    let copy = fixture(keys[0]).join(caps::KEY_SITES);
     fs::write(&copy, changed).unwrap();
     let report = caps::run(&Options {
         repo: root(),
@@ -525,13 +541,19 @@ fn assert_key_site(site: &str, role: &str, path: &str, key: &str) {
     .unwrap();
     let hits = only(&report, "caps/key-construction");
     eprintln!("registry points to sibling of {site}: {hits:?}");
-    assert_eq!(hits.len(), 1);
-    assert_eq!(hits[0].0, path);
-    assert!(
-        hits[0]
-            .1
-            .contains(&format!("{key}::new_checked in {site},"))
-    );
+    let mut expected: Vec<_> = keys
+        .iter()
+        .map(|key| {
+            (
+                path.to_owned(),
+                format!("{key}::new_checked in {site}, not a registered key site"),
+            )
+        })
+        .collect();
+    let mut actual = hits;
+    expected.sort();
+    actual.sort();
+    assert_eq!(actual, expected);
 }
 
 /// A source file called tests.rs can also be a production module. Only an

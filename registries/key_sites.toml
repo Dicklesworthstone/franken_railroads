@@ -17,7 +17,7 @@ extra_homes = ["frr_core::time::witness::RecordStamp"]
 constructors = ["new_checked", "from_raw"]
 types = [
     "EntityKind", "EntityKey", "EntityId", "TrackId", "BlockId", "LeadId",
-    "UnitId", "SegId", "GrantId", "RailroadId", "InterchangeId", "HandoffLineageId",
+    "UnitId", "SegId", "InfraChangeId", "GrantId", "RailroadId", "InterchangeId", "HandoffLineageId",
     "HandoffAttemptId", "ShipmentId", "ShipperSiteId", "ChargeId", "SettlementId", "PartyId",
     "QuoteId", "RfqId", "AfeId", "DecisionId", "AltId", "WorkAttemptId",
     "CompletedWorkId", "AssetId", "InstallationId", "RenewalNeedId", "FirmId", "CompartmentId",
@@ -158,6 +158,11 @@ note = "scripted movement run: scenario, roster and power keys 0-2"
 site = "frr_kernel::movement::wire::decode"
 role = "decode"
 note = "movement progress bytes"
+
+[[site]]
+site = "frr_kernel::passage::codec::decode"
+role = "decode"
+note = "BDX-0126 reads unit entry and clearance IDs and infrastructure change IDs from versioned passage payloads."
 
 [[site]]
 site = "frr_net_schema::rights::wire::read_railroad"
