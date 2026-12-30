@@ -59,6 +59,8 @@ run frr-rv4.1.2 -p frr-regime --test bundle
 run frr-rv4.1.3 -p frr-regime --test clauses
 run frr-rv4.1.3 -p frr-cli --test regime
 run frr-u6r.1 -p frr-kernel --test frontier_queue
+# BD-0102 close evidence: the test prints all 40 default-prior card versions to stderr.
+run frr-dqw.1 -p frr-degrade --test condition -- --exact default_prior_label_present --nocapture
 run frr-lye.10 -p frr-claim --test recipe_known_answers
 run frr-lye.5.1 -p frr-claim --test po_epi_05
 run frr-lye.5.2 -p frr-claim --test po_epi_10
