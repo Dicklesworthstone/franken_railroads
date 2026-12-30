@@ -1,0 +1,204 @@
+{
+  "bead": "BD-0085.3",
+  "kind": "e2e",
+  "date": "2026-12-30",
+  "commit": "fc0935991b039152d471600e7174191eb62bc66d",
+  "lane": "x86_64-linux",
+  "runner": "e2e/lib/runner.sh",
+  "run_dir_digest": "sha256:43e7755b4899aa2b6675a8993f4420c38ce5c1a40308a598fd0b81e2efd9dcbc",
+  "summary": {
+    "tag": "summary",
+    "ts_utc": "2026-12-29T08:53:09.571Z",
+    "run_id": "20261229T085305Z-27075",
+    "script": "micro_t2a_compile",
+    "denominator": 7,
+    "passed": 7,
+    "failed": 0,
+    "skipped": 0,
+    "unexecuted": 0,
+    "first_failing": null,
+    "run_manifest": "run_manifest.json",
+    "bead": "BD-0085.3",
+    "replay_refs": [],
+    "faults": 0,
+    "runner": "frr-harness-e2e/1",
+    "budget": {
+      "byte_budget": 1048576,
+      "bytes_used": 9055,
+      "summary_reserve_bytes": 4096,
+      "interruption_reserve_bytes": 4096,
+      "sampled_bytes_admitted": 4266,
+      "truncated": false
+    },
+    "ci": {
+      "job_id": 162337870786,
+      "run_id": 52467542497,
+      "commit": "fc0935991b039152d471600e7174191eb62bc66d",
+      "artifact_id": 18130727921,
+      "archive_sha256": "sha256:4c65414c480c5ec78ea82069c30d79f27ae2028980c9b8c3bf5c090dc0dbdc9d",
+      "job_conclusion": "failure"
+    },
+    "script_exit": 0,
+    "validated": "Valid",
+    "met": true,
+    "output_digest": "0ea3151433b3d71068916bda3464332ef2ea1181e54e05190c41f39a5300bcd7",
+    "train_ms": 48231535.77000152,
+    "compile_ns": 28246562,
+    "train_hours_per_second": 474.31077895428206,
+    "target_train_hours_per_second": 1000,
+    "target_met": false,
+    "claim_type": "TARGET",
+    "reality": "no-claim",
+    "different_runs": 10,
+    "substitute_refusal": 525,
+    "world_refusal": 540,
+    "negative_controls": [
+      {
+        "plant": "unchanged",
+        "run_id": "plant-unchanged",
+        "log_sha256": "sha256:329645c44376d1632ba1d2578644dfe2b154d790c5ddde2bb36439dd0fd8a291",
+        "passed": 3,
+        "failed": 1,
+        "unexecuted": 3,
+        "first_failing": "change",
+        "validated": "Valid",
+        "met": false,
+        "exit_code": 2
+      },
+      {
+        "plant": "clean",
+        "run_id": "plant-clean",
+        "log_sha256": "sha256:262f8af60cd186f65ba0b4ddef6a2e65a1d27b865ff2a29612f6b7d3a19b07c4",
+        "passed": 4,
+        "failed": 1,
+        "unexecuted": 2,
+        "first_failing": "substitute",
+        "validated": "Valid",
+        "met": false,
+        "exit_code": 2
+      },
+      {
+        "plant": "both",
+        "run_id": "plant-both",
+        "log_sha256": "sha256:2e6c9c9392e6464f52cbacd1d16e430a427309efdfc32d8ad345044d374f046d",
+        "passed": 5,
+        "failed": 1,
+        "unexecuted": 1,
+        "first_failing": "world",
+        "validated": "Valid",
+        "met": false,
+        "exit_code": 2
+      }
+    ],
+    "matcher_replay": {
+      "commit": "bdd9744718df1bbc124505fa2c130bb44c610709",
+      "matched": 3,
+      "wrong_status_rejections": 6
+    }
+  },
+  "tests": [
+    {
+      "name": "cards",
+      "verdict": "pass"
+    },
+    {
+      "name": "compile",
+      "verdict": "pass"
+    },
+    {
+      "name": "recompile",
+      "verdict": "pass"
+    },
+    {
+      "name": "change",
+      "verdict": "pass"
+    },
+    {
+      "name": "substitute",
+      "verdict": "pass"
+    },
+    {
+      "name": "world",
+      "verdict": "pass"
+    },
+    {
+      "name": "tonnage",
+      "verdict": "pass"
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "artifacts/micro/sl1-t2a/0ea3151433b3d71068916bda3464332ef2ea1181e54e05190c41f39a5300bcd7.bin",
+      "sha256": "sha256:578081909eca58d6b0c2ed8694d6b3575294812396423ef30acda239cd4b8c68"
+    },
+    {
+      "path": "docs/evidence/BD-0085.3/2026-12-30/log.jsonl",
+      "sha256": "sha256:43e7755b4899aa2b6675a8993f4420c38ce5c1a40308a598fd0b81e2efd9dcbc"
+    },
+    {
+      "path": "docs/evidence/BD-0085.3/2026-12-30/plan.json",
+      "sha256": "sha256:5913ff9cae35cf7e8357963fd4103511c37067e88722b10d88617a04070524aa"
+    },
+    {
+      "path": "docs/evidence/BD-0085.3/2026-12-30/validate_log.json",
+      "sha256": "sha256:884c3c2075027bfe03b1bfaaee37a6e73ec08d5e4ddd838c9a22529cb1e714ec"
+    },
+    {
+      "path": "docs/evidence/BD-0085.3/2026-12-30/run_manifest.json",
+      "sha256": "sha256:c3c20aa92b6809efdd2c0c5130959710b7f2da64a8f29900976eeee6a3adced3"
+    },
+    {
+      "path": "docs/evidence/BD-0085.3/2026-12-30/cards.json",
+      "sha256": "sha256:ee721571568302d2a37618e854390a442e4db9ba01bb1da925352b9db3e58514"
+    },
+    {
+      "path": "docs/evidence/BD-0085.3/2026-12-30/compile.json",
+      "sha256": "sha256:139a96f2a8ae12655a51c2d5af1a4db5d2bf81ea6dcf90da447c8f0c543f04ef"
+    },
+    {
+      "path": "docs/evidence/BD-0085.3/2026-12-30/recompile.json",
+      "sha256": "sha256:20507901ed39560baa160b9da0be22b6e32f5a184d6c469e2a03ba192d4fc752"
+    },
+    {
+      "path": "docs/evidence/BD-0085.3/2026-12-30/change.json",
+      "sha256": "sha256:536ff9b31bf5bfc114a4b69f2c7e2584d4c919d34c1f6264ae2d98ad8e8817c9"
+    },
+    {
+      "path": "docs/evidence/BD-0085.3/2026-12-30/substitute.json",
+      "sha256": "sha256:e9e00415b6db414ef6aec3e5a919b7a5d2cdda9826ca2758c45f188868b07fa8"
+    },
+    {
+      "path": "docs/evidence/BD-0085.3/2026-12-30/world.json",
+      "sha256": "sha256:e273634b6f645512e65a9d1604052e7eb1fd696016df6d46c5b31786797867a5"
+    },
+    {
+      "path": "docs/evidence/BD-0085.3/2026-12-30/tonnage.json",
+      "sha256": "sha256:099657130d1264e8b7ef0e8b2e1f2db56e47b98d30547d6b3aff5a8f7c0bcb57"
+    },
+    {
+      "path": "docs/evidence/BD-0085.3/2026-12-30/plant-unchanged/log.jsonl",
+      "sha256": "sha256:329645c44376d1632ba1d2578644dfe2b154d790c5ddde2bb36439dd0fd8a291"
+    },
+    {
+      "path": "docs/evidence/BD-0085.3/2026-12-30/plant-unchanged/change.json",
+      "sha256": "sha256:61c606e8d0696e8ca7dda4cc918b35c2bc80a028512529034592e46c602459e3"
+    },
+    {
+      "path": "docs/evidence/BD-0085.3/2026-12-30/plant-clean/log.jsonl",
+      "sha256": "sha256:262f8af60cd186f65ba0b4ddef6a2e65a1d27b865ff2a29612f6b7d3a19b07c4"
+    },
+    {
+      "path": "docs/evidence/BD-0085.3/2026-12-30/plant-clean/substitute.json",
+      "sha256": "sha256:d780e7d88d5e1a80dd5fb922d6bfbcf90389a0042bd9b1df4b216f3d5c7e065d"
+    },
+    {
+      "path": "docs/evidence/BD-0085.3/2026-12-30/plant-both/log.jsonl",
+      "sha256": "sha256:2e6c9c9392e6464f52cbacd1d16e430a427309efdfc32d8ad345044d374f046d"
+    },
+    {
+      "path": "docs/evidence/BD-0085.3/2026-12-30/plant-both/world.json",
+      "sha256": "sha256:e2bda0d6fdea71b59b6cf5f23e7fb99c55c089b1fa6898bf900070862eac1945"
+    }
+  ],
+  "notes": "The positive script passed all seven steps. The measured compile rate missed the target. The three negative controls produced valid unmet runs and are excluded from the positive count. The original workflow rejected their classification. The updated matcher accepted the retained reports with exit 2 and rejected exits 0 and 3. No gate or calibration result is inferred."
+}

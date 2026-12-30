@@ -1,0 +1,27 @@
+https://github.com/Dicklesworthstone/franken_railroads/actions/runs/52467542475/job/162311099804
+fc0935991b039152d471600e7174191eb62bc66d
+rustc 1.100.0 (0ef1bc386 2026-11-09)
+rch exec -- cargo test --workspace --locked --no-fail-fast
+
+     Running tests/table.rs (/home/runner/work/_temp/frr-build/target/debug/build/frr-micro/9e88541164549132/out/table-9e88541164549132)
+
+running 17 tests
+test duplicate_keys_wrong_direction_and_bad_support_refused ... ok
+test digest_changes_on_any_change ... ok
+test half_even_ties ... ok
+test canonical_bytes_stable_across_runs ... ok
+test model_error_floor ... ok
+test decoder_refuses_partial_extended_and_unpinned_bytes ... ok
+test manifest_world_mismatch_540 ... ok
+test nonfinite_negative_and_overflow_inputs_refused ... ok
+test physical_units_round_only_at_the_producer_boundary ... ok
+test outward_rounding_1_49_s ... ok
+test invalid_revision_cannot_publish_or_replace_support ... ok
+test precompiled_restrictions_and_denials_remain_pinned ... ok
+test stopping_distance_model_error ... ok
+test substituted_card_refused_rc525 ... ok
+test restricted_traversal_requires_commit_and_replays_from_bytes ... ok
+test tampered_card_reported_as_525_not_540 ... ok
+test tonnage_inside_digest ... ok
+
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s

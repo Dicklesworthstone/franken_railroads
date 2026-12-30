@@ -1,0 +1,150 @@
+{
+  "bead": "BD-0085.3",
+  "kind": "digest",
+  "date": "2026-12-30",
+  "commit": "fc0935991b039152d471600e7174191eb62bc66d",
+  "lane": "x86_64-linux",
+  "runner": null,
+  "run_dir_digest": null,
+  "summary": {
+    "ci": {
+      "job_id": 162337870786,
+      "run_id": 52467542497,
+      "commit": "fc0935991b039152d471600e7174191eb62bc66d",
+      "artifact_id": 18130727921,
+      "archive_sha256": "sha256:4c65414c480c5ec78ea82069c30d79f27ae2028980c9b8c3bf5c090dc0dbdc9d",
+      "job_conclusion": "failure"
+    },
+    "run_id": "20261229T085305Z-27075",
+    "script": "e2e/micro_t2a_compile.sh",
+    "output_digest": "0ea3151433b3d71068916bda3464332ef2ea1181e54e05190c41f39a5300bcd7",
+    "digest_algorithm": "BLAKE3",
+    "producer": {
+      "variant": "T2aPointMass",
+      "code_rev": "4a9c2dfd55e4dd5807f3829b4ae064b3355e1d8e1f9f886a7ee8c3d925c9d4d1",
+      "cards": [
+        "2649df19aa826891fbb32a59627be0a0f5afcd921e9d8511cec3e5774b6d9d43",
+        "d0edf3ed79df8625d9a44eb2f4f83e15bfd8d1532e8b4255c583f84b80122780",
+        "2cf8e166bbece929cf68b87c75ca3570bce0010a39f32279a200e0732ed429fa"
+      ],
+      "profile": "2cf8e166bbece929cf68b87c75ca3570bce0010a39f32279a200e0732ed429fa",
+      "pneumatic": "SimpleOnly",
+      "d_class": "D2"
+    },
+    "world": "f03090cc85a0a4daa0494cfa4af329f22dd3644926a8cfeff8143ef0117b8543",
+    "infra": "12479eaa7231ce32182bee9ca7d7dcf7d7c370fc9f6d65cb9f9b7a958e37351c",
+    "family": "gen:shortline/v1",
+    "layout": 42,
+    "rows": 11,
+    "tonnage": 12,
+    "bounds": 34,
+    "quantum_ms": 1000,
+    "bytes": 3940,
+    "fuel_basis": "Estimated",
+    "fuel_card": "968518504eb0eb023256bb63001b01410e56c3b906ec25378738f6752c8326ba",
+    "blocked_starts": [
+      {
+        "adhesion": 2,
+        "class": 2,
+        "effort_n": 211823.64,
+        "resistance_n": 350396.248
+      }
+    ],
+    "compiler_source_count": 15,
+    "unit_ci": {
+      "job_id": 162311099804,
+      "run_id": 52467542475,
+      "commit": "fc0935991b039152d471600e7174191eb62bc66d",
+      "lane": "x86_64-linux",
+      "profile": "test",
+      "toolchain": "rustc 1.100.0 (0ef1bc386 2026-11-09)",
+      "command": "rch exec -- cargo test --workspace --locked --no-fail-fast",
+      "workspace_exit": 101,
+      "workspace_failures": [
+        "kernel_has_no_fixed_step_loop"
+      ]
+    },
+    "unit_suite": {
+      "name": "frr-micro/tests/table.rs",
+      "passed": 17,
+      "failed": 0,
+      "skipped": 0,
+      "selected": 10
+    }
+  },
+  "tests": [
+    {
+      "case": 1,
+      "name": "frr-micro/tests/table.rs::half_even_ties",
+      "verdict": "pass"
+    },
+    {
+      "case": 2,
+      "name": "frr-micro/tests/table.rs::outward_rounding_1_49_s",
+      "verdict": "pass"
+    },
+    {
+      "case": 3,
+      "name": "frr-micro/tests/table.rs::model_error_floor",
+      "verdict": "pass"
+    },
+    {
+      "case": 4,
+      "name": "frr-micro/tests/table.rs::stopping_distance_model_error",
+      "verdict": "pass"
+    },
+    {
+      "case": 5,
+      "name": "frr-micro/tests/table.rs::digest_changes_on_any_change",
+      "verdict": "pass"
+    },
+    {
+      "case": 6,
+      "name": "frr-micro/tests/table.rs::canonical_bytes_stable_across_runs",
+      "verdict": "pass"
+    },
+    {
+      "case": 7,
+      "name": "frr-micro/tests/table.rs::substituted_card_refused_rc525",
+      "verdict": "pass"
+    },
+    {
+      "case": 8,
+      "name": "frr-micro/tests/table.rs::manifest_world_mismatch_540",
+      "verdict": "pass"
+    },
+    {
+      "case": 9,
+      "name": "frr-micro/tests/table.rs::tampered_card_reported_as_525_not_540",
+      "verdict": "pass"
+    },
+    {
+      "case": 10,
+      "name": "frr-micro/tests/table.rs::tonnage_inside_digest",
+      "verdict": "pass"
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "artifacts/micro/sl1-t2a/0ea3151433b3d71068916bda3464332ef2ea1181e54e05190c41f39a5300bcd7.bin",
+      "sha256": "sha256:578081909eca58d6b0c2ed8694d6b3575294812396423ef30acda239cd4b8c68"
+    },
+    {
+      "path": "docs/evidence/BD-0085.3/2026-12-30/cards.json",
+      "sha256": "sha256:ee721571568302d2a37618e854390a442e4db9ba01bb1da925352b9db3e58514"
+    },
+    {
+      "path": "docs/evidence/BD-0085.3/2026-12-30/compile.json",
+      "sha256": "sha256:139a96f2a8ae12655a51c2d5af1a4db5d2bf81ea6dcf90da447c8f0c543f04ef"
+    },
+    {
+      "path": "docs/evidence/BD-0085.3/2026-12-30/tonnage.json",
+      "sha256": "sha256:099657130d1264e8b7ef0e8b2e1f2db56e47b98d30547d6b3aff5a8f7c0bcb57"
+    },
+    {
+      "path": "docs/evidence/BD-0085.3/2026-12-30/table-52467542475.txt",
+      "sha256": "sha256:11b72dde0738babcd9edd619f4a030accd84f29bcb462f62cd7f2655cbe8440c"
+    }
+  ],
+  "notes": "Generated Shortline-1 layout 42 uses synthetic cards. The code revision was independently recomputed from all 15 length-prefixed compiler inputs. Both powered engines admitted the control load. One isolated engine failed and the low-adhesion control produced no travel row. The table suite passed in a workspace run that failed live_boundary."
+}

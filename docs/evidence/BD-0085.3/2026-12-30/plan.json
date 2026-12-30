@@ -1,0 +1,77 @@
+{
+  "run_id": "20261229T085305Z-27075",
+  "script": "micro_t2a_compile",
+  "bead": "BD-0085.3",
+  "runner": "frr-harness-e2e/1",
+  "self_test": false,
+  "budget": {
+    "byte_budget": 1048576,
+    "bytes_used": 0,
+    "summary_reserve_bytes": 4096,
+    "interruption_reserve_bytes": 4096,
+    "sampled_bytes_admitted": 0,
+    "truncated": false
+  },
+  "breakdown": {
+    "family": "Generated",
+    "setup": "Shortline-1 public layout 42, synthetic cards, T2a, no calibration claim"
+  },
+  "steps": [
+    {
+      "step": "cards",
+      "kind": "artifact_step",
+      "required": true,
+      "stateful": false,
+      "object": "cards.json",
+      "predicate": "child_exit == 0 && len(world) == 64 && len(davis) == 64 && len(tedb) == 64 && len(profile) == 64 && davis != tedb"
+    },
+    {
+      "step": "compile",
+      "kind": "artifact_step",
+      "required": true,
+      "stateful": false,
+      "object": "compile.json",
+      "predicate": "child_exit == 0 && len(output_digest) == 64 && rows == 11 && tonnage == 12 && len(blocked_starts) == 1 && bounds > 0 && quantum_ms == 1000 && train_ms > 0 && compile_ns > 0 && train_hours_per_second > 0 && target_train_hours_per_second == 1000 && claim_type == \"TARGET\" && reality == \"no-claim\""
+    },
+    {
+      "step": "recompile",
+      "kind": "artifact_step",
+      "required": true,
+      "stateful": false,
+      "object": "recompile.json",
+      "predicate": "child_exit == 0 && len(original) == 64 && output_digest == original && same_bytes == true"
+    },
+    {
+      "step": "change",
+      "kind": "artifact_step",
+      "required": true,
+      "stateful": false,
+      "object": "change.json",
+      "predicate": "child_exit == 0 && len(output_digest) == 64 && output_digest != original && card != original_card && different_runs > 0"
+    },
+    {
+      "step": "substitute",
+      "kind": "artifact_step",
+      "required": true,
+      "stateful": false,
+      "object": "substitute.json",
+      "predicate": "child_exit == 0 && status == \"CardDigestMismatch\" && refusal_code == 525 && card == world_card"
+    },
+    {
+      "step": "world",
+      "kind": "artifact_step",
+      "required": true,
+      "stateful": false,
+      "object": "world.json",
+      "predicate": "child_exit == 0 && status == \"ManifestNotWorldCards\" && refusal_code == 540 && card != world_card"
+    },
+    {
+      "step": "tonnage",
+      "kind": "artifact_step",
+      "required": true,
+      "stateful": false,
+      "object": "tonnage.json",
+      "predicate": "child_exit == 0 && gross_kg == 2760000 && two_powered.admitted == true && one_isolated.admitted == false && low_adhesion.admitted == false && low_adhesion.has_travel == false"
+    }
+  ]
+}
