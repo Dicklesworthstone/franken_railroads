@@ -1,0 +1,46 @@
+https://github.com/Dicklesworthstone/franken_railroads/actions/runs/52467542551/job/162962350950
+ISA_HOST Linux x86_64 host: x86_64-unknown-linux-gnu commit fc0935991b039152d471600e7174191eb62bc66d
+  1.100.0-x86_64-unknown-linux-gnu installed - rustc 1.100.0 (0ef1bc386 2026-11-09)
+
+##[group]frr-neo.5.4: cargo test -p frr-ingest --features fixture-adapter --test evidence_cut
+     Running tests/evidence_cut.rs (/home/runner/work/_temp/frr-build/target/debug/build/frr-ingest/fe513b6e1530bd70/out/evidence_cut-fe513b6e1530bd70)
+
+running 7 tests
+test grant_withdrawal_warm_hit ... ok
+test pinned_calendar_covers_the_full_fixture_clock ... ok
+test dated_control ... ok
+test pinned_session_and_delivery_stream ... ok
+test replay_clock_and_generation_are_pinned ... ok
+test reconstructed_hindcast_refused ... ok
+test evidence_cut_one_row ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+ISA_UNIT frr-neo.5.4 ok: -p frr-ingest --features fixture-adapter --test evidence_cut
+
+https://github.com/Dicklesworthstone/franken_railroads/actions/runs/52467542551/job/162962348428
+ISA_HOST Darwin arm64 host: aarch64-apple-darwin commit fc0935991b039152d471600e7174191eb62bc66d
+  1.100.0-aarch64-apple-darwin installed - rustc 1.100.0 (0ef1bc386 2026-11-09)
+
+##[group]frr-neo.5.4: cargo test -p frr-ingest --features fixture-adapter --test evidence_cut
+     Running tests/evidence_cut.rs (/Users/runner/work/_temp/frr-build/target/debug/build/frr-ingest/dcf5e24a1221e86c/out/evidence_cut-dcf5e24a1221e86c)
+
+running 7 tests
+test dated_control ... ok
+test grant_withdrawal_warm_hit ... ok
+test pinned_calendar_covers_the_full_fixture_clock ... ok
+test pinned_session_and_delivery_stream ... ok
+test reconstructed_hindcast_refused ... ok
+test evidence_cut_one_row ... ok
+test replay_clock_and_generation_are_pinned ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+ISA_UNIT frr-neo.5.4 ok: -p frr-ingest --features fixture-adapter --test evidence_cut
+
+https://github.com/Dicklesworthstone/franken_railroads/actions/runs/52515464308/job/162471445395
+fc0935991b039152d471600e7174191eb62bc66d
+rch exec -- cargo run -p xtask --locked -- mutants --report "$RUNNER_TEMP/mutation-x86_64-linux.json"
+[mutants] mut-cut-latest-version: Killed (failed=["dated_control", "evidence_cut_one_row"], activation=2)
+[mutants] mut-warm-cache-skip-grant: Killed (failed=["grant_withdrawal_warm_hit"], activation=11)
+mutants: 333 registered, 329 killed, 0 survived, 4 invalid_run (exit 3)

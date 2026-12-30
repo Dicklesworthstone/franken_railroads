@@ -1,0 +1,122 @@
+{
+  "bead": "BD-0029.4",
+  "kind": "unit_tests",
+  "date": "2026-12-30",
+  "commit": "fc0935991b039152d471600e7174191eb62bc66d",
+  "lane": "x86_64-linux + aarch64-darwin",
+  "runner": null,
+  "run_dir_digest": null,
+  "summary": {
+    "selected": 4,
+    "passed_per_host": 4,
+    "failed_per_host": 0,
+    "toolchain": "rustc 1.100.0 (0ef1bc386 2026-11-09)",
+    "hosts": [
+      {
+        "job_id": 162962350950,
+        "run_id": 52467542551,
+        "lane": "x86_64-linux",
+        "host": "x86_64-unknown-linux-gnu",
+        "commit": "fc0935991b039152d471600e7174191eb62bc66d"
+      },
+      {
+        "job_id": 162962348428,
+        "run_id": 52467542551,
+        "lane": "aarch64-darwin",
+        "host": "aarch64-apple-darwin",
+        "commit": "fc0935991b039152d471600e7174191eb62bc66d"
+      }
+    ],
+    "targets": [
+      {
+        "command": "cargo test -p frr-ingest --features fixture-adapter --test evidence_cut",
+        "passed_per_host": 7,
+        "failed": 0,
+        "ignored": 0,
+        "filtered_out": 0
+      }
+    ],
+    "nightly": {
+      "job_id": 162471445395,
+      "run_id": 52515464308,
+      "commit": "fc0935991b039152d471600e7174191eb62bc66d",
+      "lane": "x86_64-linux",
+      "exit": 3,
+      "registered": 333,
+      "killed": 329,
+      "invalid_runs": [
+        "mut-exit-notrun-as-met",
+        "mut-sweep-inline-on-deny",
+        "mut-population-adds-passenger",
+        "mut-net-drop-coherence"
+      ],
+      "selected": [
+        {
+          "id": "mut-cut-latest-version",
+          "verdict": "Killed",
+          "activation": 2,
+          "failed": [
+            "dated_control",
+            "evidence_cut_one_row"
+          ]
+        },
+        {
+          "id": "mut-warm-cache-skip-grant",
+          "verdict": "Killed",
+          "activation": 11,
+          "failed": [
+            "grant_withdrawal_warm_hit"
+          ]
+        }
+      ]
+    },
+    "scope": [
+      "PO-SRC-10 (M0 query surface)"
+    ]
+  },
+  "tests": [
+    {
+      "case": 31,
+      "name": "frr-ingest/tests/evidence_cut.rs::evidence_cut_one_row",
+      "verdict": "pass",
+      "lanes": [
+        "x86_64-linux",
+        "aarch64-darwin"
+      ]
+    },
+    {
+      "case": 32,
+      "name": "frr-ingest/tests/evidence_cut.rs::dated_control",
+      "verdict": "pass",
+      "lanes": [
+        "x86_64-linux",
+        "aarch64-darwin"
+      ]
+    },
+    {
+      "case": 33,
+      "name": "frr-ingest/tests/evidence_cut.rs::reconstructed_hindcast_refused",
+      "verdict": "pass",
+      "lanes": [
+        "x86_64-linux",
+        "aarch64-darwin"
+      ]
+    },
+    {
+      "case": 54,
+      "name": "frr-ingest/tests/evidence_cut.rs::grant_withdrawal_warm_hit",
+      "verdict": "pass",
+      "lanes": [
+        "x86_64-linux",
+        "aarch64-darwin"
+      ]
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "docs/evidence/BD-0029.4/2026-12-30/evidence-cut-fc093599.txt",
+      "sha256": "sha256:1fa4aba9e1c59d7dd2bba1dd5592cf299d08d2299422bd7fceaa0bea857382f7"
+    }
+  ],
+  "notes": "The fixture-adapter feature supplies controlled input records to the Waybill query surface. The target includes the full fixture calendar regression, cut stability, differing visibility, witness eligibility and a grant withdrawal after warming. This evidence stops at M0. It excludes the M1 Cab and Roadbed continuation. The selected Linux mutants were killed. The complete nightly exited 3 with four separate invalid runs."
+}
