@@ -7,6 +7,147 @@ use super::{
 use frr_net::schema::SourceMeasureRange;
 
 #[test]
+fn exact_release_never_certifies_substituted_incidence_or_census() {
+    use super::{
+        admission::ADMITTED_AT,
+        parity::{fixture, interpreted, record},
+    };
+    use frr_net::{coverage, parity::READ_SCOPE, shards::PageFault};
+
+    let (mut set, _) = fixture(&[READ_SCOPE, coverage::READ_SCOPE], false);
+    let grant = Grant(Cell::new(true));
+    let book = ledger(vec![]);
+    let mut cache = ProjectionCache::default();
+    for level in [Level::Meso, Level::Macro] {
+        let mut req = record(ADMITTED_AT);
+        req.level = level;
+        let p = interpreted(&set, &grant);
+        let intact = cache.record(&p, &book, &req).unwrap().record;
+        let source = if level == Level::Meso {
+            p.carrier.carrier
+        } else {
+            p.carrier.macro_carrier
+        };
+        assert!(source.links.len() > 1);
+        let mut swapped = source.clone();
+        let mut bad_census = source.clone();
+        let mut bad_direction = source.clone();
+        // Preserve every legitimate ID, interval, endpoint, source claim
+        // and total length. Only the edge-to-incidence assignment changes.
+        let second = swapped
+            .links
+            .iter()
+            .position(|l| l.shape != swapped.links[0].shape)
+            .unwrap();
+        let (head, tail) = swapped.links.split_at_mut(second);
+        std::mem::swap(&mut head[0].shape, &mut tail[0].shape);
+        *bad_census
+            .census
+            .self_loops
+            .entry(("US".into(), "M".into()))
+            .or_default() += 1;
+        bad_direction.links[0].arcs[0].1 ^= true;
+        for changed in [&swapped, &bad_census, &bad_direction] {
+            let mut altered = interpreted(&set, &grant);
+            if level == Level::Meso {
+                altered.carrier.carrier = changed;
+                assert_eq!(
+                    coverage::project(&altered.carrier, &book, &req, &altered.pin, &[], &[]),
+                    Err(coverage::CoverageFault::ReleaseMismatch)
+                );
+            } else {
+                altered.carrier.macro_carrier = changed;
+            }
+            assert_eq!(
+                altered.record(&book, &req),
+                Err(ProjectFault::ReleaseMismatch)
+            );
+            assert_eq!(
+                cache.record_page(&altered, &book, &req, None),
+                Err(PageFault::Project(ProjectFault::ReleaseMismatch))
+            );
+        }
+        let clean = cache.record(&p, &book, &req).unwrap();
+        assert!(clean.warm);
+        assert_eq!(clean.record, intact);
+    }
+    // An omitted interval is diagnosable, but that exception must not
+    // authorize a forged edge among the remaining links.
+    set.narn.carrier.links.pop().unwrap();
+    let req = record(ADMITTED_AT);
+    let p = interpreted(&set, &grant);
+    let missing = p.record(&book, &req).unwrap();
+    assert!(!missing.receipt.conservation.within_tolerance);
+    assert!(!missing.receipt.coverage.uncovered.is_empty());
+    set.narn.carrier.links[0].arcs[0].1 ^= true;
+    assert_eq!(
+        interpreted(&set, &grant).record(&book, &req),
+        Err(ProjectFault::ReleaseMismatch)
+    );
+    eprintln!(
+        "meso and macro release replay rejected swapped shapes, altered census and reversed segment, including a carrier with a real hole"
+    );
+}
+
+#[test]
+fn released_cut_is_checked_in_the_digitized_frame() {
+    use super::{
+        admission::ADMITTED_AT,
+        parity::{fixture, interpreted, record},
+    };
+    use frr_net::{
+        carrier::{self, Cut},
+        narn,
+        parity::READ_SCOPE,
+        schema::AnchorKind,
+    };
+
+    let (set, _) = fixture(&[READ_SCOPE], false);
+    let grant = Grant(Cell::new(true));
+    let book = ledger(vec![]);
+    let req = record(ADMITTED_AT);
+    let (_, nodes) = narn::sources(&set.lines_rows.rows, &set.nodes_rows.rows).unwrap();
+    let arc = set.narn.arcs.iter().find(|a| a.key == 700028).unwrap();
+    assert!(arc.from > arc.to);
+    let at = arc.length.get() / 3;
+    let mut split = carrier::build_cut(
+        LicenceLane::Open,
+        &set.lines,
+        &set.nodes,
+        &set.narn.arcs,
+        &nodes,
+        &[Cut {
+            arc: arc.key,
+            at: Mm::new(at),
+            kind: AnchorKind::LaneEdge,
+        }],
+    )
+    .unwrap();
+    let key = (arc.key, arc.length.get() - at);
+    let p = |carrier: &carrier::Carrier| {
+        let mut p = interpreted(&set, &grant);
+        p.carrier.carrier = carrier;
+        p.record(&book, &req)
+    };
+    let validated = p(&split).unwrap();
+    assert!(validated.receipt.coverage.uncovered.is_empty());
+    assert_eq!(
+        validated.receipt.counts.links as usize,
+        set.narn.carrier.links.len() + 1
+    );
+    let cut = split.cuts.remove(&key).unwrap();
+    for bad in [at, 0, arc.length.get(), u64::MAX] {
+        let mut forged = split.clone();
+        forged.cuts.insert((arc.key, bad), cut.clone());
+        assert_eq!(p(&forged), Err(ProjectFault::ReleaseMismatch));
+    }
+    eprintln!(
+        "FRAARCID 700028 cut at {at} mirrored to {}, rejected digitized offset and out-of-bounds cuts",
+        key.1
+    );
+}
+
+#[test]
 fn admitted_cache_cannot_borrow_a_carrier_or_a_lapsed_release() {
     use super::{
         AttrKey, EvidenceClass, Subject, Taint,

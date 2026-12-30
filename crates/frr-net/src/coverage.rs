@@ -668,7 +668,7 @@ impl ReleasePin<'_> {
                 return Err(CoverageFault::ReleaseMismatch);
             }
         }
-        let (arcs, _) = crate::narn::sources(&self.lines.rows, &self.nodes.rows)
+        let (arcs, nodes) = crate::narn::sources(&self.lines.rows, &self.nodes.rows)
             .map_err(|_| CoverageFault::ReleaseMismatch)?;
         if arcs != p.arcs
             || crate::narn::lengths(&self.lines.rows)
@@ -682,6 +682,23 @@ impl ReleasePin<'_> {
             .iter()
             .try_fold(0u64, |a, b| a.checked_add(b.length.get()))
             .ok_or(CoverageFault::Overflow)?;
+        let (carrier, parts) = match request.level {
+            Level::Meso => (p.carrier, p.arcs),
+            Level::Macro if carrier::macro_arcs(p.arcs) == p.macro_arcs => {
+                (p.macro_carrier, p.macro_arcs)
+            }
+            Level::Macro => return Err(CoverageFault::ReleaseMismatch),
+            Level::Micro => return Err(CoverageFault::UnsupportedProjection),
+        };
+        if !carrier.matches_release(
+            p.lines,
+            p.nodes,
+            parts,
+            &nodes,
+            matches!(request.selection, NetSelection::ValidAt { .. }),
+        ) {
+            return Err(CoverageFault::ReleaseMismatch);
+        }
         Ok(ReleaseSupport {
             use_scope: scope,
             manifest: m.clone(),

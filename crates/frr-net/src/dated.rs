@@ -23,10 +23,8 @@ use frr_net_schema::{
 };
 
 use crate::{
-    carrier,
     ceiling::within_ceiling,
     ledger::LedgerStore,
-    narn,
     parity::NarnProjector,
     project::{ProjectFault, Projected, Selected, ValidAtInputs},
     traversal::{self, DatedTraversal, Gap, TURN, Traversability, Turn},
@@ -394,13 +392,9 @@ impl NarnProjector<'_> {
         let p = &self.carrier;
         let selected = p.select(req)?;
         let inputs = selected.dated.ok_or(ProjectFault::UnresolvedInstant)?;
-        // Coverage can diagnose a missing link. Routing must never operate
-        // on a substituted topology under the same release-set receipt.
-        let (_, nodes) = narn::sources(&self.pin.lines.rows, &self.pin.nodes.rows)
-            .map_err(|_| ProjectFault::ReleaseMismatch)?;
-        let original = carrier::build(LicenceLane::Open, p.lines, p.nodes, p.arcs, &nodes)
-            .map_err(|_| ProjectFault::ReleaseMismatch)?;
-        if &original != selected.carrier {
+        // Release resolution already rebuilt the complete ValidAt carrier.
+        // A caller-supplied cut has no authority to create a new turn.
+        if !selected.carrier.cuts.is_empty() {
             return Err(ProjectFault::ReleaseMismatch);
         }
         let ranges = identified_corridors(self, &selected)?;

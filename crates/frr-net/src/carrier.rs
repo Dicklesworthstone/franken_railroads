@@ -617,6 +617,57 @@ pub fn build_cut(
 }
 
 impl Carrier {
+    /// Reproduce the Open A1 result from the verified release before
+    /// trusting a materialized carrier. A record diagnostic may omit links
+    /// (conservation will report those holes), but every link it supplies
+    /// must be the original link in canonical order, including its current
+    /// measures and incidence. Dated inputs must be complete.
+    pub(crate) fn matches_release(
+        &self,
+        lines: &ReleaseId,
+        nodes_release: &ReleaseId,
+        arcs: &[SourceArc],
+        nodes: &[SourceNode],
+        require_complete: bool,
+    ) -> bool {
+        // Internal anchors in Carrier are indexed from the smaller-key
+        // end. build_cut takes positions from the digitized start. The
+        // mirror transformation is its own inverse on an interior point.
+        let mut cuts = Vec::with_capacity(self.cuts.len());
+        if !self.cuts.is_empty() {
+            let by_key: BTreeMap<_, _> = arcs.iter().map(|a| (a.key, a)).collect();
+            for (&(key, at), (_, kind)) in &self.cuts {
+                let Some(arc) = by_key.get(&key) else {
+                    return false;
+                };
+                if at == 0 || at >= arc.length.get() {
+                    return false;
+                }
+                cuts.push(Cut {
+                    arc: key,
+                    at: Mm::new(measure(arc, at)),
+                    kind: kind.clone(),
+                });
+            }
+        }
+        let Ok(source) = build_cut(LicenceLane::Open, lines, nodes_release, arcs, nodes, &cuts)
+        else {
+            return false;
+        };
+        if require_complete || source.links.len() <= self.links.len() {
+            return source == *self;
+        }
+        let mut originals = source.links.iter();
+        self.anchors == source.anchors
+            && self.cuts == source.cuts
+            && self.census == source.census
+            && self.registry == source.registry
+            && self
+                .links
+                .iter()
+                .all(|link| originals.any(|item| item == link))
+    }
+
     /// The carrier root: every link's ID, birth key and shape, in ID order.
     /// Independent of arc digitizing direction and ingest order.
     pub fn root(&self) -> ContentHash {

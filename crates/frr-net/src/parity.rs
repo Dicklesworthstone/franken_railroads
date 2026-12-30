@@ -16,7 +16,7 @@ use frr_src::custody::UpstreamMeta;
 
 use crate::{
     cache::Access,
-    carrier::{SourceArc, anchor_id, macro_arcs},
+    carrier::{SourceArc, anchor_id},
     coverage::{
         self, Attribution, CoverageFault, CoverageReport, NarnParity, ParentArc, ReleasePin,
         country_code,
@@ -137,6 +137,7 @@ fn release_fault(fault: CoverageFault) -> ProjectFault {
     match fault {
         CoverageFault::Read(role, _) => ProjectFault::UseDenied(role),
         CoverageFault::Projection(error) => error,
+        CoverageFault::UnsupportedProjection => ProjectFault::Unsupported("level"),
         _ => ProjectFault::ReleaseMismatch,
     }
 }
@@ -180,11 +181,7 @@ impl NarnProjector<'_> {
         if !matches!(req.mode, ViewMode::Record) || req.det != Determinism::D0 {
             return Err(ProjectFault::Unsupported("expected D0 record"));
         }
-        self.resolve(req)?;
-        if req.level == Level::Macro && macro_arcs(self.carrier.arcs) != self.carrier.macro_arcs {
-            return Err(ProjectFault::ReleaseMismatch);
-        }
-        Ok(())
+        self.resolve(req)
     }
 
     /// HYPOTHESIS: the full release uses an empty attribute filter (all
