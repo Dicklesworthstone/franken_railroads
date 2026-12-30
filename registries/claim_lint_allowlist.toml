@@ -83,3 +83,9 @@ case = "b_bookkeeping"
 context = "BD-0023.1 case 3 (2026-12-26), an Integrity test recording the refusal to label a public score as partner evidence"
 location = "docs/delivery/receipts/BD-0023.1/2026-12-26-po_epi_05.json#sha256:7902c69e9fef57f4c4cc65f11e6d998de3be4aeb74b77f235344d9f3ec891a8b:L202"
 check_kind = "integrity"
+
+[[row]]
+case = "b_bookkeeping"
+context = "BD-0023.1 case 3 (2026-12-30), the two-ISA Integrity test records rejection of a public score as partner evidence"
+location = "docs/delivery/receipts/BD-0023.1/2026-12-30-isa-units.json#sha256:5fc34d01b6bb734534aefcbb2dd015c73c6d78f1c104bc952258c250c1df29c0:L45"
+check_kind = "integrity"

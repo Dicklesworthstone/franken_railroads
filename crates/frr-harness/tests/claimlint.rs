@@ -204,6 +204,65 @@ fn gate_case(id: &str) -> Value {
 }
 
 #[test]
+fn gauge_receipt_denial_cannot_authorize_public_promotion() {
+    use frr_harness::criteria::sha256_hex;
+    let repo = gate_repo("gauge-isa");
+    let path = "docs/delivery/receipts/BD-0023.1/2026-12-30-isa-units.json";
+    let filed = fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../..")
+            .join(path),
+    )
+    .unwrap();
+    let target = repo.join(path);
+    fs::create_dir_all(target.parent().unwrap()).unwrap();
+    fs::write(&target, &filed).unwrap();
+    let pin = format!("{path}#sha256:{}:L45", sha256_hex(filed.as_bytes()));
+    let control = required(&repo, 0);
+    assert_eq!(control["findings"], 0);
+    assert!(
+        !control["unused_rows"]
+            .as_array()
+            .unwrap()
+            .contains(&Value::from(pin.as_str()))
+    );
+
+    // Keep the file name, offending term and line number fixed. Changing
+    // the denial into an endorsement must invalidate the reviewed bytes.
+    let promotion = filed.replacen(
+        "reject relabelling public scores",
+        "allow relabelling public scores",
+        1,
+    );
+    assert_ne!(promotion, filed);
+    fs::write(&target, &promotion).unwrap();
+    let changed = required(&repo, 2);
+    assert_eq!(changed["findings"], 1);
+    let finding = &changed["details"][0];
+    assert_eq!(finding["rule"], "wording");
+    assert_eq!(finding["relabel"], "parity");
+    assert_eq!(
+        finding["location"],
+        format!("{path}#sha256:{}:L45", sha256_hex(promotion.as_bytes()))
+    );
+    assert!(
+        changed["unused_rows"]
+            .as_array()
+            .unwrap()
+            .contains(&Value::from(pin.as_str()))
+    );
+
+    fs::write(&target, &filed).unwrap();
+    fs::write(target.with_file_name("copy.json"), &filed).unwrap();
+    let copied = required(&repo, 2);
+    assert_eq!(copied["findings"], 1);
+    assert_eq!(
+        copied["details"][0]["location"],
+        pin.replace("2026-12-30-isa-units.json", "copy.json")
+    );
+}
+
+#[test]
 fn planted_mislabel_blocks() {
     let repo = gate_repo("mislabel");
     let control = required(&repo, 0);
