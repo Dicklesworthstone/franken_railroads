@@ -1,0 +1,60 @@
+2026-12-29T07:12:44.3085919Z ##[group]frr-lye.10: cargo test -p frr-claim --test recipe_known_answers
+2026-12-29T07:12:44.3433763Z warning: unused workspace dependency `frr-daemon`
+2026-12-29T07:12:44.3434280Z   --> Cargo.toml:28:1
+2026-12-29T07:12:44.3434648Z    |
+2026-12-29T07:12:44.3434964Z 28 | frr-daemon = { path = "crates/frr-daemon" }
+2026-12-29T07:12:44.3435337Z    | ^^^^^^^^^^
+2026-12-29T07:12:44.3435664Z    |
+2026-12-29T07:12:44.3436062Z    = note: `cargo::unused_workspace_dependencies` is set to `warn` by default
+2026-12-29T07:12:44.3436607Z help: consider removing the workspace dependency `frr-daemon`
+2026-12-29T07:12:44.3437069Z warning: workspace (manifest) generated 1 warning
+2026-12-29T07:12:44.3943852Z  Downloading crates ...
+2026-12-29T07:12:44.4346661Z   Downloaded core_detect v1.0.0
+2026-12-29T07:12:44.4385693Z   Downloaded unarray v0.1.4
+2026-12-29T07:12:44.4449672Z   Downloaded glob v0.3.4
+2026-12-29T07:12:44.4455803Z   Downloaded target-tuple v1.0.2
+2026-12-29T07:12:44.4460232Z   Downloaded termcolor v1.4.1
+2026-12-29T07:12:44.4466028Z   Downloaded rand_xorshift v0.5.0
+2026-12-29T07:12:44.4543152Z   Downloaded trybuild v1.0.127
+2026-12-29T07:12:44.4609290Z   Downloaded rand v0.10.5
+2026-12-29T07:12:44.4664042Z   Downloaded proptest v1.12.0
+2026-12-29T07:12:44.4706149Z   Downloaded regex-syntax v0.8.12
+2026-12-29T07:12:44.4811937Z    Compiling libc v0.2.191
+2026-12-29T07:12:44.4813256Z    Compiling getrandom v0.4.3
+2026-12-29T07:12:44.4848629Z    Compiling target-tuple v1.0.2
+2026-12-29T07:12:44.4866393Z    Compiling chacha20 v0.10.2
+2026-12-29T07:12:44.5543131Z    Compiling rand_xorshift v0.5.0
+2026-12-29T07:12:44.5838868Z    Compiling regex-syntax v0.8.12
+2026-12-29T07:12:44.5971156Z    Compiling glob v0.3.4
+2026-12-29T07:12:44.6298528Z    Compiling unarray v0.1.4
+2026-12-29T07:12:44.6628920Z    Compiling termcolor v1.4.1
+2026-12-29T07:12:44.7968986Z    Compiling bitflags v2.13.2
+2026-12-29T07:12:44.8218704Z    Compiling core_detect v1.0.0
+2026-12-29T07:12:44.8718120Z    Compiling trybuild v1.0.127
+2026-12-29T07:12:45.4099099Z    Compiling rand v0.10.5
+2026-12-29T07:12:45.7228900Z    Compiling proptest v1.12.0
+2026-12-29T07:12:47.1889528Z    Compiling frr-claim v0.1.0 (/home/runner/work/franken_railroads/franken_railroads/crates/frr-claim)
+2026-12-29T07:12:47.8699678Z     Finished `test` profile [unoptimized] target(s) in 3.53s
+2026-12-29T07:12:47.8768415Z      Running tests/recipe_known_answers.rs (/home/runner/work/_temp/frr-build/target/debug/build/frr-claim/26687c7d80162aba/out/recipe_known_answers-26687c7d80162aba)
+2026-12-29T07:12:47.8777862Z 
+2026-12-29T07:12:47.8778034Z running 16 tests
+2026-12-29T07:12:47.8808265Z test code_boundaries ... ok
+2026-12-29T07:12:47.8813653Z test containment_152_vs_151 ... ok
+2026-12-29T07:12:47.8820414Z test attrapi_record_known_answer ... ok
+2026-12-29T07:12:47.8868390Z test attrapi_perimeters ... ok
+2026-12-29T07:12:47.8888313Z test recipe_version_change ... ok
+2026-12-29T07:12:47.8918135Z test fixture_audit ... ok
+2026-12-29T07:12:47.8948207Z test statcan_double_count_refused ... ok
+2026-12-29T07:12:47.8948849Z test statcan_measure_binding ... ok
+2026-12-29T07:12:47.8949206Z test statcan_total_known_answer ... ok
+2026-12-29T07:12:47.8958364Z test up::visit_rules_and_end_week_edges ... ok
+2026-12-29T07:12:47.8971260Z test up_definition_segment ... ok
+2026-12-29T07:12:47.9007166Z test up::inventory_denominator_needs_paired_support ... ok
+2026-12-29T07:12:47.9007641Z test attrapi_tonne_km_only_plant ... ok
+2026-12-29T07:12:47.9014249Z test up_dwell_constructive_end ... ok
+2026-12-29T07:12:47.9040681Z test up_dwell_known_answer ... ok
+2026-12-29T07:12:47.9182930Z test determinism ... ok
+2026-12-29T07:12:47.9183125Z 
+2026-12-29T07:12:47.9183566Z test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+2026-12-29T07:12:47.9184021Z 
+2026-12-29T07:12:47.9246478Z ISA_UNIT frr-lye.10 ok: -p frr-claim --test recipe_known_answers
