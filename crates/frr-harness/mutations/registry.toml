@@ -595,6 +595,7 @@ id = "mut-exit-notrun-as-met"
 package = "frr-harness"
 test = "exit"
 kills = [
+    "claim_evidence_is_not_a_receipt_measurement",
     "exit_all_of_any_of",
     "exit_historical_position_cut",
     "exit_join_same_run",
@@ -923,7 +924,10 @@ bead = "BD-0080"
 id = "mut-sweep-inline-on-deny"
 package = "frr-runtime"
 test = "lib:sweep::tests"
-kills = ["sweep::tests::no_inline_on_cap_denial"]
+kills = [
+    "sweep::tests::no_inline_on_cap_denial",
+    "sweep::tests::simultaneous_sweeps_share_one_worker_permit_and_allocate_after_admission",
+]
 bead = "BD-0080"
 
 [[mutant]]
@@ -2363,7 +2367,7 @@ bead = "BD-0164"
 id = "mut-population-adds-passenger"
 package = "frr-ingest"
 test = "form71"
-kills = ["movement_population_16"]
+kills = ["combined_7_11_18", "flag_keeps_row", "movement_population_16"]
 bead = "BD-0032.5.1"
 
 [[mutant]]
@@ -2520,7 +2524,7 @@ bead = "BD-0036"
 id = "mut-net-drop-coherence"
 package = "frr-net"
 test = "project"
-kills = ["coherence_copied_structural_only"]
+kills = ["coherence_copied_structural_only", "macro_record_projection"]
 bead = "BD-0036"
 
 [[mutant]]
