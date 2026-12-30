@@ -144,8 +144,13 @@ fn parity_passes_coverage_fails() {
         .lines()
         .map(|s| frr_core::ContentHash::hash(s.as_bytes()))
         .collect();
-    let actual: Vec<_> = lines.rows.iter().map(CanonicalRow::row_hash).collect();
+    // The page follows OBJECTID. The independent row fixture uses the
+    // canonical key (FRAARCID) order, just like the ingest digest.
+    let mut ordered: Vec<_> = lines.rows.iter().collect();
+    ordered.sort_by_cached_key(|row| row.key());
+    let actual: Vec<_> = ordered.into_iter().map(CanonicalRow::row_hash).collect();
     assert_eq!(actual.len(), 20);
+    assert_eq!(actual, expected, "NARN canonical row bytes changed");
     let (arcs, _) = frr_net::narn::sources(&lines.rows, &[]).unwrap();
     let mut f = Fixture::new(arcs);
     f.carrier

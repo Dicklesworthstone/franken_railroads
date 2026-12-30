@@ -148,8 +148,14 @@ impl World {
             country: "US".into(),
             international: true,
         };
-        let carrier =
-            carrier::build(LicenceLane::Open, &lines, &nodes, &arcs, &[border.clone()]).unwrap();
+        let carrier = carrier::build(
+            LicenceLane::Open,
+            &lines,
+            &nodes,
+            &arcs,
+            std::slice::from_ref(&border),
+        )
+        .unwrap();
         let macro_arcs = carrier::macro_arcs(&arcs);
         let macro_carrier =
             carrier::build(LicenceLane::Open, &lines, &nodes, &macro_arcs, &[border]).unwrap();
