@@ -15,7 +15,7 @@ use frr_net_schema::{
     NetSelection, ProjectionReceipt, ProjectionRequest, ReleaseId, SchemaError, SourceKey,
     ViewMode,
 };
-use frr_src::admission::{MemberRole, ReadGate, ReadRefusal, ReleaseSetManifest};
+use frr_src::admission::{AdmissionReceipt, MemberRole, ReadGate, ReadRefusal, ReleaseSetManifest};
 
 use crate::{
     admitted::AdmittedInputs,
@@ -558,12 +558,14 @@ pub struct ReleasePin<'a> {
 }
 
 impl ReleasePin<'_> {
-    pub(crate) fn resolve_for(
+    /// The live authority check shared by full resolution and reads
+    /// through a borrowed, already validated immutable projection.
+    pub(crate) fn authorize_members(
         &self,
         p: &CarrierProjector<'_>,
         request: &ProjectionRequest,
         scope: &'static str,
-    ) -> Result<ReleaseSupport, CoverageFault> {
+    ) -> Result<[&AdmissionReceipt; 2], CoverageFault> {
         // Resolve the cut and authorize both members for this use before
         // inspecting either table. SourceRelease is a selector, never a grant.
         if !matches!(request.as_of.information(), InformationCut::TwinRecord) {
@@ -573,23 +575,40 @@ impl ReleasePin<'_> {
         }
         crate::ceiling::within_ceiling(request.lane_ceiling, &p.carrier_taint)
             .map_err(|fault| CoverageFault::Projection(ProjectFault::Ceiling(fault)))?;
-        let admitted = p.admitted;
-        let m = self.manifest;
-        let r = self.receipt;
-        let lines = self
-            .gate
-            .read(self.lines_path, p.lines.snapshot, scope)
-            .map_err(|e| CoverageFault::Read(MemberRole::NarnLines, e))?;
-        let nodes = self
-            .gate
-            .read(self.nodes_path, p.nodes.snapshot, scope)
-            .map_err(|e| CoverageFault::Read(MemberRole::NarnNodes, e))?;
+        let read = |role, path: &str, snapshot| {
+            let member = self
+                .manifest
+                .members
+                .get(&role)
+                .ok_or(CoverageFault::ReleaseMismatch)?;
+            self.gate
+                .read_member(path, snapshot, scope, *member)
+                .map_err(|e| CoverageFault::Read(role, e))
+        };
+        let lines = read(MemberRole::NarnLines, self.lines_path, p.lines.snapshot)?;
+        let nodes = read(MemberRole::NarnNodes, self.nodes_path, p.nodes.snapshot)?;
         let cutoff = request.as_of.cutoff();
         if lines.anchor().first_known_at() > cutoff
             || nodes.anchor().first_known_at() > cutoff
-            || r.lines.retrieved_at_ms > cutoff.get()
-            || r.nodes.retrieved_at_ms > cutoff.get()
-            || !r.verify()
+            || self.receipt.lines.retrieved_at_ms > cutoff.get()
+            || self.receipt.nodes.retrieved_at_ms > cutoff.get()
+        {
+            return Err(CoverageFault::ReleaseMismatch);
+        }
+        Ok([lines, nodes])
+    }
+
+    pub(crate) fn resolve_for(
+        &self,
+        p: &CarrierProjector<'_>,
+        request: &ProjectionRequest,
+        scope: &'static str,
+    ) -> Result<ReleaseSupport, CoverageFault> {
+        let [lines, nodes] = self.authorize_members(p, request, scope)?;
+        let admitted = p.admitted;
+        let m = self.manifest;
+        let r = self.receipt;
+        if !r.verify()
             || r.manifest(m.expected_predecessor, m.expected_roster) != *m
             || admitted.release_set != m.id()
             || admitted.coherence.0 != m.coherence.0

@@ -289,3 +289,98 @@ fn release_selection_and_interpretation_must_match_in_full() {
     );
     eprintln!("same carrier rejected for stale or rehashed DIVISION and mismatched selectors");
 }
+
+#[test]
+fn a_second_admission_on_the_same_bytes_cannot_shadow_or_replace_a_member() {
+    use super::{ProjectionCache, admission};
+    use frr_ingest::{Interpretation, Parser, narn};
+    use frr_src::admission::ReadGate;
+
+    let (mut set, mirror) = fixture(&[READ_SCOPE, coverage::READ_SCOPE], false);
+    let grant = Grant(Cell::new(true));
+    let book = ledger(vec![]);
+    let req = record(ADMITTED_AT);
+    let expected = pinned(&set, &mirror, &grant).record(&book, &req).unwrap();
+    let members = [
+        (
+            MemberRole::NarnLines,
+            Interpretation {
+                snapshot: set.lines.snapshot,
+                parser: narn::NarnLinesParser.version(),
+                schema: narn::lines_schema(),
+                canonical: set.lines_rows.digest,
+            },
+        ),
+        (
+            MemberRole::NarnNodes,
+            Interpretation {
+                snapshot: set.nodes.snapshot,
+                parser: narn::NarnNodesParser.version(),
+                schema: narn::nodes_schema(),
+                canonical: set.nodes_rows.digest,
+            },
+        ),
+    ];
+    let mut cache = ProjectionCache::default();
+    for reversed in [false, true] {
+        for omit in [
+            None,
+            Some(MemberRole::NarnLines),
+            Some(MemberRole::NarnNodes),
+        ] {
+            let mut gate = ReadGate::default();
+            for (role, interp) in &members {
+                // Both uses are authorized on the same interpretation. Only
+                // one of the two receipts belongs to the release manifest.
+                let exact = admission::scoped(
+                    interp.id(),
+                    interp.snapshot,
+                    &[READ_SCOPE, coverage::READ_SCOPE],
+                );
+                let sibling = admission::scoped(
+                    interp.id(),
+                    interp.snapshot,
+                    &[READ_SCOPE, coverage::READ_SCOPE, "net.replay"],
+                );
+                assert_eq!(exact.id(), set.manifest.members[role]);
+                assert_ne!(sibling.id(), exact.id());
+                let mut grants = [sibling, exact];
+                if reversed {
+                    grants.reverse();
+                }
+                for receipt in grants {
+                    if omit != Some(*role) || receipt.id() != set.manifest.members[role] {
+                        gate.add(receipt, interp.clone());
+                    }
+                }
+            }
+            set.gate = gate;
+            let p = pinned(&set, &mirror, &grant);
+            let result = cache.record(&p, &book, &req);
+            if let Some(missing) = omit {
+                assert_eq!(result, Err(ProjectFault::UseDenied(missing)));
+                assert!(
+                    matches!(p.replay(&book, &exact(&set)), Err(ProjectFault::UseDenied(role)) if role == missing)
+                );
+                assert!(matches!(p.coverage(&book, &req, &[], &[]),
+                    Err(coverage::CoverageFault::Read(role, _)) if role == missing));
+            } else {
+                let got = result.unwrap();
+                assert_eq!(got.warm, reversed);
+                assert_eq!(got.record, expected);
+                let (report, replay) = p.coverage(&book, &req, &[], &[]).unwrap();
+                assert_eq!(
+                    report.projection.unwrap().admitted_inputs,
+                    expected.receipt.admitted_inputs
+                );
+                assert_eq!(
+                    replay.receipt().admitted_inputs,
+                    expected.receipt.admitted_inputs
+                );
+            }
+        }
+    }
+    eprintln!(
+        "both admission orders, two distinct real grants per interpretation, either pinned member absent on warm retrieval"
+    );
+}

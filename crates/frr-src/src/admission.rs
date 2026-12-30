@@ -353,12 +353,45 @@ impl ReadGate {
         use_scope: &str,
         target: ReadTarget,
     ) -> Result<&AdmissionReceipt, ReadRefusal> {
+        self.select(path, snapshot, use_scope, target, None)
+    }
+
+    /// Resolve a named real release-set member. Several admissions may
+    /// permit the same use of one snapshot, even of one interpretation.
+    /// A sibling receipt is neither a substitute nor a reason to stop
+    /// looking for the admission selected by the manifest.
+    pub fn read_member(
+        &self,
+        path: &str,
+        snapshot: SnapshotId,
+        use_scope: &str,
+        member: AdmissionId,
+    ) -> Result<&AdmissionReceipt, ReadRefusal> {
+        self.select(
+            path,
+            snapshot,
+            use_scope,
+            ReadTarget::RealDefaultHead,
+            Some(member),
+        )
+    }
+
+    fn select(
+        &self,
+        path: &str,
+        snapshot: SnapshotId,
+        use_scope: &str,
+        target: ReadTarget,
+        member: Option<AdmissionId>,
+    ) -> Result<&AdmissionReceipt, ReadRefusal> {
         if path == STAGING_DIR || path.starts_with(&format!("{STAGING_DIR}/")) {
             return Err(ReadRefusal::Staging);
         }
         self.admissions
             .iter()
-            .find(|(a, i)| a.permits(i, snapshot, use_scope, target))
+            .find(|(a, i)| {
+                a.permits(i, snapshot, use_scope, target) && member.is_none_or(|id| a.id() == id)
+            })
             .map(|(a, _)| a)
             .ok_or_else(|| ReadRefusal::NoAdmission {
                 snapshot,
