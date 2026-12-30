@@ -12,6 +12,46 @@ unset W0_RETAINED_MANIFEST W0_ARCHIVE_MANIFEST W0_GATE_RECORD FRANKENSIM_CHECKOU
 mkdir -p docs/delivery/gates .beads second
 index=docs/delivery/_index.jsonl
 printf '%s\n' '{"path":"docs/delivery/gates/other/entry.md"}' > "$index"
+(
+  unset FRR_GEN_SEAL_REPO FRR_GEN_SEAL_RECORD
+  dir=target/e2e/gen_seal_generated/absent
+  mkdir -p "$dir"
+  printf '%s\n' '{"gate":"GATE-GEN-SEAL","key":"generated","current":false,"status":"unfiled","reality":"no-claim"}' > "$dir/receipt.json"
+  hash="$(sha256sum < "$dir/receipt.json")"
+  jq -n --arg hash "sha256:${hash%% *}" '
+    {exit_code:2,verdict:{verdict:"Valid",met:false},plan_bead:"BD-0330",plan_self_test:false,
+     records:[{tag:"artifact_step",step:"receipt",object:"receipt.json",verdict:"fail",child_exit:0,digest:$hash},
+         (range(6)|{verdict:"unexecuted"}),
+         {tag:"summary",bead:"BD-0330",script:"gen_seal_generated",run_id:"absent",denominator:7,
+          first_failing:"receipt",passed:0,failed:1,skipped:0,faults:0,unexecuted:6}]}
+  ' > "$dir/validate_log.json"
+  hosted_gen_seal_pending 2 absent
+  if hosted_gen_seal_pending 3 absent || FRR_GEN_SEAL_REPO=fixture hosted_gen_seal_pending 2 absent; then exit 1; fi
+  printf '\n' >> "$dir/receipt.json"
+  if hosted_gen_seal_pending 2 absent; then exit 1; fi
+  printf '%s\n' '{"gate":"GATE-GEN-SEAL","key":"generated","current":false,"status":"unfiled","reality":"no-claim"}' > "$dir/receipt.json"
+  mkdir -p docs/delivery/gates/GATE-GEN-SEAL
+  printf 'partial\n' > docs/delivery/gates/GATE-GEN-SEAL/2026-12-30-generated.md
+  if hosted_gen_seal_pending 2 absent; then exit 1; fi
+
+  dir=target/e2e/gen_seal_generated/plant-launcher_skips_seal
+  mkdir -p "$dir/steps/withdrawn"
+  printf '%s\n' '{"admitted":true,"consumer":"e2e-bd-0330","world":"gen:shortline/v1","refused":false,"exit":0}' > "$dir/launch.json"
+  jq '. + {stale:true,observed_code:null}' "$dir/launch.json" > "$dir/withdrawn.json"
+  printf '%s\n' 'MUTANT_ACTIVATED: launcher_skips_seal (cached world admission)' > "$dir/steps/withdrawn/producer.diag"
+  hash="$(sha256sum < "$dir/withdrawn.json")"
+  jq -n --arg hash "sha256:${hash%% *}" '
+    {exit_code:2,verdict:{verdict:"Valid",met:false},plan_bead:"BD-0330",plan_self_test:false,
+     plan_plant:"launcher_skips_seal",records:[{verdict:"pass"},{verdict:"pass"},
+       {step:"withdrawn",child_exit:0,verdict:"fail",digest:$hash,admitted:true,stale:true,refused:false,exit:0},
+       (range(4)|{verdict:"unexecuted"}),
+       {tag:"summary",bead:"BD-0330",script:"gen_seal_generated",run_id:"plant-launcher_skips_seal",
+        plant:"launcher_skips_seal",denominator:7,first_failing:"withdrawn",passed:2,failed:1,skipped:0,faults:0,unexecuted:4}]}
+  ' > "$dir/validate_log.json"
+  hosted_expected_failure gen_seal_generated launcher_skips_seal withdrawn 2
+  printf 'unrelated error\n' > "$dir/steps/withdrawn/producer.diag"
+  if hosted_expected_failure gen_seal_generated launcher_skips_seal withdrawn 2; then exit 1; fi
+)
 for name in week0_archive_verify week0_service_periods m0_frankensim_spike w0_gate_ep724_archive; do
   [[ -n "$(hosted_local_input "$name")" ]] || { echo "missing prerequisite ignored for $name" >&2; exit 1; }
 done

@@ -56,7 +56,7 @@ if [[ "${E2E_PLANT:-}" != skip ]]; then
     producer="$(cat <<'PRODUCER'
 set -euo pipefail
 "$1" run --workload t-kern-17 --allocation "$2" --out dry
-"$1" validate dry/receipt.json > dry/validation.json
+"$1" validate dry/receipt.json --battery . > dry/validation.json
 PRODUCER
 )"
     e2e_artifact_step t-kern-17-dry-run dry/receipt.json sha256 -- \

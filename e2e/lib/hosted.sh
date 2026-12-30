@@ -15,6 +15,27 @@ hosted_unfiled() {
   ' docs/delivery/_index.jsonl >/dev/null
 }
 
+# BD-0330. A scratch run never counts as a filing. Only the precise first
+# step absence is pending, and only until either a file or an index row lands.
+hosted_gen_seal_pending() {
+  local dir="target/e2e/gen_seal_generated/$2" sha
+  [[ "$1" == 2 && -z "${FRR_GEN_SEAL_REPO:-}${FRR_GEN_SEAL_RECORD:-}" ]] &&
+    hosted_unfiled GATE-GEN-SEAL generated || return 1
+  sha="$(sha256sum < "$dir/receipt.json")" || return 1
+  jq -e '. == {gate:"GATE-GEN-SEAL",key:"generated",current:false,status:"unfiled",reality:"no-claim"}' "$dir/receipt.json" &&
+  jq -e --arg id "$2" --arg hash "sha256:${sha%% *}" '
+    .exit_code == 2 and .verdict.verdict == "Valid" and .verdict.met == false and
+    .plan_bead == "BD-0330" and .plan_plant == null and .plan_self_test == false and
+    (.records | length == 8) and
+    (.records[-1] | .tag == "summary" and .script == "gen_seal_generated" and .bead == "BD-0330" and
+       .run_id == $id and .plant == null and .denominator == 7 and .first_failing == "receipt" and
+       .passed == 0 and .failed == 1 and .unexecuted == 6 and .skipped == 0 and .faults == 0) and
+    (.records[0] | .tag == "artifact_step" and .step == "receipt" and .object == "receipt.json" and
+       .verdict == "fail" and .child_exit == 0 and .digest == $hash) and
+    all(.records[1:7][]; .verdict == "unexecuted")
+  ' "$dir/validate_log.json"
+}
+
 # Only a completely absent OPEN-GEN-4 decision may run the separate
 # rehearsal. A pin, partial filing, dangling symlink or index row counts.
 hosted_mini_unfiled() {
@@ -521,6 +542,20 @@ hosted_expected_failure() {
         .commitments == {"shortline": $original[0].world_digest}
       ' "$dir/clean_rebuild.json" &&
       hosted_shortline_artifact "$dir" clean_rebuild clean_rebuild.json 6 1 ;;
+    gen_seal_generated:launcher_skips_seal)
+      local cache_sha
+      cache_sha="$(sha256sum < "$dir/withdrawn.json")" || return 1
+      grep -Fq 'MUTANT_ACTIVATED: launcher_skips_seal (cached world admission)' \
+        "$dir/steps/withdrawn/producer.diag" &&
+      jq -e --arg hash "sha256:${cache_sha%% *}" --slurpfile before "$dir/launch.json" \
+          --slurpfile after "$dir/withdrawn.json" '
+        .plan_bead == "BD-0330" and .plan_self_test == false and
+        (.records[-1] | .denominator == 7 and .passed == 2 and .unexecuted == 4) and
+        (.records[2] | .step == "withdrawn" and .child_exit == 0 and .digest == $hash and
+          .admitted and .stale and .refused == false and .exit == 0) and
+        ($before[0] | .world == "gen:shortline/v1" and .admitted and .consumer == "e2e-bd-0330") and
+        $after == [($before[0] + {stale:true, observed_code:null})]
+      ' "$dir/validate_log.json" ;;
     gen_isolation_generated:leak_passes)
       jq -e '.trial | .copied and .issued == 1 and .delivered == 1 and .refusal == null' \
         "$dir/report_leak.json" &&
