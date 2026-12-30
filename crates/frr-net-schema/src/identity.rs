@@ -20,6 +20,13 @@ use crate::{
 pub struct AnchorId(u128);
 
 impl AnchorId {
+    /// DR-1 is a type invariant for node and cut anchors, including IDs
+    /// recovered from the 16-byte wire form. Publication would require a
+    /// new reviewed representation carrying an ADR and effective version.
+    pub const fn contract(self) -> IdContract {
+        IdContract::InternalOnly
+    }
+
     pub const fn new(value: u128) -> Self {
         Self(value)
     }

@@ -123,6 +123,39 @@ fn repeated_site_names_stay_source_local_and_mexico_is_provisional() {
     let reversed = read(make(7, true));
     assert_eq!(first, reversed);
     assert_eq!(first.facilities.len(), 4);
+    // D0 extends to the claim commit. Recreate both admissions, then
+    // derive the same ordered batch independently from each projection.
+    let replay = |shuffled| {
+        let set = make(7, shuffled);
+        let p = interpreted(&set, &grant);
+        let view = p.record(&ledger(vec![]), &req).unwrap();
+        let claims = view
+            .facilities
+            .keys()
+            .enumerate()
+            .map(|(i, &id)| {
+                claim(
+                    u8::try_from(i + 1).unwrap(),
+                    Subject::Facility(id),
+                    "length",
+                    EvidenceClass::Reported,
+                    Taint::default(),
+                )
+            })
+            .collect();
+        let book = ledger(claims);
+        let mut query = req.clone();
+        query.attrs.0.insert(AttrKey::new("length").unwrap());
+        let projected = p.record(&book, &query).unwrap();
+        assert_eq!(projected.receipt.counts.claims, 4);
+        assert_ne!(projected.receipt.merkle_root, view.receipt.merkle_root);
+        (set.narn.carrier.root(), book.version(), projected.receipt)
+    };
+    assert_eq!(
+        replay(false),
+        replay(true),
+        "D0 carrier, TwinVersion and claim projection"
+    );
     let other = read(make(9, true));
     for (&id, site) in &first.facilities {
         assert_eq!(site.contract, IdContract::InternalOnly);

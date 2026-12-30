@@ -5,6 +5,8 @@
 //! `STATEAB` IA (4,797 arcs, capture na001-lines-data, layer edit
 //! 1792540079731): FRAARCID, end nodes, MILES in mm (half up), country and NET.
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use frr_core::{
     key::{Sha256, SnapshotId},
     lane::{LicenceLane, SrcId},
@@ -69,6 +71,43 @@ fn iowa() -> Vec<SourceArc> {
         .collect()
 }
 
+/// Independent Iowa oracle. Group source keys by connectivity in the *arc*
+/// graph, joining arcs only through common degree-two endpoints. This needs
+/// neither an orientation nor a starting anchor, even for a whole cycle.
+fn iowa_partition(arcs: &[SourceArc], separate_parallel: bool) -> (BTreeSet<u32>, Vec<Vec<u32>>) {
+    let mut ends = BTreeMap::<_, Vec<_>>::new();
+    let mut neighbors = BTreeMap::<_, Vec<_>>::new();
+    for a in arcs {
+        ends.entry(a.from).or_default().push((a.key, a.to));
+        ends.entry(a.to).or_default().push((a.key, a.from));
+        assert!(neighbors.insert(a.key, vec![]).is_none());
+    }
+    let mut promoted = BTreeSet::new();
+    for (node, edges) in ends {
+        if let [(a, x), (b, y)] = edges.as_slice() {
+            if separate_parallel && x == y && a != b {
+                promoted.insert(node);
+            } else {
+                neighbors.get_mut(a).unwrap().push(*b);
+                neighbors.get_mut(b).unwrap().push(*a);
+            }
+        }
+    }
+    let mut groups = Vec::new();
+    while let Some((key, mut pending)) = neighbors.pop_first() {
+        let mut group = vec![key];
+        while let Some(next) = pending.pop() {
+            if let Some(mut more) = neighbors.remove(&next) {
+                group.push(next);
+                pending.append(&mut more);
+            }
+        }
+        group.sort_unstable();
+        groups.push(group);
+    }
+    (promoted, groups)
+}
+
 /// Test 1. Degree-2 contraction alone gives A-NET-1's 4,030 links from 4,797
 /// arcs (ratio 0.840). Normalizing first (§12.6 A1 step 3, r2) promotes the
 /// ends of parallel arcs to anchors; in Iowa 12 such ends have degree 2, and
@@ -77,6 +116,9 @@ fn iowa() -> Vec<SourceArc> {
 fn a1_degree2_contraction_iowa_ratio() {
     let arcs = iowa();
     assert_eq!(arcs.len(), 4_797);
+    let (_, contracted) = iowa_partition(&arcs, false);
+    assert_eq!(contracted.len(), 4_030);
+    let (expected_ends, normalized) = iowa_partition(&arcs, true);
     let carrier = build(&arcs, &[]);
     let promoted = carrier
         .anchors
@@ -85,6 +127,29 @@ fn a1_degree2_contraction_iowa_ratio() {
         .count();
     assert_eq!(promoted, 12);
     assert_eq!(carrier.links.len(), 4_030 + promoted);
+    assert_eq!(
+        carrier
+            .anchors
+            .iter()
+            .filter(|(_, (_, kind))| *kind == AnchorKind::ParallelArcEnd)
+            .map(|(&key, _)| key)
+            .collect::<BTreeSet<_>>(),
+        expected_ends
+    );
+    let mut actual: Vec<_> = carrier
+        .links
+        .iter()
+        .map(|link| {
+            let mut keys: Vec<_> = link.arcs.iter().map(|&(key, _)| key).collect();
+            keys.sort_unstable();
+            keys
+        })
+        .collect();
+    actual.sort_unstable();
+    assert_eq!(actual.len(), normalized.len());
+    for (i, (observed, expected)) in actual.iter().zip(&normalized).enumerate() {
+        assert_eq!(observed, expected, "Iowa link {i} by smallest source key");
+    }
     assert_eq!(carrier.census.self_loop_total(), 2);
     assert_eq!(carrier.census.parallel_total(), 483);
     assert_eq!(carrier.census.closed_total(), 0);
@@ -95,10 +160,18 @@ fn a1_degree2_contraction_iowa_ratio() {
         .flat_map(|l| l.arcs.iter().map(|(k, _)| *k))
         .collect();
     keys.sort_unstable();
+    assert_eq!(
+        keys.len(),
+        arcs.len(),
+        "repeated source key in an uncut link"
+    );
     keys.dedup();
     assert_eq!(keys.len(), 4_797);
     eprintln!(
-        "a1_degree2_contraction_iowa_ratio: {} links, ratio {:.3}",
+        "Iowa raw contraction {} / {} = {:.3}, parallel ends {promoted}, normalized {} links, ratio {:.3}",
+        contracted.len(),
+        arcs.len(),
+        contracted.len() as f64 / arcs.len() as f64,
         carrier.links.len(),
         carrier.links.len() as f64 / 4_797.0
     );
@@ -196,13 +269,38 @@ fn replay_determinism_d0() {
     let second = build(&shuffled, &[]);
     assert_eq!(first.root(), second.root());
     assert_eq!(first.links.len(), second.links.len());
+
+    // Iowa has no anchorless component. Exercise D0 on one beside an
+    // anchored chain, where the first row can nominate a different node.
+    let mut mixed = [
+        arc(4, 10, 11),
+        arc(1, 1, 2),
+        arc(2, 2, 3),
+        arc(3, 3, 1),
+        arc(5, 11, 12),
+    ];
+    let a = build(&mixed, &[]);
+    mixed.reverse();
+    let b = build(&mixed, &[]);
+    assert_eq!(a.links.len(), 2);
+    assert_eq!(a.census.closed_total(), 1);
+    assert_eq!(a.root(), b.root(), "anchorless walk followed input order");
+    assert_eq!(a.anchors, b.anchors);
+    eprintln!("D0 replay preserved Iowa and mixed cycle roots after reversing ingest order");
 }
 
-/// Test 16 (minted IDs part): every minted link is internal only, and the
-/// registry holds each birth key.
+/// Test 16 (minted IDs part): check node and cut anchors as well as links.
 #[test]
 fn minted_ids_internal_only() {
     let carrier = build(&iowa(), &[]);
+    assert!(!carrier.anchors.is_empty());
+    for &(id, _) in carrier.anchors.values() {
+        assert_eq!(id.contract(), IdContract::InternalOnly);
+        assert_eq!(
+            frr_net::schema::AnchorId::from_bytes(id.to_bytes()).contract(),
+            IdContract::InternalOnly
+        );
+    }
     for link in &carrier.links {
         assert_eq!(link.contract, IdContract::InternalOnly);
         assert_eq!(carrier.registry.birth_key(link.id), Some(&link.birth));
@@ -252,6 +350,7 @@ fn a1_cut_arc_distinct_ids() {
     // The cut is one anchor of its own kind, and both links end there.
     assert_eq!(split.cuts.len(), 1);
     let (at, kind) = split.cuts[&(2, 400)].clone();
+    assert_eq!(at.contract(), IdContract::InternalOnly);
     assert_eq!(kind, AnchorKind::LaneEdge);
     for link in &split.links {
         let LinkShape::Open { from, to } = link.shape else {
