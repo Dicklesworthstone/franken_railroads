@@ -16,7 +16,7 @@ use xtask::mutants::{
 };
 
 static SEQ: AtomicU64 = AtomicU64::new(0);
-const REGISTERED_MUTANTS: usize = 333;
+const REGISTERED_MUTANTS: usize = 337;
 
 fn repo_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -119,6 +119,30 @@ fn mutants_registry_complete() {
         let row = reg.mutant.iter().find(|m| m.id == id).expect(id);
         assert_eq!(row.package, "frr-runtime", "{id}");
         assert_eq!(row.test, "lib:sweep::tests", "{id}");
+    }
+    // The timing mutations target public boundary assertions. A passing
+    // discriminator that describes the same defect is not a kill.
+    for (id, killer) in [
+        (
+            "mut-nearest-rounding-on-bounds",
+            "quantization_property_fractional_quantum",
+        ),
+        (
+            "mut-expected-arrival-substitution",
+            "delayed_entry_bound_moves",
+        ),
+        ("mut-grant-as-origin", "delayed_entry_bound_moves"),
+        (
+            "mut-release-at-predicted-clearance",
+            "delayed_entry_bound_moves",
+        ),
+    ] {
+        let row = reg.mutant.iter().find(|m| m.id == id).expect(id);
+        assert_eq!(row.package, "frr-micro", "{id}");
+        assert_eq!(row.test, "quantization", "{id}");
+        assert_eq!(row.bead, "BD-0086", "{id}");
+        assert_eq!(row.kills, [killer], "{id}");
+        eprintln!("{id} requires quantization::{killer}");
     }
     eprintln!(
         "mutants_registry_complete: validated {} registered mutants across workspace",

@@ -2431,6 +2431,36 @@ kills = [
 ]
 bead = "BD-0085.1"
 
+# BD-0086. The bound and three timeline substitutions are exercised by
+# the public consumer. The discriminator tests remain independent controls.
+[[mutant]]
+id = "mut-nearest-rounding-on-bounds"
+package = "frr-micro"
+test = "quantization"
+kills = ["quantization_property_fractional_quantum"]
+bead = "BD-0086"
+
+[[mutant]]
+id = "mut-expected-arrival-substitution"
+package = "frr-micro"
+test = "quantization"
+kills = ["delayed_entry_bound_moves"]
+bead = "BD-0086"
+
+[[mutant]]
+id = "mut-grant-as-origin"
+package = "frr-micro"
+test = "quantization"
+kills = ["delayed_entry_bound_moves"]
+bead = "BD-0086"
+
+[[mutant]]
+id = "mut-release-at-predicted-clearance"
+package = "frr-micro"
+test = "quantization"
+kills = ["delayed_entry_bound_moves"]
+bead = "BD-0086"
+
 [[mutant]]
 id = "mut-score-children-against-last"
 package = "frr-kernel"
