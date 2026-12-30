@@ -1,0 +1,157 @@
+{
+  "bead": "BD-0095.1",
+  "kind": "unit_tests",
+  "date": "2026-12-30",
+  "commit": "fad4d0099ffcfb1bd830e8e3220a38fae669a245",
+  "lane": "x86_64-linux",
+  "runner": null,
+  "run_dir_digest": null,
+  "summary": {
+    "ci": {
+      "job_id": 162246409018,
+      "run_id": 52447853867,
+      "commit": "fad4d0099ffcfb1bd830e8e3220a38fae669a245",
+      "lane": "x86_64-linux",
+      "profile": "test",
+      "toolchain": "rustc 1.100.0 (0ef1bc386 2026-11-09)",
+      "command": "rch exec -- cargo test --workspace --locked --no-fail-fast",
+      "workspace_exit": 101,
+      "workspace_failures": [
+        "closure_clean_all_features"
+      ]
+    },
+    "selected": 8,
+    "passed": 8,
+    "failed": 0,
+    "skipped": 0,
+    "targets": {
+      "frr-core/tests/service_traffic.rs": {
+        "passed": 8,
+        "failed": 0,
+        "skipped": 0
+      },
+      "xtask/tests/check_deps.rs": {
+        "passed": 24,
+        "failed": 0,
+        "skipped": 0
+      },
+      "xtask/tests/caps.rs": {
+        "passed": 27,
+        "failed": 0,
+        "skipped": 0
+      },
+      "xtask/tests/plan_check_single_home.rs": {
+        "passed": 7,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    "foundation": {
+      "registry": "registries/closure_rules.toml",
+      "layer": "foundation",
+      "modules": [
+        "frr-core::key",
+        "frr-core::service"
+      ],
+      "rule": "ban/core-domain"
+    },
+    "single_home": {
+      "source": "crates/frr-core/src/service/traffic.rs",
+      "declaration_lines": {
+        "CarPhaseKind": 37,
+        "WaitCause": 43,
+        "PlacementKind": 49,
+        "PlacementNotice": 80,
+        "ConstructiveCause": 52,
+        "MechanicalDispositionRecord": 105,
+        "MechanicalDisposition": 103,
+        "HandoffState": 127,
+        "HandoffRefusal": 124,
+        "CustodyOn": 133,
+        "BorderCrossingId": 219,
+        "CustomsAuthority": 222,
+        "CustomsStep": 223,
+        "BorderInput": 236,
+        "BorderInputBody": 225,
+        "CustomsDisposition": 224,
+        "CustomsHold": 253,
+        "BorderScript": 284,
+        "RuleProfileRef": 276,
+        "BlockTrackAssignment": 143,
+        "AssignmentPurpose": 135,
+        "TrackFormulation": 138,
+        "BorderFilingId": 220,
+        "BorderDispositionId": 221,
+        "CustomsHoldId": 16
+      },
+      "imports": {
+        "LawVersionId": {
+          "bead": "BD-0012.1",
+          "declared": "crates/frr-core/src/key.rs:507",
+          "imported": "crates/frr-core/src/service/traffic.rs:7",
+          "test": "xtask/tests/plan_check_single_home.rs::shared_reference_single_home",
+          "contract": "key::shared_reference_single_home",
+          "verdict": "pass"
+        },
+        "TrackEnd": {
+          "module": "frr-core::key",
+          "test": "xtask/tests/plan_check_single_home.rs::service_and_track_end_single_home",
+          "verdict": "pass"
+        }
+      }
+    },
+    "rejected_behavior": [
+      "expand",
+      "CustomsHold::stands_at"
+    ]
+  },
+  "tests": [
+    {
+      "case": 1,
+      "name": "frr-core/tests/service_traffic.rs::round_trip_additions",
+      "verdict": "pass"
+    },
+    {
+      "case": 2,
+      "name": "frr-core/tests/service_traffic.rs::variant_order_golden",
+      "verdict": "pass"
+    },
+    {
+      "case": 3,
+      "name": "frr-core/tests/service_traffic.rs::block_track_rejects_empty_interval",
+      "verdict": "pass"
+    },
+    {
+      "case": 4,
+      "name": "frr-core/tests/service_traffic.rs::block_track_cutoff_inside_interval",
+      "verdict": "pass"
+    },
+    {
+      "case": 5,
+      "name": "xtask/tests/check_deps.rs::no_domain_crate_edge",
+      "verdict": "pass"
+    },
+    {
+      "case": 6,
+      "name": "xtask/tests/caps.rs::service_is_data_only_covers_additions",
+      "verdict": "pass"
+    },
+    {
+      "case": 7,
+      "name": "xtask/tests/plan_check_single_home.rs::no_second_declaration",
+      "verdict": "pass"
+    },
+    {
+      "case": 8,
+      "name": "frr-core/tests/service_traffic.rs::repair_only_keeps_custody_fields",
+      "verdict": "pass"
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "docs/evidence/BD-0095.1/2026-12-30/traffic-52447853867.txt",
+      "sha256": "sha256:11af4ecd33c8e74ef9e490b801cc119af14b153bdd5760dcd7a9ce337623ff88"
+    }
+  ],
+  "notes": "The eight specified cases run across four integration targets. The declaration lines cover the 22 entries under Declared here and the three additional border identifiers in the crossing entry. All four targets passed. The workspace failed a different test, closure_clean_all_features, in xtask kernel_closure."
+}

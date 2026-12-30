@@ -1,0 +1,96 @@
+https://github.com/Dicklesworthstone/franken_railroads/actions/runs/52447853867/job/162246409018
+fad4d0099ffcfb1bd830e8e3220a38fae669a245
+rustc 1.100.0 (0ef1bc386 2026-11-09)
+rch exec -- cargo test --workspace --locked --no-fail-fast
+
+     Running tests/service_traffic.rs (/home/runner/work/_temp/frr-build/target/debug/build/frr-core/7770d487d951d395/out/service_traffic-7770d487d951d395)
+
+running 8 tests
+test block_track_rejects_empty_interval ... ok
+test block_track_cutoff_inside_interval ... ok
+test border_values_refuse_unknown_tags ... ok
+test repair_only_keeps_custody_fields ... ok
+test border_events_keep_car_rosters_and_shipment_revisions ... ok
+test variant_order_golden ... ok
+test border_values_have_pinned_bytes ... ok
+test round_trip_additions ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/check_deps.rs (/home/runner/work/_temp/frr-build/target/debug/build/xtask/52ea133bc8be77f0/out/check_deps-52ea133bc8be77f0)
+
+running 24 tests
+test closure_rule_plants ... ok
+test co_selected_target_dependency_linked ... ok
+test check_deps_no_movement_conduit ... ok
+test clean_control_passes ... ok
+test incomplete_unit_evidence_ineligible ... ok
+test extension_rule_registers_as_data ... ok
+test host_only_dependency_not_linked ... ok
+test no_plan_type_in_assets ... ok
+test no_kernel_type_in_section_gang ... ok
+test no_domain_crate_edge ... ok
+test planted_daemon_fa_edge ... ok
+test planted_kernel_plan_solve_edge ... ok
+test output_deterministic ... ok
+test planted_kernel_runtime_edge ... ok
+test planted_release_inbound_edge ... ok
+test planted_open_to_sharealike_edge ... ok
+test same_version_other_source_distinct ... ok
+test shared_target_directory_keeps_unit_evidence ... ok
+test test_root_receipt_rejected ... ok
+test types_live_in_frr_assets ... ok
+test undeclared_edge_fails ... ok
+test crate_closure ... ok
+test one_asupersync_with_native_store has been running for over 60 seconds
+test store_closure_zero_asupersync has been running for over 60 seconds
+test one_asupersync_with_native_store ... ok
+test store_closure_zero_asupersync ... ok
+
+test result: ok. 24 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 195.16s
+
+     Running tests/caps.rs (/home/runner/work/_temp/frr-build/target/debug/build/xtask/4e681301acf6810f/out/caps-4e681301acf6810f)
+
+running 27 tests
+test caps_clean_control ... ok
+test caps_cx_in_model ... ok
+test caps_env_read ... ok
+test caps_ceiling_exceeded ... ok
+test brake_references_require_registered_sites_outside_test_builds ... ok
+test caps_prohibited_net ... ok
+test caps_prohibited_process ... ok
+test caps_remote_on ... ok
+test caps_table_matches_plan ... ok
+test caps_output_stable ... ok
+test caps_unregistered_constructor ... ok
+test key_construction_sites ... ok
+test key_sites_cover_key_rs ... ok
+test key_sites_extra_home_must_name_guarded_type ... ok
+test key_sites_registry_refusals ... ok
+test frr_core_no_upward_edge ... ok
+test record_stamp_construction_lint ... ok
+test service_is_data_only_covers_additions ... ok
+test service_is_data_only_lint ... ok
+test source_inspector_needs_a_test_build ... ok
+test entity_lifecycle_mint_is_a_single_reviewed_site ... ok
+test open_child_region_single_site ... ok
+test sweep_dispatch_uses_the_region_constructor ... ok
+test yard_track_keys_construction_lint ... ok
+test t_kern_17_compartment_is_a_fixture_only_at_the_sweep_plan ... ok
+test generator_family_and_hazard_sites_are_exact ... ok
+test t2a_segment_control_and_decode_sites_are_exact ... ok
+
+test result: ok. 27 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.38s
+
+     Running tests/plan_check_single_home.rs (/home/runner/work/_temp/frr-build/target/debug/build/xtask/798572846b936880/out/plan_check_single_home-798572846b936880)
+
+running 7 tests
+test frr_core_imports_single_definition ... ok
+test decision_exposure_single_home ... ok
+test ids_single_definitions ... ok
+test no_second_declaration ... ok
+test release_types_single_declaration ... ok
+test service_and_track_end_single_home ... ok
+test shared_reference_single_home ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 20.65s
