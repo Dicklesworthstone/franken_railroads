@@ -1,0 +1,85 @@
+{
+  "bead": "BD-0095.3",
+  "kind": "e2e",
+  "date": "2026-12-30",
+  "commit": "fc0935991b039152d471600e7174191eb62bc66d",
+  "lane": "x86_64-linux",
+  "runner": "e2e/lib/runner.sh",
+  "run_dir_digest": "sha256:134d7456ea5aa380e95a88689959a725ab6ae7f3fbd591f7d07fdbeab8158cb3",
+  "summary": {
+    "tag": "summary",
+    "ts_utc": "2026-12-29T09:15:15.250Z",
+    "run_id": "plant-rule_disabled",
+    "script": "m1_kernel_closure",
+    "denominator": 6,
+    "passed": 1,
+    "failed": 1,
+    "skipped": 0,
+    "unexecuted": 4,
+    "first_failing": "planted-tree-1",
+    "run_manifest": "run_manifest.json",
+    "bead": "BD-0095.3",
+    "replay_refs": [],
+    "faults": 0,
+    "runner": "frr-harness-e2e/1",
+    "plant": "rule_disabled",
+    "budget": {
+      "byte_budget": 1048576,
+      "bytes_used": 4897,
+      "summary_reserve_bytes": 4096,
+      "interruption_reserve_bytes": 4096,
+      "sampled_bytes_admitted": 460,
+      "truncated": false
+    },
+    "ci": {
+      "job_id": 162337870786,
+      "run_id": 52467542497,
+      "commit": "fc0935991b039152d471600e7174191eb62bc66d",
+      "artifact_id": 18130727921,
+      "archive_sha256": "sha256:4c65414c480c5ec78ea82069c30d79f27ae2028980c9b8c3bf5c090dc0dbdc9d",
+      "job_conclusion": "failure"
+    },
+    "script_exit": 2,
+    "validated": "Valid",
+    "met": false,
+    "surviving_fixture": "id57/reverse",
+    "missing_rule": "Pure checker profile and kernel closure"
+  },
+  "tests": [
+    {
+      "name": "clean-tree",
+      "verdict": "pass"
+    },
+    {
+      "name": "planted-tree-1",
+      "verdict": "fail"
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "docs/evidence/BD-0095.3/2026-12-30/clean-tree.json",
+      "sha256": "sha256:51c08d3655c74074dcb2f5d0d18679687f381f5920ba0cafe9616c30ef487fd4"
+    },
+    {
+      "path": "docs/evidence/BD-0095.3/2026-12-30/plant-rule_disabled/log.jsonl",
+      "sha256": "sha256:134d7456ea5aa380e95a88689959a725ab6ae7f3fbd591f7d07fdbeab8158cb3"
+    },
+    {
+      "path": "docs/evidence/BD-0095.3/2026-12-30/plant-rule_disabled/planted-tree-1.json",
+      "sha256": "sha256:9d741521317cee8c5384b8bcfddb4cae101156b76f109c3a932c000476e70e4a"
+    },
+    {
+      "path": "docs/evidence/BD-0095.3/2026-12-30/plant-rule_disabled/plan.json",
+      "sha256": "sha256:64219c21d6a13ce80796a99afd819e891cc277feb6edba06bbf40b0942c06cd1"
+    },
+    {
+      "path": "docs/evidence/BD-0095.3/2026-12-30/plant-rule_disabled/run_manifest.json",
+      "sha256": "sha256:b8f027149612174989187d38b101448867eb05041d5d7b16850a10ec1065f5ce"
+    },
+    {
+      "path": "docs/evidence/BD-0095.3/2026-12-30/plant-rule_disabled/validate_log.json",
+      "sha256": "sha256:81759975df7cc88558d0244d931d06d6ecfde7793ebfb7052819e4877be005c3"
+    }
+  ],
+  "notes": "Expected unmet run. Both logs bind the same clean-tree.json. The reverse graph had identical resolved closures with the checker disabled, but the child exited 0 with zero violations. The runner failed immediately and left four steps unexecuted. The §45.2 runner binds artifact_step reports through digest (BLAKE3). It leaves the Cab fields output_digest and reality null. These records make no reality claim."
+}

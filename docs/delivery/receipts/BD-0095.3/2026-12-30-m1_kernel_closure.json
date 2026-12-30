@@ -1,0 +1,155 @@
+{
+  "bead": "BD-0095.3",
+  "kind": "e2e",
+  "date": "2026-12-30",
+  "commit": "fc0935991b039152d471600e7174191eb62bc66d",
+  "lane": "x86_64-linux",
+  "runner": "e2e/lib/runner.sh",
+  "run_dir_digest": "sha256:411814f9ea59cc8101898eb099df8cf45acb272a6df21e24fef38520ed41be92",
+  "summary": {
+    "tag": "summary",
+    "ts_utc": "2026-12-29T08:49:52.961Z",
+    "run_id": "20261229T084016Z-27075",
+    "script": "m1_kernel_closure",
+    "denominator": 6,
+    "passed": 6,
+    "failed": 0,
+    "skipped": 0,
+    "unexecuted": 0,
+    "first_failing": null,
+    "run_manifest": "run_manifest.json",
+    "bead": "BD-0095.3",
+    "replay_refs": [],
+    "faults": 0,
+    "runner": "frr-harness-e2e/1",
+    "budget": {
+      "byte_budget": 1048576,
+      "bytes_used": 9062,
+      "summary_reserve_bytes": 4096,
+      "interruption_reserve_bytes": 4096,
+      "sampled_bytes_admitted": 4358,
+      "truncated": false
+    },
+    "ci": {
+      "job_id": 162337870786,
+      "run_id": 52467542497,
+      "commit": "fc0935991b039152d471600e7174191eb62bc66d",
+      "artifact_id": 18130727921,
+      "archive_sha256": "sha256:4c65414c480c5ec78ea82069c30d79f27ae2028980c9b8c3bf5c090dc0dbdc9d",
+      "job_conclusion": "failure"
+    },
+    "script_exit": 0,
+    "validated": "Valid",
+    "met": true,
+    "rule": "Pure checker profile and kernel closure",
+    "roots": 30,
+    "captured": 30,
+    "ineligible": 0,
+    "violations": 0,
+    "plants": [
+      {
+        "fixture": "id57/reverse",
+        "root": "plan",
+        "rejection": "reverse kernel dependency along frr-plan -> frr-kernel for plan (x86_64-unknown-linux-gnu, dev)"
+      },
+      {
+        "fixture": "id57/kernel-solver",
+        "root": "kernel",
+        "rejection": "solver package frr-plan-solve along frr-kernel -> frr-plan-solve for kernel (x86_64-unknown-linux-gnu, dev)"
+      },
+      {
+        "fixture": "id57/plan-opt",
+        "root": "plan",
+        "rejection": "solver package fsci-opt along frr-plan -> fsci-opt for plan (x86_64-unknown-linux-gnu, dev)"
+      },
+      {
+        "fixture": "id57/unified",
+        "root": "combined",
+        "rejection": "solver feature frr-plan/solve along frr-kernel -> frr-plan for combined (x86_64-unknown-linux-gnu, dev)"
+      }
+    ],
+    "topology": {
+      "rejected": [
+        "reverse",
+        "leaf",
+        "private"
+      ],
+      "control_violations": 0,
+      "schema": {
+        "binary_sha256": "sha256:79af22b8ba3d5c5af55665c060256ec13e592a9da77b84f0b471f0a7680bd981",
+        "passed": true,
+        "status": 0,
+        "test": "schema::tests::shared_types_single_owner"
+      }
+    }
+  },
+  "tests": [
+    {
+      "name": "clean-tree",
+      "verdict": "pass"
+    },
+    {
+      "name": "planted-tree-1",
+      "verdict": "pass"
+    },
+    {
+      "name": "planted-tree-2",
+      "verdict": "pass"
+    },
+    {
+      "name": "planted-tree-3",
+      "verdict": "pass"
+    },
+    {
+      "name": "planted-tree-4",
+      "verdict": "pass"
+    },
+    {
+      "name": "topology-witness",
+      "verdict": "pass"
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "docs/evidence/BD-0095.3/2026-12-30/plan.json",
+      "sha256": "sha256:ee9cc3f2320308b1c4b64c6b31d45c785ef35b56caa300358c9ea597050ac5eb"
+    },
+    {
+      "path": "docs/evidence/BD-0095.3/2026-12-30/log.jsonl",
+      "sha256": "sha256:411814f9ea59cc8101898eb099df8cf45acb272a6df21e24fef38520ed41be92"
+    },
+    {
+      "path": "docs/evidence/BD-0095.3/2026-12-30/run_manifest.json",
+      "sha256": "sha256:fd733c6842951cbf063fb82d014a89aa1a6b81bb1dcc258b3718e1a3602bef0d"
+    },
+    {
+      "path": "docs/evidence/BD-0095.3/2026-12-30/validate_log.json",
+      "sha256": "sha256:f2f3288175b1dafde92e74e4bce8cef7352f0eb43e9467a82efb95a9c85eb0b8"
+    },
+    {
+      "path": "docs/evidence/BD-0095.3/2026-12-30/clean-tree.json",
+      "sha256": "sha256:51c08d3655c74074dcb2f5d0d18679687f381f5920ba0cafe9616c30ef487fd4"
+    },
+    {
+      "path": "docs/evidence/BD-0095.3/2026-12-30/planted-tree-1.json",
+      "sha256": "sha256:c117537e2ea4a3dda7075bc767f257a71a04e85910bd783e6f0f874b4443e6d1"
+    },
+    {
+      "path": "docs/evidence/BD-0095.3/2026-12-30/planted-tree-2.json",
+      "sha256": "sha256:9b0b8682511d0b1752a98fe8350817b8acaa031b68d4fd437db3b16b2988aad1"
+    },
+    {
+      "path": "docs/evidence/BD-0095.3/2026-12-30/planted-tree-3.json",
+      "sha256": "sha256:100625c4e7b7af2bc027af9057542c5f5aed81e36e7d571c54a2274fbe54d31e"
+    },
+    {
+      "path": "docs/evidence/BD-0095.3/2026-12-30/planted-tree-4.json",
+      "sha256": "sha256:285fc5151ce1f9c34faed26933b152e5e804c974549a5c3ee81a4d468162ee7c"
+    },
+    {
+      "path": "docs/evidence/BD-0095.3/2026-12-30/topology-witness.json",
+      "sha256": "sha256:7ba51601ec8831b06f66c0ce4244c450ae47732f55b9c91a4e76fbbae081acfd"
+    }
+  ],
+  "notes": "Each of the four planted graphs exited 3 with a single named violation. The allowed control was clean. The scope is the archived Linux selections at the named revision. The §45.2 runner binds artifact_step reports through digest (BLAKE3). It leaves the Cab fields output_digest and reality null. These records make no reality claim."
+}

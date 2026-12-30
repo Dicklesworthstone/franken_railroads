@@ -1,0 +1,40 @@
+{
+  "check": "check-deps",
+  "closures": [
+    {
+      "asupersync": "none",
+      "edges": 3,
+      "eligible": true,
+      "evidence": "captured",
+      "features": [],
+      "host_packages": [],
+      "lane": "open",
+      "package": "frr-plan",
+      "packages": [
+        "frr-crew@0.1.0 (path:crates/frr-crew)",
+        "frr-kernel@0.1.0 (path:crates/frr-kernel)",
+        "frr-plan@0.1.0 (path:crates/frr-plan)"
+      ],
+      "profile": "dev",
+      "receipt": "receipts/plan.json",
+      "root": "plan",
+      "target_spec": "lib"
+    }
+  ],
+  "details": [],
+  "fixture": "id57/reverse",
+  "ineligible": 0,
+  "rules": [
+    "asup/count",
+    "authz/no-movement-conduit",
+    "gen/shared-draw-key",
+    "kernel/event-driven-only",
+    "layer/*",
+    "source/identity",
+    "topology/undeclared-edge",
+    "units/incomplete-evidence",
+    "units/test-root-for-production"
+  ],
+  "target": "x86_64-unknown-linux-gnu",
+  "violations": 0
+}

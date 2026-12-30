@@ -1,0 +1,82 @@
+{
+  "check": "check-deps",
+  "closures": [
+    {
+      "asupersync": "none",
+      "edges": 3,
+      "eligible": true,
+      "evidence": "captured",
+      "features": [],
+      "host_packages": [],
+      "lane": "open",
+      "package": "frr-gym",
+      "packages": [
+        "frr-crew@0.1.0 (path:crates/frr-crew)",
+        "frr-gym@0.1.0 (path:crates/frr-gym)",
+        "frr-kernel@0.1.0 (path:crates/frr-kernel)",
+        "frr-plan@0.1.0 (path:crates/frr-plan)"
+      ],
+      "profile": "dev",
+      "receipt": "receipts/gym.json",
+      "root": "gym",
+      "target_spec": "lib"
+    },
+    {
+      "asupersync": "none",
+      "edges": 7,
+      "eligible": true,
+      "evidence": "captured",
+      "features": [
+        "engines"
+      ],
+      "host_packages": [],
+      "lane": "open",
+      "package": "frr-gym",
+      "packages": [
+        "frr-crew@0.1.0 (path:crates/frr-crew)",
+        "frr-gym@0.1.0 (path:crates/frr-gym)",
+        "frr-kernel@0.1.0 (path:crates/frr-kernel)",
+        "frr-plan@0.1.0 (path:crates/frr-plan)",
+        "frr-plan-solve@0.1.0 (path:crates/frr-plan-solve)",
+        "fsci-opt@0.1.0 (path:crates/fsci-opt)"
+      ],
+      "profile": "dev",
+      "receipt": "receipts/combined.json",
+      "root": "combined",
+      "target_spec": "lib"
+    }
+  ],
+  "details": [
+    {
+      "check": "check-deps",
+      "detail": "solver feature frr-plan/solve along frr-kernel -> frr-plan for combined (x86_64-unknown-linux-gnu, dev)",
+      "edge": {
+        "from": "frr-kernel@0.1.0 (path:crates/frr-kernel)",
+        "kind": "normal",
+        "to": "frr-plan@0.1.0 (path:crates/frr-plan)"
+      },
+      "fixture": "id57/unified",
+      "package": "frr-plan@0.1.0 (path:crates/frr-plan)",
+      "profile": "dev",
+      "root": "combined",
+      "rule": "Pure checker profile and kernel closure",
+      "target": "x86_64-unknown-linux-gnu"
+    }
+  ],
+  "fixture": "id57/unified",
+  "ineligible": 0,
+  "rules": [
+    "Pure checker profile and kernel closure",
+    "asup/count",
+    "authz/no-movement-conduit",
+    "gen/shared-draw-key",
+    "kernel/event-driven-only",
+    "layer/*",
+    "source/identity",
+    "topology/undeclared-edge",
+    "units/incomplete-evidence",
+    "units/test-root-for-production"
+  ],
+  "target": "x86_64-unknown-linux-gnu",
+  "violations": 1
+}

@@ -1,0 +1,86 @@
+https://github.com/Dicklesworthstone/franken_railroads/actions/runs/52467542475/job/162311099804
+fc0935991b039152d471600e7174191eb62bc66d
+rustc 1.100.0 (0ef1bc386 2026-11-09)
+rch exec -- cargo test --workspace --locked --no-fail-fast
+
+     Running tests/pure_checker.rs (/home/runner/work/_temp/frr-build/target/debug/build/xtask/bd6fb8eb85984d51/out/pure_checker-bd6fb8eb85984d51)
+
+running 7 tests
+test optional_external_solver_and_declared_feature_owner ... ok
+test missing_unit_evidence_ineligible ... ok
+test host_only_and_command_and_inline_solver ... ok
+test plants_a_to_d_fail_with_rule_name ... ok
+test topology_witness_plants ... ok
+test clean_workspace_passes has been running for over 60 seconds
+test schema_witness_has_no_kernel has been running for over 60 seconds
+test schema_witness_has_no_kernel ... ok
+test clean_workspace_passes ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 730.73s
+
+     Running unittests src/lib.rs (/home/runner/work/_temp/frr-build/target/debug/build/frr-plan/16294915bda61409/out/frr_plan-16294915bda61409)
+
+running 61 tests
+test check::consist_load::tests::cars_that_fit_by_count_can_exceed_length_or_mass_across_pools ... ok
+test check::tests::connection_0930_passes ... ok
+test check::tests::connection_0940_refused ... ok
+test check::tests::connection_ready_car_evidence ... ok
+test check::tests::cars_m1_suitability ... ok
+test check::tests::connection_equal_tick_witness ... ok
+test check::tests::conservation_one_trip_plan ... ok
+test check::tests::dated::rights_refusal_keeps_the_run_leg_span_and_failed_basis ... ok
+test check::tests::expand_cutoff_after_departure ... ok
+test check::tests::contingent_run_carried ... ok
+test check::tests::expand_dst_ambiguity ... ok
+test check::tests::expand_duplicate_pickup_cutoff ... ok
+test check::tests::expand_missing_pickup_cutoff ... ok
+test check::tests::expand_week_rollover ... ok
+test check::tests::flow_cert_known_optimum ... ok
+test check::tests::flow_cert_omitted_improving_column ... ok
+test check::tests::flow_cert_suboptimal_flow ... ok
+test check::tests::flow_cert_widened_objective ... ok
+test check::tests::flow_cert_car_count_vs_mm ... ok
+test check::tests::incomplete_inputs_and_cross_family_findings ... ok
+test check::tests::hazmat_positions ... ok
+test check::tests::interchange_window ... ok
+test check::tests::itinerary_changed_car_or_shipment ... ok
+test check::tests::itinerary_earlier_version_leg ... ok
+test check::tests::itinerary_interline_handoff ... ok
+test check::tests::customer_commitment ... ok
+test check::tests::itinerary_passed_cutoff ... ok
+test check::tests::itinerary_receipt_pins ... ok
+test check::tests::itinerary_substituted_cutoff ... ok
+test check::tests::itinerary_substituted_version ... ok
+test check::tests::length_meet ... ok
+test check::tests::length_yard_tracks ... ok
+test check::tests::locomotive_family ... ok
+test check::tests::itinerary_empty_legs ... ok
+test check::tests::registry_drift ... ok
+test check::tests::registry_thirteen_rows ... ok
+test check::tests::receipt_binding ... ok
+test check::tests::rights_at_traversal_tick ... ok
+test check::tests::rights_completed_before_delivery_and_bound_to_the_same_route ... ok
+test check::tests::rights_endpoint_relation ... ok
+test check::tests::rights_instruments ... ok
+test check::tests::views_belief_vs_truth ... ok
+test check::tests::rights_shipment_and_operating_endpoints_are_independent ... ok
+test check::tests::weekly_shop_work_reaches_the_assigned_engine ... ok
+test check::tests::whole_plan_checks_unoffered_runs_and_charges_each_train_once ... ok
+test check::tests::violation_order_deterministic ... ok
+test schema::tests::certificate_requires_check ... ok
+test schema::tests::claim_source_m1_variants ... ok
+test schema::tests::compile_fail_world_identity_import ... ok
+test schema::tests::crew_import_one_way ... ok
+test schema::tests::no_float_lint ... ok
+test schema::tests::oracle_budget_exhausted_no_partial ... ok
+test schema::tests::oracle_refuses_unchecked ... ok
+test schema::tests::oracle_refuses_world_mismatch ... ok
+test schema::tests::plan_digest_covers_body ... ok
+test schema::tests::service_values_reexported ... ok
+test schema::tests::shared_types_single_owner ... ok
+test schema::tests::stop_plan_cutoff_per_pickup ... ok
+test schema::tests::canonical_roundtrip ... ok
+test check::tests::blocking_selector_one_block ... ok
+test check::tests::itinerary_linear_time ... ok
+
+test result: ok. 61 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.34s

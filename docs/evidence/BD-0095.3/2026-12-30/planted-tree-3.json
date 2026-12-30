@@ -1,0 +1,57 @@
+{
+  "check": "check-deps",
+  "closures": [
+    {
+      "asupersync": "none",
+      "edges": 2,
+      "eligible": true,
+      "evidence": "captured",
+      "features": [],
+      "host_packages": [],
+      "lane": "open",
+      "package": "frr-plan",
+      "packages": [
+        "frr-crew@0.1.0 (path:crates/frr-crew)",
+        "frr-plan@0.1.0 (path:crates/frr-plan)",
+        "fsci-opt@0.1.0 (path:crates/fsci-opt)"
+      ],
+      "profile": "dev",
+      "receipt": "receipts/plan.json",
+      "root": "plan",
+      "target_spec": "lib"
+    }
+  ],
+  "details": [
+    {
+      "check": "check-deps",
+      "detail": "solver package fsci-opt along frr-plan -> fsci-opt for plan (x86_64-unknown-linux-gnu, dev)",
+      "edge": {
+        "from": "frr-plan@0.1.0 (path:crates/frr-plan)",
+        "kind": "normal",
+        "to": "fsci-opt@0.1.0 (path:crates/fsci-opt)"
+      },
+      "fixture": "id57/plan-opt",
+      "package": "fsci-opt@0.1.0 (path:crates/fsci-opt)",
+      "profile": "dev",
+      "root": "plan",
+      "rule": "Pure checker profile and kernel closure",
+      "target": "x86_64-unknown-linux-gnu"
+    }
+  ],
+  "fixture": "id57/plan-opt",
+  "ineligible": 0,
+  "rules": [
+    "Pure checker profile and kernel closure",
+    "asup/count",
+    "authz/no-movement-conduit",
+    "gen/shared-draw-key",
+    "kernel/event-driven-only",
+    "layer/*",
+    "source/identity",
+    "topology/undeclared-edge",
+    "units/incomplete-evidence",
+    "units/test-root-for-production"
+  ],
+  "target": "x86_64-unknown-linux-gnu",
+  "violations": 1
+}

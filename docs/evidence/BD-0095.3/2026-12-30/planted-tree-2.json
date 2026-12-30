@@ -1,0 +1,59 @@
+{
+  "check": "check-deps",
+  "closures": [
+    {
+      "asupersync": "none",
+      "edges": 4,
+      "eligible": true,
+      "evidence": "captured",
+      "features": [],
+      "host_packages": [],
+      "lane": "open",
+      "package": "frr-kernel",
+      "packages": [
+        "frr-crew@0.1.0 (path:crates/frr-crew)",
+        "frr-kernel@0.1.0 (path:crates/frr-kernel)",
+        "frr-plan@0.1.0 (path:crates/frr-plan)",
+        "frr-plan-solve@0.1.0 (path:crates/frr-plan-solve)",
+        "fsci-opt@0.1.0 (path:crates/fsci-opt)"
+      ],
+      "profile": "dev",
+      "receipt": "receipts/kernel.json",
+      "root": "kernel",
+      "target_spec": "lib"
+    }
+  ],
+  "details": [
+    {
+      "check": "check-deps",
+      "detail": "solver package frr-plan-solve along frr-kernel -> frr-plan-solve for kernel (x86_64-unknown-linux-gnu, dev)",
+      "edge": {
+        "from": "frr-kernel@0.1.0 (path:crates/frr-kernel)",
+        "kind": "normal",
+        "to": "frr-plan-solve@0.1.0 (path:crates/frr-plan-solve)"
+      },
+      "fixture": "id57/kernel-solver",
+      "package": "frr-plan-solve@0.1.0 (path:crates/frr-plan-solve)",
+      "profile": "dev",
+      "root": "kernel",
+      "rule": "Pure checker profile and kernel closure",
+      "target": "x86_64-unknown-linux-gnu"
+    }
+  ],
+  "fixture": "id57/kernel-solver",
+  "ineligible": 0,
+  "rules": [
+    "Pure checker profile and kernel closure",
+    "asup/count",
+    "authz/no-movement-conduit",
+    "gen/shared-draw-key",
+    "kernel/event-driven-only",
+    "layer/*",
+    "source/identity",
+    "topology/undeclared-edge",
+    "units/incomplete-evidence",
+    "units/test-root-for-production"
+  ],
+  "target": "x86_64-unknown-linux-gnu",
+  "violations": 1
+}
