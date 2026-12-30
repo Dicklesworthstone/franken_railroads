@@ -1,0 +1,70 @@
+{
+  "bead": "BDX-0059",
+  "kind": "unit_tests",
+  "date": "2026-12-30",
+  "commit": "fc0935991b039152d471600e7174191eb62bc66d",
+  "lane": "x86_64-linux",
+  "runner": null,
+  "run_dir_digest": null,
+  "summary": {
+    "ci": {
+      "workflow": "Rust verification (.github/workflows/rust.yml)",
+      "run_id": 52467542475,
+      "job_id": 162311099804,
+      "step": "Run the workspace regression batch"
+    },
+    "selected": 8,
+    "passed": 8,
+    "failed": 0
+  },
+  "tests": [
+    {
+      "case": "1",
+      "name": "xtask/tests/order_oracle.rs::cutoff_is_strict",
+      "verdict": "pass"
+    },
+    {
+      "case": "2",
+      "name": "xtask/tests/order_oracle.rs::feasible_greedy_gap_on_changed_demand_is_not_a_baseline_win",
+      "verdict": "pass"
+    },
+    {
+      "case": "3",
+      "name": "xtask/tests/order_oracle.rs::path_has_capacity",
+      "verdict": "pass"
+    },
+    {
+      "case": "4",
+      "name": "xtask/tests/order_oracle.rs::priority_preserving_tie",
+      "verdict": "pass"
+    },
+    {
+      "case": "5",
+      "name": "xtask/tests/order_oracle.rs::failed_order_retry",
+      "verdict": "pass"
+    },
+    {
+      "case": "6",
+      "name": "xtask/tests/order_oracle.rs::report_visibility",
+      "verdict": "pass"
+    },
+    {
+      "case": "7",
+      "name": "xtask/tests/order_oracle.rs::changed_inventory_changes_the_search_domain",
+      "verdict": "pass"
+    },
+    {
+      "case": "8",
+      "name": "xtask/tests/order_oracle.rs::full_tuple_census",
+      "verdict": "pass"
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "docs/evidence/BDX-0059/2026-12-30/ci-52467542475-tests.txt",
+      "sha256": "sha256:1c74f5297d5176c5e11c75ebf867f65081135a0b1d1981a3b2ee3b9a1da4f7df"
+    }
+  ],
+  "note": "BDX-0059 named Rust integration xtask/tests/order_oracle.rs, all eight tests, at fc093599.",
+  "verification": "Filed by FoggySpring from the CI job log. Each name was matched to the libtest target whose Running header precedes it; every occurrence is ok."
+}

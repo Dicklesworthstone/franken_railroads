@@ -1,0 +1,10 @@
+Running xtask/tests/order_oracle.rs
+test changed_inventory_changes_the_search_domain ... ok
+test cutoff_is_strict ... ok
+test failed_order_retry ... ok
+test feasible_greedy_gap_on_changed_demand_is_not_a_baseline_win ... ok
+test full_tuple_census ... ok
+test path_has_capacity ... ok
+test priority_preserving_tie ... ok
+test report_visibility ... ok
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.18s
