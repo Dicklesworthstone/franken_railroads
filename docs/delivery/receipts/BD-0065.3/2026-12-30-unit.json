@@ -1,0 +1,120 @@
+{
+  "bead": "BD-0065.3",
+  "kind": "unit_tests",
+  "date": "2026-12-30",
+  "commit": "fc0935991b039152d471600e7174191eb62bc66d",
+  "lane": "x86_64-linux",
+  "runner": null,
+  "run_dir_digest": null,
+  "summary": {
+    "ci": {
+      "workflow": "Rust verification (.github/workflows/rust.yml)",
+      "run_id": 52467542475,
+      "job_id": 162311099804,
+      "step": "Run the workspace regression batch"
+    },
+    "selected": 18,
+    "passed": 18,
+    "failed": 0
+  },
+  "tests": [
+    {
+      "case": 1,
+      "name": "frr-gen/tests/operators.rs::puws_masking_fixture",
+      "verdict": "pass"
+    },
+    {
+      "case": 2,
+      "name": "frr-gen/tests/operators.rs::r1_700_no_siding_inventory",
+      "verdict": "pass"
+    },
+    {
+      "case": 3,
+      "name": "frr-gen/tests/operators.rs::r1_720_two_year_reclass",
+      "verdict": "pass"
+    },
+    {
+      "case": 4,
+      "name": "frr-gen/tests/operators.rs::r1_720_755_bnsf_residual",
+      "verdict": "pass"
+    },
+    {
+      "case": 5,
+      "name": "frr-gen/tests/operators.rs::ep724_system_mean_16_2_3",
+      "verdict": "pass"
+    },
+    {
+      "case": 6,
+      "name": "frr-gen/tests/operators.rs::ep724_partial_week_restatement",
+      "verdict": "pass"
+    },
+    {
+      "case": 7,
+      "name": "frr-gen/tests/operators.rs::form55_county_label_no_spatial_use",
+      "verdict": "pass"
+    },
+    {
+      "case": 8,
+      "name": "frr-gen/tests/operators.rs::tariff_fcs_effective_at_cut",
+      "verdict": "pass"
+    },
+    {
+      "case": 9,
+      "name": "frr-gen/tests/operators.rs::form71_combined_18",
+      "verdict": "pass"
+    },
+    {
+      "case": 10,
+      "name": "frr-gen/tests/operators.rs::form71_zero_and_1mph_valid",
+      "verdict": "pass"
+    },
+    {
+      "case": 11,
+      "name": "frr-gen/tests/operators.rs::form54_joint_operation_two_reports",
+      "verdict": "pass"
+    },
+    {
+      "case": 12,
+      "name": "frr-gen/tests/operators.rs::nei_even_split_class_i",
+      "verdict": "pass"
+    },
+    {
+      "case": 13,
+      "name": "frr-gen/tests/operators.rs::dem_bridge_deck_removed",
+      "verdict": "pass"
+    },
+    {
+      "case": 14,
+      "name": "frr-gen/tests/operators.rs::osm_thinning_declared",
+      "verdict": "pass"
+    },
+    {
+      "case": 15,
+      "name": "frr-gen/tests/operators.rs::dot_gis_seeded_counties_only",
+      "verdict": "pass"
+    },
+    {
+      "case": 16,
+      "name": "frr-gen/tests/operators.rs::anchors_own_support",
+      "verdict": "pass"
+    },
+    {
+      "case": 17,
+      "name": "frr-gen/tests/operators.rs::integer_accumulation_i128",
+      "verdict": "pass"
+    },
+    {
+      "case": 18,
+      "name": "frr-gen/tests/operators.rs::operator_cards_complete",
+      "verdict": "pass"
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "docs/evidence/BD-0065.3/2026-12-30/ci-52467542475-tests.txt",
+      "sha256": "sha256:64629cd1945e654b678dece52a89acaafbd0fe67a599c4a7c30527dcfd64f088"
+    }
+  ],
+  "note": "Unit tests of BD-0065.3 by name at fc093599.",
+  "verification": "Filed by FoggySpring from the CI job log. Each name was matched to the libtest target whose Running header precedes it; every occurrence is ok."
+}

@@ -1,0 +1,10 @@
+Running frr-micro/tests/energy.rs
+test fuel_notch_time_integer_ml ... ok
+test hysteresis_loop_area_is_dissipation ... ok
+test mutant_no_storage_term_fails ... ok
+test mutant_storage_as_dissipation_fails ... ok
+test near_zero_gross_absolute_floor ... ok
+test sign_convention_declared ... ok
+test stopped_gear_50j_closes ... ok
+test wheel_energy_constant_force ... ok
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s

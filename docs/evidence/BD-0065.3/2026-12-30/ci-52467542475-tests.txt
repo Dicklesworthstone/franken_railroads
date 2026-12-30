@@ -1,0 +1,21 @@
+Running frr-gen/tests/operators.rs
+test anchors_own_support ... ok
+test dem_bridge_deck_removed ... ok
+test dot_gis_seeded_counties_only ... ok
+test ep724_partial_week_restatement ... ok
+test ep724_system_mean_16_2_3 ... ok
+test form54_joint_operation_two_reports ... ok
+test form55_county_label_no_spatial_use ... ok
+test form71_combined_18 ... ok
+test form71_zero_and_1mph_valid ... ok
+test integer_accumulation_i128 ... ok
+test nei_even_split_class_i ... ok
+test operator_cards_complete ... ok
+test osm_thinning_declared ... ok
+test puws_masking_fixture ... ok
+test r1_700_no_siding_inventory ... ok
+test r1_720_755_bnsf_residual ... ok
+test r1_720_two_year_reclass ... ok
+test tariff_fcs_effective_at_cut ... ok
+test result: ok. 29 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.69s
+test result: ok. 29 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.70s

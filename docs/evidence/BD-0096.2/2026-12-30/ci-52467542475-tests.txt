@@ -1,0 +1,25 @@
+Running frr-plan/src/lib.rs
+test check::tests::connection_0930_passes ... ok
+test check::tests::connection_0940_refused ... ok
+test check::tests::connection_equal_tick_witness ... ok
+test check::tests::connection_ready_car_evidence ... ok
+test check::tests::contingent_run_carried ... ok
+test check::tests::expand_cutoff_after_departure ... ok
+test check::tests::expand_dst_ambiguity ... ok
+test check::tests::expand_duplicate_pickup_cutoff ... ok
+test check::tests::expand_missing_pickup_cutoff ... ok
+test check::tests::expand_week_rollover ... ok
+test check::tests::itinerary_changed_car_or_shipment ... ok
+test check::tests::itinerary_earlier_version_leg ... ok
+test check::tests::itinerary_empty_legs ... ok
+test check::tests::itinerary_interline_handoff ... ok
+test check::tests::itinerary_linear_time ... ok
+test check::tests::itinerary_passed_cutoff ... ok
+test check::tests::itinerary_receipt_pins ... ok
+test check::tests::itinerary_substituted_cutoff ... ok
+test check::tests::itinerary_substituted_version ... ok
+test check::tests::rights_at_traversal_tick ... ok
+test check::tests::rights_endpoint_relation ... ok
+test check::tests::rights_instruments ... ok
+test result: ok. 61 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.34s
+test result: ok. 61 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.34s

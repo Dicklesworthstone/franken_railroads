@@ -1,0 +1,18 @@
+Running frr-micro/tests/tpc.rs
+test adhesion_limited_start_flagged ... ok
+test balancing_case_11_08 ... ok
+test basis_covers_inputs ... ok
+test curvature_only_where_supported ... ok
+test energy_and_fuel_reported ... ok
+test mass_weighted_grade_used ... ok
+test ptc_target_braking_declared_curve ... ok
+test raw_bounds_typed_by_milestones ... ok
+test ta7_constant_force_1e9 ... ok
+test ta7_exponential_approach_1e9 ... ok
+test ta7_grade_sign_mutant_caught ... ok
+test tonnage_one_isolated_fail_181_8_kn ... ok
+test tonnage_two_locos_pass_363_6_kn ... ok
+test travel_row_not_rating ... ok
+test unsupported_interval_no_row ... ok
+test upper_mass_rounds_down ... ok
+test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s

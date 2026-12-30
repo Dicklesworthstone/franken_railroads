@@ -1,0 +1,110 @@
+{
+  "bead": "BD-0085.1",
+  "kind": "unit_tests",
+  "date": "2026-12-30",
+  "commit": "fc0935991b039152d471600e7174191eb62bc66d",
+  "lane": "x86_64-linux",
+  "runner": null,
+  "run_dir_digest": null,
+  "summary": {
+    "ci": {
+      "workflow": "Rust verification (.github/workflows/rust.yml)",
+      "run_id": 52467542475,
+      "job_id": 162311099804,
+      "step": "Run the workspace regression batch"
+    },
+    "selected": 16,
+    "passed": 16,
+    "failed": 0
+  },
+  "tests": [
+    {
+      "case": 1,
+      "name": "frr-micro/tests/tpc.rs::ta7_constant_force_1e9",
+      "verdict": "pass"
+    },
+    {
+      "case": 2,
+      "name": "frr-micro/tests/tpc.rs::ta7_exponential_approach_1e9",
+      "verdict": "pass"
+    },
+    {
+      "case": 3,
+      "name": "frr-micro/tests/tpc.rs::ta7_grade_sign_mutant_caught",
+      "verdict": "pass"
+    },
+    {
+      "case": 4,
+      "name": "frr-micro/tests/tpc.rs::balancing_case_11_08",
+      "verdict": "pass"
+    },
+    {
+      "case": 5,
+      "name": "frr-micro/tests/tpc.rs::tonnage_two_locos_pass_363_6_kn",
+      "verdict": "pass"
+    },
+    {
+      "case": 6,
+      "name": "frr-micro/tests/tpc.rs::tonnage_one_isolated_fail_181_8_kn",
+      "verdict": "pass"
+    },
+    {
+      "case": 7,
+      "name": "frr-micro/tests/tpc.rs::travel_row_not_rating",
+      "verdict": "pass"
+    },
+    {
+      "case": 8,
+      "name": "frr-micro/tests/tpc.rs::unsupported_interval_no_row",
+      "verdict": "pass"
+    },
+    {
+      "case": 9,
+      "name": "frr-micro/tests/tpc.rs::mass_weighted_grade_used",
+      "verdict": "pass"
+    },
+    {
+      "case": 10,
+      "name": "frr-micro/tests/tpc.rs::curvature_only_where_supported",
+      "verdict": "pass"
+    },
+    {
+      "case": 11,
+      "name": "frr-micro/tests/tpc.rs::adhesion_limited_start_flagged",
+      "verdict": "pass"
+    },
+    {
+      "case": 12,
+      "name": "frr-micro/tests/tpc.rs::ptc_target_braking_declared_curve",
+      "verdict": "pass"
+    },
+    {
+      "case": 13,
+      "name": "frr-micro/tests/tpc.rs::energy_and_fuel_reported",
+      "verdict": "pass"
+    },
+    {
+      "case": 14,
+      "name": "frr-micro/tests/tpc.rs::upper_mass_rounds_down",
+      "verdict": "pass"
+    },
+    {
+      "case": 15,
+      "name": "frr-micro/tests/tpc.rs::basis_covers_inputs",
+      "verdict": "pass"
+    },
+    {
+      "case": 16,
+      "name": "frr-micro/tests/tpc.rs::raw_bounds_typed_by_milestones",
+      "verdict": "pass"
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "docs/evidence/BD-0085.1/2026-12-30/ci-52467542475-tests.txt",
+      "sha256": "sha256:448d9de58d18f8b00aefd161881b0f4d86c07e39f0e023056d55762014ce3975"
+    }
+  ],
+  "note": "Unit tests 1-16 of BD-0085.1 by name at fc093599. The registered mutants mut-grade-sign-flipped, mut-travel-row-as-rating and mut-head-grade-point-mass are Killed in the scheduled mutation job 162471445395 at the same commit.",
+  "verification": "Filed by FoggySpring from the CI job log. Each name was matched to the libtest target whose Running header precedes it; every occurrence is ok."
+}
