@@ -552,6 +552,10 @@ jobs:
                 if [[ "$rc" == 0 ]]; then rc=3; fi
               fi
             fi
+            # BD-0046.1 close evidence: the frr-bench durability-cost receipt the run validated.
+            if [[ "$name" == m0_store_crash_cuts && -f "$run_dir/cost/receipt.json" ]]; then
+              echo "[e2e-ci] $name cost receipt sha256=$(sha256sum < "$run_dir/cost/receipt.json" | cut -d' ' -f1) $(jq -c . "$run_dir/cost/receipt.json")"
+            fi
             if [[ "$name" == gen_seal_generated ]] && hosted_gen_seal_pending "$rc" "$run_id"; then
               report_result "$rc" "$secs" "0/7 passed, M1 generated seal unfiled"
               continue
