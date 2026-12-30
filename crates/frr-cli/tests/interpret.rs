@@ -155,3 +155,42 @@ fn agtransport_excerpt_interprets() {
     let refused = run(&["--snapshot", &snapshot, "--parser", &other], 3);
     assert_eq!(refused["data"]["parse_refusal"]["code"], "RC-275");
 }
+
+#[test]
+fn same_source_portal_layouts_select_their_own_pins() {
+    use frr_ingest::excerpts::{Excerpts, PORTAL, PORTAL_CHICAGO};
+    let excerpts = Excerpts::load().unwrap();
+    for (parser, other, major, pin) in [
+        (
+            PORTAL,
+            PORTAL_CHICAGO,
+            1,
+            include_str!("../../../fixtures/ingest/SRC-US-042/1.0/expected.digest"),
+        ),
+        (
+            PORTAL_CHICAGO,
+            PORTAL,
+            2,
+            include_str!("../../../fixtures/ingest/SRC-US-042/2.0/expected.digest"),
+        ),
+    ] {
+        let id = excerpts.snapshot_of(parser).unwrap().0.to_string();
+        let ok = run(&["--snapshot", &id, "--parser", parser], 0);
+        let record = &ok["data"]["interpretation"];
+        assert_eq!(record["snapshot"], id);
+        assert_eq!(record["schema"]["source"], "SRC-US-042");
+        assert_eq!(record["schema"]["major"], major);
+        assert_eq!(record["schema"]["minor"], 0);
+        assert_eq!(record["canonical"], pin.trim());
+        assert_eq!(ok["data"]["synthetic"], false);
+        assert_eq!(ok["data"]["admitted"], false);
+        let swapped = run(&["--snapshot", &id, "--parser", other], 3);
+        assert_eq!(swapped["refusal"]["code"], "RC-275");
+        assert_eq!(
+            swapped["data"]["parse_refusal"]["detail"],
+            "snapshot schema incompatible with parser"
+        );
+        assert!(swapped["data"].get("interpretation").is_none());
+        eprintln!("SRC-US-042 {major}.0: {parser} matched the reviewed table, {other} refused");
+    }
+}
