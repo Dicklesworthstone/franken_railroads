@@ -9,3 +9,19 @@ variant = "remaining_readiness_rounds"
 [[variant]]
 name = "remaining_readiness_rounds"
 measure = "Sum over pending readiness imports at this tick of the requested readiness round minus the queued activation round. A final Ready contributes zero."
+
+# BDX-0126. A disturbance starts a stop. An arrival at a registered
+# crossing produces a single boundary. Both children are terminal.
+[[edge]]
+from = "Exogenous"
+to = "Train"
+variant = ""
+
+[[edge]]
+from = "Train"
+to = "Train"
+variant = "pending_crossing_arrivals"
+
+[[variant]]
+name = "pending_crossing_arrivals"
+measure = "Number of pending Train Arrive events with a committed physical crossing at the current tick. Issuing BorderPassage consumes one of these and creates no Arrive event."
