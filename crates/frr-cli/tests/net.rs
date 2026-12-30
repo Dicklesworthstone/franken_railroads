@@ -6,8 +6,12 @@ use serde_json::Value;
 use std::process::Command;
 
 fn run(args: &[&str]) -> Value {
+    network("coverage", args)
+}
+
+fn network(verb: &str, args: &[&str]) -> Value {
     let out = Command::new(env!("CARGO_BIN_EXE_frr"))
-        .args(["--robot", "net", "coverage"])
+        .args(["--robot", "net", verb])
         .args(args)
         .output()
         .unwrap();
@@ -17,8 +21,98 @@ fn run(args: &[&str]) -> Value {
     assert_eq!(line.lines().count(), 1, "single robot envelope");
     let env: Value = serde_json::from_str(&line).unwrap();
     assert_eq!(env["data_digest"], frr_cli::data_digest(&env["data"]));
-    assert_eq!(env["event"], "frr.net.coverage/1");
+    assert_eq!(env["event"], format!("frr.net.{verb}/1"));
     env
+}
+
+const LINES: &str = "329b910f81bffc0f917abf0d3e98534af7a340c4de6a91440b2dca929b2ec3f7";
+
+#[test]
+fn exact_narn_excerpt_preview_is_reproducible_and_unadmitted() {
+    let compact = network("project", &["--mode", "narn-parity", "--release", LINES]);
+    let explicit = network(
+        "project",
+        &[
+            "--release",
+            LINES,
+            "--level",
+            "meso",
+            "--mode",
+            "narn-parity",
+            "--lane-ceiling",
+            "open",
+        ],
+    );
+    assert_eq!(compact["data"], explicit["data"]);
+    let data = &compact["data"];
+    assert_eq!(compact["reality"], "no-claim");
+    assert_eq!(data["served"], true, "{compact}");
+    assert_eq!(data["admitted"], false);
+    assert_eq!(data["support"], "UnadmittedExcerpt");
+    assert_eq!(data["narn_parity"], "Unavailable");
+    for key in ["projection_receipt", "coherence", "claim_type"] {
+        assert_eq!(data.get(key), Some(&Value::Null));
+    }
+    assert_eq!(data["lines"], LINES);
+    assert_eq!(
+        data["nodes"],
+        "aedebbf10ade4cc875318a2f74d11a5ded2bd435cae49433f552b30665d25bab"
+    );
+    assert_eq!(data["arcs"], 20);
+    assert_eq!(data["endpoints"], 28);
+    assert_eq!(data["dangling_arcs"], 2);
+    // Independent byte split of the committed page and b3sum on each
+    // object. Include every blank, null slot and original decimal token.
+    assert_eq!(data["feature_bytes"], 16663);
+    assert_eq!(
+        data["feature_root"],
+        "3206651970b791de4c49d3abc542d1a7bbd9b523e24fb11bb82ceb2eed0280ed"
+    );
+    assert_eq!(
+        data["canonical_table"],
+        include_str!("../../../fixtures/ingest/SRC-NA-001/1.0/expected.digest").trim_end()
+    );
+    assert_eq!(data["graph_digest"].as_str().map(str::len), Some(64));
+    assert_eq!(
+        compact["artifact_digest"],
+        format!("blake3:{}", frr_cli::data_digest(data))
+    );
+    eprintln!(
+        "unadmitted NARN source graph {} and 20-feature replay {}",
+        data["graph_digest"], data["feature_root"]
+    );
+}
+
+#[test]
+fn projection_never_substitutes_the_excerpt_for_another_request() {
+    for args in [
+        &[][..],
+        &["--mode", "narn-parity"],
+        &["--release", LINES],
+        &["--mode", "record", "--release", LINES],
+        &["--mode", "narn-parity", "--release", "latest"],
+        &[
+            "--mode",
+            "narn-parity",
+            "--release",
+            LINES,
+            "--level",
+            "macro",
+        ],
+        &[
+            "--mode",
+            "narn-parity",
+            "--release",
+            LINES,
+            "--lane-ceiling",
+            "private",
+        ],
+    ] {
+        let env = network("project", args);
+        assert_eq!(env["data"]["served"], false, "{args:?} {env}");
+        assert!(env["data"]["feature_root"].is_null() && env["artifact_digest"].is_null());
+    }
+    eprintln!("unserved: missing pins, another release, mode, level or lane");
 }
 
 #[test]
