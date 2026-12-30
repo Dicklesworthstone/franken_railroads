@@ -29,7 +29,8 @@ frr-src.workspace = true
 frr-store.workspace = true
 serde.workspace = true
 # Correctly rounded float parsing: the NARN coordinates carry 17 digits (BD-0032.2).
-serde_json = { workspace = true, features = ["float_roundtrip"] }
+# Keep the original ArcGIS feature tokens for release replay (BD-0036).
+serde_json = { workspace = true, features = ["float_roundtrip", "raw_value"] }
 
 [dev-dependencies]
 toml.workspace = true

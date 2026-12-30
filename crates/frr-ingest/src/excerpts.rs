@@ -459,6 +459,26 @@ impl Excerpts {
         ))
     }
 
+    /// Original line features from the same pinned, unadmitted excerpt as
+    /// [`Self::narn`]. The registered parser and table pin still apply.
+    pub fn narn_mirror(&self) -> Result<crate::narn_replay::NarnMirror, ParseRefusal> {
+        let entry = self
+            .entries
+            .iter()
+            .find(|e| e.name == NARN_LINES)
+            .ok_or_else(|| refusal(None, "unregistered NARN lines excerpt"))?;
+        let mirror = crate::narn_replay::NarnMirror::read(&self.snapshots, entry.snapshot)?;
+        if entry.registration.parser != NarnLinesParser.version()
+            || mirror.table() != entry.expected
+        {
+            return Err(refusal(
+                None,
+                "interpretation does not match pinned excerpt",
+            ));
+        }
+        Ok(mirror)
+    }
+
     /// Read the typed rows of a pinned public fixture. Match the named
     /// registration before exposing the sealed input to its parser.
     /// Like `interpret`, this never admits the resulting table.
