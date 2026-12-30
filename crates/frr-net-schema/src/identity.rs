@@ -73,11 +73,17 @@ pub fn checked_mm_diff(lhs: Mm, rhs: Mm) -> Option<SignedMmOffset> {
 }
 
 /// ADR identifier referencing a published identity freeze decision (`DR-1`).
+///
+/// An arbitrary string is no authority to publish.
+/// ```compile_fail,E0624
+/// use frr_net_schema::AdrId;
+/// let _ = AdrId::new("ADR-0042");
+/// ```
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct AdrId(String);
 
 impl AdrId {
-    pub fn new(id: impl Into<String>) -> Result<Self, SchemaError> {
+    fn new(id: impl Into<String>) -> Result<Self, SchemaError> {
         let s = id.into();
         if s.trim().is_empty() {
             return Err(SchemaError::InvalidEncoding);
@@ -135,10 +141,23 @@ impl TwinVersion {
 }
 
 /// Identity publication contract (`DR-1` / H-012).
+///
+/// BD-0036 case 16. Even a reader of a future published ADR cannot
+/// substitute another twin version at construction time.
+/// ```compile_fail,E0639
+/// use frr_net_schema::{AdrId, IdContract, TwinVersion};
+/// fn publish(adr: AdrId, since: TwinVersion) -> IdContract {
+///     IdContract::Published { adr, since }
+/// }
+/// ```
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum IdContract {
     InternalOnly,
-    Published { adr: AdrId, since: TwinVersion },
+    #[non_exhaustive]
+    Published {
+        adr: AdrId,
+        since: TwinVersion,
+    },
 }
 
 impl IdContract {
@@ -156,6 +175,16 @@ impl IdContract {
     }
 
     pub(crate) fn read(r: &mut Reader<'_>) -> Result<Self, SchemaError> {
+        // A valid wire representation proves no publication authority.
+        // GATE-NET-IDFREEZE has approved no (ADR, version) pair. This also
+        // guards embedded Link contracts, not just standalone decodes.
+        match Self::read_wire(r)? {
+            Self::InternalOnly => Ok(Self::InternalOnly),
+            Self::Published { .. } => Err(SchemaError::InvalidEncoding),
+        }
+    }
+
+    fn read_wire(r: &mut Reader<'_>) -> Result<Self, SchemaError> {
         match r.byte()? {
             0 => Ok(Self::InternalOnly),
             1 => Ok(Self::Published {
@@ -692,6 +721,32 @@ impl NetObjectVersion {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // BD-0327 case 1, reserved wire variant. Test the private codec here
+    // so integration code needs no public way to issue a contract.
+    #[test]
+    fn published_contract_wire_round_trip() {
+        let contract = IdContract::Published {
+            adr: AdrId::new("ADR-0042").unwrap(),
+            since: TwinVersion {
+                seq: 12,
+                root: ContentHash::hash(b"freeze-root"),
+            },
+        };
+        let bytes = contract.canonical_bytes();
+        let mut r = Reader::new(&bytes, IdContract::TAG).unwrap();
+        let decoded = IdContract::read_wire(&mut r).unwrap();
+        r.finish().unwrap();
+        assert_eq!(decoded, contract);
+        assert_eq!(decoded.canonical_bytes(), bytes);
+        assert_eq!(
+            IdContract::from_bytes(&bytes),
+            Err(SchemaError::InvalidEncoding)
+        );
+        eprintln!(
+            "reserved published variant round-trips internally and cannot confer publication"
+        );
+    }
 
     #[test]
     fn linkid_collision_typed_failure() {

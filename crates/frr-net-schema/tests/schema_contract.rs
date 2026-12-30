@@ -28,7 +28,7 @@ use frr_core::{
     },
 };
 use frr_net_schema::{
-    Admissibility, AdrId, AggSupport, AnchorId, AnchorKind, AttrKey, AttrSet, AuthorityRegime,
+    Admissibility, AggSupport, AnchorId, AnchorKind, AttrKey, AttrSet, AuthorityRegime,
     BlockProtection, BorderCrossing, BorderCrossingId, BorderKind, CarrierCoverage, ChangeKind,
     CoherenceReceiptRef, ConservationReport, ControlState, CorrelatedError, Counts, Determinism,
     Dim, EndpointBasis, Enforcement, ExclusionReason, FacilityId, FirstKnown, Footprint,
@@ -604,21 +604,25 @@ fn compute_golden_digests() -> BTreeMap<String, String> {
 #[test]
 fn schema_round_trip_all_records() {
     // 1. IdContract, ReleaseId, NativeKey (all 8), SourceKey, AnchorKind (all 9)
-    for contract in [
-        IdContract::InternalOnly,
-        IdContract::Published {
-            adr: AdrId::new("ADR-0042").unwrap(),
-            since: TwinVersion {
-                seq: 12,
-                root: hash(b"freeze-root"),
-            },
-        },
-    ] {
-        let bytes = contract.canonical_bytes();
-        let decoded = IdContract::from_bytes(&bytes).unwrap();
-        assert_eq!(decoded, contract);
-        assert_eq!(decoded.canonical_bytes(), bytes);
-    }
+    let contract = IdContract::InternalOnly;
+    let bytes = contract.canonical_bytes();
+    let decoded = IdContract::from_bytes(&bytes).unwrap();
+    assert_eq!(decoded, contract);
+    assert_eq!(decoded.canonical_bytes(), bytes);
+    // Positive reserved-variant round-trip lives beside the private
+    // codec in published_contract_wire_round_trip. Its exact bytes must
+    // fail at both public ingress points until DR-1 authorizes publication.
+    let mut published = vec![1];
+    published.extend_from_slice(&8_u64.to_be_bytes());
+    published.extend_from_slice(b"ADR-0042");
+    published.extend_from_slice(&12_u64.to_be_bytes());
+    published.extend_from_slice(hash(b"freeze-root").as_bytes());
+    let mut unapproved = b"frr.net.id_contract.v1\0".to_vec();
+    unapproved.extend_from_slice(&published);
+    assert_eq!(
+        IdContract::from_bytes(&unapproved),
+        Err(SchemaError::InvalidEncoding)
+    );
 
     let rel = sample_release(3);
     assert_eq!(ReleaseId::from_bytes(&rel.canonical_bytes()).unwrap(), rel);
@@ -713,6 +717,13 @@ fn schema_round_trip_all_records() {
     let link_dec = Link::from_bytes(&link_bytes).unwrap();
     assert_eq!(link_dec, link);
     assert_eq!(link_dec.canonical_bytes(), link_bytes);
+    let tag = b"frr.net.link.v1\0".len() + link.id.to_bytes().len();
+    assert_eq!(link_bytes[tag], 0);
+    let mut edited = link_bytes[..tag].to_vec();
+    edited.extend_from_slice(&published);
+    edited.extend_from_slice(&link_bytes[tag + 1..]);
+    assert_eq!(Link::from_bytes(&edited), Err(SchemaError::InvalidEncoding));
+    eprintln!("standalone and embedded publisher claims refused before the identity freeze");
 
     let pt = sample_point(5);
     assert_eq!(PointRef::from_bytes(&pt.canonical_bytes()).unwrap(), pt);
