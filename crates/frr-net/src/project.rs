@@ -79,6 +79,8 @@ use crate::{
     admitted::AdmittedInputs,
     carrier::{self, Carrier, Census, SourceArc},
     ceiling::{CeilingRefusal, within_ceiling},
+    coverage::ReleasePin,
+    facility::{self, RecordProjection},
     geodesy::LengthCheck,
     ledger::{LedgerStore, ReadFault},
 };
@@ -94,6 +96,8 @@ pub enum ProjectFault {
     UnresolvedInstant,
     /// A selected arc has no geodesic length (step 6).
     MissingLength(u32),
+    /// Two distinct source witnesses would share the same facility ID.
+    FacilityCollision(frr_net_schema::FacilityId),
     /// The manifest does not admit the carrier's input for this role: the
     /// member is absent, or its admission binds another snapshot.
     Unadmitted(MemberRole),
@@ -118,7 +122,7 @@ impl ProjectFault {
             Self::Read(_) | Self::Unadmitted(_) | Self::ReleaseMismatch => (250, "§6.3"),
             Self::AccessDenied => (302, "§12.5"),
             Self::UseDenied(_) => (306, "OD-01"),
-            Self::MissingLength(_) | Self::Schema(_) => (543, "§12.6"),
+            Self::MissingLength(_) | Self::Schema(_) | Self::FacilityCollision(_) => (543, "§12.6"),
             Self::UnresolvedInstant => (543, "§32.4"),
             Self::Unsupported(_) => (620, "§12.5"),
         }
@@ -220,6 +224,7 @@ pub(crate) struct Projected<'a> {
     pub read: Vec<&'a NetClaim>,
     pub refused: u64,
     pub feature_root: Option<ContentHash>,
+    pub facility_root: Option<ContentHash>,
     pub taint: Taint,
 }
 
@@ -230,6 +235,17 @@ impl CarrierProjector<'_> {
         ledger: &Ledger,
         req: &ProjectionRequest,
     ) -> Result<(Graph, ProjectionReceipt), ProjectFault> {
+        self.record(ledger, req, None)
+            .map(RecordProjection::into_parts)
+    }
+
+    /// Only an already authorized release read supplies the original tables.
+    pub(crate) fn record(
+        &self,
+        ledger: &Ledger,
+        req: &ProjectionRequest,
+        pin: Option<&ReleasePin<'_>>,
+    ) -> Result<RecordProjection, ProjectFault> {
         let (carrier, source_arcs) = match req.level {
             Level::Meso => (self.carrier, self.arcs),
             Level::Macro => (self.macro_carrier, self.macro_arcs),
@@ -279,10 +295,15 @@ impl CarrierProjector<'_> {
         let graph = Graph::new(req.level, anchors.into_iter().collect(), edges, Vec::new())?;
 
         let links: BTreeSet<LinkId> = graph.edges().iter().map(|e| e.0).collect();
+        let facilities = match pin {
+            Some(pin) => facility::on_graph(pin, self, carrier, &arcs, &links)?,
+            None => BTreeMap::new(),
+        };
         let on_graph = |subject: &Subject| match subject {
             Subject::Anchor(anchor) => graph.anchors().binary_search(anchor).is_ok(),
             Subject::Span(span) => links.contains(&span.link().link),
             Subject::Point(point) => links.contains(&point.link.link),
+            Subject::Facility(id) => facilities.contains_key(id),
             _ => false,
         };
         let read: Vec<&NetClaim> = ledger
@@ -317,7 +338,7 @@ impl CarrierProjector<'_> {
                 })
                 .collect(),
         };
-        self.finish(
+        let (graph, receipt) = self.finish(
             ledger,
             req,
             Projected {
@@ -327,9 +348,15 @@ impl CarrierProjector<'_> {
                 read,
                 refused,
                 feature_root: None,
+                facility_root: facility::digest(&facilities),
                 taint,
             },
-        )
+        )?;
+        Ok(RecordProjection {
+            graph,
+            receipt,
+            facilities,
+        })
     }
 
     pub(crate) fn finish(
@@ -345,6 +372,7 @@ impl CarrierProjector<'_> {
             read,
             refused,
             feature_root,
+            facility_root,
             taint,
         } = projection;
         let countries = countries(&req.region)?;
@@ -388,6 +416,10 @@ impl CarrierProjector<'_> {
             merkle.extend_from_slice(b"narn-parity.v1\0");
             merkle.extend_from_slice(&self.lines.canonical_bytes());
             merkle.extend_from_slice(&self.nodes.canonical_bytes());
+            merkle.extend_from_slice(root.as_bytes());
+        }
+        if let Some(root) = facility_root {
+            merkle.extend_from_slice(b"facilities.v1\0");
             merkle.extend_from_slice(root.as_bytes());
         }
         for claim in &read {

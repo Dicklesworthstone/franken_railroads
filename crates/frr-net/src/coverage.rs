@@ -41,7 +41,7 @@ pub fn country_code(country: Jurisdiction) -> &'static str {
     }
 }
 
-fn country(code: &str) -> Result<Jurisdiction, CoverageFault> {
+pub(crate) fn country(code: &str) -> Result<Jurisdiction, CoverageFault> {
     COUNTRIES
         .into_iter()
         .find(|c| country_code(*c) == code)
@@ -700,8 +700,9 @@ pub fn project(
     }
     let support = pin.resolve_for(projector, request, READ_SCOPE)?;
     let (graph, receipt) = projector
-        .try_project(ledger, request)
-        .map_err(CoverageFault::Projection)?;
+        .record(ledger, request, Some(pin))
+        .map_err(CoverageFault::Projection)?
+        .into_parts();
     let input = Captured {
         lines: projector.lines,
         nodes: projector.nodes,

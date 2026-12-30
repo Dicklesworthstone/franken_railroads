@@ -17,7 +17,7 @@ use frr_net::{
 
 const PAGE: &str = include_str!("../../../../fixtures/ingest/SRC-NA-001/1.0/page-1.json");
 
-fn fixture(scopes: &[&str], alter: bool) -> (NarnSet, NarnMirror) {
+pub(super) fn fixture(scopes: &[&str], alter: bool) -> (NarnSet, NarnMirror) {
     let excerpts = Excerpts::load().unwrap();
     let mirror = excerpts.narn_mirror().unwrap();
     let (mut lines, nodes) = excerpts.narn().unwrap();
@@ -50,8 +50,15 @@ fn fixture(scopes: &[&str], alter: bool) -> (NarnSet, NarnMirror) {
 
 fn pinned<'a>(set: &'a NarnSet, mirror: &'a NarnMirror, access: &'a Grant) -> NarnProjector<'a> {
     NarnProjector {
+        mirror: Some(mirror),
+        ..interpreted(set, access)
+    }
+}
+
+pub(super) fn interpreted<'a>(set: &'a NarnSet, access: &'a Grant) -> NarnProjector<'a> {
+    NarnProjector {
         carrier: set.projector(),
-        mirror,
+        mirror: None,
         access,
         pin: ReleasePin {
             gate: &set.gate,
@@ -65,7 +72,7 @@ fn pinned<'a>(set: &'a NarnSet, mirror: &'a NarnMirror, access: &'a Grant) -> Na
     }
 }
 
-fn record(at: i64) -> ProjectionRequest {
+pub(super) fn record(at: i64) -> ProjectionRequest {
     let mut r = request("US,MX,CA", LicenceLane::Open);
     r.level = Level::Meso;
     r.attrs.0.clear();
@@ -92,6 +99,10 @@ fn narn_parity_bit_exact() {
     let p = pinned(&set, &mirror, &grant);
     let req = exact(&set);
     let book = ledger(vec![]);
+    assert!(matches!(
+        interpreted(&set, &grant).replay(&book, &req),
+        Err(ProjectFault::ReleaseMismatch)
+    ));
     let view = p.replay(&book, &req).unwrap();
     let graph = view.graph();
     let receipt = view.receipt();

@@ -16,11 +16,12 @@ use frr_src::custody::UpstreamMeta;
 
 use crate::{
     cache::Access,
-    carrier::{SourceArc, anchor_id},
+    carrier::{SourceArc, anchor_id, macro_arcs},
     coverage::{
         self, Attribution, CoverageFault, CoverageReport, NarnParity, ParentArc, ReleasePin,
         country_code,
     },
+    facility::RecordProjection,
     project::{CarrierProjector, ProjectFault, Projected},
 };
 
@@ -110,7 +111,9 @@ impl NarnProjection<'_> {
 pub struct NarnProjector<'a> {
     pub carrier: CarrierProjector<'a>,
     pub pin: ReleasePin<'a>,
-    pub mirror: &'a NarnMirror,
+    /// Required only for a source replay. The record can be served from
+    /// the authorized interpreted members alone.
+    pub mirror: Option<&'a NarnMirror>,
     pub access: &'a dyn Access,
 }
 
@@ -120,13 +123,48 @@ impl Projector for NarnProjector<'_> {
         ledger: &Ledger,
         req: &ProjectionRequest,
     ) -> Result<(Graph, ProjectionReceipt), Box<Refusal>> {
-        self.replay(ledger, req)
-            .map(|view| (view.graph, view.receipt))
-            .map_err(|error| error.refusal())
+        if matches!(req.mode, ViewMode::Record) {
+            self.record(ledger, req).map(RecordProjection::into_parts)
+        } else {
+            self.replay(ledger, req)
+                .map(|view| (view.graph, view.receipt))
+        }
+        .map_err(|error| error.refusal())
     }
 }
 
 impl NarnProjector<'_> {
+    fn resolve(&self, req: &ProjectionRequest) -> Result<(), ProjectFault> {
+        self.pin
+            .resolve_for(&self.carrier, req, READ_SCOPE)
+            .map_err(|fault| match fault {
+                CoverageFault::Read(role, _) => ProjectFault::UseDenied(role),
+                CoverageFault::Projection(error) => error,
+                _ => ProjectFault::ReleaseMismatch,
+            })?;
+        Ok(())
+    }
+
+    /// Read the admitted record and its source-local facility identities.
+    /// The raw feature mirror is only needed for the separate replay mode.
+    pub fn record(
+        &self,
+        ledger: &Ledger,
+        req: &ProjectionRequest,
+    ) -> Result<RecordProjection, ProjectFault> {
+        self.access
+            .authorize(req)
+            .map_err(|_| ProjectFault::AccessDenied)?;
+        if !matches!(req.mode, ViewMode::Record) || req.det != Determinism::D0 {
+            return Err(ProjectFault::Unsupported("expected D0 record"));
+        }
+        self.resolve(req)?;
+        if req.level == Level::Macro && macro_arcs(self.carrier.arcs) != self.carrier.macro_arcs {
+            return Err(ProjectFault::ReleaseMismatch);
+        }
+        self.carrier.record(ledger, req, Some(&self.pin))
+    }
+
     /// HYPOTHESIS: the full release uses an empty attribute filter (all
     /// source fields, no derived claims) and the complete three-country scope.
     pub fn replay(
@@ -160,32 +198,23 @@ impl NarnProjector<'_> {
                 "expected complete D0 source release",
             ));
         }
-        self.pin
-            .resolve_for(p, req, READ_SCOPE)
-            .map_err(|fault| match fault {
-                CoverageFault::Read(role, _) => ProjectFault::UseDenied(role),
-                CoverageFault::Projection(error) => error,
-                _ => ProjectFault::ReleaseMismatch,
-            })?;
+        self.resolve(req)?;
 
-        let manifest = self.mirror.manifest();
-        if self.mirror.snapshot() != p.lines.snapshot
-            || self.mirror.table() != self.pin.lines.digest
+        let mirror = self.mirror.ok_or(ProjectFault::ReleaseMismatch)?;
+        let manifest = mirror.manifest();
+        if mirror.snapshot() != p.lines.snapshot
+            || mirror.table() != self.pin.lines.digest
             || manifest.published != p.lines.published
             || manifest.retrieved_at.get() != self.pin.receipt.lines.retrieved_at_ms
             || !matches!(manifest.upstream, UpstreamMeta::ArcGisEditDate(edit)
                 if Some(edit) == p.lines.data_edit)
-            || self.mirror.features().len() != p.arcs.len()
+            || mirror.features().len() != p.arcs.len()
         {
             return Err(ProjectFault::ReleaseMismatch);
         }
 
         let (graph, links) = native_edges(p.lines, p.nodes, p.arcs)?;
-        if !self
-            .mirror
-            .features()
-            .all(|(arc, _)| links.contains_key(&arc))
-        {
+        if !mirror.features().all(|(arc, _)| links.contains_key(&arc)) {
             return Err(ProjectFault::ReleaseMismatch);
         }
         let (graph, receipt) = p.finish(
@@ -197,14 +226,15 @@ impl NarnProjector<'_> {
                 arcs: p.arcs,
                 read: vec![],
                 refused: 0,
-                feature_root: Some(self.mirror.digest()),
+                feature_root: Some(mirror.digest()),
+                facility_root: None,
                 taint: p.carrier_taint.clone(),
             },
         )?;
         Ok(NarnProjection {
             graph,
             receipt,
-            mirror: self.mirror,
+            mirror,
             links,
         })
     }

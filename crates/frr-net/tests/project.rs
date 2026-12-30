@@ -38,6 +38,8 @@ use frr_core::{
 use frr_ingest::narn_set::{Coherence, Traversal};
 #[path = "support/admission.rs"]
 mod admission;
+#[path = "support/facility.rs"]
+mod facility;
 #[path = "support/narn.rs"]
 mod narn_fixture;
 #[path = "support/parity.rs"]
