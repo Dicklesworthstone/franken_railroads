@@ -307,33 +307,6 @@ struct Rule {
     kills: Vec<String>,
 }
 
-/// Compare a selection from a mutation report with the compiled registry.
-/// Callers still check their exact roster, baselines and execution evidence.
-/// Matching a failure to the report's own kill list alone would let a
-/// substituted suite certify itself.
-pub fn verify_mutation_targets(rows: &[Value]) -> Result<(), String> {
-    let rules: Rules = toml::from_str(MUTANTS).map_err(|e| e.to_string())?;
-    let mut seen = BTreeSet::new();
-    for row in rows {
-        let id = row["id"].as_str().ok_or("missing mutant identifier")?;
-        let mut declarations = rules.mutant.iter().filter(|rule| rule.id == id);
-        let rule = declarations
-            .next()
-            .ok_or_else(|| format!("unregistered mutant {id}"))?;
-        if !seen.insert(id)
-            || declarations.next().is_some()
-            || row["package"] != rule.package
-            || row["test"] != rule.test
-            || row["bead"] != rule.bead
-            || rule.kills.is_empty()
-            || row["kills"] != serde_json::json!(rule.kills)
-        {
-            return Err(format!("{id}: duplicate or substituted mutation target"));
-        }
-    }
-    Ok(())
-}
-
 // CV-7 permits producer-specific fields. A unit receipt advances a PO
 // only with its checked test binaries' enumeration and output plus the
 // existing frr-mutation-report/1. Other filings remain historical.

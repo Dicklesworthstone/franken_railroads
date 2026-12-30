@@ -15,6 +15,8 @@ battery="${FRR_BATTERY_BIN:-${FRR_RT2_BIN:-missing-native-runtime-test-binary}}"
 bench="${FRR_BENCH_BIN:-${CARGO_TARGET_DIR:-$E2E_REPO/target}/debug/frr-bench}"
 case "$battery" in /*) ;; *) battery="$PWD/$battery" ;; esac
 case "$bench" in /*) ;; *) bench="$PWD/$bench" ;; esac
+xtask="${XTASK_BIN:-$(dirname "$bench")/xtask}"
+case "$xtask" in /*) ;; *) xtask="$PWD/$xtask" ;; esac
 export FRR_BATTERY_DIR="$E2E_RUN_DIR"
 # Stream the plan to a concurrent reader. Large Bash here-documents can
 # block before exec when a loaded macOS host reduces its pipe capacity.
@@ -56,10 +58,11 @@ if [[ "${E2E_PLANT:-}" != skip ]]; then
     producer="$(cat <<'PRODUCER'
 set -euo pipefail
 "$1" run --workload t-kern-17 --allocation "$2" --out dry
-"$1" validate dry/receipt.json --battery . > dry/validation.json
+"$1" validate dry/receipt.json > dry/validation.json
+"$3" ballast-battery . > dry/battery.json
 PRODUCER
 )"
     e2e_artifact_step t-kern-17-dry-run dry/receipt.json sha256 -- \
-        bash -c "$producer" dry "$bench" "${BENCH_ALLOCATION:-unpinned}"
+        bash -c "$producer" dry "$bench" "${BENCH_ALLOCATION:-unpinned}" "$xtask"
 fi
 e2e_finish

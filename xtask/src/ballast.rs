@@ -1,21 +1,24 @@
 //! BD-0081. Check the actual trial roster and outcomes before the three
 //! battery reports can accompany a T-KERN-17 dry run. This does not admit
 //! the daemon or set latency budgets.
-use super::{HANDOFF_V1, ensure};
-use frr_core::{
-    Digest,
-    ids::{AnchorRef, CellId},
-};
-use frr_store::{BlobRef, CellCommit, GENESIS_COMMIT_REF, memory::CrashPoint};
+use crate::gate_record::suite::{recovered_head, yard};
+use frr_bench::t_kern_17::{HANDOFF_V1, Receipt};
+use frr_core::Digest;
+use frr_store::{BlobRef, GENESIS_COMMIT_REF, memory::CrashPoint};
 use serde_json::{Value as Json, json};
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs,
     path::Path,
+    process::ExitCode,
 };
 
-const SCHEDULE: &str = include_str!("../../../frr-runtime/fixtures/schedule-suite.json");
-const RESTART: &str = include_str!("../../../frr-runtime/fixtures/restart-battery.json");
+const SCHEDULE: &str = include_str!("../../crates/frr-runtime/fixtures/schedule-suite.json");
+const RESTART: &str = include_str!("../../crates/frr-runtime/fixtures/restart-battery.json");
+
+fn ensure(ok: bool, why: &str) -> Result<(), String> {
+    ok.then_some(()).ok_or_else(|| why.to_owned())
+}
 
 fn read(dir: &Path, file: &str) -> Result<Json, String> {
     let data = fs::read(dir.join(file)).map_err(|e| format!("{file}: {e}"))?;
@@ -42,31 +45,34 @@ fn address(value: &Json) -> bool {
     })
 }
 
-/// The native publication trials and the storage gate use the same new
-/// yard, with one writer epoch per commit. Derive the expected head from
-/// the fixture bytes independently of the receipt under test.
-pub fn yard_head(previous: Digest, seq: u64, object_roots: Vec<Digest>) -> Digest {
-    CellCommit {
-        cell: CellId::from_digest(Digest::hash(b"yard")),
-        writer_epoch: seq,
-        seq,
-        previous,
-        read_anchor: AnchorRef::from_digest(previous),
-        object_roots,
+/// Compare a selection from a mutation report with the compiled registry.
+/// Callers still check their exact roster, baselines and execution evidence.
+/// Matching a failure to the report's own kill list alone would let a
+/// substituted suite certify itself.
+fn verify_mutation_targets(rows: &[Json]) -> Result<(), String> {
+    let rules: crate::mutants::Registry = toml::from_str(include_str!(
+        "../../crates/frr-harness/mutations/registry.toml"
+    ))
+    .map_err(|e| e.to_string())?;
+    let mut seen = BTreeSet::new();
+    for row in rows {
+        let id = row["id"].as_str().ok_or("missing mutant identifier")?;
+        let mut declarations = rules.mutant.iter().filter(|rule| rule.id == id);
+        let rule = declarations
+            .next()
+            .ok_or_else(|| format!("unregistered mutant {id}"))?;
+        if !seen.insert(id)
+            || declarations.next().is_some()
+            || row["package"] != rule.package
+            || row["test"] != rule.test
+            || row["bead"] != rule.bead
+            || rule.kills.is_empty()
+            || row["kills"] != serde_json::json!(rule.kills)
+        {
+            return Err(format!("{id}: duplicate or substituted mutation target"));
+        }
     }
-    .commit_ref()
-    .digest()
-}
-
-/// Acknowledgement is the only process barrier after COMMIT.
-pub fn recovered_head(prior: Digest, point: CrashPoint, seed: u16) -> Digest {
-    if point != CrashPoint::Acknowledgement {
-        return prior;
-    }
-    let block = Digest::hash(&u64::from(seed).to_be_bytes());
-    let len = 257 + 137 * usize::from(seed) % 8192;
-    let payload: Vec<_> = block.as_bytes().iter().copied().cycle().take(len).collect();
-    yard_head(prior, 2, vec![BlobRef::for_bytes(&payload).digest()])
+    Ok(())
 }
 
 fn reopened(v: &Json, id: &str, seed: u64) -> Result<(), String> {
@@ -77,7 +83,7 @@ fn reopened(v: &Json, id: &str, seed: u64) -> Result<(), String> {
     let w = &v["worker"];
     let trace = if let Some(point) = CrashPoint::ALL.into_iter().find(|p| p.as_str() == id) {
         let process = &v["native"];
-        let prior = yard_head(
+        let prior = yard(
             GENESIS_COMMIT_REF.digest(),
             1,
             vec![BlobRef::for_bytes(b"record").digest()],
@@ -382,7 +388,7 @@ fn mutations(root: &Path, expected: &BTreeSet<String>) -> Result<(), String> {
     let rows = array(&report, "mutants")?;
     let bases = array(&report, "baselines")?;
     let summary = &report["summary"];
-    frr_harness::obligations::evidence::verify_mutation_targets(rows)?;
+    verify_mutation_targets(rows)?;
     ensure(
         m["report"] == report
             && m["runner_exit"] == 0
@@ -458,20 +464,10 @@ fn mutations(root: &Path, expected: &BTreeSet<String>) -> Result<(), String> {
     )
 }
 
-/// Resolve all observations in one battery directory. Bind the exact
-/// caller's dry run to that directory before validating the other trials.
-pub fn verify(root: &Path, receipt: &Path, observation: &Json) -> Result<Json, String> {
-    let resolve = |p: &Path| {
-        p.canonicalize()
-            .map_err(|e| format!("{}: {e}", p.display()))
-    };
-    ensure(
-        resolve(receipt)? == resolve(&root.join("dry/receipt.json"))?
-            && read(root, "dry/receipt.json")? == *observation,
-        "dry run belongs to a different battery",
-    )?;
-    let dry: super::Receipt =
-        serde_json::from_value(observation.clone()).map_err(|e| e.to_string())?;
+/// Replay a complete directory produced by m1_ballast_battery.sh.
+fn verify(root: &Path) -> Result<Json, String> {
+    let dry: Receipt =
+        serde_json::from_value(read(root, "dry/receipt.json")?).map_err(|e| e.to_string())?;
     dry.validate()?;
     let bytes = fs::read(root.join("dry/manifest.json")).map_err(|e| e.to_string())?;
     ensure(
@@ -489,4 +485,20 @@ pub fn verify(root: &Path, receipt: &Path, observation: &Json) -> Result<Json, S
         "schedule_seeds":schedule["seed_count"],"schedules":schedule["executed"],"restart_trials":restart["executed"],
         "mutation_kills":expected}),
     )
+}
+
+pub(crate) fn check(args: &[String]) -> ExitCode {
+    let [root] = args else {
+        eprintln!("usage: xtask ballast-battery <run-directory>");
+        return ExitCode::from(2);
+    };
+    let (code, report) = match verify(Path::new(root)) {
+        Ok(battery) => (0, json!({"valid":true,"battery":battery})),
+        Err(detail) => (
+            3,
+            json!({"valid":false,"rule":"bench/ballast-battery","detail":detail}),
+        ),
+    };
+    println!("{report}");
+    ExitCode::from(code)
 }

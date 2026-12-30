@@ -189,7 +189,7 @@ fn kill_suite_2_consequence_named() {
 }
 
 // BD-0165 owns the later daemon freeze. This binds the actual producer,
-// dry-run consumer and citation API without issuing a freeze on its behalf.
+// dry-run consumer and manifest validator without issuing a freeze on its behalf.
 #[test]
 fn handoff_manifest_cited() {
     let body = read(HANDOFF);
@@ -219,13 +219,194 @@ fn handoff_manifest_cited() {
         summary["manifest"],
         serde_json::to_value(&dry.manifest).unwrap()
     );
-    dry.manifest.verify_handoff(cited).unwrap();
-    assert!(dry.manifest.verify_handoff(&envelope_digest).is_err());
-    let mut changed = dry.manifest;
-    changed.strata[2].seed += 1;
-    assert!(changed.verify_handoff(cited).is_err());
-    assert!(changed.verify_handoff(&changed.digest().unwrap()).is_err());
+    let mut changed = dry;
+    changed.manifest_sha256 = envelope_digest;
+    assert!(changed.validate().is_err());
+    changed.manifest.strata[2].seed += 1;
+    changed.manifest_sha256 = changed.manifest.digest().unwrap();
+    assert!(changed.validate().is_err());
     eprintln!(
         "BD-0081.2 -> dry run {cited}. Rejected envelope substitution and rehashed seed drift."
     );
+}
+
+// BD-0081. Use the real four-step run, then change one underlying
+// observation at a time while leaving its passing summary intact.
+const BATTERY: &str =
+    "../docs/evidence/BD-0081.3/2026-12-29/m1_ballast_battery/20261229T083109Z-27075";
+
+fn copy_run(from: &Path, to: &Path) {
+    fs::create_dir(to).unwrap();
+    for entry in fs::read_dir(from).unwrap() {
+        let file = entry.unwrap();
+        let dest = to.join(file.file_name());
+        if file.file_type().unwrap().is_dir() {
+            copy_run(&file.path(), &dest);
+        } else {
+            fs::copy(file.path(), dest).unwrap();
+        }
+    }
+}
+
+fn battery(root: &Path, info: &str, code: i32) -> Json {
+    let out = Command::new(env!("CARGO_BIN_EXE_xtask"))
+        .arg("ballast-battery")
+        .arg(root)
+        .output()
+        .unwrap();
+    let msg = String::from_utf8_lossy(&out.stdout);
+    eprintln!("{info}: {msg} {}", String::from_utf8_lossy(&out.stderr));
+    assert_eq!(out.status.code(), Some(code));
+    let v: Json = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(v["valid"], code == 0);
+    if code == 3 {
+        assert_eq!(v["rule"], "bench/ballast-battery");
+    }
+    v
+}
+
+#[test]
+fn battery_and_suite_separate() {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join(BATTERY);
+    let report = battery(&source, "retained battery", 0);
+    let counts = &report["battery"];
+    assert_eq!(counts["handoff_sha256"], frr_bench::t_kern_17::HANDOFF_V1);
+    assert_eq!(counts["schedule_seeds"], 66);
+    assert_eq!(counts["schedules"], 198);
+    assert_eq!(counts["restart_trials"], 14);
+    assert_eq!(counts["mutation_kills"].as_array().unwrap().len(), 5);
+    assert_ne!(counts["schedule_trace"], counts["restart_trace"]);
+    let temp =
+        Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("ballast-{}", std::process::id()));
+    fs::create_dir(&temp).unwrap();
+    for (i, (file, pointer)) in [
+        ("schedule.json", "/items/0/seeds"),
+        ("schedule.json", "/items/0/bounds"),
+        ("schedule.json", "/items/0/trace_classes"),
+        ("schedule.json", "/items/0/restart/reopen"),
+        ("schedule.json", "/items/0/store/after/disposition_seq"),
+        ("restart.json", "/items/0/crash_cuts"),
+        ("restart.json", "/items/0/mutations"),
+        ("schedule.json", "/items/0/queue/depth"),
+        (
+            "schedule.json",
+            "/items/0/worker/permits_released_at_retirement",
+        ),
+        ("schedule.json", "/items/0/store/after/heads"),
+        (
+            "schedule.json",
+            "/additional/slice_cases/0/transcript_blake3",
+        ),
+        ("restart.json", "/items/10/restart/admissions_aborted"),
+        ("restart.json", "/items/10/store/after/remaining"),
+        ("restart.json", "/items/12/store/reopened"),
+        ("restart.json", "/anchor_before"),
+        ("mutations.json", "/report/mutants/0/activation"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let root = temp.join(i.to_string());
+        copy_run(&source, &root);
+        let path = root.join(file);
+        let mut data: Json = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        *data.pointer_mut(pointer).unwrap() = Json::Null;
+        fs::write(path, serde_json::to_vec(&data).unwrap()).unwrap();
+        battery(&root, pointer, 3);
+    }
+}
+
+#[test]
+fn a_rewritten_kill_list_cannot_substitute_an_unregistered_failure() {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join(BATTERY);
+    let root =
+        Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("retarget-{}", std::process::id()));
+    copy_run(&source, &root);
+    // Keep the activation and the two reports internally consistent with
+    // the edited transcript. Only the independent registration disagrees.
+    for name in [
+        "registered.json",
+        "mutations.json",
+        "activation/mut-rt3-early-ack.stdout",
+    ] {
+        let path = root.join(name);
+        let text = fs::read_to_string(&path).unwrap();
+        let changed = text.replace("acknowledgement_follows_publication", "other_assertion");
+        assert_ne!(text, changed, "{name}");
+        fs::write(path, changed).unwrap();
+    }
+    let report = battery(&root, "substituted killer", 3);
+    assert!(
+        report["detail"]
+            .as_str()
+            .unwrap()
+            .contains("substituted mutation target")
+    );
+}
+
+#[test]
+fn rehashed_lost_commit_does_not_satisfy_the_battery() {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join(BATTERY);
+    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("fault-{}", std::process::id()));
+    copy_run(&source, &root);
+    let path = root.join("restart.json");
+    let mut report: Json = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    let row = report["items"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|t| t["scenario"] == "acknowledgement")
+        .unwrap();
+    let before = row["native"]["anchor_before"].clone();
+    assert_ne!(row["native"]["head"], before);
+    for key in ["head", "anchor_after", "expected"] {
+        row["native"][key] = before.clone();
+    }
+    row["store"]["after"]["heads"] = serde_json::json!([before]);
+    let pin = |v: Json| {
+        Json::String(frr_core::Digest::hash(&serde_json::to_vec(&v).unwrap()).to_string())
+    };
+    row["schedule_trace_digest"] = pin(serde_json::json!([
+        "acknowledgement",
+        row["seed"],
+        before,
+        before,
+        true
+    ]));
+    let heads: Vec<_> = report["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v["store"]["after"]["heads"].clone())
+        .collect();
+    let traces: Vec<_> = report["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v["schedule_trace_digest"].clone())
+        .collect();
+    report["trace_digest"] = pin(Json::Array(traces));
+    report["anchor_after"] = pin(Json::Array(heads));
+    report["additional"]["anchor_after"] = report["anchor_after"].clone();
+    fs::write(&path, serde_json::to_vec(&report).unwrap()).unwrap();
+    let v = battery(&root, "coherent loss despite a delivery acknowledgement", 3);
+    assert!(v["detail"].as_str().unwrap().contains("committed prefix"));
+}
+
+#[test]
+fn a_declared_kill_needs_the_actual_activation_and_failure() {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join(BATTERY);
+    for stream in ["stderr", "stdout"] {
+        let root = Path::new(env!("CARGO_TARGET_TMPDIR"))
+            .join(format!("ballast-{stream}-{}", std::process::id()));
+        copy_run(&source, &root);
+        let path = root.join(format!("activation/mut-rt3-early-ack.{stream}"));
+        let data = fs::read_to_string(&path).unwrap();
+        let changed = data
+            .replace("MUTANT_ACTIVATED:", "unrelated:")
+            .replace(" ... FAILED", " ... ok");
+        assert_ne!(data, changed);
+        fs::write(path, changed).unwrap();
+        battery(&root, stream, 3);
+    }
 }

@@ -11,6 +11,7 @@ mod assign_car_orders;
 mod assign_yard_tracks;
 mod audit_crew_duty;
 pub mod authz;
+mod ballast;
 mod border_and_disruption;
 pub mod caps;
 pub mod ci_lane;
@@ -288,6 +289,12 @@ pub const CHECKS: &[Check] = &[
         run: Some(lifts::check),
     },
     Check {
+        name: "ballast-battery",
+        owner: "BD-0081",
+        about: "replay schedules, native restart trials and mutation kills with the dry workload",
+        run: Some(ballast::check),
+    },
+    Check {
         name: "gate-record",
         owner: "BD-0059",
         about: "render or check a registered gate decision from indexed CV-7 receipts",
@@ -529,6 +536,7 @@ mod tests {
                     | "check-deps"
                     | "check-kernel-closure"
                     | "border-replay"
+                    | "ballast-battery"
                     | "gate-record"
                     | "loc"
                     | "check-det"

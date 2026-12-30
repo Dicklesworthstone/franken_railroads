@@ -6,7 +6,6 @@ use frr_core::Digest;
 use frr_harness::exit::HostAllocation;
 use serde::{Deserialize, Serialize};
 
-pub mod battery;
 mod driver;
 mod verdict;
 pub use verdict::{Assessment, Census, Disposition, Probe, Run, assess};
@@ -131,18 +130,8 @@ impl Manifest {
             return Err("each stratum requires 100 probes and an endpoint".into());
         }
         ensure(
-            *self == manifest(),
-            "unregistered T-KERN-17 fixture or endpoint",
-        )?;
-        self.verify_handoff(HANDOFF_V1)
-    }
-
-    /// A daemon manifest must adopt this workload unchanged. No thresholds
-    /// or host allocation participate in the workload's byte identity.
-    pub fn verify_handoff(&self, cited: &str) -> Result<(), String> {
-        ensure(
-            cited == HANDOFF_V1 && self.digest()? == cited,
-            "T-KERN-17 differs from the filed BD-0081.2 handoff",
+            *self == manifest() && self.digest()? == HANDOFF_V1,
+            "unregistered T-KERN-17 fixture, endpoint or handoff digest",
         )
     }
 }
@@ -223,7 +212,6 @@ impl Receipt {
 pub fn measure(allocation: &Allocation) -> Result<Receipt, String> {
     let m = manifest();
     m.validate()?;
-    let pin = m.digest()?;
     let h = host::capture(allocation);
     let mut samples = vec![host::sample_load_milli()];
     let mut strata = Vec::new();
@@ -233,8 +221,8 @@ pub fn measure(allocation: &Allocation) -> Result<Receipt, String> {
     }
     let receipt = Receipt {
         schema: SCHEMA.into(),
+        manifest_sha256: m.digest()?,
         manifest: m,
-        manifest_sha256: pin,
         driver: "memory".into(),
         host: HostAllocation {
             host: h.host,

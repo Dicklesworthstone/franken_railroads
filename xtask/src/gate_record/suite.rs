@@ -320,7 +320,7 @@ fn address(v: &Json, field: &str) -> Check<()> {
 // The native trials start with a fresh yard and acquire a new writer for
 // each commit. Derive the expected head from the actual fixture inputs.
 // Agreement between fields in a single producer report is insufficient.
-fn yard(previous: Digest, seq: u64, object_roots: Vec<Digest>) -> Digest {
+pub(crate) fn yard(previous: Digest, seq: u64, object_roots: Vec<Digest>) -> Digest {
     CellCommit {
         cell: CellId::from_digest(Digest::hash(b"yard")),
         writer_epoch: seq,
@@ -333,12 +333,22 @@ fn yard(previous: Digest, seq: u64, object_roots: Vec<Digest>) -> Digest {
     .digest()
 }
 
-// BD-0046.1 rt2::payload. Only the two registered seeds enter this calculation.
+// BD-0046.1 rt2::payload, shared with the bounded restart battery.
 fn staged_root(seed: u16) -> Digest {
     let block = Digest::hash(&u64::from(seed).to_be_bytes());
     let len = 257 + 137 * usize::from(seed) % 8192;
     let payload: Vec<_> = block.as_bytes().iter().copied().cycle().take(len).collect();
     BlobRef::for_bytes(&payload).digest()
+}
+
+pub(crate) fn recovered_head(prior: Digest, point: CrashPoint, seed: u16) -> Digest {
+    // Even the metadata cut precedes COMMIT. Only the lost acknowledgement
+    // leaves a two-commit prefix with the newly staged payload reachable.
+    if point == CrashPoint::Acknowledgement {
+        yard(prior, 2, vec![staged_root(seed)])
+    } else {
+        prior
+    }
 }
 
 fn process_cut(
@@ -356,13 +366,7 @@ fn process_cut(
             && v["profile_digest"] == profile,
         "missing native process identity, profile, seed or signal",
     )?;
-    // Even the metadata cut precedes COMMIT. Only the lost acknowledgement
-    // leaves a two-commit prefix with the newly staged payload reachable.
-    let expected = if point == CrashPoint::Acknowledgement {
-        yard(prior, 2, vec![staged_root(seed)])
-    } else {
-        prior
-    };
+    let expected = recovered_head(prior, point, seed);
     address(v, "anchor_after")?;
     require(
         v["anchor_before"] == prior.to_string() && v["expected"] == expected.to_string(),
