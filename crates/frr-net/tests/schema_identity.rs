@@ -16,7 +16,9 @@ use std::{
 
 use frr_core::quantity::Mm;
 use frr_net::{
+    cache::ServedRecord,
     carrier::{self, Carrier, CarrierLink, Census, Cut, SourceArc},
+    facility::{FacilityBinding, RecordProjection},
     geodesy, narn, valid_time,
 };
 
@@ -43,6 +45,20 @@ fn schema_types_not_redefined() {
     same!(field(|l: &CarrierLink| &l.shape), LinkShape);
     same!(field(|c: &Cut| &c.kind), AnchorKind);
     same!(field(|c: &Carrier| &c.registry), LinkIdRegistry);
+    same!(field(|s: &FacilityBinding| &s.source), SourceKey);
+    same!(field(|s: &FacilityBinding| &s.contract), IdContract);
+    same!(field(|s: &FacilityBinding| &s.kind), FacilityKind);
+    same!(field(|s: &FacilityBinding| &s.country), Jurisdiction);
+    same!(field(|r: &RecordProjection| &r.graph), Graph);
+    same!(field(|r: &RecordProjection| &r.receipt), ProjectionReceipt);
+    same!(
+        field(|r: &ServedRecord| &r.record.receipt),
+        ProjectionReceipt
+    );
+    assert_eq!(
+        field(|r: &RecordProjection| &r.facilities),
+        TypeId::of::<BTreeMap<frr_net_schema::FacilityId, FacilityBinding>>()
+    );
     same!(
         field(|n: &narn::NarnCarrier| &n.coherence_ref),
         CoherenceReceiptRef
@@ -60,12 +76,14 @@ fn schema_types_not_redefined() {
         TypeId::of::<BTreeMap<u32, Mm>>()
     );
     // Signatures, by coercion to function pointers over the schema's types.
-    let _: fn(
+    type CoverageFn = fn(
         &frr_net::schema::ReleaseId,
         &[SourceArc],
         &[(u32, u64, u64)],
         &Census,
-    ) -> Result<frr_net::schema::CarrierCoverage, frr_net::schema::SchemaError> = carrier::coverage;
+    )
+        -> Result<frr_net::schema::CarrierCoverage, frr_net::schema::SchemaError>;
+    let _: CoverageFn = carrier::coverage;
     let _: fn(
         &frr_net::schema::ValidSpan,
         valid_time::Evidence<'_>,
