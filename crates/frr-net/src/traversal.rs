@@ -24,8 +24,8 @@
 //! A `Mixed` set is excluded: no view is given. The carrier must be the one
 //! whose coherence receipt the admitted manifest names.
 //!
-//! Not built: span support (links carry no lifecycle claims yet) and the
-//! named, labelled scenario assumptions that admit unresolved turns.
+//! [`crate::dated`] adds the admitted, scoped projection of physical spans
+//! alongside these turns. Neither path assumes an unresolved connection.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -79,6 +79,8 @@ impl Turn {
 /// Why a turn is unresolved.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Gap {
+    /// No applicable physical-use support for this interval.
+    NoSpanEvidence,
     /// A shared node with no turn evidence.
     NoTurnEvidence,
     /// Only claims that rest on the unverified line–node join.
@@ -154,6 +156,30 @@ pub fn dated(
         .into_iter()
         .map(|c| (c.id, c))
         .collect();
+    let edges = narn.carrier.links.iter().map(|link| {
+        let (a, b) = match link.shape {
+            LinkShape::Open { from, to } => (from, to),
+            LinkShape::Closed { at, .. } => (at, at),
+        };
+        (link.id, a, b)
+    });
+    let turns = decisions(edges, &current, verdict, set_sources, |windows| {
+        valid_at(windows, at, as_of.anchor(), evidence)
+    });
+    Ok(DatedTraversal {
+        coherence: narn.coherence_ref,
+        verdict,
+        turns,
+    })
+}
+
+pub(crate) fn decisions(
+    edges: impl Iterator<Item = (LinkId, AnchorId, AnchorId)>,
+    current: &BTreeMap<ClaimId, &NetClaim>,
+    verdict: Traversal,
+    set_sources: &BTreeSet<SourceArtifactRef>,
+    membership: impl Fn(&[ValidWindow]) -> Membership,
+) -> BTreeMap<Turn, Traversability> {
     let turn = AttrKey::new(TURN).expect("a non-empty attribute");
     let mut evidence_at: BTreeMap<AnchorId, Vec<&NetClaim>> = BTreeMap::new();
     for claim in current.values().copied() {
@@ -164,13 +190,9 @@ pub fn dated(
         }
     }
     let mut incident: BTreeMap<AnchorId, BTreeSet<LinkId>> = BTreeMap::new();
-    for link in &narn.carrier.links {
-        let ends = match link.shape {
-            LinkShape::Open { from, to } => [from, to],
-            LinkShape::Closed { at: anchor, .. } => [anchor, anchor],
-        };
-        for end in ends {
-            incident.entry(end).or_default().insert(link.id);
+    for (link, a, b) in edges {
+        for end in [a, b] {
+            incident.entry(end).or_default().insert(link);
         }
     }
     let mut turns = BTreeMap::new();
@@ -186,18 +208,12 @@ pub fn dated(
                     .copied()
                     .filter(|c| matches!(&c.value, ClaimValue::Exact(v) if *v == value))
                     .collect();
-                let support = decide(&supporting, verdict, &current, set_sources, |windows| {
-                    valid_at(windows, at, as_of.anchor(), evidence)
-                });
+                let support = decide(&supporting, verdict, current, set_sources, &membership);
                 turns.insert(candidate, support);
             }
         }
     }
-    Ok(DatedTraversal {
-        coherence: narn.coherence_ref,
-        verdict,
-        turns,
-    })
+    turns
 }
 
 fn decide(
@@ -231,7 +247,7 @@ fn decide(
 
 /// Whether a claim's lineage names sources, none of them the set's, with
 /// every ancestor current. An ancestor outside the read set fails it.
-fn independent(
+pub(crate) fn independent(
     claim: &NetClaim,
     current: &BTreeMap<ClaimId, &NetClaim>,
     set_sources: &BTreeSet<SourceArtifactRef>,
@@ -241,24 +257,36 @@ fn independent(
     if set_sources.is_empty() {
         return false;
     }
-    let mut seen = BTreeSet::new();
-    let mut stack = vec![claim];
-    let mut named = false;
-    while let Some(c) = stack.pop() {
-        if !seen.insert(c.id) {
+    let mut checked = BTreeSet::new();
+    let mut visiting = BTreeSet::new();
+    let mut stack = vec![(claim, false)];
+    while let Some((c, done)) = stack.pop() {
+        if done {
+            visiting.remove(&c.id);
+            checked.insert(c.id);
             continue;
         }
-        let sources = c.provenance.sources();
-        if sources.iter().any(|s| set_sources.contains(s)) {
+        if checked.contains(&c.id) {
+            continue;
+        }
+        // Shared ancestry is fine, a circular chain cannot independently
+        // support itself. Require a named source on every terminal branch.
+        if !visiting.insert(c.id) {
             return false;
         }
-        named |= !sources.is_empty();
+        stack.push((c, true));
+        let sources = c.provenance.sources();
+        if (sources.is_empty() && c.provenance.parents().is_empty())
+            || sources.iter().any(|s| set_sources.contains(s))
+        {
+            return false;
+        }
         for parent in c.provenance.parents() {
             match current.get(parent) {
-                Some(&found) => stack.push(found),
+                Some(&found) => stack.push((found, false)),
                 None => return false,
             }
         }
     }
-    named
+    true
 }

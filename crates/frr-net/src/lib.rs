@@ -11,6 +11,7 @@ pub mod cache;
 pub mod carrier;
 pub mod ceiling;
 pub mod coverage;
+pub mod dated;
 pub mod facility;
 pub mod geodesy;
 pub mod ledger;

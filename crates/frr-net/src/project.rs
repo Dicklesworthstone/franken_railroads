@@ -228,6 +228,14 @@ pub(crate) struct Projected<'a> {
     pub taint: Taint,
 }
 
+/// The requested physical support, before evaluating temporal claims.
+pub(crate) struct Selected<'a> {
+    pub carrier: &'a Carrier,
+    pub arcs: Vec<SourceArc>,
+    pub graph: Graph,
+    pub dated: Option<ValidAtInputs<'a>>,
+}
+
 /// The graph and read claims in ID order. Keep this identical for receipt
 /// production and warm validation, including optional replay and site roots.
 fn projection_root(
@@ -314,13 +322,7 @@ impl CarrierProjector<'_> {
             .map(RecordProjection::into_parts)
     }
 
-    /// Only an already authorized release read supplies the original tables.
-    pub(crate) fn record(
-        &self,
-        ledger: &Ledger,
-        req: &ProjectionRequest,
-        pin: Option<&ReleasePin<'_>>,
-    ) -> Result<RecordProjection, ProjectFault> {
+    pub(crate) fn select(&self, req: &ProjectionRequest) -> Result<Selected<'_>, ProjectFault> {
         let (carrier, source_arcs) = match req.level {
             Level::Meso => (self.carrier, self.arcs),
             Level::Macro => (self.macro_carrier, self.macro_arcs),
@@ -368,7 +370,27 @@ impl CarrierProjector<'_> {
             edges.push((link.id, from, to));
         }
         let graph = Graph::new(req.level, anchors.into_iter().collect(), edges, Vec::new())?;
+        Ok(Selected {
+            carrier,
+            arcs,
+            graph,
+            dated,
+        })
+    }
 
+    /// Only an already authorized release read supplies the original tables.
+    pub(crate) fn record(
+        &self,
+        ledger: &Ledger,
+        req: &ProjectionRequest,
+        pin: Option<&ReleasePin<'_>>,
+    ) -> Result<RecordProjection, ProjectFault> {
+        let Selected {
+            carrier,
+            arcs,
+            graph,
+            dated,
+        } = self.select(req)?;
         let facilities = match pin {
             Some(pin) => {
                 let links: BTreeSet<LinkId> = graph.edges().iter().map(|e| e.0).collect();
