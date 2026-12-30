@@ -1,0 +1,19 @@
+{
+  "note": "Synthetic planted case for BD-0072.1 test 14, shaped like Form 71 date-only revisions. Not FRA data. In the candidate, revisiondate advances on two rows, the row order changes and no other cell changes. The changed rows advance the date and also alter one cell (the control).",
+  "stamp": "revisiondate",
+  "admitted": [
+    {"crossingid": "000001A", "revisiondate": "2026-01-05", "railroad": "AAA", "warningdevice": "gates"},
+    {"crossingid": "000002B", "revisiondate": "2026-01-05", "railroad": "BBB", "warningdevice": "flashers"},
+    {"crossingid": "000003C", "revisiondate": "2025-12-01", "railroad": "AAA", "warningdevice": "crossbucks"}
+  ],
+  "candidate": [
+    {"crossingid": "000003C", "revisiondate": "2025-12-01", "railroad": "AAA", "warningdevice": "crossbucks"},
+    {"crossingid": "000001A", "revisiondate": "2026-02-10", "railroad": "AAA", "warningdevice": "gates"},
+    {"crossingid": "000002B", "revisiondate": "2026-02-10", "railroad": "BBB", "warningdevice": "flashers"}
+  ],
+  "changed": [
+    {"crossingid": "000001A", "revisiondate": "2026-02-10", "railroad": "AAA", "warningdevice": "gates"},
+    {"crossingid": "000002B", "revisiondate": "2026-02-10", "railroad": "BBB", "warningdevice": "gates"},
+    {"crossingid": "000003C", "revisiondate": "2025-12-01", "railroad": "AAA", "warningdevice": "crossbucks"}
+  ]
+}

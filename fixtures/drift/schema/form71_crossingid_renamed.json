@@ -1,0 +1,19 @@
+{
+  "note": "Synthetic planted case for BD-0072.1 test 1, shaped like a Form 71 crossing-inventory extract. Not FRA data. The candidate renames crossingid to crossing_id; the admitted header matches the contract.",
+  "contract": {
+    "columns": [
+      {"name": "crossingid", "ty": "string", "unit": null, "nullable": false},
+      {"name": "revisiondate", "ty": "date", "unit": null, "nullable": false},
+      {"name": "railroad", "ty": "string", "unit": null, "nullable": false},
+      {"name": "statecode", "ty": "string", "unit": null, "nullable": false}
+    ]
+  },
+  "admitted": [
+    {"crossingid": "000001A", "revisiondate": "2026-01-05", "railroad": "AAA", "statecode": "31"},
+    {"crossingid": "000002B", "revisiondate": "2026-01-05", "railroad": "BBB", "statecode": "31"}
+  ],
+  "candidate": [
+    {"crossing_id": "000001A", "revisiondate": "2026-02-10", "railroad": "AAA", "statecode": "31"},
+    {"crossing_id": "000002B", "revisiondate": "2026-02-10", "railroad": "BBB", "statecode": "31"}
+  ]
+}

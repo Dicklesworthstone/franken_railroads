@@ -1,0 +1,16 @@
+{
+  "note": "Synthetic planted case for BD-0072.1 test 3, shaped like Form 55 train-miles by county. Not FRA data. Reporter AAA's network spans 23 counties, but in the candidate all of its train-miles sit in one county (the one-HQ-county collapse, E085). Shortline SL spans one county, so one county is correct for it. The spans are HYPOTHESIS values for the registered network extent.",
+  "contract": {"field": "county", "support": "reporter x county x month"},
+  "reporter": "reporter",
+  "spans": {"AAA": 23, "SL": 1},
+  "admitted": [
+    {"reporter": "AAA", "county": "C-01", "month": "2025-11", "train_miles": "41250"},
+    {"reporter": "AAA", "county": "C-02", "month": "2025-11", "train_miles": "38020"},
+    {"reporter": "AAA", "county": "C-03", "month": "2025-11", "train_miles": "12900"},
+    {"reporter": "SL", "county": "C-09", "month": "2025-11", "train_miles": "310"}
+  ],
+  "candidate": [
+    {"reporter": "AAA", "county": "C-01", "month": "2025-12", "train_miles": "92170"},
+    {"reporter": "SL", "county": "C-09", "month": "2025-12", "train_miles": "298"}
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "note": "Synthetic planted case for BD-0072.1 test 2, shaped like a weekly dwell table keyed by reporter. Not USDA data, and the values are invented. Two reporter codes (CP, KCS) vanish and one (CPKC) appears, as in the 2026-11-27 probe of the CP/KCS series ending 2025-05-02.",
+  "field": "reporter",
+  "admitted": [
+    {"reporter": "BNSF", "week_ending": "2025-04-25", "dwell_hours": "24.1"},
+    {"reporter": "CN", "week_ending": "2025-04-25", "dwell_hours": "22.7"},
+    {"reporter": "CP", "week_ending": "2025-04-25", "dwell_hours": "20.3"},
+    {"reporter": "CSX", "week_ending": "2025-04-25", "dwell_hours": "23.9"},
+    {"reporter": "KCS", "week_ending": "2025-04-25", "dwell_hours": "25.4"},
+    {"reporter": "NS", "week_ending": "2025-04-25", "dwell_hours": "24.8"},
+    {"reporter": "UP", "week_ending": "2025-04-25", "dwell_hours": "23.2"}
+  ],
+  "candidate": [
+    {"reporter": "BNSF", "week_ending": "2025-05-09", "dwell_hours": "24.0"},
+    {"reporter": "CN", "week_ending": "2025-05-09", "dwell_hours": "22.9"},
+    {"reporter": "CPKC", "week_ending": "2025-05-09", "dwell_hours": "21.6"},
+    {"reporter": "CSX", "week_ending": "2025-05-09", "dwell_hours": "23.5"},
+    {"reporter": "NS", "week_ending": "2025-05-09", "dwell_hours": "24.6"},
+    {"reporter": "UP", "week_ending": "2025-05-09", "dwell_hours": "23.0"}
+  ]
+}

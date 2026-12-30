@@ -1,0 +1,6 @@
+{
+  "note": "Synthetic planted case for BD-0072.1 test 11, shaped like the cube metadata of a monthly table whose last reference period stays at 2023-04-01 while its release date advances (the 2026-11-27 probe of StatCan 23-10-0274). The dates are invented apart from that period.",
+  "admitted": {"updated": "2026-10-15", "period_end": "2023-04-01"},
+  "candidate": {"updated": "2026-11-27", "period_end": "2023-04-01"},
+  "control": {"updated": "2026-11-27", "period_end": "2023-05-01"}
+}

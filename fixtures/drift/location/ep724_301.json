@@ -1,0 +1,5 @@
+{
+  "note": "Synthetic planted case for BD-0072.1 test 12, shaped like the EP 724 portal move: the old endpoint answers 301 with a Location on a new host. The hosts are reserved example domains. The same_host_302 probe is the control (a temporary redirect within one host does not relocate).",
+  "probe": {"url": "https://old-portal.example.org/ep724/weekly.csv", "status": 301, "location": "https://new-portal.example.net/data/ep724/weekly.csv", "migration_notice": null},
+  "same_host_302": {"url": "https://old-portal.example.org/ep724/weekly.csv", "status": 302, "location": "/ep724/weekly.csv?v=2", "migration_notice": null}
+}

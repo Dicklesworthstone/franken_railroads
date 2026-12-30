@@ -1,0 +1,14 @@
+{
+  "note": "Synthetic planted case for BD-0072.1 test 7, shaped like an R-1 schedule 755 total line and its component lines. Not STB data; the line numbers and values are invented. The components sum to 1234567. The candidate reports line 104 x1000. The admitted, within and two_percent rows are the controls.",
+  "invariant": {
+    "id": "r1-755-line104-components",
+    "identity": {"lhs": "line_104", "rhs": "line_101 + line_102 + line_103", "population": "class_i"},
+    "support": {"states": [], "years": [2024], "groups": []},
+    "tolerance": {"Ppm": 1000}
+  },
+  "populations": {"line_101": "class_i", "line_102": "class_i", "line_103": "class_i", "line_104": "class_i"},
+  "admitted": {"line_101": "400000", "line_102": "500000", "line_103": "334567", "line_104": "1234567"},
+  "within": {"line_101": "400000", "line_102": "500000", "line_103": "334567", "line_104": "1235000"},
+  "two_percent": {"line_101": "400000", "line_102": "500000", "line_103": "334567", "line_104": "1259258"},
+  "candidate": {"line_101": "400000", "line_102": "500000", "line_103": "334567", "line_104": "1234567000"}
+}

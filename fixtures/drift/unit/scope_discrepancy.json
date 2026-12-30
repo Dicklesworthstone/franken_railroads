@@ -1,0 +1,11 @@
+{
+  "note": "Synthetic planted case for BD-0072.1 test 10. Not STB data. This is the r1_755_line104 identity, but line_102 is reported over a wider population (class_i_and_ii) than the pinned class_i. That is a scope discrepancy, so the detector must not quarantine it, however large the gap.",
+  "invariant": {
+    "id": "r1-755-line104-components",
+    "identity": {"lhs": "line_104", "rhs": "line_101 + line_102 + line_103", "population": "class_i"},
+    "support": {"states": [], "years": [2024], "groups": []},
+    "tolerance": {"Ppm": 1000}
+  },
+  "populations": {"line_101": "class_i", "line_102": "class_i_and_ii", "line_103": "class_i", "line_104": "class_i"},
+  "candidate": {"line_101": "400000", "line_102": "2500000", "line_103": "334567", "line_104": "1234567"}
+}

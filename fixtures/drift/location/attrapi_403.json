@@ -1,0 +1,4 @@
+{
+  "note": "Synthetic planted case for BD-0072.1 test 13, shaped like the ATTRAPI 403 observed on 2026-11-27. The host is a reserved example domain. A 403 is a control the registry never evades, so the source moves to ManualAcquisition.",
+  "probe": {"url": "https://api.example.org/attrapi/annual", "status": 403, "location": null, "migration_notice": null}
+}
