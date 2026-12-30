@@ -386,6 +386,53 @@ if FRR_GEN_DISCLOSURES_BIN="$(command -v python3)" \
 fi
 grep -F 'average_of_means: disclosures: inconsistent results' "$dir/reason"
 
+# Exercise the matcher alone. The production table and mutations run in
+# micro_t2a_compile.sh. Rehash a wrong response to test more than integrity.
+for plant in unchanged clean both; do
+  dir="target/e2e/micro_t2a_compile/plant-$plant"
+  mkdir -p "$dir"
+  case "$plant" in
+    unchanged) step=change pos=3 ;;
+    clean) step=substitute pos=4 ;;
+    both) step=world pos=5 ;;
+  esac
+  jq -n '{bead:"BD-0085.3",output_digest:("a"*64),cards:[("b"*64),("c"*64),("d"*64)]}' > "$dir/compile.json"
+  manifest="$(sha256sum < "$dir/compile.json")"
+  for valid in true false; do
+    jq --arg plant "$plant" --argjson valid "$valid" '
+      {bead, output_digest, card:.cards[1]} +
+      (if $plant == "unchanged" then
+         {original:.output_digest,original_card:.cards[1],different_runs:(if $valid then 0 else 1 end)}
+       elif $plant == "clean" then
+         {world_card:.cards[1],status:"loaded"} + (if $valid then {refusal_code:null} else {} end)
+       else
+         {world_card:("e"*64),status:"CardDigestMismatch",refusal_code:(if $valid then 525 else 540 end)}
+       end)
+    ' "$dir/compile.json" > "$dir/$step.json"
+    sha="$(sha256sum < "$dir/$step.json")"
+    jq -n --arg step "$step" --arg plant "$plant" --argjson pos "$pos" \
+      --arg manifest "sha256:${manifest%% *}" --arg digest "sha256:${sha%% *}" '
+      {exit_code:2,verdict:{verdict:"Valid",met:false},plan_plant:$plant,records:[
+        {tag:"artifact_step",step:"compile",object:"compile.json",verdict:"pass",child_exit:0,digest:$manifest},
+        {tag:"artifact_step",step:$step,object:($step+".json"),verdict:"fail",child_exit:0,digest:$digest},
+        {tag:"summary",script:"micro_t2a_compile",bead:"BD-0085.3",plant:$plant,run_id:("plant-"+$plant),
+         first_failing:$step,denominator:7,passed:$pos,failed:1,faults:0,skipped:0,unexecuted:(6-$pos)}]}
+    ' > "$dir/validate_log.json"
+    if [[ "$valid" == true ]]; then
+      hosted_expected_failure micro_t2a_compile "$plant" "$step" 2
+      printf '\n' >> "$dir/$step.json"
+      if hosted_expected_failure micro_t2a_compile "$plant" "$step" 2; then
+        echo "Shortline $plant accepted a changed probe" >&2
+        exit 1
+      fi
+    elif hosted_expected_failure micro_t2a_compile "$plant" "$step" 2; then
+      echo "Shortline $plant accepted an unrelated failure" >&2
+      exit 1
+    fi
+  done
+done
+echo "Shortline checks bind the failed probe to the compiled table and refusal."
+
 # Test the hosted matcher separately from the real native runs.
 for plant in no_host merged_kinds; do
   dir="target/e2e/m1_gate_suite_3/plant-$plant"

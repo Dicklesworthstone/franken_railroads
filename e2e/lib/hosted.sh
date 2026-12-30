@@ -352,6 +352,43 @@ hosted_store_failure() {
   ' "$dir/validate_log.json"
 }
 
+# Tie the negative to the table and tractive-effort card produced in its
+# own run. A missing probe, stale result or different refusal is not a kill.
+hosted_micro_compile_failure() {
+  local dir="$1" plant="$2" step="$3" passed manifest report
+  case "$plant:$step" in
+    unchanged:change) passed=3 ;;
+    clean:substitute) passed=4 ;;
+    both:world) passed=5 ;;
+    *) return 1 ;;
+  esac
+  manifest="$(sha256sum < "$dir/compile.json")" || return 1
+  report="$(sha256sum < "$dir/$step.json")" || return 1
+  jq -e --arg step "$step" --arg plant "$plant" --argjson passed "$passed" \
+    --arg manifest "sha256:${manifest%% *}" --arg report "sha256:${report%% *}" \
+    --slurpfile source "$dir/compile.json" --slurpfile probe "$dir/$step.json" '
+    def bound($name; $sha; $verdict):
+      any(.records[]; .tag == "artifact_step" and .step == $name and
+          .object == ($name + ".json") and .child_exit == 0 and
+          .digest == $sha and .verdict == $verdict);
+    (.records[-1] | .bead == "BD-0085.3" and .denominator == 7 and .passed == $passed) and
+    bound("compile"; $manifest; "pass") and bound($step; $report; "fail") and
+    ($source | length == 1) and ($probe | length == 1) and
+    ($source[0] as $m | $probe[0] |
+     $m.bead == "BD-0085.3" and .bead == $m.bead and
+     ($m.cards[1] | test("^[0-9a-f]{64}$")) and .card == $m.cards[1] and
+     (.output_digest | test("^[0-9a-f]{64}$")) and .output_digest == $m.output_digest and
+     (if $plant == "unchanged" then
+        .original == .output_digest and .original_card == .card and .different_runs == 0
+      elif $plant == "clean" then
+        .world_card == .card and .status == "loaded" and has("refusal_code") and .refusal_code == null
+      else
+        (.world_card | test("^[0-9a-f]{64}$")) and .world_card != .card and
+        .status == "CardDigestMismatch" and .refusal_code == 525
+      end))
+  ' "$dir/validate_log.json"
+}
+
 # Require a valid unmet log for each named control, including evidence that
 # the intended fault, rather than an unrelated error, reached its predicate.
 hosted_expected_failure() {
@@ -398,6 +435,7 @@ hosted_expected_failure() {
   ' "$dir/validate_log.json" || return 1
   case "$name:$plant" in
     regime_register:*) hosted_regime_failure "$dir" "$plant" "$step" ;;
+    micro_t2a_compile:*) hosted_micro_compile_failure "$dir" "$plant" "$step" ;;
     kernel_border_and_disruption_payloads:*)
       local field checksum
       case "$plant:$step" in
