@@ -1,0 +1,321 @@
+{
+  "bead": "BD-0102",
+  "kind": "unit_tests",
+  "date": "2026-12-30",
+  "commit": "1716ee291634967c23a09141d45429e699ec1029",
+  "lane": "x86_64-linux + aarch64-darwin",
+  "runner": null,
+  "run_dir_digest": null,
+  "summary": {
+    "ci": {
+      "workflow": "Both-ISA unit tests (.github/workflows/isa-units.yml)",
+      "run_id": 52700937903,
+      "jobs": {
+        "x86_64-linux": 163295192680,
+        "aarch64-darwin": 163295188766
+      }
+    },
+    "selected": 1,
+    "passed": 1,
+    "failed": 0,
+    "cards": 40,
+    "families": 8
+  },
+  "tests": [
+    {
+      "name": "frr-degrade/tests/condition.rs::default_prior_label_present",
+      "verdict": "pass"
+    }
+  ],
+  "command": "cargo test --locked -p frr-degrade --test condition -- --exact default_prior_label_present --nocapture",
+  "cards": [
+    {
+      "family": "ContinuousWeldedRail",
+      "kind": "Rail",
+      "regime": "Adverse",
+      "revision": 1,
+      "version": "5eea736d7dcfe2077f06fc88ea28b547761c395068d12c0ed9c6e94eb116f5a5"
+    },
+    {
+      "family": "ContinuousWeldedRail",
+      "kind": "Rail",
+      "regime": "Reference",
+      "revision": 1,
+      "version": "586484bd9afd0596d4dbcd054dc2dcb74bc2dff90a8aa58359a55b6a2a76383e"
+    },
+    {
+      "family": "Mechanical",
+      "kind": "Bearing",
+      "regime": "Adverse",
+      "revision": 1,
+      "version": "fac116cac383780a1a5a803566fe8ac6390062ade027fd496cbc0136f7461d3e"
+    },
+    {
+      "family": "Mechanical",
+      "kind": "Bearing",
+      "regime": "Reference",
+      "revision": 1,
+      "version": "6fb01fafe997277022847caad6a173194aed00aeea9e33e8e810f01f8f5103b9"
+    },
+    {
+      "family": "Mechanical",
+      "kind": "Brake",
+      "regime": "Adverse",
+      "revision": 1,
+      "version": "50f9be9eaa8f73377b863fc1875db0bd59897882dd8aeabd09c2a7d9563cc418"
+    },
+    {
+      "family": "Mechanical",
+      "kind": "Brake",
+      "regime": "Reference",
+      "revision": 1,
+      "version": "df7e0aeb1014b5043fa3ab0d20e0c0ea949eb6a993b7b06586f2a2fa6a13c1ae"
+    },
+    {
+      "family": "Mechanical",
+      "kind": "FreightCar",
+      "regime": "Adverse",
+      "revision": 1,
+      "version": "f0ad9893fc1c0491b8546017d2ffb7f6003caeea667658ae22709750c4a60626"
+    },
+    {
+      "family": "Mechanical",
+      "kind": "FreightCar",
+      "regime": "Reference",
+      "revision": 1,
+      "version": "f5ea138c62ac2234d05ac577bf465aeec5ebc01b8ef8aa0437f067a119b37fb9"
+    },
+    {
+      "family": "Mechanical",
+      "kind": "Locomotive",
+      "regime": "Adverse",
+      "revision": 1,
+      "version": "82b6b33b4441a64ffdde8340d5e919b16eda3b101694394065a10e82785e2ece"
+    },
+    {
+      "family": "Mechanical",
+      "kind": "Locomotive",
+      "regime": "Reference",
+      "revision": 1,
+      "version": "f0deab533e83b5e1ea7519eb29c384882fbab0d9d067b66e043ce67aaa43ff22"
+    },
+    {
+      "family": "Mechanical",
+      "kind": "Wheel",
+      "regime": "Adverse",
+      "revision": 1,
+      "version": "80dab40a1921fdc7f137a3489d34c5bf4af7d1c76a560a30345ce0f04cb38bda"
+    },
+    {
+      "family": "Mechanical",
+      "kind": "Wheel",
+      "regime": "Reference",
+      "revision": 1,
+      "version": "d66765cb73de0474b7820079b0840c9073fdad8e7aab642905ed1be2b08e0fe0"
+    },
+    {
+      "family": "RailIntegrity",
+      "kind": "Rail",
+      "regime": "Adverse",
+      "revision": 1,
+      "version": "1f8aab86681a2ab6d4edd56c8c50830b2e74aee74f28f41cb6552d6c89282658"
+    },
+    {
+      "family": "RailIntegrity",
+      "kind": "Rail",
+      "regime": "Reference",
+      "revision": 1,
+      "version": "1ef1f3bdf53f509283e2b607e19ce350702c2cb10ef8aab1be3e530a45421d6c"
+    },
+    {
+      "family": "RailIntegrity",
+      "kind": "Weld",
+      "regime": "Adverse",
+      "revision": 1,
+      "version": "dcfafe88e23587853ec9cd478b47b94c4b4eb8834e8ca12d97be64fbab9db2d0"
+    },
+    {
+      "family": "RailIntegrity",
+      "kind": "Weld",
+      "regime": "Reference",
+      "revision": 1,
+      "version": "72449950f67a4f518d1e9724c53cffc872844067ba97f1e0c85e7b2b13ef7acd"
+    },
+    {
+      "family": "Structures",
+      "kind": "Bridge",
+      "regime": "Adverse",
+      "revision": 1,
+      "version": "6723a859f3ddb417e4ef51181b7d323baecc7f55131609b0a1dd62785e95bad2"
+    },
+    {
+      "family": "Structures",
+      "kind": "Bridge",
+      "regime": "Reference",
+      "revision": 1,
+      "version": "e5f2904c75d64546d75bc5d2efc8071fcb34a01de0d3d221893ac3fc4b74c6b0"
+    },
+    {
+      "family": "Structures",
+      "kind": "Culvert",
+      "regime": "Adverse",
+      "revision": 1,
+      "version": "ae182828124697624d58fcf017af5d7e9f0a399891b7d1be85dfd96a5f404775"
+    },
+    {
+      "family": "Structures",
+      "kind": "Culvert",
+      "regime": "Reference",
+      "revision": 1,
+      "version": "649cf3d64a8527217f484954082a07d712623bb172e705012fc65bfad361f435"
+    },
+    {
+      "family": "TiesAndTurnouts",
+      "kind": "Fastening",
+      "regime": "Adverse",
+      "revision": 1,
+      "version": "d30ec6a05310440c232eab732847685b65639ec3660f4442c5d1e0a009c4e7bb"
+    },
+    {
+      "family": "TiesAndTurnouts",
+      "kind": "Fastening",
+      "regime": "Reference",
+      "revision": 1,
+      "version": "8183b77392626f972113020ea9f6036d7a0871a7f96c3672dc574f9b9dd193d0"
+    },
+    {
+      "family": "TiesAndTurnouts",
+      "kind": "Frog",
+      "regime": "Adverse",
+      "revision": 1,
+      "version": "b9f09132d56cb71c886c3fa4613895f4bdfd41d404cfab55acad4e5a1192ca98"
+    },
+    {
+      "family": "TiesAndTurnouts",
+      "kind": "Frog",
+      "regime": "Reference",
+      "revision": 1,
+      "version": "5b1cf6ce0ded18d977bce094110bcd5da13c16ed431e9adbc2ac8962b0564b63"
+    },
+    {
+      "family": "TiesAndTurnouts",
+      "kind": "TieCohort",
+      "regime": "Adverse",
+      "revision": 1,
+      "version": "e45de1120aa239570aa0567f2fdd7e0285d8f5c7d6f21d89baa3603ba94e9b18"
+    },
+    {
+      "family": "TiesAndTurnouts",
+      "kind": "TieCohort",
+      "regime": "Reference",
+      "revision": 1,
+      "version": "245dc43f407fc2d1fe2068d2f86182cdd1ae7a0513b0c4efffa8f18b42d832dd"
+    },
+    {
+      "family": "TiesAndTurnouts",
+      "kind": "Turnout",
+      "regime": "Adverse",
+      "revision": 1,
+      "version": "4fa657025665a21acd11a4fed6ed4080751cce87356960cf9351788fd13f7ec3"
+    },
+    {
+      "family": "TiesAndTurnouts",
+      "kind": "Turnout",
+      "regime": "Reference",
+      "revision": 1,
+      "version": "9442fa459dbb94feccff0e2e1899f78a255122f0791d7cbf3e5731453b6dc953"
+    },
+    {
+      "family": "TrackGeometry",
+      "kind": "Ballast",
+      "regime": "Adverse",
+      "revision": 1,
+      "version": "b4b8ec600476e098cb9610e9d9304f46eca80049a274cf6774ee41f558cda071"
+    },
+    {
+      "family": "TrackGeometry",
+      "kind": "Ballast",
+      "regime": "Reference",
+      "revision": 1,
+      "version": "8d5f9a03e561901d0758831cc5c423391ebc6f6f0fe7ead5d1561221490bb374"
+    },
+    {
+      "family": "TrackGeometry",
+      "kind": "Subgrade",
+      "regime": "Adverse",
+      "revision": 1,
+      "version": "dcc1ce6d5de5830556b2c671c1e3d8bcbd34f663925deb0a513be9f49e4c6571"
+    },
+    {
+      "family": "TrackGeometry",
+      "kind": "Subgrade",
+      "regime": "Reference",
+      "revision": 1,
+      "version": "82de86d5df7aa2779355c340731fc84e650c17a95b37e26767c91827d55a4c8b"
+    },
+    {
+      "family": "Wayside",
+      "kind": "GradeCrossing",
+      "regime": "Adverse",
+      "revision": 1,
+      "version": "e39509918c4ed5df2ac659cddb650e0761cc5913598b3e5804edada00f9510b9"
+    },
+    {
+      "family": "Wayside",
+      "kind": "GradeCrossing",
+      "regime": "Reference",
+      "revision": 1,
+      "version": "2cefb819959bf7f8a17f89c62ff3fd601c1918193fa32b3b57d4953b5585e412"
+    },
+    {
+      "family": "Wayside",
+      "kind": "PtcWayside",
+      "regime": "Adverse",
+      "revision": 1,
+      "version": "2ceec1265151fc979d9b72546d2af38f13b8c562b2fcadc13e505b27498e267e"
+    },
+    {
+      "family": "Wayside",
+      "kind": "PtcWayside",
+      "regime": "Reference",
+      "revision": 1,
+      "version": "478ea47d744c5b96fd9f3da7f419356aadf5701bde70c35b2aba7066c9ac5ba4"
+    },
+    {
+      "family": "Wayside",
+      "kind": "Signal",
+      "regime": "Adverse",
+      "revision": 1,
+      "version": "fae146f09bf53d19b6207f8ec6f323e6ecf75368a51cf2d310e3342eacfabe4e"
+    },
+    {
+      "family": "Wayside",
+      "kind": "Signal",
+      "regime": "Reference",
+      "revision": 1,
+      "version": "709b778fe6cddbba6fe9b6ea42acc8ecc912d8bb133f1e4ebee7f40b84da293e"
+    },
+    {
+      "family": "WearAndRcf",
+      "kind": "Rail",
+      "regime": "Adverse",
+      "revision": 1,
+      "version": "ad0d37cb85217a4fd8b224dd732ccb50dd0345ce9e55a633153cce9bb45cd944"
+    },
+    {
+      "family": "WearAndRcf",
+      "kind": "Rail",
+      "regime": "Reference",
+      "revision": 1,
+      "version": "6b5a7de114cc7e9078b7c33afeb736b523ea53aff5fe040e423f332462b8617e"
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "docs/evidence/BD-0102/2026-12-30/isa-units-52700937903-default-prior-cards.txt",
+      "sha256": "sha256:37dba23de2e83d61aa7ea5caaea3159f435c968ddcd6138731bfed7e1a1cf350"
+    }
+  ],
+  "note": "The 40 default-prior card versions (8 families x applicable kinds x {Reference, Adverse}) for BD-0285's citation, as printed by the test on both reference ISAs at this commit.",
+  "verification": "Filed by FoggySpring from the two isa-units job logs. Both report ISA_UNIT frr-dqw.1 ok, each prints exactly 40 lines with 40 distinct versions, and the sorted lines are identical."
+}
