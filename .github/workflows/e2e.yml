@@ -556,8 +556,9 @@ jobs:
             if [[ "$name" == m0_store_crash_cuts && -f "$run_dir/cost/receipt.json" ]]; then
               echo "[e2e-ci] $name cost receipt sha256=$(sha256sum < "$run_dir/cost/receipt.json" | cut -d' ' -f1) $(jq -c . "$run_dir/cost/receipt.json")"
             fi
-            # BD-0082.1 and BD-0082.3 close evidence: the world card and address commitment digests.
-            if [[ "$name" == gen_shortline_worlds && -f "$run_dir/log.jsonl" ]]; then
+            # Close evidence recorded only in step rows: the world card and address commitment
+            # digests (BD-0082.1, BD-0082.3) and the twin-pair digests (BD-0329).
+            if [[ ( "$name" == gen_shortline_worlds || "$name" == gen_isolation_generated ) && -f "$run_dir/log.jsonl" ]]; then
               jq -c 'select(.tag != "summary")' "$run_dir/log.jsonl" | sed "s/^/[e2e-ci] $name record /"
             fi
             if [[ "$name" == gen_seal_generated ]] && hosted_gen_seal_pending "$rc" "$run_id"; then
