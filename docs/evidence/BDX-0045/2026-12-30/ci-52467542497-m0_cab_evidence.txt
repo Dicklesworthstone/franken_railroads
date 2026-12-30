@@ -1,0 +1,3 @@
+[e2e-ci] m0_cab_evidence exit=0 seconds=6 free=67892M
+[e2e-ci] m0_cab_evidence run=20261229T081952Z-27075 log.jsonl sha256=0d9dfd45e3666d150e44090a96c3b4dcf7405bc33a7b3c86542a8b6eeb9cbef7
+[e2e-ci] m0_cab_evidence summary {"tag":"summary","ts_utc":"2026-12-29T08:19:58.865Z","run_id":"20261229T081952Z-27075","script":"m0_cab_evidence","denominator":225,"passed":225,"failed":0,"skipped":0,"unexecuted":0,"first_failing":null,"run_manifest":"run_manifest.json","bead":"BDX-0045","replay_refs":[],"faults":0,"runner":"frr-harness-e2e/1","budget":{"byte_budget":1048576,"bytes_used":183448,"summary_reserve_bytes":4096,"interruption_reserve_bytes":4096,"sampled_bytes_admitted":20387,"truncated":false}}

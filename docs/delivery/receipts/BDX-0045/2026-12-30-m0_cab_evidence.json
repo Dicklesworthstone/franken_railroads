@@ -1,0 +1,51 @@
+{
+  "bead": "BDX-0045",
+  "kind": "e2e",
+  "date": "2026-12-30",
+  "commit": "fc0935991b039152d471600e7174191eb62bc66d",
+  "lane": "x86_64-linux",
+  "runner": "e2e/lib/runner.sh",
+  "run_dir_digest": "sha256:0d9dfd45e3666d150e44090a96c3b4dcf7405bc33a7b3c86542a8b6eeb9cbef7",
+  "summary": {
+    "tag": "summary",
+    "ts_utc": "2026-12-29T08:19:58.865Z",
+    "run_id": "20261229T081952Z-27075",
+    "script": "m0_cab_evidence",
+    "denominator": 225,
+    "passed": 225,
+    "failed": 0,
+    "skipped": 0,
+    "unexecuted": 0,
+    "first_failing": null,
+    "run_manifest": "run_manifest.json",
+    "bead": "BDX-0045",
+    "replay_refs": [],
+    "faults": 0,
+    "runner": "frr-harness-e2e/1",
+    "budget": {
+      "byte_budget": 1048576,
+      "bytes_used": 183448,
+      "summary_reserve_bytes": 4096,
+      "interruption_reserve_bytes": 4096,
+      "sampled_bytes_admitted": 20387,
+      "truncated": false
+    },
+    "ci": {
+      "workflow": "e2e (.github/workflows/e2e.yml)",
+      "run_id": 52467542497,
+      "job_id": 162337870786,
+      "commit": "fc0935991b039152d471600e7174191eb62bc66d"
+    }
+  },
+  "script_exit": 0,
+  "negative_controls": [],
+  "tests": [],
+  "artifacts": [
+    {
+      "path": "docs/evidence/BDX-0045/2026-12-30/ci-52467542497-m0_cab_evidence.txt",
+      "sha256": "sha256:3d2c0c7cc2bac4f67a9bf638eea16aa00b530ef2b72df88234d2925fd5172308"
+    }
+  ],
+  "note": "Hosted e2e.yml at fc093599: m0_cab_evidence 225/225, exit 0, harness-validated. Plant activation is covered by e2e/lib/test_cab_evidence.py (test_bad_gate_in_good_envelope, test_wrong_refusal_caught, test_renderings_match, test_no_hidden_effect, test_roster_complete; each checks a passing control then its named Mismatch), exit 0 in web.yml job at 5806cc52 with these files unchanged since fc093599. No E2E_PLANT fresh runs in CI.",
+  "verification": "Filed by FoggySpring from the hosted job log only; no artifact was downloaded. run_dir_digest is the log.jsonl SHA-256 the job printed for this run."
+}
