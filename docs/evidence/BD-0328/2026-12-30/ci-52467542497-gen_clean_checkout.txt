@@ -1,0 +1,7 @@
+[e2e-ci] gen_clean_checkout exit=0 seconds=6 free=67998M
+[e2e-ci] gen_clean_checkout run=20261229T081733Z-27075 log.jsonl sha256=7bbe388b1a8ceaee547e01c013be77a3d1fdc6eae46bbd14d372f27c1cad9686
+[e2e-ci] gen_clean_checkout summary {"tag":"summary","ts_utc":"2026-12-29T08:17:39.531Z","run_id":"20261229T081733Z-27075","script":"gen_clean_checkout","denominator":7,"passed":7,"failed":0,"skipped":0,"unexecuted":0,"first_failing":null,"run_manifest":"run_manifest.json","bead":"BD-0328","replay_refs":[],"faults":0,"runner":"frr-harness-e2e/1","budget":{"byte_budget":1048576,"bytes_used":7121,"summary_reserve_bytes":4096,"interruption_reserve_bytes":4096,"sampled_bytes_admitted":60,"truncated":false}}
+[e2e-plant] gen_clean_checkout requires_snapshot exit=2 free=55963M
+[e2e-plant] gen_clean_checkout pass_ingest exit=2 free=55961M
+[e2e-plant] gen_clean_checkout pass_net exit=2 free=55959M
+[e2e-plant] gen_clean_checkout unrefused_claim exit=2 free=55957M

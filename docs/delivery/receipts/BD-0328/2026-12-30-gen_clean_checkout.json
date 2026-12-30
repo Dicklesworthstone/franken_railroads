@@ -1,0 +1,68 @@
+{
+  "bead": "BD-0328",
+  "kind": "e2e",
+  "date": "2026-12-30",
+  "commit": "fc0935991b039152d471600e7174191eb62bc66d",
+  "lane": "x86_64-linux",
+  "runner": "e2e/lib/runner.sh",
+  "run_dir_digest": "sha256:7bbe388b1a8ceaee547e01c013be77a3d1fdc6eae46bbd14d372f27c1cad9686",
+  "summary": {
+    "tag": "summary",
+    "ts_utc": "2026-12-29T08:17:39.531Z",
+    "run_id": "20261229T081733Z-27075",
+    "script": "gen_clean_checkout",
+    "denominator": 7,
+    "passed": 7,
+    "failed": 0,
+    "skipped": 0,
+    "unexecuted": 0,
+    "first_failing": null,
+    "run_manifest": "run_manifest.json",
+    "bead": "BD-0328",
+    "replay_refs": [],
+    "faults": 0,
+    "runner": "frr-harness-e2e/1",
+    "budget": {
+      "byte_budget": 1048576,
+      "bytes_used": 7121,
+      "summary_reserve_bytes": 4096,
+      "interruption_reserve_bytes": 4096,
+      "sampled_bytes_admitted": 60,
+      "truncated": false
+    },
+    "ci": {
+      "workflow": "e2e (.github/workflows/e2e.yml)",
+      "run_id": 52467542497,
+      "job_id": 162337870786,
+      "commit": "fc0935991b039152d471600e7174191eb62bc66d"
+    }
+  },
+  "script_exit": 0,
+  "negative_controls": [
+    {
+      "plant": "requires_snapshot",
+      "exit_code": 2
+    },
+    {
+      "plant": "pass_ingest",
+      "exit_code": 2
+    },
+    {
+      "plant": "pass_net",
+      "exit_code": 2
+    },
+    {
+      "plant": "unrefused_claim",
+      "exit_code": 2
+    }
+  ],
+  "tests": [],
+  "artifacts": [
+    {
+      "path": "docs/evidence/BD-0328/2026-12-30/ci-52467542497-gen_clean_checkout.txt",
+      "sha256": "sha256:4b3a08a5bc714a3c85015d13769c8f80507b97c21fe45991cc5c2d65f7750ec6"
+    }
+  ],
+  "note": "Hosted e2e.yml at fc093599: gen_clean_checkout 7/7, exit 0, harness-validated. Plants requires_snapshot, pass_ingest, pass_net and unrefused_claim each exited 2 and isolated to build_mini, plant_ingest_import, plant_net_import and public_claim_refused. Unit tests 1-13 ok in rust.yml job 162311099804 at the same commit.",
+  "verification": "Filed by FoggySpring from the hosted job log only; no artifact was downloaded. run_dir_digest is the log.jsonl SHA-256 the job printed for this run."
+}
