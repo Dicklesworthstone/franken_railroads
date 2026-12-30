@@ -23,6 +23,7 @@ pub mod fork;
 pub mod frontier;
 pub mod live;
 pub mod movement;
+pub mod passage;
 pub mod queue;
 pub mod run;
 pub mod scheduler;

@@ -2,7 +2,7 @@
 //! be explicit so computed or ambiguous edges cannot disappear silently.
 
 use super::{Edges, EventKind};
-use std::{fs, path::Path, sync::OnceLock};
+use std::{collections::BTreeSet, fs, path::Path, sync::OnceLock};
 use syn::{Expr, ImplItem, ItemImpl, Lit, Stmt, visit::Visit};
 
 #[derive(Default)]
@@ -22,7 +22,7 @@ fn kind(expr: &Expr) -> EventKind {
     EventKind::from_index(number.base10_parse().unwrap()).expect("unknown event kind")
 }
 
-fn source(body: &ItemImpl) -> EventKind {
+fn sources(body: &ItemImpl) -> BTreeSet<EventKind> {
     let mut kinds = body.items.iter().filter_map(|item| match item {
         ImplItem::Fn(method) if method.sig.ident == "kind" => Some(&method.block.stmts),
         _ => None,
@@ -31,7 +31,33 @@ fn source(body: &ItemImpl) -> EventKind {
         panic!("an adapter with same-tick edges must identify its source kind unambiguously");
     };
     assert!(kinds.next().is_none());
-    kind(expr)
+    // A single production adapter can carry several outer kinds. Accept
+    // only an exhaustive match on self with a direct, name-checked literal
+    // per variant. No fallback, guard, delegated call or computed tag.
+    let Expr::Match(branch) = expr else {
+        return BTreeSet::from([kind(expr)]);
+    };
+    assert!(matches!(branch.expr.as_ref(), Expr::Path(p) if p.path.is_ident("self")));
+    let mut found = BTreeSet::new();
+    for arm in &branch.arms {
+        assert!(arm.guard.is_none() && arm.attrs.is_empty());
+        let syn::Pat::TupleStruct(pat) = &arm.pat else {
+            panic!("expected an outer event variant");
+        };
+        assert_eq!(pat.path.segments.len(), 2);
+        assert_eq!(pat.path.segments[0].ident, "Self");
+        assert_eq!(pat.elems.len(), 1);
+        assert!(matches!(&pat.elems[0], syn::Pat::Wild(_)));
+        let tag = kind(&arm.body);
+        assert_eq!(
+            pat.path.segments[1].ident.to_string(),
+            format!("{tag:?}"),
+            "wrong source kind"
+        );
+        assert!(found.insert(tag), "duplicate source declaration");
+    }
+    assert!(!found.is_empty());
+    found
 }
 
 fn declared(item: &syn::ImplItemConst) -> Vec<EventKind> {
@@ -95,10 +121,13 @@ impl<'ast> Visit<'ast> for Declarations {
                 self.forwarding += 1;
             } else {
                 let mut seen = Edges::new();
-                for child in declared(item) {
-                    let edge = (source(body), child);
-                    assert!(seen.insert(edge), "repeated handler declaration {edge:?}");
-                    self.edges.insert(edge);
+                let children = declared(item);
+                for source in sources(body) {
+                    for &child in &children {
+                        let edge = (source, child);
+                        assert!(seen.insert(edge), "repeated handler declaration {edge:?}");
+                        self.edges.insert(edge);
+                    }
                 }
             }
         }
@@ -150,4 +179,17 @@ fn docs_cannot_declare_reactions() {
     use EventKind::{Net, Train, Yard};
     assert_eq!(found.edges, Edges::from([(Net, Train), (Net, Yard)]));
     eprintln!("a stale comment cannot replace two actual same-tick declarations");
+}
+
+#[test]
+#[should_panic(expected = "wrong source kind")]
+fn multi_kind_adapter_cannot_disguise_exogenous_as_yard() {
+    let code = r"
+        impl Payload for Dispatcher {
+            const SAME_TICK: &'static [u8] = &[1];
+            fn kind(&self) -> u8 {
+                match self { Self::Train(_) => 1, Self::Exogenous(_) => 4 }
+            }
+        }";
+    Declarations::default().visit_file(&syn::parse_file(code).unwrap());
 }

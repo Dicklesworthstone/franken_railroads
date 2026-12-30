@@ -206,11 +206,19 @@ fn declaration_order_is_stable() {
 #[test]
 fn registry_emptied_fails_ci() {
     let empty: Registry = toml::from_str("").unwrap();
-    assert_eq!(
-        empty.check(derive::handlers()),
-        Err(Problem::Missing((Yard, Yard)))
-    );
-    eprintln!("empty registry loses the boarding readiness edge");
+    // Train precedes Yard in the stable declaration order. Check the
+    // complete missing surface as well as the first reported omission.
+    let handlers = derive::handlers();
+    assert!(handlers.contains(&(Yard, Yard)));
+    assert!(handlers.contains(&(EventKind::Exogenous, Train)));
+    assert_eq!(empty.check(handlers), Err(Problem::Missing((Train, Train))));
+    for &edge in handlers {
+        assert_eq!(
+            empty.check(&Edges::from([edge])),
+            Err(Problem::Missing(edge))
+        );
+    }
+    eprintln!("empty registry loses every declared reaction {handlers:?}");
 }
 
 #[test]
