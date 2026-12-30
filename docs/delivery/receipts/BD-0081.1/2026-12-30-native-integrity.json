@@ -1,0 +1,78 @@
+{
+  "bead": "BD-0081.1",
+  "kind": "digest",
+  "date": "2026-12-30",
+  "commit": "fc0935991b039152d471600e7174191eb62bc66d",
+  "lane": "x86_64-linux",
+  "runner": null,
+  "run_dir_digest": null,
+  "tests": [],
+  "summary": {
+    "ci": {
+      "job_id": 162337870786,
+      "run_id": 52467542497,
+      "commit": "fc0935991b039152d471600e7174191eb62bc66d",
+      "artifact_id": 18130727921,
+      "archive_sha256": "sha256:4c65414c480c5ec78ea82069c30d79f27ae2028980c9b8c3bf5c090dc0dbdc9d",
+      "job_conclusion": "failure"
+    },
+    "source": "_temp/suite-3/observations/",
+    "collection": "e2e/lib/test_m1_gate_suite_3.py::collect",
+    "durability_profile": "blake3:2bc3730828aeb27269161c2be9701233fe733abdf819b4062ff8311aa8a11f95",
+    "scope": "x86_64 Linux, native-store 0.1.0 with fsqlite 0.5.1, process reopen only",
+    "power_loss_qualified": false,
+    "gate_decision": false,
+    "seed": 44,
+    "comparisons_per_driver": 34,
+    "drivers": [
+      "memory",
+      "drained_memory",
+      "native"
+    ],
+    "native_process_cuts": [
+      "object_staging",
+      "persistence",
+      "fence_check",
+      "metadata_commit",
+      "acknowledgement"
+    ],
+    "separate_process_control_seed": 98,
+    "external_object_fault_model": "external-object-drop-unsynced/1",
+    "reachable_after_reopen": 2,
+    "source_note": "Original driver and process observations collected before the isolated filing rehearsal. No test ledger, generated decisions or simulated reviewer included."
+  },
+  "artifacts": [
+    {
+      "path": "docs/evidence/BD-0081.1/2026-12-30/semantic.json",
+      "sha256": "sha256:9e062d657d786091e75752cc17a06c8cd39e98398f4d296a9d97e096de8d8562"
+    },
+    {
+      "path": "docs/evidence/BD-0081.1/2026-12-30/object_staging.json",
+      "sha256": "sha256:48777ed5a03a7ec6d1d206eb28e737ed6733fc40d1d7c5f0b020ac7f7a1944a2"
+    },
+    {
+      "path": "docs/evidence/BD-0081.1/2026-12-30/persistence.json",
+      "sha256": "sha256:099c1d8d3eb28e483d088360327c309eb927d51e01b0f2dac8a72c7d01fb2b7a"
+    },
+    {
+      "path": "docs/evidence/BD-0081.1/2026-12-30/fence_check.json",
+      "sha256": "sha256:fdf923bac17718430e4346cb2abe5d9bdc1759acd3c9855670123b3c57c74286"
+    },
+    {
+      "path": "docs/evidence/BD-0081.1/2026-12-30/metadata_commit.json",
+      "sha256": "sha256:9f07b48e452424afdb477ca928c3d73647ea2533f109b185c2357ebc23674dff"
+    },
+    {
+      "path": "docs/evidence/BD-0081.1/2026-12-30/acknowledgement.json",
+      "sha256": "sha256:12a5a32adaa45587a7867ca8ba2a94adbc272bfeba553dfe2770cedc6ffbd286"
+    },
+    {
+      "path": "docs/evidence/BD-0081.1/2026-12-30/fault-model.json",
+      "sha256": "sha256:2e7cca457440b4472d30ba81704eb428665c3bc94e086e320a387ae64b912bdb"
+    },
+    {
+      "path": "docs/evidence/BD-0081.1/2026-12-30/reopen.json",
+      "sha256": "sha256:99616f560ad1c2291cc121bcc27d3de1d674f280fcad188575e8288531833ac4"
+    }
+  ]
+}

@@ -1,0 +1,86 @@
+{
+  "bead": "BD-0081.1",
+  "kind": "unit_tests",
+  "date": "2026-12-30",
+  "commit": "fc0935991b039152d471600e7174191eb62bc66d",
+  "lane": "x86_64-linux",
+  "runner": null,
+  "run_dir_digest": null,
+  "summary": {
+    "ci": {
+      "job_id": 162337870786,
+      "run_id": 52467542497,
+      "commit": "fc0935991b039152d471600e7174191eb62bc66d",
+      "artifact_id": 18130727921,
+      "archive_sha256": "sha256:4c65414c480c5ec78ea82069c30d79f27ae2028980c9b8c3bf5c090dc0dbdc9d",
+      "job_conclusion": "failure"
+    },
+    "scope": "Unit cases 1 through 10 at fc093599. Later verifier changes require fresh tests. This excludes all scratch gate decisions and does not establish M1 qualification.",
+    "source": "Check native durability receipts and crash-cut controls and Check the stored decisions against native measurements",
+    "cases": 10,
+    "passed": 10,
+    "failed": 0,
+    "skipped": 0,
+    "bench_features": [
+      "native-store"
+    ]
+  },
+  "tests": [
+    {
+      "case": 1,
+      "name": "e2e/lib/test_m1_gate_suite_3.py::Filing.test_record_rejects_missing_key",
+      "verdict": "pass"
+    },
+    {
+      "case": 2,
+      "name": "xtask/tests/gate_suite.rs::record_rejects_perf_without_host",
+      "verdict": "pass"
+    },
+    {
+      "case": 3,
+      "name": "xtask/tests/gate_suite.rs::record_rejects_missing_verdict",
+      "verdict": "pass"
+    },
+    {
+      "case": 4,
+      "name": "xtask/tests/gate_suite.rs::record_rejects_merged_kinds",
+      "verdict": "pass"
+    },
+    {
+      "case": 5,
+      "name": "xtask/tests/gate_suite.rs::record_rejects_undeclared_key",
+      "verdict": "pass"
+    },
+    {
+      "case": 6,
+      "name": "xtask/tests/gate_suite.rs::notrun_on_missing_evidence",
+      "verdict": "pass"
+    },
+    {
+      "case": 7,
+      "name": "crates/frr-bench/tests/backlog.rs::backlog_workload_deterministic",
+      "verdict": "pass"
+    },
+    {
+      "case": 8,
+      "name": "xtask/tests/gate_suite.rs::kill_event_on_fail",
+      "verdict": "pass"
+    },
+    {
+      "case": 9,
+      "name": "xtask/tests/gate_suite.rs::threshold_change_needs_adr",
+      "verdict": "pass"
+    },
+    {
+      "case": 10,
+      "name": "xtask/tests/gate_suite.rs::key_file_matches_declared_keys",
+      "verdict": "pass"
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "docs/evidence/BD-0081.1/2026-12-30/job-162337870786-tests.txt",
+      "sha256": "sha256:6d21a5ec22e63f3152cd8dcefcf7763d985879ac7d6ea1251acdd20f8eb26d42"
+    }
+  ]
+}

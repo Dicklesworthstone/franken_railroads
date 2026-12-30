@@ -1,0 +1,53 @@
+{
+  "bead": "BD-0081.1",
+  "kind": "digest",
+  "date": "2026-12-30",
+  "commit": "fc0935991b039152d471600e7174191eb62bc66d",
+  "lane": "x86_64-linux",
+  "runner": null,
+  "run_dir_digest": null,
+  "tests": [],
+  "summary": {
+    "ci": {
+      "job_id": 162337870786,
+      "run_id": 52467542497,
+      "commit": "fc0935991b039152d471600e7174191eb62bc66d",
+      "artifact_id": 18130727921,
+      "archive_sha256": "sha256:4c65414c480c5ec78ea82069c30d79f27ae2028980c9b8c3bf5c090dc0dbdc9d",
+      "job_conclusion": "failure"
+    },
+    "source": "_temp/suite-3/observations/",
+    "collection": "e2e/lib/test_m1_gate_suite_3.py::collect",
+    "durability_profile": "blake3:2bc3730828aeb27269161c2be9701233fe733abdf819b4062ff8311aa8a11f95",
+    "scope": "x86_64 Linux, native-store 0.1.0 with fsqlite 0.5.1, process reopen only",
+    "power_loss_qualified": false,
+    "gate_decision": false,
+    "producer": "frr-bench run --workload native-backlog --allocation unpinned",
+    "workload": "blake3:88bb613ce093e4bb13638fffcb13bbb0d382f19c948b701266e720aa96b51975",
+    "host": {
+      "host": "ip-10-0-141-48",
+      "load_milli": 1040,
+      "scheduled_cores": 4
+    },
+    "host_contended": true,
+    "allocation": "unpinned",
+    "appenders": 4,
+    "readers": 8,
+    "appends": 32,
+    "queries": 64,
+    "waves": 8,
+    "waves_all_in_flight": 8,
+    "wall_ns": 1056525893,
+    "appends_per_second_milli": 30287,
+    "query_p50_ns": 49526817,
+    "query_p99_ns": 61256661,
+    "peak_pending_appends": 4,
+    "qualification": "Timing observation on a shared host. The owner row specifies measurement and supplies no numerical pass threshold."
+  },
+  "artifacts": [
+    {
+      "path": "docs/evidence/BD-0081.1/2026-12-30/backlog.json",
+      "sha256": "sha256:0daabc59e749c8367d03827ee85a036d096c45c73d57178e79c49759636c2537"
+    }
+  ]
+}
