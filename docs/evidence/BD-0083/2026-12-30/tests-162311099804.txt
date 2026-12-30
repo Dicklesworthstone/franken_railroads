@@ -1,0 +1,57 @@
+https://github.com/Dicklesworthstone/franken_railroads/actions/runs/52467542475/job/162311099804
+fc0935991b039152d471600e7174191eb62bc66d
+Selected test targets from the workspace regression batch. The overall job failed.
+
+     Running tests/draws.rs (/home/runner/work/_temp/frr-build/target/debug/build/frr-gen/4b9ca7132c4db57a/out/draws-4b9ca7132c4db57a)
+
+running 14 tests
+test ledger::alpha_spending_formula ... ok
+test coverage::replays_add_no_worlds ... ok
+test coverage::vacuous_wide_intervals_fails ... ok
+test coverage::suppress_difficult_cases_fails ... ok
+test ledger::inconclusive_advance_spends ... ok
+test ledger::duplicate_cluster_material_rejected ... ok
+test ledger::replacement_after_failure_rejected ... ok
+test slot_recycle_stable ... ok
+test unrelated_draw_insertion_stable ... ok
+test witness::missing_sign_contrast_refused ... ok
+test witness::candidate_equation_substitution_refused ... ok
+test witness::reseeded_renamed_family_refused ... ok
+test ledger::retry_after_interruption_same_cluster ... ok
+test ledger::retired_replay_verifies ... ok
+
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 73.24s
+
+     Running tests/gen_disclosure_closure.rs (/home/runner/work/_temp/frr-build/target/debug/build/xtask/6b28fb2a228bbdf7/out/gen_disclosure_closure-6b28fb2a228bbdf7)
+
+running 1 test
+test closure_rule_34_bd0083 ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.20s
+
+     Running tests/gen_disclosures.rs (/home/runner/work/_temp/frr-build/target/debug/build/xtask/d6fe0db2052e74b7/out/gen_disclosures-d6fe0db2052e74b7)
+
+running 21 tests
+test crossings::form71_combined_18_three_records ... ok
+test crossings::form71_attribute_18_to_one_refused ... ok
+test crossings::form71_revision_7_to_9_old_cut_new_cut ... ok
+test crossings::form71_mixed_crossing_16 ... ok
+test crossings::form71_shared_track_reporter ... ok
+test crossings::form71_weekly_count_empty_daily ... ok
+test filings::r1_720_one_year_keeps_bin ... ok
+test filings::r1_720_outside_scope_no_change ... ok
+test filings::r1_720_passenger_increment_no_change ... ok
+test filings::r1_720_two_years_changes_bin ... ok
+test origin::rewrap_monitor_outcome_fails ... ok
+test origin::byte_identical_real_synthetic_eligibility ... ok
+test filings::r1_755_trackage_rights_720_fixed ... ok
+test service::ep724_partial_week_restatement ... ok
+test service::ep724_16_2_3 ... ok
+test service::ep724_run_through_excluded ... ok
+test trace::planted_form55_county ... ok
+test trace::planted_route_substitution ... ok
+test trace::planted_private_price ... ok
+test trace::traces_cover_operator_inputs ... ok
+test filings::span_split_toy_filing ... ok
+
+test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.57s

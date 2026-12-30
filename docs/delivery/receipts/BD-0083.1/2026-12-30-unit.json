@@ -1,0 +1,169 @@
+{
+  "bead": "BD-0083.1",
+  "kind": "unit_tests",
+  "date": "2026-12-30",
+  "commit": "fc0935991b039152d471600e7174191eb62bc66d",
+  "lane": "x86_64-linux",
+  "runner": null,
+  "run_dir_digest": null,
+  "summary": {
+    "ci": {
+      "workflow": "rust.yml",
+      "run_id": 52467542475,
+      "job_id": 162311099804,
+      "job_conclusion": "failure"
+    },
+    "case_source": {
+      "workflow": "e2e.yml",
+      "run_id": 52467542497,
+      "job_id": 162337870786,
+      "job_conclusion": "failure",
+      "artifact_id": 18130727921,
+      "archive_sha256": "sha256:4c65414c480c5ec78ea82069c30d79f27ae2028980c9b8c3bf5c090dc0dbdc9d",
+      "run": "20261229T081739Z-27075"
+    },
+    "spec_cases": 13,
+    "passed": 21,
+    "failed": 0,
+    "skipped": 0,
+    "supplemental": 8,
+    "scope": "Synthetic discovery only. No operator qualification or confirmation evidence.",
+    "operator_traces": {
+      "shipment.realized": "blake3:d8b5cc24e13d2ee0c75963820567568b6b02e2ea2fab64d6fe8f50d7778f7850",
+      "road.annual": "blake3:52472c8a70722f3c058447ab6900646bd4314d9e45d4fb28fb461a3dca9b45cd",
+      "track.traffic": "blake3:804fb8a35ea356dd955165df3b5f83bb451c6e91996366ce3333b2e7422dc436",
+      "service.events": "blake3:1de7c23d0449dcbb842182bd2a84afa23ab7642c4cf7657b8de560bb008cc332",
+      "monthly.activity": "blake3:24839e9a19ac672b9d05cabee65f33da7d275da10eb978808b68ed9b270d239f",
+      "published.terms": "blake3:9950f733652b7f15d95329b59d7bd139a688d5f27b2a6753242a6c42c2dfd783",
+      "crossing.filing": "blake3:fc8dd433b63db85480feae45ad144d0977665ad949cc47fab460160f489edc53",
+      "incident.exposure": "blake3:0c9fea46e9ae376b1c9c779d4286a4f29cadd0d1ae3b30024020111cb9d9c77b",
+      "county.activity": "blake3:df4e4c80ef35f570a59c8109aa5d5fb1f6a68bd8d0700fb97d6a2ae021d65901",
+      "survey.profile": "blake3:6bcc0df0043b045d02adfd3188d969940df5ae642ac8491c8f0c1cc2d3a8b6c5",
+      "map.opportunity": "blake3:b889eac6d1717532d26fa37626fff48a5b7ccb16ac9b0bbb639607f6118d2b54",
+      "state.layer": "blake3:c26a4038310f8acd705076014fb550188d85d00bc9d50e5bbf188934b1b138b1",
+      "dated.anchor": "blake3:fa1e0c1ba538c8934b2ace6882a95594d30b3af6af5fefe7e31c1fa42c574aef"
+    },
+    "trace_scope": "47 report observations, 43 with visible trace bytes. Four masked observations retain their digest only. WP-07 parser qualification remains separate."
+  },
+  "tests": [
+    {
+      "name": "filings::span_split_toy_filing",
+      "verdict": "pass",
+      "case": 1
+    },
+    {
+      "name": "filings::r1_720_one_year_keeps_bin",
+      "verdict": "pass",
+      "case": 2
+    },
+    {
+      "name": "filings::r1_720_passenger_increment_no_change",
+      "verdict": "pass",
+      "case": 3
+    },
+    {
+      "name": "filings::r1_755_trackage_rights_720_fixed",
+      "verdict": "pass",
+      "case": 4
+    },
+    {
+      "name": "service::ep724_16_2_3",
+      "verdict": "pass",
+      "case": 5
+    },
+    {
+      "name": "service::ep724_run_through_excluded",
+      "verdict": "pass",
+      "case": 6
+    },
+    {
+      "name": "crossings::form71_combined_18_three_records",
+      "verdict": "pass",
+      "case": 7
+    },
+    {
+      "name": "crossings::form71_shared_track_reporter",
+      "verdict": "pass",
+      "case": 8
+    },
+    {
+      "name": "crossings::form71_revision_7_to_9_old_cut_new_cut",
+      "verdict": "pass",
+      "case": 9
+    },
+    {
+      "name": "crossings::form71_mixed_crossing_16",
+      "verdict": "pass",
+      "case": 10
+    },
+    {
+      "name": "trace::planted_route_substitution",
+      "verdict": "pass",
+      "case": 11
+    },
+    {
+      "name": "origin::byte_identical_real_synthetic_eligibility",
+      "verdict": "pass",
+      "case": 12
+    },
+    {
+      "name": "trace::traces_cover_operator_inputs",
+      "verdict": "pass",
+      "case": 13
+    },
+    {
+      "name": "service::ep724_partial_week_restatement",
+      "verdict": "pass",
+      "supplemental": true
+    },
+    {
+      "name": "crossings::form71_attribute_18_to_one_refused",
+      "verdict": "pass",
+      "supplemental": true
+    },
+    {
+      "name": "crossings::form71_weekly_count_empty_daily",
+      "verdict": "pass",
+      "supplemental": true
+    },
+    {
+      "name": "trace::planted_form55_county",
+      "verdict": "pass",
+      "supplemental": true
+    },
+    {
+      "name": "trace::planted_private_price",
+      "verdict": "pass",
+      "supplemental": true
+    },
+    {
+      "name": "filings::r1_720_outside_scope_no_change",
+      "verdict": "pass",
+      "supplemental": true
+    },
+    {
+      "name": "filings::r1_720_two_years_changes_bin",
+      "verdict": "pass",
+      "supplemental": true
+    },
+    {
+      "name": "origin::rewrap_monitor_outcome_fails",
+      "verdict": "pass",
+      "supplemental": true
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "docs/evidence/BD-0083/2026-12-30/tests-162311099804.txt",
+      "sha256": "sha256:3ecfa80ac0ff4ad742bef7ea11f040541c82e12ec3cc884e5e0f70bb0768057e"
+    },
+    {
+      "path": "docs/evidence/BD-0083/2026-12-30/gen_disclosure_draws/20261229T081739Z-27075/disclosures.json",
+      "sha256": "sha256:122edd0608d39f7b8f7f716fb2b0d625752e22a1b044e9d4110a5708a4b9cb86"
+    },
+    {
+      "path": "docs/evidence/BD-0083/2026-12-30/gen_disclosure_draws/20261229T081739Z-27075/disclosures-cases.json",
+      "sha256": "sha256:7f88ea66fdd04887dd0482ba98f34f9f0f75951795080dbe9bf3a1842852d621"
+    }
+  ]
+}
