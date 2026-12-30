@@ -553,7 +553,7 @@ hosted_expected_failure() {
         (.records[-1] | .denominator == 7 and .passed == 2 and .unexecuted == 4) and
         (.records[2] | .step == "withdrawn" and .child_exit == 0 and .digest == $hash and
           .admitted and .stale and .refused == false and .exit == 0) and
-        ($before[0] | .world == "gen:shortline/v1" and .admitted and .consumer == "e2e-bd-0330") and
+        ($before[0] | .world == "gen:shortline/v1" and .admitted and .consumer == "BD-0330") and
         $after == [($before[0] + {stale:true, observed_code:null})]
       ' "$dir/validate_log.json" ;;
     gen_isolation_generated:leak_passes)

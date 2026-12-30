@@ -16,7 +16,9 @@ GATE = "GATE-GEN-SEAL"
 KEY = Path(f"registries/gate_keys/{GATE}.toml")
 DOCS = Path("docs/delivery")
 CHECKOUT = Path("enrolled").resolve()
-CONSUMER = "e2e-bd-0330"
+# Use the filer's CV-1 bead key for the scratch use. The original M1-exit
+# decision and every indexed consumer are replayed independently below.
+CONSUMER = "BD-0330"
 WORLD = "gen:shortline/v1"
 CARDS = {WORLD, "gen:shortline-mini/v1", "gen:hump-fixture/v1"}
 

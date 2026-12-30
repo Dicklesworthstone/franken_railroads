@@ -36,7 +36,7 @@ printf '%s\n' '{"path":"docs/delivery/gates/other/entry.md"}' > "$index"
 
   dir=target/e2e/gen_seal_generated/plant-launcher_skips_seal
   mkdir -p "$dir/steps/withdrawn"
-  printf '%s\n' '{"admitted":true,"consumer":"e2e-bd-0330","world":"gen:shortline/v1","refused":false,"exit":0}' > "$dir/launch.json"
+  printf '%s\n' '{"admitted":true,"consumer":"BD-0330","world":"gen:shortline/v1","refused":false,"exit":0}' > "$dir/launch.json"
   jq '. + {stale:true,observed_code:null}' "$dir/launch.json" > "$dir/withdrawn.json"
   printf '%s\n' 'MUTANT_ACTIVATED: launcher_skips_seal (cached world admission)' > "$dir/steps/withdrawn/producer.diag"
   hash="$(sha256sum < "$dir/withdrawn.json")"

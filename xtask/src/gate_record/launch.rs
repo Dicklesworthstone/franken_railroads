@@ -13,7 +13,7 @@ use frr_core::{
 };
 use std::{collections::BTreeMap, path::Path, process::ExitCode};
 
-const USAGE: &str = "sealed-launch --world ID --report PATH [--consumer M1] [--repo DIR]";
+const USAGE: &str = "sealed-launch --world ID --report PATH [--consumer M1-exit] [--repo DIR]";
 type Check<T> = Result<T, &'static str>;
 
 fn indexed(repo: &Path, rows: &[IndexRow], path: &str) -> Check<(usize, String)> {
@@ -127,12 +127,7 @@ fn verify(repo: &Path, world: &str, consumer: &str) -> Check<Json> {
     if !CARDS.iter().any(|c| c.0 == world) {
         return Err("world is outside the M1 generated release");
     }
-    if consumer.is_empty()
-        || !consumer.starts_with(|c: char| c.is_ascii_alphanumeric())
-        || !consumer
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
-    {
+    if !ledger::use_consumer(consumer) {
         return Err("invalid consumer");
     }
     let since = RULE
@@ -219,7 +214,7 @@ fn run(args: &[String]) -> super::Result<u8> {
     }
     let world = *flags.get("--world").ok_or_else(usage)?;
     let report = *flags.get("--report").ok_or_else(usage)?;
-    let consumer = flags.get("--consumer").copied().unwrap_or("M1");
+    let consumer = flags.get("--consumer").copied().unwrap_or("M1-exit");
     let repo = fs::canonicalize(flags.get("--repo").copied().unwrap_or("."));
     let checked = repo
         .map_err(|_| "unavailable repository")

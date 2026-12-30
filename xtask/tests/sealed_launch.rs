@@ -18,7 +18,7 @@ use xtask::ledger;
 const GATE: &str = "GATE-GEN-SEAL";
 const KEY: &str = "registries/gate_keys/GATE-GEN-SEAL.toml";
 const RECORD: &str = "docs/delivery/gates/GATE-GEN-SEAL/2026-12-30-generated.md";
-const USE: &str = "docs/delivery/uses/M1/GATE-GEN-SEAL.md";
+const USE: &str = "docs/delivery/uses/M1-exit/GATE-GEN-SEAL.md";
 const CITE: &str = "fc0935991b039152d471600e7174191eb62bc66d";
 const MINI: &str = "gen:shortline-mini/v1";
 const CARDS: [(&str, &str); 3] = [
@@ -201,7 +201,7 @@ impl Ledger {
         let spec = self.header();
         let text = format!(
             r#"+++
-consumer = "M1"
+consumer = "M1-exit"
 gate = "GATE-GEN-SEAL"
 spec_revision = "{}"
 trigger = "Before opening M1 generated worlds, test fixture"
@@ -228,6 +228,7 @@ Profile = "generated/M1"
         eprintln!("{result:#?}");
         assert_eq!(result.verdict, ExitVerdict::Met);
         assert_eq!(result.uses.len(), 1);
+        assert_eq!(result.uses[0].consumer, "M1-exit");
         let selected = &result.uses[0].decision.selected;
         assert_eq!(selected.len(), 1);
         assert_eq!(
@@ -351,9 +352,33 @@ fn roadbed_seal_not_required() {
     for (card, _) in CARDS {
         let id = format!("gen:{card}/v1");
         let r = l.launch(&id, true);
+        assert_eq!(r["consumer"], "M1-exit");
+        assert_eq!(r["seal"]["use"], USE);
         assert_eq!(r["seal"]["record"], RECORD);
         assert_eq!(r["seal"]["card"]["id"], id);
     }
+}
+
+#[test]
+fn launcher_requires_a_ledger_consumer() {
+    let l = Ledger::ready();
+    for invalid in ["M1", "M7-exit", "e2e-bd-0330", "BD-0330/../M1-exit"] {
+        let refused = l.cli(
+            "sealed-launch",
+            &["--world", MINI, "--consumer", invalid],
+            3,
+        );
+        assert_eq!(refused["consumer"], invalid);
+        assert_eq!(refused["reason"], "invalid consumer");
+        assert_eq!(refused["refusal_code"], 860);
+        assert_eq!(refused["admitted"], false);
+    }
+    let missing = l.cli(
+        "sealed-launch",
+        &["--world", MINI, "--consumer", "BD-0330"],
+        3,
+    );
+    assert_eq!(missing["reason"], "no indexed record");
 }
 
 #[test]

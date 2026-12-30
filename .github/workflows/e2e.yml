@@ -361,7 +361,7 @@ jobs:
           rehearsal="$(mktemp -d "$RUNNER_TEMP/gen-seal.XXXXXXXX")"
           "$FRR_GEN_SEAL_BIN" --exact roadbed_seal_not_required --nocapture 2>&1 | tee "$rehearsal/setup.log"
           mapfile -t roots < <(sed -n 's/^.*BD0330_FIXTURE //p' "$rehearsal/setup.log")
-          [[ "${#roots[@]}" == 1 && -s "${roots[0]}/docs/delivery/uses/M1/GATE-GEN-SEAL.md" ]]
+          [[ "${#roots[@]}" == 1 && -s "${roots[0]}/docs/delivery/uses/M1-exit/GATE-GEN-SEAL.md" ]]
           export FRR_GEN_SEAL_REPO="${roots[0]}" E2E_OUT_ROOT="$rehearsal/target/e2e"
           cd "$rehearsal"
           E2E_RUN_ID=fixture bash "$script"

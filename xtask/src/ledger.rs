@@ -484,7 +484,7 @@ fn classify(p: &str) -> Option<Class> {
                     .map(|_| Class::Record)
             }
         }
-        ["uses", consumer, file] if bead_key(consumer) || exit_name(consumer) => file
+        ["uses", consumer, file] if use_consumer(consumer) => file
             .strip_suffix(".md")
             .filter(|g| gate_id(g))
             .map(|_| Class::Use),
@@ -562,6 +562,11 @@ pub fn bead_key(s: &str) -> bool {
     head.len() == 4
         && head.chars().all(|c| c.is_ascii_digit())
         && parts.all(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit()))
+}
+
+/// A CV-1 use is filed under the consuming bead or milestone exit.
+pub(crate) fn use_consumer(s: &str) -> bool {
+    bead_key(s) || exit_name(s)
 }
 
 /// `M<n>-exit`, n = 0…6.
