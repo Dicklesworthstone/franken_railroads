@@ -1,0 +1,35 @@
+{
+  "bead": "BD-0065",
+  "kind": "unit_tests",
+  "date": "2026-12-30",
+  "commit": "fc0935991b039152d471600e7174191eb62bc66d",
+  "lane": "x86_64-linux",
+  "runner": null,
+  "run_dir_digest": null,
+  "summary": {
+    "ci": {
+      "workflow": "Rust verification (.github/workflows/rust.yml)",
+      "run_id": 52467542475,
+      "job_id": 162311099804,
+      "step": "Run the workspace regression batch"
+    },
+    "selected": 1,
+    "passed": 1,
+    "failed": 0
+  },
+  "tests": [
+    {
+      "case": "parent-level",
+      "name": "xtask/tests/gen_truth_mirror.rs::check_deps_rule_34",
+      "verdict": "pass"
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "docs/evidence/BD-0065/2026-12-30/ci-52467542475-tests.txt",
+      "sha256": "sha256:da63e1ab50c41b61e2df4426c8dcdbb35094bf34898423ab0893ed2ddf658b80"
+    }
+  ],
+  "note": "BD-0065 parent-level test check_deps_rule_34 (no frr-gen edge to the BD-0032 parsers, the BD-0036 ledger or the BD-0305 producer) at fc093599.",
+  "verification": "Filed by FoggySpring from the CI job log. Each name was matched to the libtest target whose Running header precedes it; every occurrence is ok."
+}

@@ -1,0 +1,6 @@
+[e2e] planned `gen_truth_mirror` run `plant-truth` (6 steps) in /home/runner/work/franken_railroads/franken_railroads/target/e2e/gen_truth_mirror/plant-truth
+[e2e] finish `gen_truth_mirror`: Valid (met=false, faults=false, exit=2)
+[frr-harness] validate-log `/home/runner/work/franken_railroads/franken_railroads/target/e2e/gen_truth_mirror/plant-truth`: Valid (met=false, unmet_required=["actor_truth_fetch", "twin_bytes", "future_event_render", "synthetic_into_real_cut"])
+[e2e-ci] gen_truth_mirror exit=0 seconds=0 free=67997M
+[e2e-ci] gen_truth_mirror run=20261229T081930Z-27075 log.jsonl sha256=f07e53dac0f895d4df34a76ecb2b3c6dd06994fb091b3d8998a3d6315c00c3aa
+[e2e-ci] gen_truth_mirror summary {"tag":"summary","ts_utc":"2026-12-29T08:19:30.791Z","run_id":"20261229T081930Z-27075","script":"gen_truth_mirror","denominator":6,"passed":6,"failed":0,"skipped":0,"unexecuted":0,"first_failing":null,"run_manifest":"run_manifest.json","bead":"BD-0065","replay_refs":[],"faults":0,"runner":"frr-harness-e2e/1","budget":{"byte_budget":1048576,"bytes_used":15095,"summary_reserve_bytes":4096,"interruption_reserve_bytes":4096,"sampled_bytes_admitted":0,"truncated":false}}
