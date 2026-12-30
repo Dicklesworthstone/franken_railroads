@@ -1,0 +1,56 @@
+warning: unused workspace dependency `frr-daemon`
+  --> Cargo.toml:28:1
+   |
+28 | frr-daemon = { path = "crates/frr-daemon" }
+   | ^^^^^^^^^^
+   |
+   = note: `cargo::unused_workspace_dependencies` is set to `warn` by default
+help: consider removing the workspace dependency `frr-daemon`
+warning: workspace (manifest) generated 1 warning
+   Compiling frr-store v0.1.0 (/home/runner/work/franken_railroads/franken_railroads/crates/frr-store)
+    Finished `test` profile [unoptimized] target(s) in 0.94s
+     Running unittests src/lib.rs (/home/runner/work/_temp/frr-build/target/debug/build/frr-store/613c476312037283/out/frr_store-613c476312037283)
+MUTANT_ACTIVATED: mut-rt2-gc-heads-only (omit reservations, pinned readers and promised anchors)
+MUTANT_ACTIVATED: mut-rt2-gc-heads-only (omit reservations, pinned readers and promised anchors)
+MUTANT_ACTIVATED: mut-rt2-gc-heads-only (omit reservations, pinned readers and promised anchors)
+MUTANT_ACTIVATED: mut-rt2-gc-heads-only (omit reservations, pinned readers and promised anchors)
+memory abandoned_staged_blob explicitly abandoned and crash-orphaned staged blobs reclaimed
+memory FenceCheck root_last_visibility pre-commit crash Some(FenceCheck) preserved prior head and invisibility
+memory FenceCheck crash_cut_fence_check crash_cut_fence_check verified
+memory MetadataCommit root_last_visibility pre-commit crash Some(MetadataCommit) preserved prior head and invisibility
+memory MetadataCommit crash_cut_metadata_commit crash_cut_metadata_commit verified
+memory MetadataCommit inline_small_object inline object pre-commit crash Some(MetadataCommit) verified
+memory Acknowledgement root_last_visibility ack crash preserved committed head and durable blob
+memory Acknowledgement crash_cut_ack crash_cut_acknowledgement verified with durable blob and exact retry
+memory Acknowledgement inline_small_object inline object ack crash verified
+memory FenceCheck inline_small_object inline object pre-commit crash Some(FenceCheck) verified
+memory ObjectStaging root_last_visibility staging crash kept blob invisible and head unchanged
+memory ObjectStaging crash_cut_staging crash_cut_staging verified
+memory Persistence root_last_visibility persistence crash kept blob invisible and head unchanged
+memory Persistence crash_cut_persistence crash_cut_persistence verified
+memory fence_equal_epoch_conflict equal-epoch conflicting writer failed closed
+memory one_next_commit_per_predecessor single successor per predecessor enforced
+memory missing_referenced_blob missing referenced blob detected on reopen and cell stayed closed
+MUTANT_ACTIVATED: mut-rt2-gc-heads-only (omit reservations, pinned readers and promised anchors)
+memory exact_retry_after_head_advance exact retry after head advance returned original ref without mutation
+memory fence_lower_epoch lower-epoch write failed closed
+MUTANT_ACTIVATED: mut-rt2-gc-heads-only (omit reservations, pinned readers and promised anchors)
+memory reclaim_vs_publish_race reclaim deleted blob protected by active planned-root reservation before publish
+
+thread 'suite::memory::tests::reclaim_races_publish' (39246) panicked at crates/frr-store/src/suite/memory/tests.rs:49:5:
+CaseResult { case: "reclaim_vs_publish_race", crash_point: None, verdict: Fail { detail: "reclaim deleted blob protected by active planned-root reservation before publish" }, detail: "reclaim deleted blob protected by active planned-root reservation before publish" }
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+memory lease_transfer lease transfer advanced epoch and invalidated prior writer
+MUTANT_ACTIVATED: mut-rt2-gc-heads-only (omit reservations, pinned readers and promised anchors)
+memory reclaim_vs_install_race reclaim removed staged bytes protected by active reservation during install window
+
+thread 'suite::memory::tests::reclaim_races_install' (39245) panicked at crates/frr-store/src/suite/memory/tests.rs:49:5:
+CaseResult { case: "reclaim_vs_install_race", crash_point: None, verdict: Fail { detail: "reclaim removed staged bytes protected by active reservation during install window" }, detail: "reclaim removed staged bytes protected by active reservation during install window" }
+memory reader_pin_survives_reclaim reclaim deleted blob1 while active ReaderPin held anchor1
+
+thread 'suite::memory::tests::retained_reader_resume' (39247) panicked at crates/frr-store/src/suite/memory/tests.rs:49:5:
+CaseResult { case: "reader_pin_survives_reclaim", crash_point: None, verdict: Fail { detail: "reclaim deleted blob1 while active ReaderPin held anchor1" }, detail: "reclaim deleted blob1 while active ReaderPin held anchor1" }
+memory stale_cross_cell_reference stale cross-cell reference refused; valid cross-cell reference accepted
+error: test failed, to rerun pass `-p frr-store --lib`
+error: 1 target failed:
+    `-p frr-store --lib`

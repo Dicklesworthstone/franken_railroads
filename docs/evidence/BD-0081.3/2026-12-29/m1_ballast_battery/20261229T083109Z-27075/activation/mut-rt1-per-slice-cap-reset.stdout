@@ -1,0 +1,42 @@
+
+running 31 tests
+test sweep::tests::caller_checkpoint_cannot_spend ... ok
+test sweep::tests::admission_denial_never_runs_world_inline_or_waits_without_a_live_owner ... ok
+test sweep::tests::cancellation_holds_working_charge_until_drain_and_discards_partial_results ... ok
+test sweep::tests::cancelled_before_first_slice_cannot_reclaim_old_finalizer_identity ... ok
+test sweep::tests::cancel_quantum_bounded ... ok
+test sweep::tests::crash_after_second_grant_replay ... ok
+test sweep::tests::draining_readable_after_timeout ... ok
+test sweep::tests::expiry_recovery ... ok
+test sweep::tests::cancel_partial_not_published ... ok
+test sweep::tests::dropped_observer_waits_release_wakers_and_live_subscriptions_are_bounded ... ok
+test sweep::tests::driver_keeps_ownership_until_real_world_completion ... ok
+test sweep::tests::finalizer_capacity_independent ... ok
+test sweep::tests::no_inline_on_cap_denial ... ok
+test sweep::tests::held_completed_handles_bound_metadata_until_their_owners_drop ... ok
+test sweep::tests::partial_team_admission_failure_retires_every_ticket ... ok
+test sweep::tests::one_pool_budget_across_sweeps ... ok
+test sweep::tests::primary_world_failure_survives_cancelled_queued_siblings ... ok
+test sweep::tests::protected_progress_uses_same_pool_and_settles_once ... ok
+test sweep::tests::planted_non_cooperative_handler ... ok
+test sweep::tests::result_buffer_after_retirement ... ok
+test sweep::tests::real_worlds_reduce_in_address_order_despite_reversed_completion ... ok
+test sweep::tests::saturating_sweep_preserves_interactive ... ok
+test sweep::tests::one_worker_preserves_dispatch_mode_and_exact_world_order ... ok
+test sweep::tests::simultaneous_sweeps_share_one_worker_permit_and_allocate_after_admission ... ok
+test sweep::tests::ordered_reduction ... ok
+test sweep::tests::two_plus_two_plus_one ... FAILED
+test sweep::tests::two_cancel_clocks ... ok
+test sweep::tests::zero_result_projection_cannot_bypass_metadata_accounting ... ok
+test sweep::tests::two_plus_two_plus_one_with_reconnect ... FAILED
+test sweep::tests::skewed_batch_measured ... ok
+test sweep::tests::scoped_cpu_cap_is_core_allocation ... ok
+
+failures:
+
+failures:
+    sweep::tests::two_plus_two_plus_one
+    sweep::tests::two_plus_two_plus_one_with_reconnect
+
+test result: FAILED. 29 passed; 2 failed; 0 ignored; 0 measured; 35 filtered out; finished in 0.12s
+

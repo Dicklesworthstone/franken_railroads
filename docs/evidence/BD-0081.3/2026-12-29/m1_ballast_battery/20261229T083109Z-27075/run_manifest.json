@@ -1,0 +1,9 @@
+{
+  "bead": "BD-0081.3",
+  "plan": "plan.json",
+  "plant": null,
+  "run_id": "20261229T083109Z-27075",
+  "runner": "frr-harness-e2e/1",
+  "script": "m1_ballast_battery",
+  "self_test": false
+}

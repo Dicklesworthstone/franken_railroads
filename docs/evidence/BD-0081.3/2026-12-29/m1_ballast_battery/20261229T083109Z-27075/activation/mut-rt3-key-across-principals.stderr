@@ -1,0 +1,98 @@
+warning: unused workspace dependency `frr-daemon`
+  --> Cargo.toml:28:1
+   |
+28 | frr-daemon = { path = "crates/frr-daemon" }
+   | ^^^^^^^^^^
+   |
+   = note: `cargo::unused_workspace_dependencies` is set to `warn` by default
+help: consider removing the workspace dependency `frr-daemon`
+warning: workspace (manifest) generated 1 warning
+   Compiling frr-runtime v0.1.0 (/home/runner/work/franken_railroads/franken_railroads/crates/frr-runtime)
+    Finished `test` profile [unoptimized] target(s) in 3.60s
+     Running unittests src/lib.rs (/home/runner/work/_temp/frr-build/target/debug/build/frr-runtime/12d1ffb135b320e0/out/frr_runtime-12d1ffb135b320e0)
+MUTANT_ACTIVATED: mut-rt3-key-across-principals (shared client key namespace)
+MUTANT_ACTIVATED: mut-rt3-key-across-principals (shared client key namespace)
+MUTANT_ACTIVATED: mut-rt3-key-across-principals (shared client key namespace)
+MUTANT_ACTIVATED: mut-rt3-key-across-principals (shared client key namespace)
+MUTANT_ACTIVATED: mut-rt3-key-across-principals (shared client key namespace)
+MUTANT_ACTIVATED: mut-rt3-key-across-principals (shared client key namespace)
+MUTANT_ACTIVATED: mut-rt3-key-across-principals (shared client key namespace)
+MUTANT_ACTIVATED: mut-rt3-key-across-principals (shared client key namespace)
+MUTANT_ACTIVATED: mut-rt3-key-across-principals (shared client key namespace)
+MUTANT_ACTIVATED: mut-rt3-key-across-principals (shared client key namespace)
+MUTANT_ACTIVATED: mut-rt3-key-across-principals (shared client key namespace)
+MUTANT_ACTIVATED: mut-rt3-key-across-principals (shared client key namespace)
+MUTANT_ACTIVATED: mut-rt3-key-across-principals (shared client key namespace)
+MUTANT_ACTIVATED: mut-rt3-key-across-principals (shared client key namespace)
+repeated admission at step=0, head=CellCommitRef(Blake3(ccc1e8e2cebfe626d2406b6751a1e86c71a2e4345f09fcd734e87721f4ab5533)), permits=PoolOccupancy { interactive: 1, finalizer: 0, batch: 0, sweep_workers: 0, queued: 0 }
+MUTANT_ACTIVATED: mut-rt3-key-across-principals (shared client key namespace)
+MUTANT_ACTIVATED: mut-rt3-key-across-principals (shared client key namespace)
+MUTANT_ACTIVATED: mut-rt3-key-across-principals (shared client key namespace)
+MUTANT_ACTIVATED: mut-rt3-key-across-principals (shared client key namespace)
+MUTANT_ACTIVATED: mut-rt3-key-across-principals (shared client key namespace)
+repeated admission at step=1, head=CellCommitRef(Blake3(5b33c931f64d3fad4c13239dfe3cb47e43da33bbad1fceed22c52617e4693384))
+thread ', permits=lab::rt3::tests::key_scope_and_payload_conflictPoolOccupancy' ( { 39374interactive) panicked at : crates/frr-runtime/src/lab/rt3/tests.rs0:, 151finalizer:: 90:
+, assertion `left == right` failed: Request { client: AdmissionRequest { idem_key: IdemKey(Blake3(6ad322e1c1c46b51e405ccead54f6b3c5a158c3cb9d0cbd9335a940b34c28e3f)), principal: PrincipalId(4), session: SessionId(18), surface: Cli, provider_lane: ProviderLaneId(1), deployment_lane: "yard", mode: Sim, read_set: Blake3(33e692a3bf1f901b4445f6b3957e4dad3d0f9929570615c16651bbe3b311a04e), verb_version: SchemaId { name: "move", version: 1 }, input_bytes: 8, projected_output_bytes: 128, active_worlds: 1, retained_results: 1, class: Interactive }, compartment: CellId(Blake3(ff3c672b1aab60663a27150b1597bde542b93a79cda14e4b537a36f362ef554c)), generation: 5, destination_mm: 31707 }
+  left: Conflict(RefusalCode(609))
+ right: Newbatch
+: note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+0, sweep_workers: 0, queued: 0 }
+MUTANT_ACTIVATED: mut-rt3-key-across-principals (shared client key namespace)
+repeated admission at step=2, head=CellCommitRef(Blake3(5b33c931f64d3fad4c13239dfe3cb47e43da33bbad1fceed22c52617e4693384)), permits=PoolOccupancy { interactive: 0, finalizer: 0, batch: 0, sweep_workers: 0, queued: 0 }
+MUTANT_ACTIVATED: mut-rt3-key-across-principals (shared client key namespace)
+MUTANT_ACTIVATED: mut-rt3-key-across-principals (shared client key namespace)
+MUTANT_ACTIVATED: mut-rt3-key-across-principals (shared client key namespace)
+MUTANT_ACTIVATED: mut-rt3-key-across-principals (shared client key namespace)
+MUTANT_ACTIVATED: mut-rt3-key-across-principals (shared client key namespace)
+MUTANT_ACTIVATED: mut-rt3-key-across-principals (shared client key namespace)
+MUTANT_ACTIVATED: mut-rt3-key-across-principals (shared client key namespace)
+MUTANT_ACTIVATED: mut-rt3-key-across-principals (shared client key namespace)
+MUTANT_ACTIVATED: mut-rt3-key-across-principals (shared client key namespace)
+MUTANT_ACTIVATED: mut-rt3-key-across-principals (shared client key namespace)
+MUTANT_ACTIVATED: mut-rt3-key-across-principals (shared client key namespace)
+MUTANT_ACTIVATED: mut-rt3-key-across-principals (shared client key namespace)
+MUTANT_ACTIVATED: mut-rt3-key-across-principals (shared client key namespace)
+MUTANT_ACTIVATED: mut-rt3-key-across-principals (shared client key namespace)
+MUTANT_ACTIVATED: mut-rt3-key-across-principals (shared client key namespace)
+MUTANT_ACTIVATED: mut-rt3-key-across-principals (shared client key namespace)
+MUTANT_ACTIVATED: mut-rt3-key-across-principals (shared client key namespace)
+MUTANT_ACTIVATED: mut-rt3-key-across-principals (shared client key namespace)
+MUTANT_ACTIVATED: mut-rt3-key-across-principals (shared client key namespace)
+MUTANT_ACTIVATED: mut-rt3-key-across-principals (shared client key namespace)
+MUTANT_ACTIVATED: mut-rt3-key-across-principals (shared client key namespace)
+MUTANT_ACTIVATED: mut-rt3-key-across-principals (shared client key namespace)
+MUTANT_ACTIVATED: mut-rt3-key-across-principals (shared client key namespace)
+MUTANT_ACTIVATED: mut-rt3-key-across-principals (shared client key namespace)
+MUTANT_ACTIVATED: mut-rt3-key-across-principals (shared client key namespace)
+MUTANT_ACTIVATED: mut-rt3-key-across-principals (shared client key namespace)
+MUTANT_ACTIVATED: mut-rt3-key-across-principals (shared client key namespace)
+MUTANT_ACTIVATED: mut-rt3-key-across-principals (shared client key namespace)
+MUTANT_ACTIVATED: mut-rt3-key-across-principals (shared client key namespace)
+MUTANT_ACTIVATED: mut-rt3-key-across-principals (shared client key namespace)
+MUTANT_ACTIVATED: mut-rt3-key-across-principals (shared client key namespace)
+MUTANT_ACTIVATED: mut-rt3-key-across-principals (shared client key namespace)
+MUTANT_ACTIVATED: mut-rt3-key-across-principals (shared client key namespace)
+MUTANT_ACTIVATED: mut-rt3-key-across-principals (shared client key namespace)
+MUTANT_ACTIVATED: mut-rt3-key-across-principals (shared client key namespace)
+MUTANT_ACTIVATED: mut-rt3-key-across-principals (shared client key namespace)
+MUTANT_ACTIVATED: mut-rt3-key-across-principals (shared client key namespace)
+MUTANT_ACTIVATED: mut-rt3-key-across-principals (shared client key namespace)
+receipt visible at delivery from CellCommitRef(Blake3(5b33c931f64d3fad4c13239dfe3cb47e43da33bbad1fceed22c52617e4693384))
+MUTANT_ACTIVATED: mut-rt3-key-across-principals (shared client key namespace)
+MUTANT_ACTIVATED: mut-rt3-key-across-principals (shared client key namespace)
+MUTANT_ACTIVATED: mut-rt3-key-across-principals (shared client key namespace)
+old lease replayed CellCommitRef(Blake3(54a589a7c3d87ae111f311c14df6658c46fa4b90b1c2d63d2eed5767204926a2)) in epoch 4, new operation fenced
+MUTANT_ACTIVATED: mut-rt3-key-across-principals (shared client key namespace)
+MUTANT_ACTIVATED: mut-rt3-key-across-principals (shared client key namespace)
+MUTANT_ACTIVATED: mut-rt3-key-across-principals (shared client key namespace)
+MUTANT_ACTIVATED: mut-rt3-key-across-principals (shared client key namespace)
+MUTANT_ACTIVATED: mut-rt3-key-across-principals (shared client key namespace)
+MUTANT_ACTIVATED: mut-rt3-key-across-principals (shared client key namespace)
+MUTANT_ACTIVATED: mut-rt3-key-across-principals (shared client key namespace)
+MUTANT_ACTIVATED: mut-rt3-key-across-principals (shared client key namespace)
+client saw no delivery, reopened exact bytes at CellCommitRef(Blake3(5b33c931f64d3fad4c13239dfe3cb47e43da33bbad1fceed22c52617e4693384)) after entitlement check
+MUTANT_ACTIVATED: mut-rt3-key-across-principals (shared client key namespace)
+retry from CellCommitRef(Blake3(5b33c931f64d3fad4c13239dfe3cb47e43da33bbad1fceed22c52617e4693384)) returned the earlier receipt at CellCommitRef(Blake3(880b25312372e622e3bc691b999d304fe6559d4d39ea7ff5791dd86cd7440147)), new write stale
+error: test failed, to rerun pass `-p frr-runtime --lib`
+error: 1 target failed:
+    `-p frr-runtime --lib`

@@ -1,0 +1,29 @@
+warning: unused workspace dependency `frr-daemon`
+  --> Cargo.toml:28:1
+   |
+28 | frr-daemon = { path = "crates/frr-daemon" }
+   | ^^^^^^^^^^
+   |
+   = note: `cargo::unused_workspace_dependencies` is set to `warn` by default
+help: consider removing the workspace dependency `frr-daemon`
+warning: workspace (manifest) generated 1 warning
+   Compiling frr-runtime v0.1.0 (/home/runner/work/franken_railroads/franken_railroads/crates/frr-runtime)
+    Finished `test` profile [unoptimized] target(s) in 3.64s
+     Running unittests src/lib.rs (/home/runner/work/_temp/frr-build/target/debug/build/frr-runtime/504bb694eb5841fd/out/frr_runtime-504bb694eb5841fd)
+repeated admission at step=0, head=CellCommitRef(Blake3(0b746666e3030c2f24e608608d74156b2fcfb61fdcbceeb29bf29f41b184ae9b)), permits=PoolOccupancy { interactive: 1, finalizer: 0, batch: 0, sweep_workers: 0, queued: 0 }
+repeated admission at step=1, head=CellCommitRef(Blake3(a676a046290ac89acf972a11fe3602dffd890ab28464fb4d9f094c5513a18095)), permits=PoolOccupancy { interactive: 0, finalizer: 0, batch: 0, sweep_workers: 0, queued: 0 }
+receipt visible at delivery from CellCommitRef(Blake3(a676a046290ac89acf972a11fe3602dffd890ab28464fb4d9f094c5513a18095))
+repeated admission at step=2, head=CellCommitRef(Blake3(a676a046290ac89acf972a11fe3602dffd890ab28464fb4d9f094c5513a18095)), permits=PoolOccupancy { interactive: 0, finalizer: 0, batch: 0, sweep_workers: 0, queued: 0 }
+MUTANT_ACTIVATED: mut-rt3-stale-head-first (revision before durable disposition)
+
+thread 'lab::rt3::tests::retry_after_intervening_commit' (39332) panicked at crates/frr-runtime/src/lab/rt3/tests.rs:68:5:
+assertion `left == right` failed
+  left: Stale
+ right: Committed([109, 111, 118, 101, 109, 101, 110, 116, 47, 114, 101, 99, 111, 114, 100, 101, 100, 0, 137, 40, 120, 91, 176, 181, 40, 201, 62, 113, 4, 83, 204, 195, 39, 70, 216, 217, 114, 142, 204, 8, 247, 254, 114, 174, 80, 191, 216, 102, 151, 45, 0, 0, 0, 0, 0, 0, 123, 219])
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+RC-609 rejected changed payload in progress and committed, five independent scopes
+old lease replayed CellCommitRef(Blake3(c5359ccb4930e7f8cd0b21c202c8832c6820da88eefc8caa28f9436f37d0c97e)) in epoch 4, new operation fenced
+client saw no delivery, reopened exact bytes at CellCommitRef(Blake3(a676a046290ac89acf972a11fe3602dffd890ab28464fb4d9f094c5513a18095)) after entitlement check
+error: test failed, to rerun pass `-p frr-runtime --lib`
+error: 1 target failed:
+    `-p frr-runtime --lib`

@@ -99,6 +99,13 @@ or slice that the current plan cannot express. A change to thresholds,
 support or denominators after seeing results needs its own ADR and new gate
 version under §40.1.
 
+BD-0072.1 extends the table before GATE-SRC-FREEZE with the sixteen
+`frr-src::drift` declarations: the detector inputs and outputs, the frozen
+`Thresholds` that `DetectorSetVersion` digests, and the `DetectorReport` that
+carries the relocation action and BD-0030's row delta beside the unchanged
+`DriftVerdict`. No existing row changes. The extension awaits review with
+BD-0072.1, and the pinned table digest moves with it.
+
 ## Open decisions
 
 - **CC0 decision — rejected for v1.** The frozen `Licence` has no `Cc0`
@@ -249,6 +256,22 @@ semantic equivalence or the behavior of a custom decoder.
 | `frr-src::cut::SeriesSegment` | `source, series, recipe, valid, predecessor, continuity` | `087bb45ef16eea7fa385347df61e2499b2e4f23b74840b7ce4fa2e42fcfcb057` |
 | `frr-src::cut::VisibilityBasis` | `Cursor, Dated` | `a3815a3de996797499499e2bad1cff0d5495706e41527f2afaaffa80ebc3d82d` |
 | `frr-src::cut::VisibilityRelation` | `principal, basis, grants, supersedes` | `b229d50a94dad3bb4979e1d3ef497a56e85ff60d33600a33ba44da436e890eee` |
+| `frr-src::drift::Admitted` | `admission, view` | `dcb5d081cb70fa51ba76fb156a5a3ea40376bca6995dd03300bb5dc88c2da5df` |
+| `frr-src::drift::DetectorReport` | `verdict, relocation, row_delta` | `94740cdb28c25749059baf52c741fa591d7a88b36b946b3702b4b208fe398da3` |
+| `frr-src::drift::DetectorSet` | `thresholds` | `f29ef14c470443e110c12ed84fd410d9caa2cf1c716a4775bc7adbb6a4b51537` |
+| `frr-src::drift::Exact` | `num, scale` | `a758d44554704922c7f96520d82908fad6a600ffacc28088e0053a841d5cc1ce` |
+| `frr-src::drift::Factor` | `numerator, denominator` | `9518e4b5de6b733d0526e1c7083bf0f72ef49bbd0323449164d06020c72dd41a` |
+| `frr-src::drift::Relocation` | `Migrate, Manual` | `b0df5ecc2ce1ba8142418df8fdd01d1f57a3576cbeada8749a872e0d11e94ab3` |
+| `frr-src::drift::Row` | `-` | `053b74248ed71e2d893cd337abd5f700ad7a18101c8318d1fd10121a59ed0640` |
+| `frr-src::drift::RowDelta` | `unexplained, threshold, flagged` | `142170f45656f1b4b9d1185bfcdd4682dad25619965f0df4e0a2dbe09faa64af` |
+| `frr-src::drift::SevenChecks` | `schema, identity, granularity, unit, vintage, location, restamp` | `058abddd717af2d03f8481cfa8207ad3ab915bc41800ba644e4de1292800128d` |
+| `frr-src::drift::Thresholds` | `identity_max_ppm, factor_band_pct, factor_min_share_pct, factors, row_delta_pct` | `b7228331f1bb8fb88b602a1abf5041e56f628cd2c6e0450d3e7a100e5621c339` |
+| `frr-src::drift::location::LocationProbe` | `url, status, location, migration_notice` | `03c8c681f8b38a362e4c3964f74cf6dcd0b32d31e6f1aa5e4905cb759c5b14fc` |
+| `frr-src::drift::restamp::RestampView` | `revised, content` | `c4f3b614a6db7c80c9884c267af2e43a410e53f06963f848613bba1014871f8b` |
+| `frr-src::drift::unit::FactorScan` | `matched, changed, factor, moved, fires` | `34702b473e585f4a0e0762a2d3e6d72b6ef5fc0de4cb0d435d5acc4248cbdc1a` |
+| `frr-src::drift::unit::IdentityObservation` | `invariant, lhs, rhs, population, lhs_population, rhs_population, common_support, tolerance, rounding_bound` | `090daee54c16e44d93ad1d30f6947b3665b9823428eb7c0cb9754e2020cd1a09` |
+| `frr-src::drift::unit::IdentityOutcome` | `Holds, Fails, Discrepancy` | `1941f0faa37b6837216a2131808805ddd4d8c1886976a9baaeb72a820b71e77c` |
+| `frr-src::drift::vintage::VintageView` | `updated, period_end` | `033bb4a42eecac88123705c30785b509139c808f5cfca45d5f8bea7122bd1e5f` |
 | `frr-src::fetch::FetchBudget` | `requests, bytes, deadline` | `84a0cc929fb789bbe794b0403dc8e02dc0bc7a8706ba1ec8dcc6203419a149ce` |
 | `frr-src::fetch::FetchOutcome` | `Fetched, Refused` | `01e38a4f095f73590c6d89104bdf5aa85c70f4b26ef398f369ce0cf0551f47d6` |
 | `frr-src::fetch::FetchRefusal` | `BudgetExhausted, EndpointNotRegistered, AccessRefused, Excluded` | `87bf2dc21f3509d45b623e26300cf260aaf64baabc7e0f6cb4d60d32b823ab12` |

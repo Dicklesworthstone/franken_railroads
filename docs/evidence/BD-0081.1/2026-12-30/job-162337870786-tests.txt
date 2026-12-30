@@ -1,0 +1,67 @@
+https://github.com/Dicklesworthstone/franken_railroads/actions/runs/52467542497/job/162337870786
+fc0935991b039152d471600e7174191eb62bc66d
+Selected terminal output from the storage checks. The overall job failed.
+
+rch exec -- cargo test --locked -p frr-bench --features native-store --test durability --test backlog
+     Running tests/backlog.rs (/home/runner/work/_temp/frr-build/target/debug/build/frr-bench/f6dca8867a991d36/out/backlog-f6dca8867a991d36)
+
+running 1 test
+test backlog_workload_deterministic ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.36s
+
+python3 -IB e2e/lib/test_m1_gate_suite_3.py
+test_changed_record_rejected_even_with_correct_name (__main__.Filing.test_changed_record_rejected_even_with_correct_name) ... ok
+test_declared_keys (__main__.Filing.test_declared_keys) ... ok
+test_merged_plant_changes_only_header_fields (__main__.Filing.test_merged_plant_changes_only_header_fields) ... ok
+test_one_build_and_scope_for_all_five_checks (__main__.Filing.test_one_build_and_scope_for_all_five_checks) ... ok
+test_record_rejects_missing_key (__main__.Filing.test_record_rejects_missing_key) ... ok
+test_uses_reject_a_changed_key_file_after_replay (__main__.Filing.test_uses_reject_a_changed_key_file_after_replay) ... ok
+test_uses_reject_a_changed_record_after_replay (__main__.Filing.test_uses_reject_a_changed_record_after_replay) ... ok
+test_uses_resolve_each_key (__main__.Filing.test_uses_resolve_each_key) ... ok
+
+----------------------------------------------------------------------
+Ran 8 tests in 0.022s
+
+OK
+
+rch exec -- cargo test --locked -p xtask --test gate_suite
+     Running tests/gate_suite.rs (/home/runner/work/_temp/frr-build/target/debug/build/xtask/1840fc6e17285793/out/gate_suite-1840fc6e17285793)
+
+running 10 tests
+test key_file_matches_declared_keys ... ok
+test record_rejects_merged_kinds ... ok
+test record_rejects_missing_verdict ... ok
+test record_rejects_perf_without_host ... ok
+test record_rejects_undeclared_key ... ok
+test kill_event_on_fail ... ok
+test threshold_change_needs_adr ... ok
+test notrun_on_missing_evidence ... ok
+test process_cuts_and_storage_model_are_separate ... ok
+test semantic_inputs_are_bound_to_reference_scope_and_artifact ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.13s
+
+Native observation collection before the isolated ledger rehearsal
+test native_store::rt2::tests::fault_models_reported_separately ... ok
+test native_store::tests::native_suite_binding ... ok
+reopened CellCommitRef(Blake3(cdaefe4e43aa3e30fd1c328bf749872c9cda86f61c6b0746e9a96bbf705138e4)) and verified external blob e58940241cc766fed61edd4366f1127eb3b5558fbe749849ed42f80c998afdc7 and key
+test native_store::tests::reopen ... ok
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 117 filtered out; finished in 2.38s
+[e2e] planned `m0_store_crash_cuts` run `suite-cuts` (6 steps) in /home/runner/work/_temp/suite-3/cuts
+[e2e] step `object_staging` PASS
+[e2e] step `persistence` PASS
+[e2e] step `fence_check` PASS
+[e2e] step `metadata_commit` PASS
+[e2e] step `acknowledgement` PASS
+[e2e] step `durability_cost` PASS
+[e2e] finish `m0_store_crash_cuts`: Valid (met=true, faults=false, exit=0)
+[frr-harness] validate-log `/home/runner/work/_temp/suite-3/cuts`: Valid (met=true, records=7)
+/home/runner/work/_temp/suite-3/backlog/receipt.json
+  "host_contended": true,
+  "load_milli": 1040,
+  "valid": true,
+  "violations": []
+
+SHA256 digest of uploaded artifact zip is 4c65414c480c5ec78ea82069c30d79f27ae2028980c9b8c3bf5c090dc0dbdc9d
+Artifact e2e-x86_64-linux.zip successfully finalized. Artifact ID 18130727921

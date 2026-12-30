@@ -1,0 +1,26 @@
+
+running 14 tests
+test suite::memory::tests::abandoned_staged_blob_reclaimed ... ok
+test suite::memory::tests::crash_cut_metadata_commit_memory ... ok
+test suite::memory::tests::crash_cut_acknowledgement_memory ... ok
+test suite::memory::tests::crash_cut_fence_check_memory ... ok
+test suite::memory::tests::crash_cut_object_staging_memory ... ok
+test suite::memory::tests::crash_cut_persistence_memory ... ok
+test suite::memory::tests::equal_epoch_conflicting_successor ... ok
+test suite::memory::tests::missing_referenced_blob_detected ... ok
+test suite::memory::tests::exact_retry_after_head_advance ... ok
+test suite::memory::tests::reclaim_races_publish ... FAILED
+test suite::memory::tests::old_epoch_writer_after_transfer ... ok
+test suite::memory::tests::reclaim_races_install ... FAILED
+test suite::memory::tests::retained_reader_resume ... FAILED
+test suite::memory::tests::stale_cross_cell_reference_refused ... ok
+
+failures:
+
+failures:
+    suite::memory::tests::reclaim_races_install
+    suite::memory::tests::reclaim_races_publish
+    suite::memory::tests::retained_reader_resume
+
+test result: FAILED. 11 passed; 3 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

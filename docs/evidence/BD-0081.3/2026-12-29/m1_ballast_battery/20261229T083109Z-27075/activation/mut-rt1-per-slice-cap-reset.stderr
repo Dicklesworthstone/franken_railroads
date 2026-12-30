@@ -1,0 +1,56 @@
+warning: unused workspace dependency `frr-daemon`
+  --> Cargo.toml:28:1
+   |
+28 | frr-daemon = { path = "crates/frr-daemon" }
+   | ^^^^^^^^^^
+   |
+   = note: `cargo::unused_workspace_dependencies` is set to `warn` by default
+help: consider removing the workspace dependency `frr-daemon`
+warning: workspace (manifest) generated 1 warning
+   Compiling frr-runtime v0.1.0 (/home/runner/work/franken_railroads/franken_railroads/crates/frr-runtime)
+    Finished `test` profile [unoptimized] target(s) in 3.67s
+     Running unittests src/lib.rs (/home/runner/work/_temp/frr-build/target/debug/build/frr-runtime/2cb879c53d480146/out/frr_runtime-2cb879c53d480146)
+
+thread 'asupersync-worker-blocking-blocking-1' (39433) panicked at crates/frr-runtime/src/sweep_tests.rs:754:13:
+assertion `left != right` failed: crash after durable second grant
+  left: 1
+ right: 1
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+thread 'sweep::tests::crash_after_second_grant_replay' (39432) panicked at /home/runner/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/asupersync-0.7.0/src/runtime/spawn_blocking.rs:525:9:
+drained blocking operation panicked: panic: assertion `left != right` failed: crash after durable second grant
+  left: 1
+ right: 1
+4097 refused, offers 4096 vs 2/1/4096, same six-event trace and root
+second authorized observer recovered the same draining audit: Some(Draining { audit: AuditRef(Blake3(9c0df63b4a71929e1f88fdef9d43b25c67ecd11ebcf3c2c93ac420d986151b93)) })
+cancel after three completions: SweepProgress { measurements: SweepMeasurements { mode: Drained, longest_poll_gap_ns: 486620, slices_without_poll: 0, peak_active: 1, peak_retained_maps: 1, teams: 0, team_time_ns: 0, finalizer_ns: 125532, largest_team: 0 }, phase: Cancelled, enrolled: 8, admitted: 4, active: 0, finished: 3, receipt: Some(Cancelled { last_safe_snapshot: None }), stop_scheduling_ms: Some(0), drain_ms: Some(2) }
+live driver kept its finalizer, ran real movement, and retired after publication
+queued finalizer retired under full load, live owner held until join: PoolOccupancy { interactive: 0, finalizer: 1, batch: 1, sweep_workers: 1, queued: 0 } -> PoolOccupancy { interactive: 0, finalizer: 0, batch: 0, sweep_workers: 0, queued: 0 }
+denied mapper pending, zero callbacks until retirement, three slices after admission
+one admitted worker, three worlds, mode Drained: SweepMeasurements { mode: Drained, longest_poll_gap_ns: 437777, slices_without_poll: 0, peak_active: 1, peak_retained_maps: 1, teams: 0, team_time_ns: 0, finalizer_ns: 93820, largest_team: 0 }
+one worker retained by another sweep, two-world team split: SweepMeasurements { mode: ScopedCpu(2), longest_poll_gap_ns: 422931, slices_without_poll: 0, peak_active: 1, peak_retained_maps: 1, teams: 2, team_time_ns: 7300950, finalizer_ns: 104838, largest_team: 1 }
+second ticket denied, first retired without dispatch: SweepProgress { measurements: SweepMeasurements { mode: ScopedCpu(2), longest_poll_gap_ns: 0, slices_without_poll: 0, peak_active: 1, peak_retained_maps: 1, teams: 0, team_time_ns: 0, finalizer_ns: 101552, largest_team: 0 }, phase: Failed, enrolled: 2, admitted: 1, active: 0, finished: 0, receipt: Some(Failed { diagnostic: AuditRef(Blake3(76a45f27c82f5cfcb23e60655438003b876d6f1ba227c5cccf8ea067ac486772)) }), stop_scheduling_ms: None, drain_ms: None }
+active reply budget 7, response Err(Admission(Retryable { reason: Budget(ProjectedOutputBytes), code: RefusalCode(617), retry_after_ms: 250 })), admission CellCommitRef(Blake3(99d195fe2eda900c7791e32cc1989f3633bd9e91bda2a52f55245962bdd475c1)) -> CellCommitRef(Blake3(99d195fe2eda900c7791e32cc1989f3633bd9e91bda2a52f55245962bdd475c1))
+durably cancelled, finalizer 111592ns
+one admitted worker, three worlds, mode Offline: SweepMeasurements { mode: Offline, longest_poll_gap_ns: 1394816, slices_without_poll: 0, peak_active: 1, peak_retained_maps: 1, teams: 0, team_time_ns: 0, finalizer_ns: 103347, largest_team: 0 }
+active reply budget 8, response Ok(1), admission CellCommitRef(Blake3(99d195fe2eda900c7791e32cc1989f3633bd9e91bda2a52f55245962bdd475c1)) -> CellCommitRef(Blake3(41528d77986f363405f3ba71da633c72bab4e1e1877e0edce5b9a91347680770))
+durably cancelled, finalizer 99156ns
+offline unpolled callback: SweepMeasurements { mode: Offline, longest_poll_gap_ns: 3590581, slices_without_poll: 3, peak_active: 1, peak_retained_maps: 1, teams: 0, team_time_ns: 0, finalizer_ns: 91732, largest_team: 0 }
+one admitted worker, three worlds, mode ScopedCpu(1): SweepMeasurements { mode: ScopedCpu(1), longest_poll_gap_ns: 383040, slices_without_poll: 0, peak_active: 1, peak_retained_maps: 1, teams: 3, team_time_ns: 7908969, finalizer_ns: 131443, largest_team: 1 }
+saturated same pool, interactive read and cancel admitted: PoolOccupancy { interactive: 2, finalizer: 1, batch: 1, sweep_workers: 1, queued: 0 }
+one admitted worker, three worlds, mode ScopedCpu(2): SweepMeasurements { mode: ScopedCpu(2), longest_poll_gap_ns: 453800, slices_without_poll: 0, peak_active: 1, peak_retained_maps: 1, teams: 3, team_time_ns: 7601914, finalizer_ns: 114930, largest_team: 1 }
+8/8 in address order, physical traces match serial replay, completion order [WorldAddr(WorldId(2)), WorldAddr(WorldId(3)), WorldAddr(WorldId(1)), WorldAddr(WorldId(4)), WorldAddr(WorldId(5)), WorldAddr(WorldId(6)), WorldAddr(WorldId(7)), WorldAddr(WorldId(8))]
+MUTANT_ACTIVATED: mut-rt1-per-slice-cap-reset
+
+thread 'sweep::tests::two_plus_two_plus_one' (39511) panicked at crates/frr-runtime/src/sweep_tests.rs:498:5:
+assertion failed: matches!(report.receipt, JobReceipt::Cancelled { .. })
+first cancel to scheduling stop 0ms, to retirement 5ms
+MUTANT_ACTIVATED: mut-rt1-per-slice-cap-reset
+
+thread 'sweep::tests::two_plus_two_plus_one_with_reconnect' (39514) panicked at crates/frr-runtime/src/sweep_tests.rs:564:5:
+assertion failed: matches!(report.receipt, JobReceipt::Cancelled { .. })
+eight real worlds, four cores including the joining worker: SweepMeasurements { mode: ScopedCpu(4), longest_poll_gap_ns: 1426625, slices_without_poll: 0, peak_active: 4, peak_retained_maps: 1, teams: 2, team_time_ns: 25456154, finalizer_ns: 110899, largest_team: 4 }
+ordered only, data Blake3(f13b73fd33549a06a33fbb3ec3622d0909cae8e5d6bca112afee6b4ee840f644), cores 2, working cap 32768, retained projection 8192, 8/8, later result waiting for first world 2642889ns, SweepMeasurements { mode: Drained, longest_poll_gap_ns: 2538387, slices_without_poll: 0, peak_active: 2, peak_retained_maps: 3, teams: 0, team_time_ns: 0, finalizer_ns: 142732, largest_team: 0 }
+error: test failed, to rerun pass `-p frr-runtime --lib`
+error: 1 target failed:
+    `-p frr-runtime --lib`

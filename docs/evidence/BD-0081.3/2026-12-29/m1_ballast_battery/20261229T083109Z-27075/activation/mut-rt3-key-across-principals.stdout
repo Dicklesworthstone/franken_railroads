@@ -1,0 +1,16 @@
+
+running 6 tests
+test lab::rt3::tests::key_scope_and_payload_conflict ... FAILED
+test lab::rt3::tests::duplicate_reservation_does_not_issue_a_second_permit ... ok
+test lab::rt3::tests::acknowledgement_follows_publication ... ok
+test lab::rt3::tests::retry_after_lease_transfer ... ok
+test lab::rt3::tests::withheld_reply ... ok
+test lab::rt3::tests::retry_after_intervening_commit ... ok
+
+failures:
+
+failures:
+    lab::rt3::tests::key_scope_and_payload_conflict
+
+test result: FAILED. 5 passed; 1 failed; 0 ignored; 0 measured; 60 filtered out; finished in 0.00s
+
