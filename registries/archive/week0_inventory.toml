@@ -3,9 +3,9 @@
 
 [inventory]
 schema = "frr-week0-inventory/1"
-frozen_at = "2026-12-27T05:15:00Z"
-digest = "sha256:79898304f6f351c59784530845469fa01cd6d6451ea79af2343a87cc685688a7"
-supersedes = "sha256:7da9385a0d4c098ef978306460714d453f4d9aa593a5b9f3a5edb3642c816936"
+frozen_at = "2026-12-30T06:45:00Z"
+digest = "sha256:3102d2d0b6127a8f976b337b016731872819243fad6c4ed930b1be04f629452e"
+supersedes = "sha256:79898304f6f351c59784530845469fa01cd6d6451ea79af2343a87cc685688a7"
 
 [[target]]
 target_id = "na001-dictionary"
@@ -311,6 +311,20 @@ expected_title = "11-25-26.xlsx"
 endpoint = "https://www.stb.gov/wp-content/uploads/files/rsir/All%20Class%201%20Railroads/EP724%20Consolidated%20Data%20through%202026-11-25.xlsx"
 expected_support = "EP 724 consolidated workbook, all Class I railroads (discontinued after 2026-12-31)"
 listing_evidence = "https://www.stb.gov/reports-data/rail-service-data/@2026-12-02T21:00:50Z#sha256:29415fb308e6cf736b10e0235c93f8b90d7fe9ea76c2299da42244ed19a6fa05"
+known_gap = "CSXT system outage of 2026-10-27: EP 724 and EP 787 data for the week ending 2026-10-30 omit 2026-10-27 to 2026-10-29; CSX committed to restated reports if the data are recovered (STB notice of 2026-11-05). A restatement is a separate target with revision_of set. Report date 2026-11-04 is taken as the filing for that week (HYPOTHESIS: Wednesday filing for the prior reporting week)."
+
+[target.method]
+kind = "HttpFile"
+
+[[target]]
+target_id = "us041-all-class-1-railroads-ep724-consolidated-data-through-20-b331359a"
+src = "SRC-US-041"
+class = "Ep724Workbook"
+role = "Data"
+expected_title = "12-23-26.xlsx"
+endpoint = "https://www.stb.gov/wp-content/uploads/files/rsir/All%20Class%201%20Railroads/EP724%20Consolidated%20Data%20through%202026-12-23.xlsx"
+expected_support = "EP 724 consolidated workbook, all Class I railroads (discontinued after 2026-12-31)"
+listing_evidence = "https://www.stb.gov/reports-data/rail-service-data/@2026-12-30T06:38:20Z#sha256:2491379e6ed97bbb41c08633a94630a33aaa4b40e1f01146efe2400dc3eac552"
 known_gap = "CSXT system outage of 2026-10-27: EP 724 and EP 787 data for the week ending 2026-10-30 omit 2026-10-27 to 2026-10-29; CSX committed to restated reports if the data are recovered (STB notice of 2026-11-05). A restatement is a separate target with revision_of set. Report date 2026-11-04 is taken as the filing for that week (HYPOTHESIS: Wednesday filing for the prior reporting week)."
 
 [target.method]
@@ -10496,6 +10510,19 @@ listing_evidence = "https://www.stb.gov/reports-data/rail-service-data/@2026-12-
 kind = "HttpFile"
 
 [[target]]
+target_id = "us041-bnsf-bnsf-data-2026-12-23-xlsx-7467c609"
+src = "SRC-US-041"
+class = "Ep724Workbook"
+role = "Data"
+expected_title = "12-23-26.xlsx"
+endpoint = "https://www.stb.gov/wp-content/uploads/files/rsir/BNSF/BNSF%20Data%202026-12-23.xlsx"
+expected_support = "EP 724 weekly report, reporter folder BNSF, report date 2026-12-23, format xlsx"
+listing_evidence = "https://www.stb.gov/reports-data/rail-service-data/@2026-12-30T06:38:20Z#sha256:2491379e6ed97bbb41c08633a94630a33aaa4b40e1f01146efe2400dc3eac552"
+
+[target.method]
+kind = "HttpFile"
+
+[[target]]
 target_id = "us041-cn-cn-data-2014-10-22-pdf-40517ebb"
 src = "SRC-US-041"
 class = "Ep724Workbook"
@@ -20373,6 +20400,19 @@ expected_title = "12-16-26.xlsx"
 endpoint = "https://www.stb.gov/wp-content/uploads/files/rsir/CN/CN%20Data%202026-12-16.xlsx"
 expected_support = "EP 724 weekly report, reporter folder CN, report date 2026-12-16, format xlsx"
 listing_evidence = "https://www.stb.gov/reports-data/rail-service-data/@2026-12-27T05:09:16Z#sha256:b5da1f108ade2b6be201aff9fce528788d7d9b9198a278e2ded5f29db3834717"
+
+[target.method]
+kind = "HttpFile"
+
+[[target]]
+target_id = "us041-cn-cn-data-2026-12-23-xlsx-7671e45f"
+src = "SRC-US-041"
+class = "Ep724Workbook"
+role = "Data"
+expected_title = "12-23-26.xlsx"
+endpoint = "https://www.stb.gov/wp-content/uploads/files/rsir/CN/CN%20Data%202026-12-23.xlsx"
+expected_support = "EP 724 weekly report, reporter folder CN, report date 2026-12-23, format xlsx"
+listing_evidence = "https://www.stb.gov/reports-data/rail-service-data/@2026-12-30T06:38:20Z#sha256:2491379e6ed97bbb41c08633a94630a33aaa4b40e1f01146efe2400dc3eac552"
 
 [target.method]
 kind = "HttpFile"
@@ -30480,6 +30520,19 @@ listing_evidence = "https://www.stb.gov/reports-data/rail-service-data/@2026-12-
 kind = "HttpFile"
 
 [[target]]
+target_id = "us041-cpkc-cpkc-data-2026-12-23-xlsx-a8d1980c"
+src = "SRC-US-041"
+class = "Ep724Workbook"
+role = "Data"
+expected_title = "12-23-26.xlsx"
+endpoint = "https://www.stb.gov/wp-content/uploads/files/rsir/CPKC/CPKC%20Data%202026-12-23.xlsx"
+expected_support = "EP 724 weekly report, reporter folder CPKC, report date 2026-12-23, format xlsx"
+listing_evidence = "https://www.stb.gov/reports-data/rail-service-data/@2026-12-30T06:38:20Z#sha256:2491379e6ed97bbb41c08633a94630a33aaa4b40e1f01146efe2400dc3eac552"
+
+[target.method]
+kind = "HttpFile"
+
+[[target]]
 target_id = "us041-csx-csx-data-2014-10-22-pdf-17f056b2"
 src = "SRC-US-041"
 class = "Ep724Workbook"
@@ -40348,6 +40401,19 @@ listing_evidence = "https://www.stb.gov/reports-data/rail-service-data/@2026-12-
 kind = "HttpFile"
 
 [[target]]
+target_id = "us041-csx-csx-data-2026-12-23-xlsx-e3f3490a"
+src = "SRC-US-041"
+class = "Ep724Workbook"
+role = "Data"
+expected_title = "12-23-26.xlsx"
+endpoint = "https://www.stb.gov/wp-content/uploads/files/rsir/CSX/CSX%20Data%202026-12-23.xlsx"
+expected_support = "EP 724 weekly report, reporter folder CSX, report date 2026-12-23, format xlsx"
+listing_evidence = "https://www.stb.gov/reports-data/rail-service-data/@2026-12-30T06:38:20Z#sha256:2491379e6ed97bbb41c08633a94630a33aaa4b40e1f01146efe2400dc3eac552"
+
+[target.method]
+kind = "HttpFile"
+
+[[target]]
 target_id = "us041-ctco-chicago-data-2020-07-29-xlsx-bb97cadd"
 src = "SRC-US-041"
 class = "Ep724Workbook"
@@ -44703,6 +44769,19 @@ listing_evidence = "https://www.stb.gov/reports-data/rail-service-data/@2026-12-
 kind = "HttpFile"
 
 [[target]]
+target_id = "us041-ctco-chicago-data-2026-12-23-xlsx-9e18329e"
+src = "SRC-US-041"
+class = "Ep724Workbook"
+role = "Data"
+expected_title = "12-23-26.xlsx"
+endpoint = "https://www.stb.gov/wp-content/uploads/files/rsir/CTCO/Chicago%20Data%202026-12-23.xlsx"
+expected_support = "EP 724 weekly report, reporter folder CTCO, report date 2026-12-23, format xlsx"
+listing_evidence = "https://www.stb.gov/reports-data/rail-service-data/@2026-12-30T06:38:20Z#sha256:2491379e6ed97bbb41c08633a94630a33aaa4b40e1f01146efe2400dc3eac552"
+
+[target.method]
+kind = "HttpFile"
+
+[[target]]
 target_id = "us041-ctco-chicago-terminal-aar-2020-07-29-pdf-f2d7beb8"
 src = "SRC-US-041"
 class = "Ep724Workbook"
@@ -49027,6 +49106,19 @@ expected_title = "12-16-26.pdf"
 endpoint = "https://www.stb.gov/wp-content/uploads/files/rsir/CTCO/Chicago%20Terminal%20(AAR)%202026-12-16.pdf"
 expected_support = "EP 724 weekly report, reporter folder CTCO, report date 2026-12-16, format pdf"
 listing_evidence = "https://www.stb.gov/reports-data/rail-service-data/@2026-12-27T05:09:16Z#sha256:b5da1f108ade2b6be201aff9fce528788d7d9b9198a278e2ded5f29db3834717"
+
+[target.method]
+kind = "HttpFile"
+
+[[target]]
+target_id = "us041-ctco-chicago-terminal-aar-2026-12-23-pdf-440aba1e"
+src = "SRC-US-041"
+class = "Ep724Workbook"
+role = "Data"
+expected_title = "12-23-26.pdf"
+endpoint = "https://www.stb.gov/wp-content/uploads/files/rsir/CTCO/Chicago%20Terminal%20(AAR)%202026-12-23.pdf"
+expected_support = "EP 724 weekly report, reporter folder CTCO, report date 2026-12-23, format pdf"
+listing_evidence = "https://www.stb.gov/reports-data/rail-service-data/@2026-12-30T06:38:20Z#sha256:2491379e6ed97bbb41c08633a94630a33aaa4b40e1f01146efe2400dc3eac552"
 
 [target.method]
 kind = "HttpFile"
@@ -75397,6 +75489,19 @@ listing_evidence = "https://www.stb.gov/reports-data/rail-service-data/@2026-12-
 kind = "HttpFile"
 
 [[target]]
+target_id = "us041-ns-ns-data-2026-12-23-xlsx-a06999cb"
+src = "SRC-US-041"
+class = "Ep724Workbook"
+role = "Data"
+expected_title = "12-23-26.xlsx"
+endpoint = "https://www.stb.gov/wp-content/uploads/files/rsir/NS/NS%20Data%202026-12-23.xlsx"
+expected_support = "EP 724 weekly report, reporter folder NS, report date 2026-12-23, format xlsx"
+listing_evidence = "https://www.stb.gov/reports-data/rail-service-data/@2026-12-30T06:38:20Z#sha256:2491379e6ed97bbb41c08633a94630a33aaa4b40e1f01146efe2400dc3eac552"
+
+[target.method]
+kind = "HttpFile"
+
+[[target]]
 target_id = "us041-page-licence"
 src = "SRC-US-041"
 class = "Ep724Workbook"
@@ -85337,6 +85442,19 @@ expected_title = "12-16-26.xlsx"
 endpoint = "https://www.stb.gov/wp-content/uploads/files/rsir/UP/UP%20Data%202026-12-16.xlsx"
 expected_support = "EP 724 weekly report, reporter folder UP, report date 2026-12-16, format xlsx"
 listing_evidence = "https://www.stb.gov/reports-data/rail-service-data/@2026-12-27T05:09:16Z#sha256:b5da1f108ade2b6be201aff9fce528788d7d9b9198a278e2ded5f29db3834717"
+
+[target.method]
+kind = "HttpFile"
+
+[[target]]
+target_id = "us041-up-up-data-2026-12-23-xlsx-1ea533e8"
+src = "SRC-US-041"
+class = "Ep724Workbook"
+role = "Data"
+expected_title = "12-23-26.xlsx"
+endpoint = "https://www.stb.gov/wp-content/uploads/files/rsir/UP/UP%20Data%202026-12-23.xlsx"
+expected_support = "EP 724 weekly report, reporter folder UP, report date 2026-12-23, format xlsx"
+listing_evidence = "https://www.stb.gov/reports-data/rail-service-data/@2026-12-30T06:38:20Z#sha256:2491379e6ed97bbb41c08633a94630a33aaa4b40e1f01146efe2400dc3eac552"
 
 [target.method]
 kind = "HttpFile"
