@@ -1,5 +1,5 @@
 //! BD-0081.1. These scratch CV-7 envelopes exercise the real filing and replay
-//! code. Native observations in this file are planted test inputs only.
+//! code. Retained observations and planted changes are test inputs only.
 mod common;
 use common::{file, fixture, put, read};
 use frr_store::suite::{CaseVerdict, memory};
@@ -201,7 +201,11 @@ fn record_rejects_missing_verdict() {
 
 #[test]
 fn record_rejects_perf_without_host() {
-    let dir = repo(&[json!({"schema":frr_bench::backlog::SCHEMA})]);
+    let mut input = observation("backlog");
+    let valid = decide(&repo(std::slice::from_ref(&input)), "backlog", &[], 0);
+    assert_eq!(valid["verdict"], "pass");
+    assert!(input.as_object_mut().unwrap().remove("host").is_some());
+    let dir = repo(&[input]);
     let r = decide(&dir, "backlog", &[], 3);
     assert!(
         r["invalid_evidence"][0]["rule"]
@@ -215,7 +219,7 @@ fn record_rejects_perf_without_host() {
 
 #[test]
 fn record_rejects_merged_kinds() {
-    let dir = repo(&[semantic(None), json!({"schema":frr_bench::backlog::SCHEMA})]);
+    let dir = repo(&[observation("semantic"), observation("backlog")]);
     for key in ["isolation", "backlog"] {
         let r = decide(&dir, key, &[], 3);
         assert_eq!(
@@ -340,36 +344,37 @@ fn semantic_inputs_are_bound_to_reference_scope_and_artifact() {
     }
 }
 
+// Reuse the original native observations at fc093599 as regression inputs.
+// Their envelopes in repo() are always synthetic and never gate evidence.
+fn observation(name: &str) -> Json {
+    let path = format!("docs/evidence/BD-0081.1/2026-12-30/{name}.json");
+    serde_json::from_str(&read(&path)).unwrap()
+}
+
+fn cuts() -> Vec<Json> {
+    let mut observations = vec![observation("semantic")];
+    for cut in frr_store::memory::CrashPoint::ALL {
+        observations.push(observation(cut.as_str()));
+    }
+    observations.push(observation("fault-model"));
+    observations
+}
+
+#[test]
+fn retained_native_and_memory_cases_replay_against_the_reference() {
+    let dir = repo(&[observation("semantic")]);
+    for key in ["suite-parity", "isolation"] {
+        let result = decide(&dir, key, &[], 0);
+        assert_eq!(result["verdict"], "pass");
+        assert!(result["figures"][0]["value"].as_u64().unwrap() > 0);
+    }
+}
+
 #[test]
 fn process_cuts_and_storage_model_are_separate() {
-    use frr_core::Digest;
-    use frr_store::memory::CrashPoint;
-    let mut observations = vec![semantic(None)];
-    let digest = Digest::hash(profile().to_string().as_bytes()).to_string();
-    let before = Digest::hash(b"before").to_string();
-    let committed = Digest::hash(b"after").to_string();
-    for cut in CrashPoint::ALL {
-        let after = if cut == CrashPoint::Acknowledgement {
-            &committed
-        } else {
-            &before
-        };
-        observations.push(json!({
-            "cut":cut.as_str(),"verified":true,"prefix_verified":true,
-            "disposition_verified":true,"anchor_before":before,"anchor_after":after,"expected":after,
-            "pid":9,"seed":44,"signal":9,"profile_digest":digest
-        }));
-    }
-    let no_model = decide(&repo(&observations), "crash-cuts", &[], 0);
+    let mut observations = cuts();
+    let no_model = decide(&repo(&observations[..6]), "crash-cuts", &[], 0);
     assert_eq!(no_model["verdict"], "not-run");
-    observations.push(json!({
-        "schema":"frr.store.fault-model/1","driver":"0.1.0","os":"linux","arch":"x86_64",
-        "observation":{"storage_fault_model":{
-            "profile":profile(),"metadata":"actual closed database preserved",
-            "model":"external-object-drop-unsynced/1","lost_directory_control":"cell_corrupted",
-            "file_sync":true,"directory_sync":true,"survived":true,"live_readback":true
-        }}
-    }));
     let pass = decide(&repo(&observations), "crash-cuts", &[], 0);
     assert_eq!(pass["verdict"], "pass");
     assert_eq!(pass["figures"][1]["value"], 5);
@@ -389,4 +394,92 @@ fn process_cuts_and_storage_model_are_separate() {
         decide(&repo(&observations), "crash-cuts", &[], 0)["verdict"],
         "fail"
     );
+}
+
+#[test]
+fn process_heads_must_belong_to_the_cut_and_seed() {
+    let cases = cuts();
+    for i in 1..=5 {
+        let mut bad = cases.clone();
+        bad[i].as_object_mut().unwrap().remove("head");
+        let result = decide(&repo(&bad), "crash-cuts", &[], 3);
+        assert!(
+            result["invalid_evidence"][0]["rule"]
+                .as_str()
+                .unwrap()
+                .contains("recovered head")
+        );
+    }
+    let ack = cases
+        .iter()
+        .position(|v| v["cut"] == "acknowledgement")
+        .unwrap();
+    let mut contradicted = cases.clone();
+    let prior = &cases[ack]["anchor_before"];
+    let expected = &cases[ack]["head"];
+    let control = &cases.last().unwrap()["observation"]["process_failure"]["head"];
+    assert_ne!(expected, prior);
+    assert_ne!(expected, control);
+    contradicted[ack]["head"] = prior.clone();
+    decide(&repo(&contradicted), "crash-cuts", &[], 3);
+    // A consistent observation that the acknowledged publication was
+    // lost is a measured failure, not a malformed input or a missing run.
+    contradicted[ack]["anchor_after"] = prior.clone();
+    let lost = decide(&repo(&contradicted), "crash-cuts", &[], 0);
+    assert_eq!(lost["verdict"], "fail");
+    assert_eq!(lost["reason"], "KILL-SUITE-2");
+
+    let mut other = cases.clone();
+    for key in ["head", "anchor_before", "anchor_after", "expected"] {
+        other[1][key] = expected.clone();
+    }
+    decide(&repo(&other), "crash-cuts", &[], 3);
+    let mut different_seed = cases.clone();
+    for key in ["head", "anchor_after", "expected"] {
+        different_seed[ack][key] = control.clone();
+    }
+    decide(&repo(&different_seed), "crash-cuts", &[], 3);
+}
+
+#[test]
+fn fault_control_cannot_be_replaced_by_process_or_live_readback() {
+    let mut cases = cuts();
+    let model = cases.len() - 1;
+    let published = cases[model]["observation"]["storage_fault_model"]["published"].clone();
+    let control = cases[model]["observation"]["process_failure"]["head"].clone();
+    assert_ne!(published, control);
+    cases[model]["observation"]["storage_fault_model"]["published"] = control;
+    decide(&repo(&cases), "crash-cuts", &[], 3);
+    cases[model]["observation"]["storage_fault_model"]["published"] = published;
+    cases[model]["observation"]["process_failure"]["verified"] = json!(false);
+    assert_eq!(
+        decide(&repo(&cases), "crash-cuts", &[], 0)["verdict"],
+        "fail"
+    );
+    for absent in [Json::Null, json!({"scope":"unavailable","verified":false})] {
+        cases[model]["observation"]["process_failure"] = absent;
+        let result = decide(&repo(&cases), "crash-cuts", &[], 0);
+        assert_eq!(result["verdict"], "not-run");
+        assert!(
+            result["reason"]
+                .as_str()
+                .unwrap()
+                .contains("process control")
+        );
+    }
+}
+
+#[test]
+fn reopening_requires_the_inline_and_external_roots() {
+    let mut v = observation("reopen");
+    let prior = observation("acknowledgement")["anchor_before"].clone();
+    assert_ne!(v["observation"]["before"], prior);
+    assert_eq!(
+        decide(&repo(std::slice::from_ref(&v)), "reopen", &[], 0)["verdict"],
+        "pass"
+    );
+    for key in ["before", "after", "first"] {
+        v["observation"][key] = prior.clone();
+    }
+    assert_eq!(decide(&repo(&[v]), "reopen", &[], 0)["verdict"], "fail");
 }

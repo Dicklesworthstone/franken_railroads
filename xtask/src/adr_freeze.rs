@@ -15,7 +15,7 @@ use std::{
 
 pub const ADR: &str = "docs/adr/ADR-TBA-provenance-licence-freeze.md";
 const PARSER_API: &str = "docs/adr/ADR-TBA-parser-source-v2.md";
-const V1_TABLE: &str = "94daef05125533092f145b436f237ac826bde5aeaacd80e5f7fcad680eb86298";
+const V1_TABLE: &str = "9e9a37430e8921bbad43c8ee28093d6bade5ce3e0e3784c0468069e686cca23d";
 const V1_DOCS: &str = "00c6330b5410d31e6a970c81bfa74e549d1859c16f7feb520937bdee9e38f58a";
 
 type Table = BTreeMap<String, Row>;
@@ -88,11 +88,30 @@ pub fn compare(adr: &str, files: &Sources) -> Result<Comparison, String> {
             return Err(format!("{key}: missing declaration"));
         }
     }
+    // A declaration with no row is reported together with every other one, each
+    // followed by the row its source projects to. An additive extension is
+    // reviewed against these rows; the pinned table digest still has to change.
+    let unlisted: Vec<String> = current
+        .iter()
+        .filter(|(name, _)| !old.contains_key(*name))
+        .map(|(name, row)| {
+            let members = if row.members.is_empty() {
+                "-".to_owned()
+            } else {
+                row.members.join(", ")
+            };
+            format!(
+                "{name}: missing ADR row | `{name}` | `{members}` | `{}` |",
+                row.signature
+            )
+        })
+        .collect();
+    if !unlisted.is_empty() {
+        return Err(unlisted.join("\n"));
+    }
     let mut docs = String::new();
     for (name, row) in &current {
-        let expected = old
-            .get(name)
-            .ok_or_else(|| format!("{name}: missing ADR row"))?;
+        let expected = &old[name];
         if row.members != expected.members {
             return Err(format!(
                 "{name}: v1 members {:?}, observed {:?}",

@@ -56,13 +56,13 @@ pub(super) fn render(
     if reviewer == "unreviewed" && (filed.is_some() || opt.write.is_some()) {
         return Ok(None);
     }
-    if rule.gate == super::suite::GATE
+    if matches!(rule.gate, super::suite::GATE | super::generated::GATE)
         && let Some(path) = opt.write.or(opt.check)
     {
         let rel = format!("docs/delivery/gates/{}/{}-{}.md", rule.gate, date, rule.key);
         if opt.repo.join(path) != opt.repo.join(rel) {
             return Err(usage(
-                "storage decision must use the declared gate, date and check path",
+                "decision must use the declared gate, date and check path",
             ));
         }
     }
@@ -106,6 +106,9 @@ pub(super) fn render(
     if rule.gate == super::suite::GATE && d.host.is_none() {
         header["measured_by"] = json!("frr-runtime native-store suite");
         header["denominator"]["dependence_unit"] = json!("store and publication cut");
+    }
+    if rule.gate == super::generated::GATE {
+        super::generated::decorate(&mut header, d);
     }
     if let Some(host) = &d.host {
         header["host"] = host.clone();

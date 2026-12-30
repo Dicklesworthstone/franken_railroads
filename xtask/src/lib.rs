@@ -240,6 +240,12 @@ pub const CHECKS: &[Check] = &[
         run: Some(gen_world::run),
     },
     Check {
+        name: "sealed-launch",
+        owner: "BD-0330",
+        about: "verify a consumer's selected seal before opening a generated world",
+        run: Some(gate_record::launch::check),
+    },
+    Check {
         name: "family-freeze",
         owner: "BD-0273",
         about: "register and check the Shortline mini action space and pre-intake discovery pool",
@@ -538,6 +544,7 @@ mod tests {
                     | "mutants"
                     | "gen-topology"
                     | "gen-world"
+                    | "sealed-launch"
                     | "family-freeze"
                     | "run-physical"
                     | "replay-corridor"

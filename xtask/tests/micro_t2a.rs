@@ -1,5 +1,9 @@
 //! Exercise the public compiler with a real generated operating cut.
-use frr_core::Blake3;
+use frr_core::{Blake3, quantity::Determinism};
+use frr_gen::generated::ShortlineCards;
+use frr_micro::table::{
+    AdhesionClass, CardStore, MicroVariant, PneumaticSupport, load_pinned_table,
+};
 use serde_json::Value;
 use std::{
     fs,
@@ -19,6 +23,71 @@ fn compile() -> Value {
         String::from_utf8_lossy(&out.stderr)
     );
     serde_json::from_slice(&out.stdout).unwrap()
+}
+
+/// Two fresh compiles can agree on a different table. Start with the
+/// published bytes and the three bindings from the world, independently
+/// of what the compiler reports today.
+#[test]
+fn shortline1_artifact_filed() {
+    const PIN: &str = "0ea3151433b3d71068916bda3464332ef2ea1181e54e05190c41f39a5300bcd7";
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../artifacts/micro/sl1-t2a")
+        .join(format!("{PIN}.bin"));
+    let filed = fs::read(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    let world = ShortlineCards::load().unwrap();
+    let bound = world.digests();
+    let cards = [bound.davis, bound.tedb, bound.profile.to_content_hash()];
+    let (_, profile) = world.into_parts();
+    let store = CardStore::from([
+        (
+            bound.davis,
+            include_bytes!("../../crates/frr-gen/cards/davis-sl1-v1.toml").to_vec(),
+        ),
+        (
+            bound.tedb,
+            include_bytes!("../../crates/frr-gen/cards/tedb-sl1-v1.toml").to_vec(),
+        ),
+        (cards[2], profile.rail_profile().canonical_bytes()),
+    ]);
+    let table = load_pinned_table(&filed, PIN.parse().unwrap(), &cards, bound.profile, &store)
+        .expect("the filed table must load against the committed Shortline-1 world");
+    let producer = &table.producer;
+    assert_eq!(producer.cards, cards);
+    assert_eq!(producer.profile, bound.profile);
+    assert_eq!(producer.variant, MicroVariant::T2aPointMass);
+    assert_eq!(producer.d_class, Determinism::D2);
+    assert_eq!(producer.pneumatic, PneumaticSupport::SimpleOnly);
+
+    let mut fresh = compile();
+    assert_eq!(fresh["output_digest"], PIN);
+    assert_eq!(fresh["code_rev"], producer.code_rev.to_string());
+    assert_eq!(fresh["cards"], serde_json::json!(cards));
+    assert_eq!(fresh["profile"], cards[2].to_string());
+    let bytes: Vec<u8> = serde_json::from_value(fresh["canonical_bytes"].take()).unwrap();
+    assert_eq!(
+        filed, bytes,
+        "recompile changed the published rows or manifest"
+    );
+    assert_eq!(table.canonical_bytes().unwrap(), filed);
+
+    // Both dry controls have travel rows. Those rows alone cannot
+    // distinguish a serviceable consist from the same load after isolation.
+    for (class, admitted) in [(1, true), (2, false)] {
+        let mut controls = table.tonnage.iter().filter(|r| {
+            let key = r.traversal;
+            key.seg.get() == 1 && key.class.0 == class && key.adhesion == AdhesionClass::DRY
+        });
+        let rating = controls.next().expect("missing ruling-grade rating");
+        assert!(controls.next().is_none(), "ambiguous dry control {class}");
+        assert!(table.row(rating.traversal).is_some());
+        assert_eq!(rating.supported_gross_kg, [2_760_000]);
+        assert_eq!(rating.admits(2_760_000), admitted, "dry control {class}");
+        eprintln!(
+            "{PIN} dry class {class}: gross 2760000 kg, ceiling {:?}, admitted {admitted}",
+            rating.max_admitted_gross_kg
+        );
+    }
 }
 
 #[test]

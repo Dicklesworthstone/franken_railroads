@@ -1,9 +1,12 @@
 //! BD-0081.1. Replay one storage criterion from indexed CV-7 observations.
 //! The semantic oracle runs independently of the supplied native reports.
 use super::{Decision, Evidence, Json, Rule, json, ledger};
-use frr_core::Digest;
+use frr_core::{
+    Digest,
+    ids::{AnchorRef, CellId},
+};
 use frr_store::{
-    BlobRef,
+    BlobRef, CellCommit, GENESIS_COMMIT_REF,
     memory::CrashPoint,
     suite::{self, SuiteReport},
 };
@@ -314,6 +317,67 @@ fn address(v: &Json, field: &str) -> Check<()> {
     )
 }
 
+// The native trials start with a fresh yard and acquire a new writer for
+// each commit. Derive the expected head from the actual fixture inputs.
+// Agreement between fields in a single producer report is insufficient.
+fn yard(previous: Digest, seq: u64, object_roots: Vec<Digest>) -> Digest {
+    CellCommit {
+        cell: CellId::from_digest(Digest::hash(b"yard")),
+        writer_epoch: seq,
+        seq,
+        previous,
+        read_anchor: AnchorRef::from_digest(previous),
+        object_roots,
+    }
+    .commit_ref()
+    .digest()
+}
+
+// BD-0046.1 rt2::payload. Only the two registered seeds enter this calculation.
+fn staged_root(seed: u16) -> Digest {
+    let block = Digest::hash(&u64::from(seed).to_be_bytes());
+    let len = 257 + 137 * usize::from(seed) % 8192;
+    let payload: Vec<_> = block.as_bytes().iter().copied().cycle().take(len).collect();
+    BlobRef::for_bytes(&payload).digest()
+}
+
+fn process_cut(
+    v: &Json,
+    point: CrashPoint,
+    seed: u16,
+    profile: &str,
+    prior: Digest,
+) -> Check<bool> {
+    require(
+        v["cut"] == point.as_str()
+            && v["seed"] == seed
+            && v["pid"].as_u64().is_some_and(|p| p > 0)
+            && v["signal"] == 9
+            && v["profile_digest"] == profile,
+        "missing native process identity, profile, seed or signal",
+    )?;
+    // Even the metadata cut precedes COMMIT. Only the lost acknowledgement
+    // leaves a two-commit prefix with the newly staged payload reachable.
+    let expected = if point == CrashPoint::Acknowledgement {
+        yard(prior, 2, vec![staged_root(seed)])
+    } else {
+        prior
+    };
+    address(v, "anchor_after")?;
+    require(
+        v["anchor_before"] == prior.to_string() && v["expected"] == expected.to_string(),
+        "process cut does not describe the registered yard and payload",
+    )?;
+    require(
+        v["head"] == v["anchor_after"],
+        "recovered head missing or inconsistent with anchor_after",
+    )?;
+    Ok(
+        flag(v, "verified")? & flag(v, "prefix_verified")? & flag(v, "disposition_verified")?
+            && v["head"] == v["expected"],
+    )
+}
+
 fn recovery(
     d: &mut Decision,
     data: &Inputs,
@@ -321,27 +385,11 @@ fn recovery(
     tag: &str,
     platform: &Json,
 ) -> Check<bool> {
+    let genesis = GENESIS_COMMIT_REF.digest();
+    let prior = yard(genesis, 1, vec![BlobRef::for_bytes(b"record").digest()]);
     let mut survived = true;
     for point in CrashPoint::ALL {
-        let v = data.get(point.as_str())?;
-        let before = &v["anchor_before"];
-        let after = &v["anchor_after"];
-        require(
-            v["seed"] == 44
-                && v["pid"].as_u64().is_some_and(|p| p > 0)
-                && v["signal"] == 9
-                && v["profile_digest"] == tag,
-            "missing native process identity, profile, seed or signal",
-        )?;
-        for field in ["anchor_before", "anchor_after", "expected"] {
-            address(v, field)?;
-        }
-        // The SIGKILL before COMMIT still leaves the previous root visible.
-        let ack = point == CrashPoint::Acknowledgement;
-        survived &=
-            flag(v, "verified")? & flag(v, "prefix_verified")? & flag(v, "disposition_verified")?
-                && after == &v["expected"]
-                && (after != before) == ack;
+        survived &= process_cut(data.get(point.as_str())?, point, 44, tag, prior)?;
     }
     metric(d, "process failure cuts", CrashPoint::ALL.len() as u64);
     let fault = data.get("fault-model")?;
@@ -351,7 +399,20 @@ fn recovery(
             && fault["driver"] == platform["driver"],
         "fault evidence from another platform",
     )?;
+    let control = &fault["observation"]["process_failure"];
+    if control.is_null() || control["scope"] == "unavailable" {
+        return Err(Problem::Missing(
+            "missing fault-model process control on this platform",
+        ));
+    }
+    let control_ok = process_cut(control, CrashPoint::Acknowledgement, 98, tag, prior)?;
     let model = &fault["observation"]["storage_fault_model"];
+    // The external-object experiment publishes directly on an empty
+    // store. Its head differs from the process control at the same seed.
+    require(
+        model["published"] == yard(genesis, 1, vec![staged_root(98)]).to_string(),
+        "wrong publication in external-object fault model",
+    )?;
     require(
         model["profile"] == *profile
             && model["model"] == "external-object-drop-unsynced/1"
@@ -368,8 +429,8 @@ fn recovery(
         "external object fault model survived",
         u64::from(durable),
     );
-    d.summary.push_str(&format!(" Five process cuts survived = {survived}. External-object cache-loss experiment survived = {durable}. Database power loss is outside this scope."));
-    Ok(survived && durable)
+    d.summary.push_str(&format!(" Five process cuts survived = {survived}. Separate process control survived = {control_ok}. External-object cache-loss experiment survived = {durable}. Database power loss is outside this scope."));
+    Ok(survived && control_ok && durable)
 }
 
 fn assess(key: &str, e: &Evidence, d: &mut Decision) -> Check<bool> {
@@ -395,12 +456,19 @@ fn assess(key: &str, e: &Evidence, d: &mut Decision) -> Check<bool> {
             .as_u64()
             .ok_or_else(|| Problem::Invalid("missing reachable object count".into()))?;
         metric(d, "reachable objects after reopen", roots);
+        let external = BlobRef::for_bytes(b"freight");
+        let expected = yard(
+            GENESIS_COMMIT_REF.digest(),
+            1,
+            vec![BlobRef::for_bytes(b"record").digest(), external.digest()],
+        );
         return Ok(flag(v, "intact")? & flag(v, "retry")?
             && v["commits"] == 1
             && roots == 2
+            && v["before"] == expected.to_string()
             && v["before"] == v["after"]
             && v["after"] == v["first"]
-            && v["external"] == BlobRef::for_bytes(b"freight").to_string());
+            && v["external"] == external.to_string());
     }
     d.summary =
         "Compared with the independently executed BD-0024.3 memory suite at seed 44.".into();

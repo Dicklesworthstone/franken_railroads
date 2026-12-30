@@ -11,13 +11,15 @@ use std::{
 };
 
 mod evidence;
+mod generated;
+pub(crate) mod launch;
 mod record;
 mod spike;
 pub(crate) mod suite;
 use evidence::Evidence;
 
 const USAGE: &str = "gate-record GATE-ID --key KEY --receipts PATH ... --report OUT.json [--repo ROOT] [--check RECORD | --write RECORD --reviewer NAME] [--date YYYY-MM-DD]";
-const RULES: &[Rule] = &[spike::RULE];
+const RULES: &[Rule] = &[spike::RULE, generated::RULE];
 
 struct Rule {
     gate: &'static str,
