@@ -16,7 +16,7 @@ use xtask::mutants::{
 };
 
 static SEQ: AtomicU64 = AtomicU64::new(0);
-const REGISTERED_MUTANTS: usize = 337;
+const REGISTERED_MUTANTS: usize = 340;
 
 fn repo_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -143,6 +143,20 @@ fn mutants_registry_complete() {
         assert_eq!(row.bead, "BD-0086", "{id}");
         assert_eq!(row.kills, [killer], "{id}");
         eprintln!("{id} requires quantization::{killer}");
+    }
+    for (id, case) in [
+        ("mut-country-sum-footprints", "union_not_sum_mutant"),
+        ("mut-country-raw-rows", "parity_passes_coverage_fails"),
+        ("mut-country-us-fallback", "us_fail_blocks"),
+    ] {
+        let row = reg.mutant.iter().find(|m| m.id == id).expect(id);
+        assert_eq!(row.package, "frr-net", "{id}");
+        assert_eq!(row.test, "country", "{id}");
+        assert_eq!(row.bead, "BD-0039", "{id}");
+        assert!(
+            row.kills.iter().any(|k| k == case),
+            "{id} must break {case}"
+        );
     }
     eprintln!(
         "mutants_registry_complete: validated {} registered mutants across workspace",
