@@ -569,6 +569,7 @@ jobs:
               m0_harn1_record) plants="undeclared_key:ledger_check" ;;
               m0_fa_money_core_admission) plants="envelope_mismatch:envelope" ;;
               m1_kernel_closure) plants="rule_disabled:planted-tree-1" ;;
+              kernel_border_and_disruption_payloads) plants="clearance_split:apply_typed_events duplicate:apply_typed_events same_employee:apply_typed_events lose_tick:apply_typed_events alias_cause:apply_typed_events swap_table:compare_resume legacy:compare_resume drop_cut:compare_resume" ;;
               m1_gate_suite_3) plants="no_host:backlog-bench merged_kinds:record-backlog" ;;
               m1_ballast_battery) plants="lost_obligation:restart-battery surviving_mutant:mutation-pass skip:t-kern-17-dry-run" ;;
               m1_yard_battery) plants="drop_replication:ta4-endpoint-filter one_fewer_receiving:queue-references" ;;
