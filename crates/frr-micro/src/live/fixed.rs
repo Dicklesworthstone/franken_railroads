@@ -135,8 +135,33 @@ impl Scalar for Q32_32 {
         self.checked_div(x)
     }
     fn half(self) -> Result<Self, Fault> {
-        self.scaled(1, 2)
+        // An odd input lies exactly halfway between two raw values.
+        // The signed shift floors on either side of zero. Advance only
+        // from an odd floor, which is always small enough to add one.
+        let floor = self.0 >> 1;
+        Ok(Self(floor + (self.0 & floor & 1)))
     }
+}
+
+#[test]
+fn half_selects_the_nearest_even_raw_value() {
+    let mut ties = 0;
+    for raw in (i64::MIN..=i64::MIN + 7)
+        .chain(-65_536..=65_536)
+        .chain(i64::MAX - 7..=i64::MAX)
+    {
+        let half = Q32_32::from_bits(raw).half().unwrap().bits();
+        // In twice the output units there is no reference division or
+        // overflow, including when the rounded result is +2^62.
+        let error = (i128::from(raw) - 2 * i128::from(half)).abs();
+        assert!(error <= 1, "raw {raw}, half {half}, error {error}");
+        if error == 1 {
+            ties += 1;
+            assert_eq!(half % 2, 0, "odd tie for raw {raw}, half {half}");
+        }
+    }
+    assert_eq!(ties, 65_544);
+    eprintln!("Q32 halves checked 131089 raw values including {ties} ties");
 }
 
 fn finite(x: f64) -> Result<f64, Fault> {
