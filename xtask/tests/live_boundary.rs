@@ -59,10 +59,8 @@ fn kernel_has_no_fixed_step_loop() {
     let count = grep(&dir);
     let adapter = fs::read_to_string(dir.join("live.rs")).unwrap();
     assert!(adapter.contains("T::advance(train, train.at(), key.t, authority)"));
-    let manifest: toml::Value = fs::read_to_string(repo.join("crates/frr-kernel/Cargo.toml"))
-        .unwrap()
-        .parse()
-        .unwrap();
+    let source = fs::read_to_string(repo.join("crates/frr-kernel/Cargo.toml")).unwrap();
+    let manifest: toml::Table = toml::from_str(&source).expect("parse the kernel Cargo manifest");
     assert!(manifest["dependencies"].get("frr-micro").is_none());
     assert!(manifest["dev-dependencies"].get("frr-micro").is_some());
     assert!(count > 1);
