@@ -73,7 +73,7 @@ pub struct ServedRecord {
 #[derive(Debug)]
 pub(crate) struct Entry {
     pub record: RecordProjection,
-    pub directory: OnceLock<Directory>,
+    pub directory: OnceLock<Arc<Directory>>,
 }
 
 #[derive(Clone, Debug, Default)]

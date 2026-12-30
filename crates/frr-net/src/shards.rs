@@ -25,7 +25,7 @@ use frr_net_schema::{
 };
 
 use crate::{
-    cache::{ProjectionCache, scope},
+    cache::{Entry, ProjectionCache, scope},
     facility::{self, RecordProjection},
     parity::NarnProjector,
     project::{CarrierProjector, ProjectFault},
@@ -251,6 +251,34 @@ impl ShardCache {
     }
 }
 
+/// A scan over one verified projection. Borrow the exact ledger, projector,
+/// request and cache for the scan's lifetime. No continuation can keep this
+/// borrow alive or carry it across a change to the underlying inputs.
+///
+/// AsKnown does not consult a mutable valid-time evidence reader. The live
+/// principal and both source grants are still checked on every page.
+pub struct RecordPages<'a> {
+    projector: &'a NarnProjector<'a>,
+    req: &'a ProjectionRequest,
+    shards: &'a mut ShardCache,
+    input: ContentHash,
+    entry: Arc<Entry>,
+    directory: Arc<Directory>,
+}
+
+impl RecordPages<'_> {
+    /// Start with no cursor. A failed access check does not advance it.
+    pub fn page(&mut self, cursor: Option<Continuation>) -> Result<RecordPage, PageFault> {
+        self.projector.reauthorize_page(self.req)?;
+        self.read_authorized(cursor)
+    }
+
+    fn read_authorized(&mut self, cursor: Option<Continuation>) -> Result<RecordPage, PageFault> {
+        self.shards
+            .page(&self.directory, &self.entry.record, self.input, cursor)
+    }
+}
+
 impl ProjectionCache {
     /// Read the first page with `None`, then pass each returned continuation
     /// until it is absent. Reauthorize and re-resolve the inputs on *every*
@@ -262,6 +290,19 @@ impl ProjectionCache {
         req: &ProjectionRequest,
         cursor: Option<Continuation>,
     ) -> Result<RecordPage, PageFault> {
+        self.record_pages(projector, ledger, req)?
+            .read_authorized(cursor)
+    }
+
+    /// Perform table, geodesic and ledger verification once when reading
+    /// multiple shards in-process. Independent calls to `record_page` must
+    /// instead resolve any potentially changed inputs from scratch.
+    pub fn record_pages<'a>(
+        &'a mut self,
+        projector: &'a NarnProjector<'a>,
+        ledger: &'a Ledger,
+        req: &'a ProjectionRequest,
+    ) -> Result<RecordPages<'a>, PageFault> {
         let (key, entry, _) = self.admitted(projector, ledger, req)?;
         if !matches!(req.selection, NetSelection::AsKnown) {
             return Err(ProjectFault::Unsupported("only AsKnown records are pageable").into());
@@ -270,8 +311,15 @@ impl ProjectionCache {
             index
         } else {
             let index = Directory::build(&projector.carrier, &entry.record, ledger, req)?;
-            entry.directory.get_or_init(|| index)
+            entry.directory.get_or_init(|| Arc::new(index))
         };
-        self.shards.page(directory, &entry.record, key, cursor)
+        Ok(RecordPages {
+            projector,
+            req,
+            shards: &mut self.shards,
+            input: key,
+            directory: Arc::clone(directory),
+            entry,
+        })
     }
 }

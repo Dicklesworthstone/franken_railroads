@@ -25,12 +25,13 @@ fn pages(
     req: &ProjectionRequest,
 ) -> Vec<RecordPage> {
     let cold = p.record(book, req).unwrap();
+    let mut scan = cache.record_pages(p, book, req).unwrap();
     let mut all = Vec::new();
     let mut cursor = None;
     let mut anchors = BTreeSet::new();
     let mut edges = Vec::new();
     loop {
-        let page = cache.record_page(p, book, req, cursor).unwrap();
+        let page = scan.page(cursor).unwrap();
         assert_eq!(page.receipt, cold.receipt);
         assert_eq!(page.graph_digest, cold.graph.digest());
         assert_eq!(page.shard.graph.level(), req.level);
@@ -62,6 +63,45 @@ fn pages(
     let joined = Graph::new(req.level, anchors.into_iter().collect(), edges, vec![]).unwrap();
     assert_eq!(joined.canonical_bytes(), cold.graph.canonical_bytes());
     all
+}
+
+#[test]
+fn borrowed_scan_rechecks_every_page_and_matches_independent_reads() {
+    let (set, _) = fixture(&[READ_SCOPE], false);
+    let grant = Grant(Cell::new(true));
+    let p = interpreted(&set, &grant);
+    let req = record(ADMITTED_AT);
+    let book = ledger(vec![]);
+    let mut cache = ProjectionCache::default();
+    let mut stateless = ProjectionCache::default();
+    let mut scan = cache.record_pages(&p, &book, &req).unwrap();
+    let mut cursor = None;
+    let mut count = 0;
+    loop {
+        grant.0.set(false);
+        assert_eq!(
+            scan.page(cursor),
+            Err(PageFault::Project(ProjectFault::AccessDenied))
+        );
+        grant.0.set(true);
+        let page = scan.page(cursor).unwrap();
+        let independent = stateless.record_page(&p, &book, &req, cursor).unwrap();
+        assert_eq!(page, independent);
+        assert!(!page.reused);
+        let retry = scan.page(cursor).unwrap();
+        assert!(retry.reused && Arc::ptr_eq(&page.shard, &retry.shard));
+        assert_eq!(page.next, retry.next);
+        count += 1;
+        cursor = page.next;
+        if cursor.is_none() {
+            break;
+        }
+        assert!(count < 256);
+    }
+    assert!(count > 1);
+    eprintln!(
+        "{count} pages held one input borrow, each refused after revocation and exactly matched a fresh read after renewal"
+    );
 }
 
 #[test]

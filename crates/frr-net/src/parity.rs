@@ -133,15 +133,31 @@ impl Projector for NarnProjector<'_> {
     }
 }
 
+fn release_fault(fault: CoverageFault) -> ProjectFault {
+    match fault {
+        CoverageFault::Read(role, _) => ProjectFault::UseDenied(role),
+        CoverageFault::Projection(error) => error,
+        _ => ProjectFault::ReleaseMismatch,
+    }
+}
+
 impl NarnProjector<'_> {
     fn resolve(&self, req: &ProjectionRequest) -> Result<(), ProjectFault> {
         self.pin
             .resolve_for(&self.carrier, req, READ_SCOPE)
-            .map_err(|fault| match fault {
-                CoverageFault::Read(role, _) => ProjectFault::UseDenied(role),
-                CoverageFault::Projection(error) => error,
-                _ => ProjectFault::ReleaseMismatch,
-            })?;
+            .map_err(release_fault)?;
+        Ok(())
+    }
+
+    /// Only for the unchanged inputs borrowed by a live record reader.
+    /// The grant can change independently of those immutable inputs.
+    pub(crate) fn reauthorize_page(&self, req: &ProjectionRequest) -> Result<(), ProjectFault> {
+        self.access
+            .authorize(req)
+            .map_err(|_| ProjectFault::AccessDenied)?;
+        self.pin
+            .authorize_members(&self.carrier, req, READ_SCOPE)
+            .map_err(release_fault)?;
         Ok(())
     }
 
