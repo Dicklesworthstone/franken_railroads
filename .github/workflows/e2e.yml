@@ -30,7 +30,52 @@ env:
   FRR_MINI_MANIFEST_DIGEST: ${{ vars.FRR_MINI_MANIFEST_DIGEST }}
 
 jobs:
+  # Keep the raw ARM runs. The Linux job rechecks each of the three
+  # exports and the case stream against this job's independent digest.
+  micro-aarch64-macos:
+    runs-on: macos-15
+    timeout-minutes: 45
+    outputs:
+      sha256: ${{ steps.peer.outputs.sha256 }}
+      artifact: micro-peer-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Run the Shortline-1 table contracts on Apple silicon
+        id: peer
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -sm)" = "Darwin arm64"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          rustup toolchain install 1.100.0 --profile minimal
+          tools="$RUNNER_TEMP/frr-tools"
+          mkdir -p "$tools"
+          curl --fail --location --retry 2 --output "$tools/rch.tar.gz" \
+            https://github.com/Dicklesworthstone/remote_compilation_helper/releases/download/v2.1.37/rch-v2.1.37-aarch64-apple-darwin.tar.gz
+          printf '%s  %s\n' 753f22d9093470697dde0ea17649990794d8a497b5abf615e632c3e5d631169d "$tools/rch.tar.gz" | shasum -a 256 -c -
+          tar -xzf "$tools/rch.tar.gz" -C "$tools"
+          rch_bin="$(find "$tools" -type f -name rch -print)"
+          test -x "$rch_bin"
+          export PATH="${rch_bin%/*}:$PATH"
+          export BUILD_SSD="$RUNNER_TEMP/frr-build" CARGO_TARGET_DIR="$RUNNER_TEMP/frr-build/target"
+          mkdir -p "$BUILD_SSD"
+          rch exec -- cargo build --locked -p xtask --bin xtask
+          sha="$(python3 -IB e2e/lib/micro_table_proofs.py peer "$RUNNER_TEMP/micro-peer" "$CARGO_TARGET_DIR/debug/xtask")"
+          printf 'sha256=%s\n' "$sha" >> "$GITHUB_OUTPUT"
+      - name: Keep the Mac baseline and compiler outputs
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: micro-peer-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/micro-peer
+          if-no-files-found: error
+
   e2e-x86_64-linux:
+    needs: micro-aarch64-macos
+    # A missing peer must fail the comparison without skipping other scripts.
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     # The workspace tests, FSIM firewall and both ID-57 runs retain separate
@@ -181,6 +226,7 @@ jobs:
           pin_driver frr-gen FRR_SHORTLINE_CARDS_BIN test physical_cards test --no-run
           pin_driver frr-gen FRR_GEN_DRAWS_BIN test draws test --no-run
           pin_driver xtask FRR_GEN_DISCLOSURES_BIN test gen_disclosures test --no-run
+          pin_driver xtask FRR_GEN_SEAL_BIN test sealed_launch test --no-run
           pin_driver frr-gen FRR_ISOLATION_LEAK_BIN example e2e_isolation build --features mut-answer-key-leak
           pin_driver frr-gen FRR_ISOLATION_BIN example e2e_isolation build
           pin_driver xtask FRR_YARD_TEST_BIN test yard_battery test --no-run
@@ -304,6 +350,27 @@ jobs:
           export FRR_HARNESS_BIN="$CARGO_TARGET_DIR/debug/frr-harness"
           export FRR_PROOF_BIN="$CARGO_TARGET_DIR/debug/examples/obligation_evidence"
           python3 -IB e2e/lib/test_m1_gate_epi1.py
+      - name: Exercise generated launch and stale admission in an isolated ledger
+        shell: bash
+        run: |
+          set -euo pipefail
+          export XTASK_BIN="$CARGO_TARGET_DIR/debug/xtask"
+          export FRR_HARNESS_BIN="$CARGO_TARGET_DIR/debug/frr-harness"
+          source e2e/lib/hosted.sh
+          script="$PWD/e2e/gen_seal_generated.sh"
+          rehearsal="$(mktemp -d "$RUNNER_TEMP/gen-seal.XXXXXXXX")"
+          "$FRR_GEN_SEAL_BIN" --exact roadbed_seal_not_required --nocapture 2>&1 | tee "$rehearsal/setup.log"
+          mapfile -t roots < <(sed -n 's/^.*BD0330_FIXTURE //p' "$rehearsal/setup.log")
+          [[ "${#roots[@]}" == 1 && -s "${roots[0]}/docs/delivery/uses/M1/GATE-GEN-SEAL.md" ]]
+          export FRR_GEN_SEAL_REPO="${roots[0]}" E2E_OUT_ROOT="$rehearsal/target/e2e"
+          cd "$rehearsal"
+          E2E_RUN_ID=fixture bash "$script"
+          jq -e '.exit_code == 0 and .verdict.met and .records[-1].passed == 7' \
+            target/e2e/gen_seal_generated/fixture/validate_log.json
+          rc=0
+          E2E_RUN_ID=plant-launcher_skips_seal E2E_PLANT=launcher_skips_seal bash "$script" || rc=$?
+          hosted_expected_failure gen_seal_generated launcher_skips_seal withdrawn "$rc"
+          echo 'Generated seal scratch test exercised 7 steps and rejected stale admission. Production filing is checked separately.' >> "$GITHUB_STEP_SUMMARY"
       - name: Check the stored decisions against native measurements
         shell: bash
         run: |
@@ -402,7 +469,16 @@ jobs:
           # --remove-destination: cargo hard-links target/debug/<bin> to its deps artifact.
           cp -p --remove-destination "$bins"/* "$CARGO_TARGET_DIR/debug/"
           (cd "$CARGO_TARGET_DIR/debug" && sha256sum --check --quiet "$RUNNER_TEMP/bins-before.sha256")
+      - name: Get the same revision's ARM table outputs
+        if: needs.micro-aarch64-macos.result == 'success'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: ${{ needs.micro-aarch64-macos.outputs.artifact }}
+          path: ${{ runner.temp }}/micro-peer
       - name: Run the e2e scripts
+        env:
+          FRR_MICRO_PEER: ${{ runner.temp }}/micro-peer
+          FRR_MICRO_PEER_SHA256: ${{ needs.micro-aarch64-macos.outputs.sha256 }}
         shell: bash
         run: |
           # GitHub runs `shell: bash` with -e; a script's nonzero exit is a
@@ -476,7 +552,10 @@ jobs:
                 if [[ "$rc" == 0 ]]; then rc=3; fi
               fi
             fi
-            if [[ "$name" == gen_mini_freeze ]] && hosted_mini_pending "$rc" "$run_id"; then
+            if [[ "$name" == gen_seal_generated ]] && hosted_gen_seal_pending "$rc" "$run_id"; then
+              report_result "$rc" "$secs" "0/7 passed, M1 generated seal unfiled"
+              continue
+            elif [[ "$name" == gen_mini_freeze ]] && hosted_mini_pending "$rc" "$run_id"; then
               report_result "$rc" "$secs" "0/5 passed, OPEN-GEN-4 registration absent"
               continue
             elif [[ "$name" == m0_gate_epi_7 ]] && hosted_epi7_pending "$rc" "$run_id"; then
@@ -557,6 +636,7 @@ jobs:
             case "$name" in
               gen_mini_freeze) plants="unversioned_edit:edit" ;;
               gen_disclosure_draws) plants="average_of_means:disclosures" ;;
+              gen_seal_generated) plants="launcher_skips_seal:withdrawn" ;;
               gen_shortline_worlds) plants="tampered_card_loads:tampered_card omit_card_citation:card_citations requires_snapshot:clean_rebuild" ;;
               gen_clean_checkout) plants="requires_snapshot:build_mini pass_ingest:plant_ingest_import pass_net:plant_net_import unrefused_claim:public_claim_refused" ;;
               gen_isolation_generated) plants="leak_passes:report_leak wrong_refusal:cross_firm_delivery unequal_twin_bytes:twin_bytes" ;;
