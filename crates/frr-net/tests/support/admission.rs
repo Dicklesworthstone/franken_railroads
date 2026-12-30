@@ -14,10 +14,20 @@ fn h(label: &str) -> ContentHash {
     Digest::hash(label.as_bytes())
 }
 
+pub const ADMITTED_AT: i64 = 1_796_464_800_000;
+
 pub fn real(
     interpretation: InterpretationId,
     custody: SnapshotId,
     scope: &str,
+) -> AdmissionReceipt {
+    scoped(interpretation, custody, &[scope])
+}
+
+pub fn scoped(
+    interpretation: InterpretationId,
+    custody: SnapshotId,
+    scopes: &[&str],
 ) -> AdmissionReceipt {
     let stat = DriftStat {
         value: DriftValue::Count(0),
@@ -45,12 +55,15 @@ pub fn real(
         roster: ReaderRosterVersion(h("roster")),
         read_policy: ReadPolicyRef(h("policy")),
         anchor: RecordStamp::new_checked(
-            UtcMillis::new(1_796_464_800_000),
+            UtcMillis::new(ADMITTED_AT),
             AnchorRef::from_digest(h("anchor")),
         ),
         origin: OriginBinding::Real { custody },
         prev: None,
-        uses: BTreeSet::from([scope.to_owned()]),
+        uses: scopes
+            .iter()
+            .map(|s| (*s).to_owned())
+            .collect::<BTreeSet<_>>(),
     })
     .expect("all eight drift kinds")
 }

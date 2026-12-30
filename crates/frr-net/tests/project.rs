@@ -40,6 +40,8 @@ use frr_ingest::narn_set::{Coherence, Traversal};
 mod admission;
 #[path = "support/narn.rs"]
 mod narn_fixture;
+#[path = "support/parity.rs"]
+mod parity;
 use frr_net::{
     admitted::{AdmittedFault, AdmittedInputs},
     cache::{Access, CacheFault, Denied, ProjectionCache},

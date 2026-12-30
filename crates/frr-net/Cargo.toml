@@ -40,5 +40,9 @@ mut-country-sum-footprints = []
 mut-country-raw-rows = []
 mut-country-us-fallback = []
 
+[dev-dependencies]
+# BD-0036 case 13 reads the sealed Waybill excerpts, including the original bytes.
+frr-ingest = { workspace = true, features = ["fixture-adapter"] }
+
 [lints]
 workspace = true

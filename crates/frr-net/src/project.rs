@@ -1,7 +1,8 @@
 //! The projector (BD-0036 scope 4; plan §12.5). This slice covers
 //! `Level::Meso` and `Level::Macro`, `ViewMode::Record`, and
 //! `NetSelection::AsKnown` and `ValidAt` over a built carrier, and refuses
-//! every other level, mode and selection.
+//! every other level, mode and selection. Exact release replay additionally
+//! requires the scoped admissions and source mirror in [`crate::parity`].
 //!
 //! `ValidAt { t }` reads the same current claims, then keeps those whose
 //! valid window holds at `t` (§6.3 membership, [`valid_at`]). A claim
@@ -96,6 +97,12 @@ pub enum ProjectFault {
     /// The manifest does not admit the carrier's input for this role: the
     /// member is absent, or its admission binds another snapshot.
     Unadmitted(MemberRole),
+    /// Principal no longer authorized for this request.
+    AccessDenied,
+    /// The current admission does not authorize this member for this use.
+    UseDenied(MemberRole),
+    /// The resolved pin, member interpretation or cut does not match the read.
+    ReleaseMismatch,
     /// The read set's lane exceeds the request's ceiling.
     Ceiling(CeilingRefusal),
     /// The ledger refused the request's information cut.
@@ -108,7 +115,9 @@ impl ProjectFault {
     fn row(&self) -> (u16, &'static str) {
         match self {
             Self::Ceiling(_) => (330, "NL-11"),
-            Self::Read(_) | Self::Unadmitted(_) => (250, "§6.3"),
+            Self::Read(_) | Self::Unadmitted(_) | Self::ReleaseMismatch => (250, "§6.3"),
+            Self::AccessDenied => (302, "§12.5"),
+            Self::UseDenied(_) => (306, "OD-01"),
             Self::MissingLength(_) | Self::Schema(_) => (543, "§12.6"),
             Self::UnresolvedInstant => (543, "§32.4"),
             Self::Unsupported(_) => (620, "§12.5"),
@@ -200,6 +209,17 @@ impl Projector for CarrierProjector<'_> {
         self.try_project(ledger, req)
             .map_err(|fault| fault.refusal())
     }
+}
+
+/// The graph and evidence actually read by one projection. Source replay
+/// includes its feature root and reads no interpreted ledger attributes.
+pub(crate) struct Projected<'a> {
+    pub graph: Graph,
+    pub carrier: &'a Carrier,
+    pub arcs: &'a [SourceArc],
+    pub read: Vec<&'a NetClaim>,
+    pub refused: u64,
+    pub feature_root: Option<ContentHash>,
 }
 
 impl CarrierProjector<'_> {
@@ -294,6 +314,35 @@ impl CarrierProjector<'_> {
                 })
                 .collect(),
         };
+        self.finish(
+            ledger,
+            req,
+            Projected {
+                graph,
+                carrier,
+                arcs: &arcs,
+                read,
+                refused,
+                feature_root: None,
+            },
+        )
+    }
+
+    pub(crate) fn finish(
+        &self,
+        ledger: &Ledger,
+        req: &ProjectionRequest,
+        projection: Projected<'_>,
+    ) -> Result<(Graph, ProjectionReceipt), ProjectFault> {
+        let Projected {
+            graph,
+            carrier,
+            arcs,
+            read,
+            refused,
+            feature_root,
+        } = projection;
+        let countries = countries(&req.region)?;
         let taint = read
             .iter()
             .fold(self.carrier_taint.clone(), |t, c| t.join(c.taint()));
@@ -310,10 +359,10 @@ impl CarrierProjector<'_> {
             self_loops: keep(&carrier.census.self_loops),
             parallel_pairs: keep(&carrier.census.parallel_pairs),
         };
-        let footprints = carrier.footprints(&arcs);
-        let coverage = carrier::coverage(self.lines, &arcs, &footprints, &census)?;
+        let footprints = carrier.footprints(arcs);
+        let coverage = carrier::coverage(self.lines, arcs, &footprints, &census)?;
         let mut lengths = LengthCheck::default();
-        for arc in &arcs {
+        for arc in arcs {
             let geodesic = self
                 .geodesic
                 .get(&arc.key)
@@ -334,6 +383,12 @@ impl CarrierProjector<'_> {
         // over the graph and each read claim in id order.
         let mut merkle = MERKLE_TAG.to_vec();
         merkle.extend_from_slice(graph.digest().as_bytes());
+        if let Some(root) = feature_root {
+            merkle.extend_from_slice(b"narn-parity.v1\0");
+            merkle.extend_from_slice(&self.lines.canonical_bytes());
+            merkle.extend_from_slice(&self.nodes.canonical_bytes());
+            merkle.extend_from_slice(root.as_bytes());
+        }
         for claim in &read {
             merkle.extend_from_slice(ContentHash::hash(&claim.canonical_bytes()).as_bytes());
         }

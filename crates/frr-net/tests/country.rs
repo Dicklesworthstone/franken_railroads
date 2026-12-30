@@ -123,7 +123,7 @@ fn union_not_sum_mutant() {
 
 #[test]
 fn parity_passes_coverage_fails() {
-    // Only this test supplies a parity witness. Independently parse the
+    // Independent of the projector's release replay, parse the
     // pinned raw NARN page and compare every complete canonical row with
     // the separately committed row bytes. Remove only the MX projection.
     use frr_ingest::narn;
@@ -479,7 +479,7 @@ fn request() -> ProjectionRequest {
         mode: ViewMode::Record,
         as_of: AsOf::new(
             AnchorRef::from_digest(hash(b"live-anchor")),
-            UtcMillis::new(T0 + DAY),
+            UtcMillis::new(admission::ADMITTED_AT),
             InformationCut::TwinRecord,
             None,
         ),
@@ -507,6 +507,21 @@ fn run(set: &NarnSet, req: &ProjectionRequest) -> Result<CoverageReport, Coverag
     let pin = pin(set);
     let ledger = Ledger::empty(hash(b"ledger-genesis"));
     coverage::project(&set.projector(), &ledger, req, &pin, &[], &[])
+}
+
+#[test]
+fn exact_member_admission_cut_precedes_coverage() {
+    let set = NarnSet::new(resolving(lines_table()), true);
+    let mut req = request();
+    assert!(run(&set, &req).is_ok());
+    req.as_of = AsOf::new(
+        req.as_of.anchor(),
+        UtcMillis::new(admission::ADMITTED_AT - 1),
+        InformationCut::TwinRecord,
+        None,
+    );
+    assert_eq!(run(&set, &req), Err(CoverageFault::ReleaseMismatch));
+    eprintln!("coverage accepts the admission instant and refuses the preceding millisecond");
 }
 
 #[test]

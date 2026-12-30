@@ -3,6 +3,7 @@
 //! traversability answer different questions. This module never opens a gate.
 use std::collections::{BTreeMap, BTreeSet};
 
+use frr_claim::InformationCut;
 use frr_core::quantity::Mm;
 use frr_ingest::{
     Interpretation, Parser,
@@ -223,8 +224,8 @@ impl CountryCoverageRow {
             lengths: LengthCheck::default(),
             geodesic_mm: 0,
             zero_length_links: 0,
-            // BD-0036 has no NarnParity producer yet. A complete union is
-            // never evidence that raw rows round-trip bit for bit.
+            // Only NarnProjector::coverage can add an authorized source
+            // replay. A complete union alone has no raw attribute evidence.
             parity: NarnParity::Unavailable,
             verdict: Verdict::Pass,
             disposition: CoverageDisposition::Included,
@@ -557,19 +558,38 @@ pub struct ReleasePin<'a> {
 }
 
 impl ReleasePin<'_> {
-    fn resolve(&self, p: &CarrierProjector<'_>) -> Result<ReleaseSupport, CoverageFault> {
+    pub(crate) fn resolve_for(
+        &self,
+        p: &CarrierProjector<'_>,
+        request: &ProjectionRequest,
+        scope: &'static str,
+    ) -> Result<ReleaseSupport, CoverageFault> {
+        // Resolve the cut and authorize both members for this use before
+        // inspecting either table. SourceRelease is a selector, never a grant.
+        if !matches!(request.as_of.information(), InformationCut::TwinRecord) {
+            return Err(CoverageFault::Projection(ProjectFault::Read(
+                crate::ledger::ReadFault::InformationCut,
+            )));
+        }
+        crate::ceiling::within_ceiling(request.lane_ceiling, &p.carrier_taint)
+            .map_err(|fault| CoverageFault::Projection(ProjectFault::Ceiling(fault)))?;
         let admitted = p.admitted;
         let m = self.manifest;
         let r = self.receipt;
         let lines = self
             .gate
-            .read(self.lines_path, p.lines.snapshot, READ_SCOPE)
+            .read(self.lines_path, p.lines.snapshot, scope)
             .map_err(|e| CoverageFault::Read(MemberRole::NarnLines, e))?;
         let nodes = self
             .gate
-            .read(self.nodes_path, p.nodes.snapshot, READ_SCOPE)
+            .read(self.nodes_path, p.nodes.snapshot, scope)
             .map_err(|e| CoverageFault::Read(MemberRole::NarnNodes, e))?;
-        if r.manifest(m.expected_predecessor, m.expected_roster) != *m
+        let cutoff = request.as_of.cutoff();
+        if lines.anchor().first_known_at() > cutoff
+            || nodes.anchor().first_known_at() > cutoff
+            || r.lines.retrieved_at_ms > cutoff.get()
+            || r.nodes.retrieved_at_ms > cutoff.get()
+            || r.manifest(m.expected_predecessor, m.expected_roster) != *m
             || admitted.release_set != m.id()
             || admitted.coherence.0 != m.coherence.0
             || admitted.members.len() != 2
@@ -638,8 +658,12 @@ impl ReleasePin<'_> {
         {
             return Err(CoverageFault::ReleaseMismatch);
         }
+        p.arcs
+            .iter()
+            .try_fold(0u64, |a, b| a.checked_add(b.length.get()))
+            .ok_or(CoverageFault::Overflow)?;
         Ok(ReleaseSupport {
-            use_scope: READ_SCOPE,
+            use_scope: scope,
             manifest: m.clone(),
             admitted: admitted.clone(),
             coherence: r.coherence.clone(),
@@ -673,12 +697,7 @@ pub fn project(
     {
         return Err(CoverageFault::UnsupportedProjection);
     }
-    let support = pin.resolve(projector)?;
-    projector
-        .arcs
-        .iter()
-        .try_fold(0u64, |a, b| a.checked_add(b.length.get()))
-        .ok_or(CoverageFault::Overflow)?;
+    let support = pin.resolve_for(projector, request, READ_SCOPE)?;
     let (graph, receipt) = projector
         .try_project(ledger, request)
         .map_err(CoverageFault::Projection)?;

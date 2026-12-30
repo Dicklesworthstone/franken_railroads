@@ -80,6 +80,20 @@ impl NarnSet {
     pub(super) fn new(lines_rows: CanonicalTable<NarnArc>, bundled: bool) -> Self {
         let nodes_rows = nodes_table();
         let (lines, nodes) = (release("SRC-NA-001", 1), release("SRC-NA-002", 2));
+        Self::with_members(
+            (lines, lines_rows, T0),
+            (nodes, nodes_rows, T0),
+            bundled,
+            &["net.coverage"],
+        )
+    }
+
+    pub(super) fn with_members(
+        (lines, lines_rows, retrieved_lines): (ReleaseId, CanonicalTable<NarnArc>, i64),
+        (nodes, nodes_rows, retrieved_nodes): (ReleaseId, CanonicalTable<NarnNode>, i64),
+        bundled: bool,
+        scopes: &[&str],
+    ) -> Self {
         let mut gate = ReadGate::default();
         let receipts = [
             Interpretation {
@@ -96,7 +110,7 @@ impl NarnSet {
             },
         ]
         .map(|interp| {
-            let receipt = admit::real(interp.id(), interp.snapshot, "net.coverage");
+            let receipt = admit::scoped(interp.id(), interp.snapshot, scopes);
             gate.add(receipt.clone(), interp);
             receipt
         });
@@ -108,15 +122,15 @@ impl NarnSet {
             &Capture {
                 admission: receipts[0].id(),
                 snapshot: lines.snapshot,
-                retrieved_at: UtcMillis::new(T0),
-                data_last_edit: UtcMillis::new(T0 - DAY),
+                retrieved_at: UtcMillis::new(retrieved_lines),
+                data_last_edit: lines.data_edit.unwrap_or(UtcMillis::new(T0 - DAY)),
                 table: &lines_rows,
             },
             &Capture {
                 admission: receipts[1].id(),
                 snapshot: nodes.snapshot,
-                retrieved_at: UtcMillis::new(T0),
-                data_last_edit: UtcMillis::new(T0 - 2 * DAY),
+                retrieved_at: UtcMillis::new(retrieved_nodes),
+                data_last_edit: nodes.data_edit.unwrap_or(UtcMillis::new(T0 - 2 * DAY)),
                 table: &nodes_rows,
             },
             bundled.then_some(&bundle),
