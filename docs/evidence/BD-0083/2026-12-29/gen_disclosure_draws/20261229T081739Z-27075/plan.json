@@ -1,0 +1,74 @@
+{
+  "run_id": "20261229T081739Z-27075",
+  "script": "gen_disclosure_draws",
+  "bead": "BD-0083",
+  "runner": "frr-harness-e2e/1",
+  "self_test": false,
+  "budget": {
+    "byte_budget": 1048576,
+    "bytes_used": 0,
+    "summary_reserve_bytes": 4096,
+    "interruption_reserve_bytes": 4096,
+    "sampled_bytes_admitted": 0,
+    "truncated": false
+  },
+  "breakdown": {
+    "disclosures": 21,
+    "draws": 14,
+    "obligations": 4,
+    "purpose": "discovery"
+  },
+  "steps": [
+    {
+      "step": "disclosures",
+      "kind": "artifact_step",
+      "required": true,
+      "stateful": false,
+      "object": "disclosures.json",
+      "predicate": "child_exit == 0 && binary_exit == 0 && claim_type == \"disclosure\" && reality == \"no-claim\" && average_plant == false && len(errors) == 0 && cases == 21 && len(receipts) == 21 && len(case_sha256) == 64 && len(binary_sha256) == 64 && len(log_sha256) == 64",
+      "record": [
+        "binary_exit",
+        "average_plant",
+        "cases",
+        "errors",
+        "case_file",
+        "case_sha256",
+        "receipts",
+        "log_sha256",
+        "binary_sha256"
+      ]
+    },
+    {
+      "step": "draws",
+      "kind": "artifact_step",
+      "required": true,
+      "stateful": false,
+      "object": "draws.json",
+      "predicate": "child_exit == 0 && binary_exit == 0 && reality == \"no-claim\" && len(errors) == 0 && cases == 14 && len(receipts) == 14 && len(ledger) == 7 && len(case_sha256) == 64 && len(binary_sha256) == 64 && len(log_sha256) == 64",
+      "record": [
+        "binary_exit",
+        "cases",
+        "errors",
+        "case_file",
+        "case_sha256",
+        "receipts",
+        "ledger",
+        "log_sha256",
+        "binary_sha256"
+      ]
+    },
+    {
+      "step": "bundle",
+      "kind": "artifact_step",
+      "required": true,
+      "stateful": false,
+      "object": "bundle.json",
+      "predicate": "child_exit == 0 && len(errors) == 0 && len(groups) == 4 && len(groups.PO-GEN-3.cases) == 21 && len(groups.PO-GEN-4.cases) == 2 && len(groups.PO-GEN-5.cases) == 3 && len(groups.PO-GEN-6.cases) == 9 && len(closure.forbidden) == 0 && len(closure.blocked_controls) == 3",
+      "record": [
+        "groups",
+        "closure",
+        "errors"
+      ]
+    }
+  ]
+}

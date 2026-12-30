@@ -1,0 +1,31 @@
+https://github.com/Dicklesworthstone/franken_railroads/actions/runs/52467542475/job/162311099804
+fc0935991b039152d471600e7174191eb62bc66d
+rustc 1.100.0 (0ef1bc386 2026-11-09)
+rch exec -- cargo test --workspace --locked --no-fail-fast
+
+     Running tests/gen_world.rs (/home/runner/work/_temp/frr-build/target/debug/build/xtask/b194aafe8b20e8d4/out/gen_world-b194aafe8b20e8d4)
+
+running 12 tests
+test clean_checkout_builds ... ok
+test clean_checkout_complete_cards ... ok
+test closure_rule_34 ... ok
+test closure_rule_34_parent ... ok
+test no_runtime_types_named ... ok
+test planted_adapter_import_fails ... ok
+test public_claim_refused_in_clean_checkout ... ok
+test hump_card_builds_and_refuses_unregistered_loads ... ok
+test same_yard_digest_across_worlds ... ok
+test family_agnostic_closure ... ok
+test discovery_seeds_stay_out_of_gen_world_reports ... ok
+test registered_families_check_the_selected_checkout ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 8.85s
+
+     Running tests/physical_cards.rs (/home/runner/work/_temp/frr-build/target/debug/build/frr-gen/357aea9f2e986b71/out/physical_cards-357aea9f2e986b71)
+
+running 3 tests
+test card_digest_mismatch_refused ... ok
+test tedb_min_of_three ... ok
+test balancing_speed_11_08 ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s

@@ -1,0 +1,87 @@
+{
+  "built": true,
+  "card": "gen:shortline/v1",
+  "claims": [],
+  "comparison": {
+    "mini_card": "c89cb0ebdd1b788c41658fa32c5028a14021965e1c68042836d48540dd561518",
+    "mini_world": "74988405ddddb8049738c6510e32fa1975c3a48414c5606a3cf0d2f64a7af90a",
+    "physical": {
+      "davis:sl1-synthetic/v1": "2649df19aa826891fbb32a59627be0a0f5afcd921e9d8511cec3e5774b6d9d43",
+      "profile:sl1-synthetic/v1": "2cf8e166bbece929cf68b87c75ca3570bce0010a39f32279a200e0732ed429fa",
+      "tedb:sl1-synthetic/v1": "d0edf3ed79df8625d9a44eb2f4f83e15bfd8d1532e8b4255c583f84b80122780"
+    },
+    "shortline_card": "b282979d02157b0c991a826392711033ccc4434905dae7cbde9c89da2790760e",
+    "shortline_world": "b857d4691ab5188a26030d085be9300b1e43437a691f494e9d38a5213016f5bc"
+  },
+  "failed_generation_count": 1,
+  "failures": [
+    {
+      "attempt": 0,
+      "cause": "route/outside-operating-permission"
+    }
+  ],
+  "fx_flat_1_digest": "4805134fe43f49ab8059948216e50ecaefceaf2c63f0d838538c3ab3de714263",
+  "fx_path_digest": "b2923f4f48eadbd040e61974a22b69c48af2d1d0e5d10276a276b84764e3e395",
+  "hazard_digest": "db1deed5dac534c1cf88107011f9ef2ece95be37c778ccde03a90a1713598dbd",
+  "lineage": {
+    "grammar": "9f5bc00d87de0c36ecc6c443b1cf9966b8f2d89c005ebf81be5bd4d6aee14c0e",
+    "kind": "Generated",
+    "parameters": "8ff66143c80b25ad0143a98d1694e8d1a1405ccf5d9a74f76c8d42f414c80a51"
+  },
+  "physical_cards": {
+    "davis:sl1-synthetic/v1": "2649df19aa826891fbb32a59627be0a0f5afcd921e9d8511cec3e5774b6d9d43",
+    "profile:sl1-synthetic/v1": "2cf8e166bbece929cf68b87c75ca3570bce0010a39f32279a200e0732ed429fa",
+    "tedb:sl1-synthetic/v1": "d0edf3ed79df8625d9a44eb2f4f83e15bfd8d1532e8b4255c583f84b80122780"
+  },
+  "reality": "synthetic",
+  "resampling_rule": "b278b0dc9d01a616aac930b59e04a6cc3223e197ab02e9fada3f3881c529e43b",
+  "schema_version": 1,
+  "seed": 42,
+  "shortline": {
+    "admitted_routes": 13,
+    "assigned_engines": 1,
+    "assigned_tracks": 4,
+    "billed_deliveries": 12,
+    "blocks": 2,
+    "checked_trips": 12,
+    "confirmed_receipts": 1,
+    "customers": 12,
+    "declared_histories": 1,
+    "loaded_cars": 12,
+    "maintained_tracks": 1,
+    "management_closes": 2,
+    "priced_orders": 12,
+    "released_pulls": 1,
+    "witnessed_spots": 12
+  },
+  "shortline_hazard_digest": "db1deed5dac534c1cf88107011f9ef2ece95be37c778ccde03a90a1713598dbd",
+  "shortline_yard_digest": "4805134fe43f49ab8059948216e50ecaefceaf2c63f0d838538c3ab3de714263",
+  "status": "built",
+  "table_digests": {
+    "assets": "c8d6bc260c92dd5b3aac92bc004bb4ef4ee84fdf8a14f544c8091a8876ce7385",
+    "boards": "92c320b459d1c40869279f02e00c28dbfd024c17de5d00b63179f2969a94122d",
+    "consists_and_schedule": "452806699206ab8cc07d9eb8261c1b0d9cf6a941627849d441cc79801e5f12fd",
+    "demand_draw": "4c098599eaf442b7ae626a7959ce02e14cc96b343493997f0023fb2fcf988ac6",
+    "disruptions": "d301c3a4a5813e6778cf78f577c7fb98d71fbb3354c70f0d94560d2e72978a34",
+    "employees": "00c44cae98040c486e15f451bd25eda04beea91d8aba7caafc7a982aeb6aa26c",
+    "firm_types": "07b3b7642c63f606a17e30761314146be51be896e6616d7ce1c25b98f82f5952",
+    "graph": "e097606bf01bbf869c8e05cd1ee668c2e573ab90364fd3b18d0f29ab31dfc752",
+    "hidden_condition": "b1aec795acd4b612816d99d6d238948dec70e7de4f44c55eed1ec9a307b0e34e",
+    "infra": "f688923a1d99c8228a122c0227b63b94114de79891a2902506b6c5dae8714223",
+    "initial_cash": "2b86e536f82151b0bd6eafa2aa9d45e452682c435ca84fcbd6b7af2f4cd99311",
+    "layout": "652c2f9bfe9dc73d484673e2669a08d2cfbf790fecc3e80351950ad0e80b4f09",
+    "orders": "fcb47f4b65e3b29eddaf37236be87debcff4093f7e8d1c7af794f0e4749cc6cc",
+    "private": "902dd53ffa6b48daa1e5e64d322a53f18f71e3973b3924e25df3d20d31d2e2ac",
+    "resources": "f1fda9c3c64fb44986f256c5aee0c771026ce8ed638c8a9ab30d06d6b61dc6fe",
+    "rights": "783c30784f22bb819b9842273078a0ea1e68ee6424900c7774b4f6786f5f8532",
+    "services": "70b0a046dc9678127a257d17dd16d7c60e99fd59fd9f1d89794676e1f3e90d9b",
+    "sites": "9ffb6b894bdaf16f9c75a6723405b0cd063038cc2fc12e569b3494870792218a",
+    "yard": "4805134fe43f49ab8059948216e50ecaefceaf2c63f0d838538c3ab3de714263"
+  },
+  "use_case": "discovery",
+  "workspace_sha256": "40eca46443cc9a7dbeba97df181108d8e71fb270ff7022161d9ff5d6c0e27428",
+  "world_card_digest": "b282979d02157b0c991a826392711033ccc4434905dae7cbde9c89da2790760e",
+  "world_commitment": "b857d4691ab5188a26030d085be9300b1e43437a691f494e9d38a5213016f5bc",
+  "world_digest": "b857d4691ab5188a26030d085be9300b1e43437a691f494e9d38a5213016f5bc",
+  "yard_digest": "4805134fe43f49ab8059948216e50ecaefceaf2c63f0d838538c3ab3de714263"
+}

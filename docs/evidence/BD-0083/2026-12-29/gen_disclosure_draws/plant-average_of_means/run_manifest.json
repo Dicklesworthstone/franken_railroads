@@ -1,0 +1,9 @@
+{
+  "bead": "BD-0083",
+  "plan": "plan.json",
+  "plant": "average_of_means",
+  "run_id": "plant-average_of_means",
+  "runner": "frr-harness-e2e/1",
+  "script": "gen_disclosure_draws",
+  "self_test": false
+}
