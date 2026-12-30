@@ -408,6 +408,42 @@ fn bootstrap_cannot_advance_coherent() {
     );
 }
 
+#[test]
+fn edited_verdict_cannot_issue_its_own_manifest() {
+    let (mut lines, nodes) = (resolving_lines(), nodes());
+    let (ls, ns) = (pinned(LINES_PINS).0, pinned(NODES_PINS).0);
+    let (la, na) = (admit::real("lines", ls), admit::real("nodes", ns));
+    let n = capture(na.id(), NODES_PINS, &nodes);
+    let l = capture(la.id(), LINES_PINS, &lines);
+    let mut upgraded = narn_set::receipt(&l, &n, None);
+    assert!(upgraded.verify());
+    let real = narn_set::receipt(&l, &n, Some(&bundle([ls, ns])));
+    upgraded.coherence = real.coherence.clone();
+    // A recomputed content address alone cannot distinguish these two.
+    assert_eq!(upgraded.reference(), real.reference());
+    assert!(real.verify());
+    let mut shifted = real.clone();
+    shifted.lines.retrieved_at_ms -= 1;
+    lines.rows[0].division = Some("uncommitted edit".into());
+    let stale = narn_set::receipt(
+        &capture(la.id(), LINES_PINS, &lines),
+        &n,
+        Some(&bundle([ls, ns])),
+    );
+    for changed in [upgraded, shifted, stale] {
+        assert!(!changed.verify());
+        let manifest = changed.manifest(None, Roster::default().version());
+        assert_eq!(
+            narn_set::coherent_default(&manifest, &changed, &[&la, &na]),
+            Err(SetFault::ReceiptMismatch)
+        );
+        assert_eq!(narn_set::traversal(&changed), Traversal::Excluded);
+    }
+    eprintln!(
+        "edited verdict, moved capture time and stale canonical digest rejected despite regenerated manifests"
+    );
+}
+
 /// Test 6: a publisher bundle naming both members makes the set Coherent, and
 /// it backs a coherent default with admissions of exactly those snapshots.
 #[test]

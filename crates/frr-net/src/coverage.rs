@@ -589,6 +589,7 @@ impl ReleasePin<'_> {
             || nodes.anchor().first_known_at() > cutoff
             || r.lines.retrieved_at_ms > cutoff.get()
             || r.nodes.retrieved_at_ms > cutoff.get()
+            || !r.verify()
             || r.manifest(m.expected_predecessor, m.expected_roster) != *m
             || admitted.release_set != m.id()
             || admitted.coherence.0 != m.coherence.0

@@ -172,3 +172,32 @@ fn receipt_names_the_inputs() {
     );
     assert_eq!(other, Err(NarnFault::ReleaseMismatch("lines")));
 }
+
+#[test]
+fn unchanged_row_counts_and_stale_digests_cannot_substitute_inputs() {
+    let (mut lines, mut nodes) = (resolving(lines_table()), nodes_table());
+    let mut binding = receipt(&lines, &nodes);
+    let original = lines.rows[0].from_node;
+    lines.rows[0].from_node = original + 1;
+    assert_eq!(
+        build(&binding, &lines, &nodes),
+        Err(NarnFault::TableMismatch("lines"))
+    );
+    lines.rows[0].from_node = original;
+    let before = nodes.rows[0].point[0].clone();
+    nodes.rows[0].point[0] = "0".into();
+    assert_eq!(
+        build(&binding, &lines, &nodes),
+        Err(NarnFault::TableMismatch("nodes"))
+    );
+    nodes.rows[0].point[0] = before;
+    assert!(build(&binding, &lines, &nodes).is_ok());
+    binding.coherence = Coherence::Coherent {
+        publisher_evidence: "07".repeat(32),
+    };
+    assert_eq!(
+        build(&binding, &lines, &nodes),
+        Err(NarnFault::ReleaseMismatch("coherence"))
+    );
+    eprintln!("substituted endpoints, coordinates and unsupported coherence refused at build");
+}

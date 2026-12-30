@@ -117,6 +117,10 @@ pub struct CoherenceReceipt {
     pub coherence: Coherence,
     #[serde(skip)]
     members: BTreeMap<MemberRole, (AdmissionId, SnapshotId)>,
+    // A caller can edit the public fields and regenerate a manifest from
+    // them. Retain the constructor's result outside the wire representation.
+    #[serde(skip)]
+    issued: Option<CoherenceReceiptRef>,
 }
 
 /// Both axes within `tolerance`; unreadable or overflowing coordinates never
@@ -197,7 +201,7 @@ pub fn receipt(
         lines.retrieved_at.get().min(nodes.retrieved_at.get()),
         lines.retrieved_at.get().max(nodes.retrieved_at.get()),
     );
-    CoherenceReceipt {
+    let mut result = CoherenceReceipt {
         contract: contract().0.to_string(),
         lines: evidence(lines, "FRAARCID"),
         nodes: evidence(nodes, "FRANODEID"),
@@ -209,10 +213,27 @@ pub fn receipt(
             (MemberRole::NarnLines, (lines.admission, lines.snapshot)),
             (MemberRole::NarnNodes, (nodes.admission, nodes.snapshot)),
         ]),
+        issued: None,
+    };
+    if lines.table.verify() && nodes.table.verify() {
+        result.issued = Some(result.reference());
     }
+    result
 }
 
 impl CoherenceReceipt {
+    /// Was the receipt computed from digest-checked tables, and does it
+    /// still carry the exact members, clocks, integrity and coherence issued?
+    pub fn verify(&self) -> bool {
+        self.issued == Some(self.reference())
+    }
+
+    /// The two typed identifiers supplied at capture time, independent of
+    /// any later changes to the public display fields.
+    pub fn member(&self, role: MemberRole) -> Option<(AdmissionId, SnapshotId)> {
+        self.members.get(&role).copied()
+    }
+
     /// The receipt's canonical bytes: a tag and its JSON.
     pub fn canonical(&self) -> Vec<u8> {
         let mut bytes = b"frr.ingest.narn-coherence/1\0".to_vec();
@@ -267,7 +288,10 @@ pub fn coherent_default(
     receipt: &CoherenceReceipt,
     admissions: &[&AdmissionReceipt],
 ) -> Result<EligibleRelease, SetFault> {
-    if manifest.coherence != receipt.reference() || manifest.contract != contract() {
+    if !receipt.verify()
+        || manifest.coherence != receipt.reference()
+        || manifest.contract != contract()
+    {
         return Err(SetFault::ReceiptMismatch);
     }
     let named: BTreeMap<MemberRole, AdmissionId> = receipt
@@ -304,6 +328,9 @@ pub enum Traversal {
 }
 
 pub fn traversal(receipt: &CoherenceReceipt) -> Traversal {
+    if !receipt.verify() {
+        return Traversal::Excluded;
+    }
     match receipt.coherence {
         Coherence::Coherent { .. } => Traversal::Usable,
         Coherence::StructuralOnly => Traversal::NeedsIndependentSupport,

@@ -1035,6 +1035,28 @@ fn coherence_copied_structural_only() {
         mixed.view(&ledger(vec![]), T0 + DAY),
         Err(TraversalFault::Excluded)
     );
+    let mut promoted = set.narn.clone();
+    promoted.coherence = coherent.narn.coherence.clone();
+    assert_eq!(
+        view(&promoted, &set.admitted, &derived_only, T0 + DAY),
+        Err(TraversalFault::CoherenceMismatch)
+    );
+    promoted.coherence_ref = coherent.narn.coherence_ref;
+    assert_eq!(
+        view(&promoted, &coherent.admitted, &derived_only, T0 + DAY),
+        Err(TraversalFault::CoherenceMismatch)
+    );
+    let mut wrong_members = coherent.admitted.clone();
+    wrong_members
+        .members
+        .get_mut(&MemberRole::NarnNodes)
+        .unwrap()
+        .snapshot = None;
+    assert_eq!(
+        view(&coherent.narn, &wrong_members, &derived_only, T0 + DAY),
+        Err(TraversalFault::CoherenceMismatch)
+    );
+    eprintln!("cannot substitute a verdict, its reference or its custody after the build");
 }
 
 /// Meso serves the full carrier, and macro the carrier over the main lines and

@@ -74,6 +74,9 @@ pub struct NarnCarrier {
     pub coherence_ref: CoherenceReceiptRef,
     /// The receipt's verdict, copied.
     pub coherence: Coherence,
+    // Preserve the issued member bindings for the dated reader, even if
+    // a downstream adapter edits the public projection fields.
+    pub(crate) receipt: CoherenceReceipt,
     /// Step 6: each source arc's geodesic length, by `FRAARCID`.
     pub geodesic: BTreeMap<u32, Mm>,
     /// Step 6's check of those lengths against MILES. A failing check fails
@@ -190,6 +193,15 @@ pub fn build(
     lines: &CanonicalTable<NarnArc>,
     nodes: &CanonicalTable<NarnNode>,
 ) -> Result<NarnCarrier, NarnFault> {
+    if !lines.verify() {
+        return Err(NarnFault::TableMismatch("lines"));
+    }
+    if !nodes.verify() {
+        return Err(NarnFault::TableMismatch("nodes"));
+    }
+    if !receipt.verify() {
+        return Err(NarnFault::ReleaseMismatch("coherence"));
+    }
     member(
         &receipt.lines,
         lines_release,
@@ -222,6 +234,7 @@ pub fn build(
         macro_arcs,
         coherence_ref: CoherenceReceiptRef::new(receipt.reference().0),
         coherence: receipt.coherence.clone(),
+        receipt: receipt.clone(),
         geodesic,
         length_check,
     })

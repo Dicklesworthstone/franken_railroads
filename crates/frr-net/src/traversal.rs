@@ -34,11 +34,12 @@ use frr_core::{
     ContentHash,
     time::{SourceArtifactRef, UtcMillis},
 };
-use frr_ingest::narn_set::{Coherence, Traversal};
+use frr_ingest::narn_set::{self, Traversal};
 use frr_net_schema::{
     AnchorId, AsOf, AttrKey, ClaimId, ClaimValue, CoherenceReceiptRef, Ledger, LinkId, LinkShape,
     NetClaim, NetValue, Subject, ValidWindow,
 };
+use frr_src::admission::MemberRole;
 
 use crate::{
     admitted::AdmittedInputs,
@@ -125,14 +126,28 @@ pub fn dated(
     set_sources: &BTreeSet<SourceArtifactRef>,
     evidence: &dyn EvidenceRead,
 ) -> Result<DatedTraversal, TraversalFault> {
-    if narn.coherence_ref != admitted.coherence {
+    let receipt = &narn.receipt;
+    if narn.coherence_ref != admitted.coherence
+        || narn.coherence_ref.0 != receipt.reference().0
+        || narn.coherence != receipt.coherence
+        || admitted.members.len() != 2
+    {
         return Err(TraversalFault::CoherenceMismatch);
     }
-    let verdict = match narn.coherence {
-        Coherence::Coherent { .. } => Traversal::Usable,
-        Coherence::StructuralOnly => Traversal::NeedsIndependentSupport,
-        Coherence::Mixed { .. } => return Err(TraversalFault::Excluded),
-    };
+    for role in [MemberRole::NarnLines, MemberRole::NarnNodes] {
+        let member = admitted
+            .members
+            .get(&role)
+            .ok_or(TraversalFault::CoherenceMismatch)?;
+        let custody = member.snapshot.ok_or(TraversalFault::CoherenceMismatch)?;
+        if receipt.member(role) != Some((member.admission, custody)) {
+            return Err(TraversalFault::CoherenceMismatch);
+        }
+    }
+    let verdict = narn_set::traversal(receipt);
+    if verdict == Traversal::Excluded {
+        return Err(TraversalFault::Excluded);
+    }
     let current: BTreeMap<ClaimId, &NetClaim> = ledger
         .current(as_of)
         .map_err(TraversalFault::Read)?
