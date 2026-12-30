@@ -1,0 +1,22 @@
+2026-12-30T02:02:44.4414140Z ##[group]frr-neo.1.3: cargo test -p frr-core --test taint_lattice
+2026-12-30T02:02:44.5120910Z warning: unused workspace dependency `frr-daemon`
+2026-12-30T02:02:44.5121240Z   --> Cargo.toml:28:1
+2026-12-30T02:02:44.5121540Z    |
+2026-12-30T02:02:44.5121760Z 28 | frr-daemon = { path = "crates/frr-daemon" }
+2026-12-30T02:02:44.5122710Z    | ^^^^^^^^^^
+2026-12-30T02:02:44.5122900Z    |
+2026-12-30T02:02:44.5123780Z    = note: `cargo::unused_workspace_dependencies` is set to `warn` by default
+2026-12-30T02:02:44.5124240Z help: consider removing the workspace dependency `frr-daemon`
+2026-12-30T02:02:44.5124650Z warning: workspace (manifest) generated 1 warning
+2026-12-30T02:02:44.6465070Z    Compiling frr-core v0.1.0 (/Users/runner/work/franken_railroads/franken_railroads/crates/frr-core)
+2026-12-30T02:02:44.9385420Z     Finished `test` profile [unoptimized] target(s) in 0.43s
+2026-12-30T02:02:44.9438250Z      Running tests/taint_lattice.rs (/Users/runner/work/_temp/frr-build/target/debug/build/frr-core/172a7f44c38c1dd9/out/taint_lattice-172a7f44c38c1dd9)
+2026-12-30T02:02:44.9476180Z 
+2026-12-30T02:02:44.9478800Z running 3 tests
+2026-12-30T02:02:44.9479700Z test internal_only ... ok
+2026-12-30T02:02:44.9480030Z test lane_order ... ok
+2026-12-30T02:02:45.3152740Z test taint_join_monotone ... ok
+2026-12-30T02:02:45.3252540Z 
+2026-12-30T02:02:45.3345440Z test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.37s
+2026-12-30T02:02:45.3346810Z 
+2026-12-30T02:02:45.3347440Z ISA_UNIT frr-neo.1.3 ok: -p frr-core --test taint_lattice

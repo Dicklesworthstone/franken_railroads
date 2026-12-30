@@ -1,0 +1,50 @@
+2026-12-30T02:14:17.1900860Z ##[group]frr-lye.5.1: cargo test -p frr-claim --test po_epi_05
+2026-12-30T02:14:17.2801200Z warning: unused workspace dependency `frr-daemon`
+2026-12-30T02:14:17.2802370Z   --> Cargo.toml:28:1
+2026-12-30T02:14:17.2803470Z    |
+2026-12-30T02:14:17.2804520Z 28 | frr-daemon = { path = "crates/frr-daemon" }
+2026-12-30T02:14:17.2805200Z    | ^^^^^^^^^^
+2026-12-30T02:14:17.2805580Z    |
+2026-12-30T02:14:17.2806720Z    = note: `cargo::unused_workspace_dependencies` is set to `warn` by default
+2026-12-30T02:14:17.2807330Z help: consider removing the workspace dependency `frr-daemon`
+2026-12-30T02:14:17.2807930Z warning: workspace (manifest) generated 1 warning
+2026-12-30T02:14:17.4310710Z    Compiling frr-claim v0.1.0 (/Users/runner/work/franken_railroads/franken_railroads/crates/frr-claim)
+2026-12-30T02:14:19.1374060Z     Finished `test` profile [unoptimized] target(s) in 1.86s
+2026-12-30T02:14:19.1415470Z      Running tests/po_epi_05.rs (/Users/runner/work/_temp/frr-build/target/debug/build/frr-claim/57dc2745c9c3fb8b/out/po_epi_05-57dc2745c9c3fb8b)
+2026-12-30T02:14:19.1455440Z 
+2026-12-30T02:14:19.1458580Z running 31 tests
+2026-12-30T02:14:19.2922310Z test authority_only ... ok
+2026-12-30T02:14:19.3027400Z test excluded_tag ... ok
+2026-12-30T02:14:19.3130050Z test issuance::output_standing_requires_an_independent_receipt ... ok
+2026-12-30T02:14:19.3229460Z test issuance::recipient_does_not_freshen_a_later_assessment ... ok
+2026-12-30T02:14:19.3331030Z test issuance::refused_parent_cannot_be_filled_after_a_hop ... ok
+2026-12-30T02:14:19.3431700Z test issuance::renderer_must_bind_the_claim_it_measured ... ok
+2026-12-30T02:14:19.3531650Z test issuance::requested_redaction_survives_stale_input ... ok
+2026-12-30T02:14:19.3551050Z test issuance::role_overlap_includes_slice_itself ... ok
+2026-12-30T02:14:19.3568320Z test issuance::synthetic_origin_survives_mixed_parent_hops ... ok
+2026-12-30T02:14:19.3569710Z test derived_floor ... ok
+2026-12-30T02:14:19.3570490Z test minimal_counterexample_replays_byte_for_byte ... ok
+2026-12-30T02:14:19.3667770Z test generator::worked_roots_bind_scope_and_lineage ... ok
+2026-12-30T02:14:19.4578490Z test ledger_score ... ok
+2026-12-30T02:14:19.4600150Z test properties::fallback_does_not_clear_another_refused_parent ... ok
+2026-12-30T02:14:19.4746820Z test properties::synthetic_in_the_floor_is_still_synthetic ... ok
+2026-12-30T02:14:19.4971970Z test mirror_role ... ok
+2026-12-30T02:14:19.5187450Z test own_qualification ... ok
+2026-12-30T02:14:19.5309480Z test render::valid_shape_does_not_authorize_a_different_value ... ok
+2026-12-30T02:14:19.6054470Z test publication_bracket ... ok
+2026-12-30T02:14:19.6357860Z test refused_fill ... ok
+2026-12-30T02:14:19.7528780Z test session_restriction ... ok
+2026-12-30T02:14:19.7947230Z test sharealike_read ... ok
+2026-12-30T02:14:19.8951660Z test renderer_sweep ... ok
+2026-12-30T02:14:19.9091060Z test shared_track ... ok
+2026-12-30T02:14:19.9292550Z test stale_dependency ... ok
+2026-12-30T02:14:20.0253800Z test synthetic_origin ... ok
+2026-12-30T02:14:20.0356460Z test yc1::parity_and_synthetic_scores_never_qualify_world ... ok
+2026-12-30T02:14:20.0455690Z test yc1::public_score_cannot_become_partner_evidence ... ok
+2026-12-30T02:14:20.0539870Z test yc5::seasonal_naive_at_original_delivery ... ok
+2026-12-30T02:14:20.0545020Z test system_month ... ok
+2026-12-30T02:14:20.0656470Z test weakest_colour ... ok
+2026-12-30T02:14:20.0658130Z 
+2026-12-30T02:14:20.0658930Z test result: ok. 31 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.92s
+2026-12-30T02:14:20.0660030Z 
+2026-12-30T02:14:20.0687500Z ISA_UNIT frr-lye.5.1 ok: -p frr-claim --test po_epi_05

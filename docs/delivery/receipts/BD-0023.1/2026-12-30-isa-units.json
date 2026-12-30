@@ -1,0 +1,430 @@
+{
+  "bead": "BD-0023.1",
+  "kind": "unit_tests",
+  "date": "2026-12-30",
+  "commit": "fc0935991b039152d471600e7174191eb62bc66d",
+  "lane": null,
+  "runner": null,
+  "run_dir_digest": null,
+  "cases": [
+    {
+      "case": 1,
+      "tests": [
+        "po_epi_05::weakest_colour",
+        "po_epi_05::derived_floor",
+        "po_epi_05::authority_only",
+        "po_epi_05::own_qualification",
+        "po_epi_05::stale_dependency",
+        "po_epi_05::refused_fill",
+        "po_epi_05::session_restriction",
+        "po_epi_05::ledger_score",
+        "po_epi_05::synthetic_origin",
+        "po_epi_05::publication_bracket",
+        "po_epi_05::sharealike_read",
+        "po_epi_05::shared_track",
+        "po_epi_05::system_month",
+        "po_epi_05::excluded_tag",
+        "po_epi_05::mirror_role",
+        "po_epi_05::minimal_counterexample_replays_byte_for_byte"
+      ],
+      "expected": "Every valid closure passes. Each single change triggers its own NL rule. Shrinking and replay reproduce the same counterexample bytes."
+    },
+    {
+      "case": 2,
+      "tests": [
+        "po_epi_05::renderer_sweep"
+      ],
+      "expected": "Faithful output passes. A value for a refusal, lost scope, fresher availability or a redaction leak receives RC-257."
+    },
+    {
+      "case": 3,
+      "tests": [
+        "po_epi_05::yc1::parity_and_synthetic_scores_never_qualify_world",
+        "po_epi_05::yc1::public_score_cannot_become_partner_evidence"
+      ],
+      "expected": "Parity and synthetic scores cannot qualify a world claim. Typed construction and wire decoding reject relabelling public scores as partner reconciliation."
+    },
+    {
+      "case": 4,
+      "tests": [
+        "po_epi_05::yc5::seasonal_naive_at_original_delivery"
+      ],
+      "expected": "A visible prior season is eligible. A mirror, fitted reuse, late delivery or revision of the target is ineligible. A later refit preserves replay at the old origin."
+    }
+  ],
+  "summary": {
+    "ci": {
+      "workflow": "Both-ISA unit tests (.github/workflows/isa-units.yml)",
+      "script": "e2e/lib/isa_units.sh",
+      "lanes": {
+        "x86_64-linux": {
+          "run_id": 52467542551,
+          "job_id": 162962350950,
+          "host": "x86_64-unknown-linux-gnu",
+          "isa_host_line": "ISA_HOST Linux x86_64 host: x86_64-unknown-linux-gnu commit fc0935991b039152d471600e7174191eb62bc66d",
+          "targets": [
+            {
+              "command": "rch exec -- cargo test --locked -p frr-claim --test po_epi_05",
+              "results": [
+                "test result: ok. 31 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.88s"
+              ],
+              "tests": 31
+            }
+          ]
+        },
+        "aarch64-macos": {
+          "run_id": 52467542551,
+          "job_id": 162962348428,
+          "host": "aarch64-apple-darwin",
+          "isa_host_line": "ISA_HOST Darwin arm64 host: aarch64-apple-darwin commit fc0935991b039152d471600e7174191eb62bc66d",
+          "targets": [
+            {
+              "command": "rch exec -- cargo test --locked -p frr-claim --test po_epi_05",
+              "results": [
+                "test result: ok. 31 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.92s"
+              ],
+              "tests": 31
+            }
+          ]
+        }
+      }
+    },
+    "selected": 62,
+    "passed": 62,
+    "failed": 0,
+    "seeds": {
+      "algorithm": "ChaCha (proptest TestRng::from_seed)",
+      "derivation": "32 bytes: ASCII \"PO-EPI-5\", then the NlRule discriminant as one byte, then 23 zero bytes; one stream per rule, including the renderer",
+      "cases_per_rule": 256,
+      "max_shrink_iters": 1024,
+      "source": "crates/frr-claim/tests/po_epi_05/generator.rs:15-35 at fc0935991b039152d471600e7174191eb62bc66d",
+      "source_sha256": "sha256:7506dfdf780b4b79730d57f43400c2982f5f4b45beb49e2af41cdfbf7d50fa36"
+    }
+  },
+  "tests": [
+    {
+      "name": "frr-claim/tests/po_epi_05.rs::generator::worked_roots_bind_scope_and_lineage",
+      "verdict": "pass",
+      "lane": "x86_64-linux"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_05.rs::issuance::output_standing_requires_an_independent_receipt",
+      "verdict": "pass",
+      "lane": "x86_64-linux"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_05.rs::issuance::recipient_does_not_freshen_a_later_assessment",
+      "verdict": "pass",
+      "lane": "x86_64-linux"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_05.rs::issuance::refused_parent_cannot_be_filled_after_a_hop",
+      "verdict": "pass",
+      "lane": "x86_64-linux"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_05.rs::issuance::renderer_must_bind_the_claim_it_measured",
+      "verdict": "pass",
+      "lane": "x86_64-linux"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_05.rs::issuance::requested_redaction_survives_stale_input",
+      "verdict": "pass",
+      "lane": "x86_64-linux"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_05.rs::issuance::role_overlap_includes_slice_itself",
+      "verdict": "pass",
+      "lane": "x86_64-linux"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_05.rs::issuance::synthetic_origin_survives_mixed_parent_hops",
+      "verdict": "pass",
+      "lane": "x86_64-linux"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_05.rs::authority_only",
+      "verdict": "pass",
+      "lane": "x86_64-linux"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_05.rs::derived_floor",
+      "verdict": "pass",
+      "lane": "x86_64-linux"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_05.rs::excluded_tag",
+      "verdict": "pass",
+      "lane": "x86_64-linux"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_05.rs::minimal_counterexample_replays_byte_for_byte",
+      "verdict": "pass",
+      "lane": "x86_64-linux"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_05.rs::properties::fallback_does_not_clear_another_refused_parent",
+      "verdict": "pass",
+      "lane": "x86_64-linux"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_05.rs::properties::synthetic_in_the_floor_is_still_synthetic",
+      "verdict": "pass",
+      "lane": "x86_64-linux"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_05.rs::ledger_score",
+      "verdict": "pass",
+      "lane": "x86_64-linux"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_05.rs::mirror_role",
+      "verdict": "pass",
+      "lane": "x86_64-linux"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_05.rs::render::valid_shape_does_not_authorize_a_different_value",
+      "verdict": "pass",
+      "lane": "x86_64-linux"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_05.rs::own_qualification",
+      "verdict": "pass",
+      "lane": "x86_64-linux"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_05.rs::publication_bracket",
+      "verdict": "pass",
+      "lane": "x86_64-linux"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_05.rs::refused_fill",
+      "verdict": "pass",
+      "lane": "x86_64-linux"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_05.rs::session_restriction",
+      "verdict": "pass",
+      "lane": "x86_64-linux"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_05.rs::sharealike_read",
+      "verdict": "pass",
+      "lane": "x86_64-linux"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_05.rs::shared_track",
+      "verdict": "pass",
+      "lane": "x86_64-linux"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_05.rs::stale_dependency",
+      "verdict": "pass",
+      "lane": "x86_64-linux"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_05.rs::synthetic_origin",
+      "verdict": "pass",
+      "lane": "x86_64-linux"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_05.rs::yc1::parity_and_synthetic_scores_never_qualify_world",
+      "verdict": "pass",
+      "lane": "x86_64-linux"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_05.rs::yc1::public_score_cannot_become_partner_evidence",
+      "verdict": "pass",
+      "lane": "x86_64-linux"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_05.rs::yc5::seasonal_naive_at_original_delivery",
+      "verdict": "pass",
+      "lane": "x86_64-linux"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_05.rs::renderer_sweep",
+      "verdict": "pass",
+      "lane": "x86_64-linux"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_05.rs::system_month",
+      "verdict": "pass",
+      "lane": "x86_64-linux"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_05.rs::weakest_colour",
+      "verdict": "pass",
+      "lane": "x86_64-linux"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_05.rs::authority_only",
+      "verdict": "pass",
+      "lane": "aarch64-macos"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_05.rs::excluded_tag",
+      "verdict": "pass",
+      "lane": "aarch64-macos"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_05.rs::issuance::output_standing_requires_an_independent_receipt",
+      "verdict": "pass",
+      "lane": "aarch64-macos"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_05.rs::issuance::recipient_does_not_freshen_a_later_assessment",
+      "verdict": "pass",
+      "lane": "aarch64-macos"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_05.rs::issuance::refused_parent_cannot_be_filled_after_a_hop",
+      "verdict": "pass",
+      "lane": "aarch64-macos"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_05.rs::issuance::renderer_must_bind_the_claim_it_measured",
+      "verdict": "pass",
+      "lane": "aarch64-macos"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_05.rs::issuance::requested_redaction_survives_stale_input",
+      "verdict": "pass",
+      "lane": "aarch64-macos"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_05.rs::issuance::role_overlap_includes_slice_itself",
+      "verdict": "pass",
+      "lane": "aarch64-macos"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_05.rs::issuance::synthetic_origin_survives_mixed_parent_hops",
+      "verdict": "pass",
+      "lane": "aarch64-macos"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_05.rs::derived_floor",
+      "verdict": "pass",
+      "lane": "aarch64-macos"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_05.rs::minimal_counterexample_replays_byte_for_byte",
+      "verdict": "pass",
+      "lane": "aarch64-macos"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_05.rs::generator::worked_roots_bind_scope_and_lineage",
+      "verdict": "pass",
+      "lane": "aarch64-macos"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_05.rs::ledger_score",
+      "verdict": "pass",
+      "lane": "aarch64-macos"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_05.rs::properties::fallback_does_not_clear_another_refused_parent",
+      "verdict": "pass",
+      "lane": "aarch64-macos"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_05.rs::properties::synthetic_in_the_floor_is_still_synthetic",
+      "verdict": "pass",
+      "lane": "aarch64-macos"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_05.rs::mirror_role",
+      "verdict": "pass",
+      "lane": "aarch64-macos"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_05.rs::own_qualification",
+      "verdict": "pass",
+      "lane": "aarch64-macos"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_05.rs::render::valid_shape_does_not_authorize_a_different_value",
+      "verdict": "pass",
+      "lane": "aarch64-macos"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_05.rs::publication_bracket",
+      "verdict": "pass",
+      "lane": "aarch64-macos"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_05.rs::refused_fill",
+      "verdict": "pass",
+      "lane": "aarch64-macos"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_05.rs::session_restriction",
+      "verdict": "pass",
+      "lane": "aarch64-macos"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_05.rs::sharealike_read",
+      "verdict": "pass",
+      "lane": "aarch64-macos"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_05.rs::renderer_sweep",
+      "verdict": "pass",
+      "lane": "aarch64-macos"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_05.rs::shared_track",
+      "verdict": "pass",
+      "lane": "aarch64-macos"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_05.rs::stale_dependency",
+      "verdict": "pass",
+      "lane": "aarch64-macos"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_05.rs::synthetic_origin",
+      "verdict": "pass",
+      "lane": "aarch64-macos"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_05.rs::yc1::parity_and_synthetic_scores_never_qualify_world",
+      "verdict": "pass",
+      "lane": "aarch64-macos"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_05.rs::yc1::public_score_cannot_become_partner_evidence",
+      "verdict": "pass",
+      "lane": "aarch64-macos"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_05.rs::yc5::seasonal_naive_at_original_delivery",
+      "verdict": "pass",
+      "lane": "aarch64-macos"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_05.rs::system_month",
+      "verdict": "pass",
+      "lane": "aarch64-macos"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_05.rs::weakest_colour",
+      "verdict": "pass",
+      "lane": "aarch64-macos"
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "docs/evidence/BD-0023.1/2026-12-30/isa-162962350950-1.txt",
+      "sha256": "sha256:3bfa58916a8a6c01b599eaceefc14113776b636402902e0957cf68383afd1a31"
+    },
+    {
+      "path": "docs/evidence/BD-0023.1/2026-12-30/isa-162962348428-1.txt",
+      "sha256": "sha256:4d1b27591723f9a0c4a9ef09d02170ab55aa278b45d8fa261ee721676ca7809d"
+    }
+  ],
+  "supersedes": "docs/delivery/receipts/BD-0023.1/2026-12-26-po_epi_05.json",
+  "supersedes_sha256": "sha256:7902c69e9fef57f4c4cc65f11e6d998de3be4aeb74b77f235344d9f3ec891a8b",
+  "note": "The bead's test targets at fc0935991b039152d471600e7174191eb62bc66d on both reference ISAs (hosted ubuntu-24.04 x86_64 and macos-15 arm64). The receipt in supersedes recorded lane x86_64-linux at 93600c7e55d152d4f1d85fe8e9427d3c77cb6e97; it stays filed unchanged. Each test line carries the lane it ran on; each artifact is the exact job-log excerpt from the target's group line to its ISA_UNIT line.",
+  "verification": "Filed by FoggySpring from the two hosted job logs. It records test runs only; who authored and who independently reviewed the code is recorded in the bead comments."
+}

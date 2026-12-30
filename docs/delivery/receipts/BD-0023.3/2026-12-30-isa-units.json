@@ -1,0 +1,221 @@
+{
+  "bead": "BD-0023.3",
+  "kind": "unit_tests",
+  "date": "2026-12-30",
+  "commit": "fc0935991b039152d471600e7174191eb62bc66d",
+  "lane": null,
+  "runner": null,
+  "run_dir_digest": null,
+  "cases": [
+    {
+      "case": 16,
+      "tests": [
+        "po_epi_13::case_16_as_of_replay"
+      ],
+      "expected": "D0 SimulatedEpoch replay returns the original bytes after a revision, restamp, identity move and later release."
+    },
+    {
+      "case": 17,
+      "tests": [
+        "po_epi_13::case_17_ineligible_information"
+      ],
+      "expected": "One week late is ineligible with RC-861. A wrong target is refused at close. A post-cut revision and early target access each give RC-250."
+    },
+    {
+      "case": 18,
+      "tests": [
+        "po_epi_13::case_18_dependency_closure"
+      ],
+      "expected": "A post-cut alias or feature causes RC-250 until replaced or rebuilt from eligible inputs."
+    },
+    {
+      "case": 19,
+      "tests": [
+        "po_epi_13::case_19_commit_stamps"
+      ],
+      "expected": "Backdating cannot earn prospective credit. A caller stamp gives RC-542. Witness uncertainty across the boundary is unresolved."
+    },
+    {
+      "case": 20,
+      "tests": [
+        "po_epi_13::case_20_durable_before_witness"
+      ],
+      "expected": "Late acknowledgement, a crash or a different anchor cannot borrow an earlier reading. An idempotent retry can recover the same anchor’s witness."
+    },
+    {
+      "case": 21,
+      "tests": [
+        "po_epi_13::case_21_slot_race"
+      ],
+      "expected": "One slot retains one request, anchor and witness. A conflicting submission gets RC-630 and no primary score. Losing an acknowledgement and retrying after the start cannot replace the winner."
+    },
+    {
+      "case": 22,
+      "tests": [
+        "po_epi_13::case_22_pairing"
+      ],
+      "expected": "Either issue order yields the same pair score with each actual anchor. Missing comparators leave a standalone issued score. Late comparators earn no primary pair. Enrolled fallback uses its own denominator. Prediction bytes must resolve by commit."
+    },
+    {
+      "case": 23,
+      "tests": [
+        "po_epi_13::case_23_reporting_week"
+      ],
+      "expected": "Before Saturday 00:01 the forecast is eligible. After that start it is ineligible with RC-861 even before Wednesday’s filing deadline."
+    },
+    {
+      "case": 24,
+      "tests": [
+        "po_epi_13::case_24_duplicate_resolution"
+      ],
+      "expected": "A second close, mirror and concurrent retry return one committed disposition, one primary score and one monitor unit."
+    }
+  ],
+  "summary": {
+    "ci": {
+      "workflow": "Both-ISA unit tests (.github/workflows/isa-units.yml)",
+      "script": "e2e/lib/isa_units.sh",
+      "lanes": {
+        "x86_64-linux": {
+          "run_id": 52467542551,
+          "job_id": 162962350950,
+          "host": "x86_64-unknown-linux-gnu",
+          "isa_host_line": "ISA_HOST Linux x86_64 host: x86_64-unknown-linux-gnu commit fc0935991b039152d471600e7174191eb62bc66d",
+          "targets": [
+            {
+              "command": "rch exec -- cargo test --locked -p frr-claim --test po_epi_13",
+              "results": [
+                "test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s"
+              ],
+              "tests": 9
+            }
+          ]
+        },
+        "aarch64-macos": {
+          "run_id": 52467542551,
+          "job_id": 162962348428,
+          "host": "aarch64-apple-darwin",
+          "isa_host_line": "ISA_HOST Darwin arm64 host: aarch64-apple-darwin commit fc0935991b039152d471600e7174191eb62bc66d",
+          "targets": [
+            {
+              "command": "rch exec -- cargo test --locked -p frr-claim --test po_epi_13",
+              "results": [
+                "test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s"
+              ],
+              "tests": 9
+            }
+          ]
+        }
+      }
+    },
+    "selected": 18,
+    "passed": 18,
+    "failed": 0
+  },
+  "tests": [
+    {
+      "name": "frr-claim/tests/po_epi_13.rs::case_18_dependency_closure",
+      "verdict": "pass",
+      "lane": "x86_64-linux"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_13.rs::case_17_ineligible_information",
+      "verdict": "pass",
+      "lane": "x86_64-linux"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_13.rs::case_19_commit_stamps",
+      "verdict": "pass",
+      "lane": "x86_64-linux"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_13.rs::case_16_as_of_replay",
+      "verdict": "pass",
+      "lane": "x86_64-linux"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_13.rs::case_20_durable_before_witness",
+      "verdict": "pass",
+      "lane": "x86_64-linux"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_13.rs::case_23_reporting_week",
+      "verdict": "pass",
+      "lane": "x86_64-linux"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_13.rs::case_24_duplicate_resolution",
+      "verdict": "pass",
+      "lane": "x86_64-linux"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_13.rs::case_22_pairing",
+      "verdict": "pass",
+      "lane": "x86_64-linux"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_13.rs::case_21_slot_race",
+      "verdict": "pass",
+      "lane": "x86_64-linux"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_13.rs::case_18_dependency_closure",
+      "verdict": "pass",
+      "lane": "aarch64-macos"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_13.rs::case_17_ineligible_information",
+      "verdict": "pass",
+      "lane": "aarch64-macos"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_13.rs::case_16_as_of_replay",
+      "verdict": "pass",
+      "lane": "aarch64-macos"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_13.rs::case_20_durable_before_witness",
+      "verdict": "pass",
+      "lane": "aarch64-macos"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_13.rs::case_19_commit_stamps",
+      "verdict": "pass",
+      "lane": "aarch64-macos"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_13.rs::case_23_reporting_week",
+      "verdict": "pass",
+      "lane": "aarch64-macos"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_13.rs::case_24_duplicate_resolution",
+      "verdict": "pass",
+      "lane": "aarch64-macos"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_13.rs::case_22_pairing",
+      "verdict": "pass",
+      "lane": "aarch64-macos"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_13.rs::case_21_slot_race",
+      "verdict": "pass",
+      "lane": "aarch64-macos"
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "docs/evidence/BD-0023.3/2026-12-30/isa-162962350950-1.txt",
+      "sha256": "sha256:3ed243029c6db771970e226f9dafa59b3f497d6696393a9db8816d9bd4d52a2c"
+    },
+    {
+      "path": "docs/evidence/BD-0023.3/2026-12-30/isa-162962348428-1.txt",
+      "sha256": "sha256:b5968f820c394da478bf6929281cdad8b7fdb3e3ce7d3558bfea32b525221ad6"
+    }
+  ],
+  "supersedes": "docs/delivery/receipts/BD-0023.3/2026-12-26-po_epi_13.json",
+  "supersedes_sha256": "sha256:c603ad375882077035d6886160c185fbaaec5951a52d87b73059f48bdf72653d",
+  "note": "The bead's test targets at fc0935991b039152d471600e7174191eb62bc66d on both reference ISAs (hosted ubuntu-24.04 x86_64 and macos-15 arm64). The receipt in supersedes recorded lane x86_64-linux at 93600c7e55d152d4f1d85fe8e9427d3c77cb6e97; it stays filed unchanged. Each test line carries the lane it ran on; each artifact is the exact job-log excerpt from the target's group line to its ISA_UNIT line.",
+  "verification": "Filed by FoggySpring from the two hosted job logs. It records test runs only; who authored and who independently reviewed the code is recorded in the bead comments."
+}

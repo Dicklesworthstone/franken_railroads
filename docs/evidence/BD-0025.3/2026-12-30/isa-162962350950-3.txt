@@ -1,0 +1,289 @@
+2026-12-29T07:08:44.6529597Z ##[group]frr-neo.1.3: cargo test -p xtask --test lic
+2026-12-29T07:08:44.6878583Z warning: unused workspace dependency `frr-daemon`
+2026-12-29T07:08:44.6879191Z   --> Cargo.toml:28:1
+2026-12-29T07:08:44.6879695Z    |
+2026-12-29T07:08:44.6880577Z 28 | frr-daemon = { path = "crates/frr-daemon" }
+2026-12-29T07:08:44.6881009Z    | ^^^^^^^^^^
+2026-12-29T07:08:44.6881369Z    |
+2026-12-29T07:08:44.6881798Z    = note: `cargo::unused_workspace_dependencies` is set to `warn` by default
+2026-12-29T07:08:44.6882426Z help: consider removing the workspace dependency `frr-daemon`
+2026-12-29T07:08:44.6882915Z warning: workspace (manifest) generated 1 warning
+2026-12-29T07:08:44.7401839Z  Downloading crates ...
+2026-12-29T07:08:44.7911307Z   Downloaded futures-core v0.3.34
+2026-12-29T07:08:44.7992817Z   Downloaded errno v0.3.15
+2026-12-29T07:08:44.8055149Z   Downloaded parking v2.2.1
+2026-12-29T07:08:44.8070813Z   Downloaded cmov v0.5.4
+2026-12-29T07:08:44.8103262Z   Downloaded autocfg v1.5.1
+2026-12-29T07:08:44.8142057Z   Downloaded chacha20 v0.10.2
+2026-12-29T07:08:44.8152522Z   Downloaded franken-kernel v0.7.0
+2026-12-29T07:08:44.8173264Z   Downloaded cpubits v0.1.1
+2026-12-29T07:08:44.8182493Z   Downloaded virtue-next v0.1.3
+2026-12-29T07:08:44.8196276Z   Downloaded data-encoding v2.11.1
+2026-12-29T07:08:44.8200737Z   Downloaded spki v0.7.3
+2026-12-29T07:08:44.8208258Z   Downloaded aead v0.6.1
+2026-12-29T07:08:44.8215267Z   Downloaded base64ct v1.8.3
+2026-12-29T07:08:44.8225530Z   Downloaded cipher v0.5.2
+2026-12-29T07:08:44.8234719Z   Downloaded franken-decision v0.7.0
+2026-12-29T07:08:44.8240836Z   Downloaded block-buffer v0.12.1
+2026-12-29T07:08:44.8247143Z   Downloaded curve25519-dalek-derive v0.1.1
+2026-12-29T07:08:44.8252696Z   Downloaded hmac v0.13.0
+2026-12-29T07:08:44.8263374Z   Downloaded prost v0.14.6
+2026-12-29T07:08:44.8272338Z   Downloaded rustc_version v0.4.1
+2026-12-29T07:08:44.8277633Z   Downloaded either v1.19.0
+2026-12-29T07:08:44.8285151Z   Downloaded getrandom v0.2.17
+2026-12-29T07:08:44.8299725Z   Downloaded rmp-serde v1.3.1
+2026-12-29T07:08:44.8307806Z   Downloaded foldhash v0.2.0
+2026-12-29T07:08:44.8315356Z   Downloaded num-traits v0.2.19
+2026-12-29T07:08:44.8329997Z   Downloaded inout v0.2.6
+2026-12-29T07:08:44.8337483Z   Downloaded fastrand v2.5.0
+2026-12-29T07:08:44.8345627Z   Downloaded const-oid v0.9.6
+2026-12-29T07:08:44.8356041Z   Downloaded futures-lite v2.7.0
+2026-12-29T07:08:44.8366603Z   Downloaded allocator-api2 v0.2.22
+2026-12-29T07:08:44.8379373Z   Downloaded rand_core v0.6.4
+2026-12-29T07:08:44.8386684Z   Downloaded zeroize_derive v1.5.0
+2026-12-29T07:08:44.8393531Z   Downloaded futures-io v0.3.34
+2026-12-29T07:08:44.8399538Z   Downloaded crossbeam-utils v0.8.23
+2026-12-29T07:08:44.8416761Z   Downloaded bincode_derive-next v3.2.0
+2026-12-29T07:08:44.8425308Z   Downloaded sha1 v0.11.0
+2026-12-29T07:08:44.8435718Z   Downloaded ctr v0.10.1
+2026-12-29T07:08:44.8443946Z   Downloaded pin-project-lite v0.2.19
+2026-12-29T07:08:44.8467640Z   Downloaded xattr v1.7.0
+2026-12-29T07:08:44.8473453Z   Downloaded ed25519 v2.2.3
+2026-12-29T07:08:44.8480972Z   Downloaded franken-evidence v0.7.0
+2026-12-29T07:08:44.8486779Z   Downloaded slab v0.4.12
+2026-12-29T07:08:44.8492195Z   Downloaded digest v0.11.3
+2026-12-29T07:08:44.8502985Z   Downloaded signature v2.2.0
+2026-12-29T07:08:44.8508725Z   Downloaded cfg_aliases v0.2.2
+2026-12-29T07:08:44.8512113Z   Downloaded ctutils v0.4.8
+2026-12-29T07:08:44.8521109Z   Downloaded poly1305 v0.9.1
+2026-12-29T07:08:44.8534853Z   Downloaded log v0.4.35
+2026-12-29T07:08:44.8549403Z   Downloaded unty-next v0.1.2
+2026-12-29T07:08:44.8556259Z   Downloaded aes v0.9.4
+2026-12-29T07:08:44.8575574Z   Downloaded bytes v1.12.2
+2026-12-29T07:08:44.8592022Z   Downloaded pastey v0.2.3
+2026-12-29T07:08:44.8597328Z   Downloaded crc32fast v1.5.6
+2026-12-29T07:08:44.8607833Z   Downloaded once_cell v1.21.4
+2026-12-29T07:08:44.8618191Z   Downloaded rand_core v0.10.1
+2026-12-29T07:08:44.8625092Z   Downloaded pkcs8 v0.10.2
+2026-12-29T07:08:44.8636839Z   Downloaded rand_chacha v0.3.1
+2026-12-29T07:08:44.8641976Z   Downloaded socket2 v0.6.5
+2026-12-29T07:08:44.8651745Z   Downloaded universal-hash v0.6.1
+2026-12-29T07:08:44.8656318Z   Downloaded crypto-common v0.2.2
+2026-12-29T07:08:44.8661613Z   Downloaded der v0.7.10
+2026-12-29T07:08:44.8682890Z   Downloaded lock_api v0.4.14
+2026-12-29T07:08:44.8689422Z   Downloaded prost-derive v0.14.6
+2026-12-29T07:08:44.8695240Z   Downloaded scopeguard v1.2.0
+2026-12-29T07:08:44.8700643Z   Downloaded getrandom v0.4.3
+2026-12-29T07:08:44.8716471Z   Downloaded parking_lot v0.12.5
+2026-12-29T07:08:44.8727305Z   Downloaded polyval v0.7.3
+2026-12-29T07:08:44.8736425Z   Downloaded signal-hook v0.4.6
+2026-12-29T07:08:44.8747104Z   Downloaded anyhow v1.0.105
+2026-12-29T07:08:44.8762730Z   Downloaded chacha20poly1305 v0.11.0
+2026-12-29T07:08:44.8772003Z   Downloaded smallvec v1.16.6
+2026-12-29T07:08:44.8779125Z   Downloaded base64 v0.23.1
+2026-12-29T07:08:44.8798026Z   Downloaded const-oid v0.10.3
+2026-12-29T07:08:44.8809527Z   Downloaded pin-project-internal v1.2.0
+2026-12-29T07:08:44.8816890Z   Downloaded ed25519-dalek v2.2.0
+2026-12-29T07:08:44.8832407Z   Downloaded hex v0.4.3
+2026-12-29T07:08:44.8838937Z   Downloaded memoffset v0.9.1
+2026-12-29T07:08:44.8843865Z   Downloaded pem-rfc7468 v0.7.0
+2026-12-29T07:08:44.8851415Z   Downloaded rand v0.8.8
+2026-12-29T07:08:44.8866817Z   Downloaded signatory v0.27.1
+2026-12-29T07:08:44.8882794Z   Downloaded aes-gcm v0.11.1
+2026-12-29T07:08:44.8901347Z   Downloaded crossbeam-queue v0.3.14
+2026-12-29T07:08:44.8907368Z   Downloaded ghash v0.6.0
+2026-12-29T07:08:44.8911575Z   Downloaded thiserror-impl v2.0.21
+2026-12-29T07:08:44.8917455Z   Downloaded pin-project v1.2.0
+2026-12-29T07:08:44.8963809Z   Downloaded itertools v0.15.0
+2026-12-29T07:08:44.8994876Z   Downloaded nkeys v0.4.5
+2026-12-29T07:08:44.9002312Z   Downloaded polling v3.12.0
+2026-12-29T07:08:44.9016273Z   Downloaded bincode-next v3.2.0
+2026-12-29T07:08:44.9070364Z   Downloaded ppv-lite86 v0.2.21
+2026-12-29T07:08:44.9076861Z   Downloaded sha2 v0.11.3
+2026-12-29T07:08:44.9093181Z   Downloaded signal-hook-registry v1.4.8
+2026-12-29T07:08:44.9099029Z   Downloaded thiserror v2.0.21
+2026-12-29T07:08:44.9120898Z   Downloaded zeroize v1.9.2
+2026-12-29T07:08:44.9129102Z   Downloaded portable-atomic v1.15.0
+2026-12-29T07:08:44.9164394Z   Downloaded bitflags v2.13.2
+2026-12-29T07:08:44.9181692Z   Downloaded curve25519-dalek v4.1.3
+2026-12-29T07:08:44.9224792Z   Downloaded nix v0.31.4
+2026-12-29T07:08:44.9279436Z   Downloaded hybrid-array v0.4.15
+2026-12-29T07:08:44.9288870Z   Downloaded rmp v0.8.15
+2026-12-29T07:08:44.9302361Z   Downloaded rustix v1.1.6
+2026-12-29T07:08:44.9406478Z   Downloaded rapidhash v4.5.1
+2026-12-29T07:08:44.9421826Z   Downloaded parking_lot_core v0.9.12
+2026-12-29T07:08:44.9429595Z   Downloaded subtle v2.6.1
+2026-12-29T07:08:44.9434189Z   Downloaded libc v0.2.191
+2026-12-29T07:08:44.9621219Z   Downloaded tempfile v3.27.0
+2026-12-29T07:08:44.9630527Z   Downloaded semver v1.0.28
+2026-12-29T07:08:44.9640203Z   Downloaded tinyvec v1.13.3
+2026-12-29T07:08:44.9652912Z   Downloaded linux-raw-sys v0.12.1
+2026-12-29T07:08:45.0003851Z   Downloaded unicode-normalization v0.1.26
+2026-12-29T07:08:45.0021596Z   Downloaded syn v2.0.119
+2026-12-29T07:08:45.0073062Z   Downloaded sysinfo v0.40.5
+2026-12-29T07:08:45.0132281Z   Downloaded zerocopy v0.8.66
+2026-12-29T07:08:45.0234716Z   Downloaded asupersync v0.7.0
+2026-12-29T07:08:45.1611436Z    Compiling proc-macro2 v1.0.107
+2026-12-29T07:08:45.1618079Z    Compiling quote v1.0.47
+2026-12-29T07:08:45.1629827Z    Compiling typenum v1.20.1
+2026-12-29T07:08:45.1666576Z    Compiling libc v0.2.191
+2026-12-29T07:08:45.2639083Z    Compiling serde v1.0.229
+2026-12-29T07:08:45.3719057Z    Compiling getrandom v0.4.3
+2026-12-29T07:08:45.4415940Z    Compiling rand_core v0.10.1
+2026-12-29T07:08:45.4988982Z    Compiling memchr v2.8.3
+2026-12-29T07:08:45.7196611Z    Compiling generic-array v0.14.7
+2026-12-29T07:08:45.8278119Z    Compiling syn v3.0.10
+2026-12-29T07:08:45.8968917Z    Compiling syn v2.0.119
+2026-12-29T07:08:46.0669141Z    Compiling hybrid-array v0.4.15
+2026-12-29T07:08:46.3969002Z    Compiling crypto-common v0.1.7
+2026-12-29T07:08:46.4349266Z    Compiling block-buffer v0.10.4
+2026-12-29T07:08:46.4854291Z    Compiling serde_json v1.0.154
+2026-12-29T07:08:46.5142759Z    Compiling digest v0.10.7
+2026-12-29T07:08:46.6022630Z    Compiling crypto-common v0.2.2
+2026-12-29T07:08:47.1804025Z    Compiling sha2 v0.10.9
+2026-12-29T07:08:47.2519074Z    Compiling cmov v0.5.4
+2026-12-29T07:08:47.3734354Z    Compiling ctutils v0.4.8
+2026-12-29T07:08:47.3799423Z    Compiling autocfg v1.5.1
+2026-12-29T07:08:47.4806890Z    Compiling inout v0.2.6
+2026-12-29T07:08:47.5369025Z    Compiling base64ct v1.8.3
+2026-12-29T07:08:47.5818857Z    Compiling zerocopy v0.8.66
+2026-12-29T07:08:47.6878923Z    Compiling semver v1.0.28
+2026-12-29T07:08:47.7329046Z    Compiling pem-rfc7468 v0.7.0
+2026-12-29T07:08:47.8308415Z    Compiling rustc_version v0.4.1
+2026-12-29T07:08:47.8798777Z    Compiling universal-hash v0.6.1
+2026-12-29T07:08:47.9263096Z    Compiling getrandom v0.2.17
+2026-12-29T07:08:47.9577146Z    Compiling bitflags v2.13.2
+2026-12-29T07:08:48.0133164Z    Compiling const-oid v0.9.6
+2026-12-29T07:08:48.0598800Z    Compiling rustix v1.1.6
+2026-12-29T07:08:48.0832484Z    Compiling rand_core v0.6.4
+2026-12-29T07:08:48.1773563Z    Compiling curve25519-dalek v4.1.3
+2026-12-29T07:08:48.2587205Z    Compiling num-traits v0.2.19
+2026-12-29T07:08:48.3038790Z    Compiling signature v2.2.0
+2026-12-29T07:08:48.3508937Z    Compiling const-oid v0.10.3
+2026-12-29T07:08:48.4338769Z    Compiling cpubits v0.1.1
+2026-12-29T07:08:48.4504479Z    Compiling anyhow v1.0.105
+2026-12-29T07:08:48.4814573Z    Compiling serde_derive v1.0.229
+2026-12-29T07:08:48.5518931Z    Compiling linux-raw-sys v0.12.1
+2026-12-29T07:08:49.1198892Z    Compiling zeroize_derive v1.5.0
+2026-12-29T07:08:49.3718702Z    Compiling zeroize v1.9.2
+2026-12-29T07:08:49.4528981Z    Compiling block-buffer v0.12.1
+2026-12-29T07:08:49.5158803Z    Compiling cipher v0.5.2
+2026-12-29T07:08:49.6655929Z    Compiling der v0.7.10
+2026-12-29T07:08:50.5199156Z    Compiling spki v0.7.3
+2026-12-29T07:08:50.6088872Z    Compiling digest v0.11.3
+2026-12-29T07:08:50.6998435Z    Compiling curve25519-dalek-derive v0.1.1
+2026-12-29T07:08:50.7711896Z    Compiling frr-core v0.1.0 (/home/runner/work/franken_railroads/franken_railroads/crates/frr-core)
+2026-12-29T07:08:50.8668880Z    Compiling smallvec v1.16.6
+2026-12-29T07:08:50.9237468Z    Compiling ppv-lite86 v0.2.21
+2026-12-29T07:08:51.0097883Z    Compiling memoffset v0.9.1
+2026-12-29T07:08:51.0158568Z    Compiling either v1.19.0
+2026-12-29T07:08:51.0592310Z    Compiling subtle v2.6.1
+2026-12-29T07:08:51.1204622Z    Compiling cfg_aliases v0.2.2
+2026-12-29T07:08:51.1269047Z    Compiling parking_lot_core v0.9.12
+2026-12-29T07:08:51.1269678Z    Compiling crossbeam-utils v0.8.23
+2026-12-29T07:08:51.1408731Z    Compiling nix v0.31.4
+2026-12-29T07:08:51.2169093Z    Compiling itertools v0.15.0
+2026-12-29T07:08:51.2319031Z    Compiling rand_chacha v0.3.1
+2026-12-29T07:08:51.8573078Z    Compiling pkcs8 v0.10.2
+2026-12-29T07:08:51.9607770Z    Compiling polyval v0.7.3
+2026-12-29T07:08:51.9808610Z    Compiling ed25519 v2.2.3
+2026-12-29T07:08:52.0406341Z    Compiling aead v0.6.1
+2026-12-29T07:08:52.0528779Z    Compiling errno v0.3.15
+2026-12-29T07:08:52.0938975Z    Compiling thiserror v2.0.21
+2026-12-29T07:08:52.1002767Z    Compiling crc32fast v1.5.6
+2026-12-29T07:08:52.1928895Z    Compiling signal-hook v0.4.6
+2026-12-29T07:08:52.2148801Z    Compiling virtue-next v0.1.3
+2026-12-29T07:08:52.2378960Z    Compiling scopeguard v1.2.0
+2026-12-29T07:08:52.2610869Z    Compiling fastrand v2.5.0
+2026-12-29T07:08:52.2867136Z    Compiling bincode-next v3.2.0
+2026-12-29T07:08:52.3672408Z    Compiling portable-atomic v1.15.0
+2026-12-29T07:08:52.3896794Z    Compiling prost-derive v0.14.6
+2026-12-29T07:08:52.5829164Z    Compiling lock_api v0.4.14
+2026-12-29T07:08:52.6229144Z    Compiling bincode_derive-next v3.2.0
+2026-12-29T07:08:52.7589125Z    Compiling signal-hook-registry v1.4.8
+2026-12-29T07:08:52.8791872Z    Compiling ghash v0.6.0
+2026-12-29T07:08:52.9189033Z    Compiling ed25519-dalek v2.2.0
+2026-12-29T07:08:53.0509043Z    Compiling signatory v0.27.1
+2026-12-29T07:08:53.1259670Z    Compiling rmp v0.8.15
+2026-12-29T07:08:53.3252060Z    Compiling rand v0.8.8
+2026-12-29T07:08:53.6089049Z    Compiling franken-kernel v0.7.0
+2026-12-29T07:08:53.6209670Z    Compiling franken-evidence v0.7.0
+2026-12-29T07:08:53.7379244Z    Compiling aes v0.9.4
+2026-12-29T07:08:53.7640991Z    Compiling ctr v0.10.1
+2026-12-29T07:08:53.8488773Z    Compiling chacha20 v0.10.2
+2026-12-29T07:08:53.9659066Z    Compiling pin-project-internal v1.2.0
+2026-12-29T07:08:54.0589148Z    Compiling thiserror-impl v2.0.21
+2026-12-29T07:08:54.0938931Z    Compiling poly1305 v0.9.1
+2026-12-29T07:08:54.2969658Z    Compiling rapidhash v4.5.1
+2026-12-29T07:08:54.4694520Z    Compiling allocator-api2 v0.2.22
+2026-12-29T07:08:54.6076625Z    Compiling once_cell v1.21.4
+2026-12-29T07:08:54.6793974Z    Compiling futures-io v0.3.34
+2026-12-29T07:08:54.7028892Z    Compiling bytes v1.12.2
+2026-12-29T07:08:54.7949107Z    Compiling parking v2.2.1
+2026-12-29T07:08:54.8268128Z    Compiling asupersync v0.7.0
+2026-12-29T07:08:54.8458906Z    Compiling equivalent v1.0.3
+2026-12-29T07:08:54.8638621Z    Compiling pin-project-lite v0.2.19
+2026-12-29T07:08:54.8888767Z    Compiling tinyvec v1.13.3
+2026-12-29T07:08:54.9789047Z    Compiling log v0.4.35
+2026-12-29T07:08:55.0537142Z    Compiling foldhash v0.2.0
+2026-12-29T07:08:55.0858940Z    Compiling pastey v0.2.3
+2026-12-29T07:08:55.1179279Z    Compiling data-encoding v2.11.1
+2026-12-29T07:08:55.1239056Z    Compiling unty-next v0.1.2
+2026-12-29T07:08:55.1428584Z    Compiling futures-core v0.3.34
+2026-12-29T07:08:55.1782025Z    Compiling futures-lite v2.7.0
+2026-12-29T07:08:55.5301241Z    Compiling nkeys v0.4.5
+2026-12-29T07:08:55.6305964Z    Compiling unicode-normalization v0.1.26
+2026-12-29T07:08:55.7339258Z    Compiling hashbrown v0.17.2
+2026-12-29T07:08:55.9149180Z    Compiling prost v0.14.6
+2026-12-29T07:08:56.1529561Z    Compiling frr-claim v0.1.0 (/home/runner/work/franken_railroads/franken_railroads/crates/frr-claim)
+2026-12-29T07:08:56.1550376Z    Compiling frr-store v0.1.0 (/home/runner/work/franken_railroads/franken_railroads/crates/frr-store)
+2026-12-29T07:08:56.4079190Z    Compiling tempfile v3.27.0
+2026-12-29T07:08:56.6329009Z    Compiling pin-project v1.2.0
+2026-12-29T07:08:56.6684021Z    Compiling chacha20poly1305 v0.11.0
+2026-12-29T07:08:56.7078825Z    Compiling aes-gcm v0.11.1
+2026-12-29T07:08:56.7724408Z    Compiling franken-decision v0.7.0
+2026-12-29T07:08:56.9832657Z    Compiling parking_lot v0.12.5
+2026-12-29T07:08:57.1861403Z    Compiling crossbeam-queue v0.3.14
+2026-12-29T07:08:57.4940211Z    Compiling rmp-serde v1.3.1
+2026-12-29T07:08:57.8608935Z    Compiling hmac v0.13.0
+2026-12-29T07:08:57.9268925Z    Compiling sha1 v0.11.0
+2026-12-29T07:08:58.0403688Z    Compiling sha2 v0.11.3
+2026-12-29T07:08:58.1429240Z    Compiling polling v3.12.0
+2026-12-29T07:08:58.2598878Z    Compiling xattr v1.7.0
+2026-12-29T07:08:58.3548697Z    Compiling sysinfo v0.40.5
+2026-12-29T07:08:58.3768686Z    Compiling socket2 v0.6.5
+2026-12-29T07:08:58.7298923Z    Compiling base64 v0.23.1
+2026-12-29T07:08:58.9114427Z    Compiling hex v0.4.3
+2026-12-29T07:08:59.0518737Z    Compiling slab v0.4.12
+2026-12-29T07:08:59.5543913Z    Compiling frr-yard v0.1.0 (/home/runner/work/franken_railroads/franken_railroads/crates/frr-yard)
+2026-12-29T07:09:01.9525797Z    Compiling frr-net-schema v0.1.0 (/home/runner/work/franken_railroads/franken_railroads/crates/frr-net-schema)
+2026-12-29T07:09:02.1707719Z    Compiling frr-src v0.1.0 (/home/runner/work/franken_railroads/franken_railroads/crates/frr-src)
+2026-12-29T07:09:03.0499058Z    Compiling frr-authz v0.1.0 (/home/runner/work/franken_railroads/franken_railroads/crates/frr-authz)
+2026-12-29T07:09:04.3969397Z    Compiling frr-assets v0.1.0 (/home/runner/work/franken_railroads/franken_railroads/crates/frr-assets)
+2026-12-29T07:09:05.1169708Z    Compiling frr-regime v0.1.0 (/home/runner/work/franken_railroads/franken_railroads/crates/frr-regime)
+2026-12-29T07:09:05.2699087Z    Compiling frr-harness v0.1.0 (/home/runner/work/franken_railroads/franken_railroads/crates/frr-harness)
+2026-12-29T07:09:06.5109891Z    Compiling frr-crew v0.1.0 (/home/runner/work/franken_railroads/franken_railroads/crates/frr-crew)
+2026-12-29T07:09:06.8531800Z    Compiling frr-gen v0.1.0 (/home/runner/work/franken_railroads/franken_railroads/crates/frr-gen)
+2026-12-29T07:09:10.7635383Z    Compiling frr-plan v0.1.0 (/home/runner/work/franken_railroads/franken_railroads/crates/frr-plan)
+2026-12-29T07:09:13.4919319Z    Compiling frr-kernel v0.1.0 (/home/runner/work/franken_railroads/franken_railroads/crates/frr-kernel)
+2026-12-29T07:09:14.9599591Z    Compiling frr-econ v0.1.0 (/home/runner/work/franken_railroads/franken_railroads/crates/frr-econ)
+2026-12-29T07:09:15.9689664Z    Compiling frr-plan-solve v0.1.0 (/home/runner/work/franken_railroads/franken_railroads/crates/frr-plan-solve)
+2026-12-29T07:09:18.0798481Z    Compiling frr-micro v0.1.0 (/home/runner/work/franken_railroads/franken_railroads/crates/frr-micro)
+2026-12-29T07:09:18.6036785Z    Compiling frr-verbs v0.1.0 (/home/runner/work/franken_railroads/franken_railroads/crates/frr-verbs)
+2026-12-29T07:09:19.2703328Z    Compiling frr-ledger v0.1.0 (/home/runner/work/franken_railroads/franken_railroads/crates/frr-ledger)
+2026-12-29T07:10:22.9826944Z    Compiling frr-runtime v0.1.0 (/home/runner/work/franken_railroads/franken_railroads/crates/frr-runtime)
+2026-12-29T07:10:23.5001276Z    Compiling frr-bench v0.1.0 (/home/runner/work/franken_railroads/franken_railroads/crates/frr-bench)
+2026-12-29T07:10:25.7759194Z    Compiling xtask v0.1.0 (/home/runner/work/franken_railroads/franken_railroads/xtask)
+2026-12-29T07:10:48.4387042Z     Finished `test` profile [unoptimized] target(s) in 2m 03s
+2026-12-29T07:10:48.4518849Z      Running tests/lic.rs (/home/runner/work/_temp/frr-build/target/debug/build/xtask/9ccf8775b9dcfcf2/out/lic-9ccf8775b9dcfcf2)
+2026-12-29T07:10:48.4530226Z 
+2026-12-29T07:10:48.4530893Z running 5 tests
+2026-12-29T07:10:48.4558751Z test lic2_resolves_forward_and_cyclic_imports_once_per_type ... ok
+2026-12-29T07:10:48.4561304Z test lic2_follows_schema_reexports_without_tainting_unrelated_names ... ok
+2026-12-29T07:10:48.5268744Z test claim_reads_lane_without_src ... ok
+2026-12-29T07:10:49.0207181Z test lic2_one_way_refs ... ok
+2026-12-29T07:10:49.1804271Z test lic_enforcement_map_complete ... ok
+2026-12-29T07:10:49.1804574Z 
+2026-12-29T07:10:49.1804953Z test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.73s
+2026-12-29T07:10:49.1805260Z 
+2026-12-29T07:10:49.1877935Z ISA_UNIT frr-neo.1.3 ok: -p xtask --test lic

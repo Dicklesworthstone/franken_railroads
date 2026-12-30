@@ -1,0 +1,42 @@
+2026-12-30T02:14:20.0690630Z ##[group]frr-lye.5.2: cargo test -p frr-claim --test po_epi_10
+2026-12-30T02:14:20.1430260Z warning: unused workspace dependency `frr-daemon`
+2026-12-30T02:14:20.1431540Z   --> Cargo.toml:28:1
+2026-12-30T02:14:20.1432030Z    |
+2026-12-30T02:14:20.1433150Z 28 | frr-daemon = { path = "crates/frr-daemon" }
+2026-12-30T02:14:20.1433410Z    | ^^^^^^^^^^
+2026-12-30T02:14:20.1434710Z    |
+2026-12-30T02:14:20.1435420Z    = note: `cargo::unused_workspace_dependencies` is set to `warn` by default
+2026-12-30T02:14:20.1435950Z help: consider removing the workspace dependency `frr-daemon`
+2026-12-30T02:14:20.1436420Z warning: workspace (manifest) generated 1 warning
+2026-12-30T02:14:20.2545350Z    Compiling frr-claim v0.1.0 (/Users/runner/work/franken_railroads/franken_railroads/crates/frr-claim)
+2026-12-30T02:14:21.5616330Z     Finished `test` profile [unoptimized] target(s) in 1.42s
+2026-12-30T02:14:21.5663790Z      Running tests/po_epi_10.rs (/Users/runner/work/_temp/frr-build/target/debug/build/frr-claim/32a88dd17fa1f9c8/out/po_epi_10-32a88dd17fa1f9c8)
+2026-12-30T02:14:21.5701880Z 
+2026-12-30T02:14:21.5702560Z running 23 tests
+2026-12-30T02:14:21.5727830Z test access::public_archive_cannot_smuggle_unwitnessed_members ... ok
+2026-12-30T02:14:21.5729170Z test access::eligible_bytes_still_require_session_access ... ok
+2026-12-30T02:14:21.5743700Z test a_source_leaf_cannot_bypass_parent_verification ... ok
+2026-12-30T02:14:21.5746140Z test counting::one_run_missing_hours_is_still_withheld ... ok
+2026-12-30T02:14:21.5774290Z test counting::miles_and_hours_must_cover_the_same_cells ... ok
+2026-12-30T02:14:21.5876430Z test dependency_heads_and_recipient_bytes ... ok
+2026-12-30T02:14:21.5929410Z test equal_units_do_not_link_shipments ... ok
+2026-12-30T02:14:21.6023260Z test historical_revocation_hides_receipt_contents ... ok
+2026-12-30T02:14:21.6024570Z test later_cut_preserves_only_eligible_reads ... ok
+2026-12-30T02:14:21.6025370Z test omitted_source_is_still_a_consumed_input ... ok
+2026-12-30T02:14:21.6055840Z test point_only_never_reused ... ok
+2026-12-30T02:14:21.6060560Z test producer_access_and_delivery ... ok
+2026-12-30T02:14:21.6061510Z test qualification_suspension_preserves_history ... ok
+2026-12-30T02:14:21.6062180Z test report_and_grant_expiry ... ok
+2026-12-30T02:14:21.6063030Z test resolved_role_and_lane_are_distinct ... ok
+2026-12-30T02:14:21.6063610Z test same_receipt_two_ledgers ... ok
+2026-12-30T02:14:21.6065000Z test stale_caller_context ... ok
+2026-12-30T02:14:21.6129940Z test stale_head_with_an_equal_or_unknown_time ... ok
+2026-12-30T02:14:21.6130530Z test train_speed_and_withheld_hours ... ok
+2026-12-30T02:14:21.6131370Z test worked_claim_scope_mutations ... ok
+2026-12-30T02:14:21.6142210Z test activation_and_reverse_order ... ok
+2026-12-30T02:14:21.6172330Z test workload_and_sealed_cargo ... ok
+2026-12-30T02:14:21.7685450Z test dependency_and_wire_closure ... ok
+2026-12-30T02:14:21.7686100Z 
+2026-12-30T02:14:21.7686620Z test result: ok. 23 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.20s
+2026-12-30T02:14:21.7687450Z 
+2026-12-30T02:14:21.7704410Z ISA_UNIT frr-lye.5.2 ok: -p frr-claim --test po_epi_10

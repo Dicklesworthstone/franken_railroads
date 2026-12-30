@@ -1,0 +1,379 @@
+{
+  "bead": "BD-0023.2",
+  "kind": "unit_tests",
+  "date": "2026-12-30",
+  "commit": "fc0935991b039152d471600e7174191eb62bc66d",
+  "lane": null,
+  "runner": null,
+  "run_dir_digest": null,
+  "cases": [
+    {
+      "case": 5,
+      "tests": [
+        "po_epi_10::worked_claim_scope_mutations"
+      ],
+      "expected": "A changed source, vintage, lane, target convention or world is refused or demoted to the supported scope. Cold and warm paths agree."
+    },
+    {
+      "case": 6,
+      "tests": [
+        "po_epi_10::qualification_suspension_preserves_history"
+      ],
+      "expected": "Suspension blocks a fresh use of the same claim on both paths. Historical replay preserves the original assessment."
+    },
+    {
+      "case": 7,
+      "tests": [
+        "po_epi_10::resolved_role_and_lane_are_distinct"
+      ],
+      "expected": "Role and ceiling changes produce distinct cuts and decisions. Consuming an excluded input fails with RC-250. Eligible readable inputs still taint the output when unused."
+    },
+    {
+      "case": 8,
+      "tests": [
+        "po_epi_10::producer_access_and_delivery"
+      ],
+      "expected": "Only the broader session inherits the unused ShareAlike taint. Neither session may use an excluded input. Recipient bytes agree across cache paths."
+    },
+    {
+      "case": 9,
+      "tests": [
+        "po_epi_10::train_speed_and_withheld_hours",
+        "po_epi_10::workload_and_sealed_cargo",
+        "po_epi_10::same_receipt_two_ledgers",
+        "po_epi_10::equal_units_do_not_link_shipments"
+      ],
+      "expected": "Pooled speed is 200/7 mph. Reject 35 and 700/29. Withheld hours preserve native speed and refuse the rollup with RC-151. Expect 100 t of unique cargo and 25,000 t-km of work. Missing linkage, unproved overlap and equal units alone give RC-151. Repetition under the same counted key gives RC-152."
+    },
+    {
+      "case": 10,
+      "tests": [
+        "po_epi_10::report_and_grant_expiry"
+      ],
+      "expected": "At report and grant expiry, both paths return the expired decision without a ledger write."
+    },
+    {
+      "case": 11,
+      "tests": [
+        "po_epi_10::activation_and_reverse_order"
+      ],
+      "expected": "Check effective rights at activation and at an earlier trusted instant after a later assessment. Cached and fresh outcomes and assessment times agree."
+    },
+    {
+      "case": 12,
+      "tests": [
+        "po_epi_10::point_only_never_reused"
+      ],
+      "expected": "Each point-only check calls the port again."
+    },
+    {
+      "case": 13,
+      "tests": [
+        "po_epi_10::stale_caller_context",
+        "po_epi_10::historical_revocation_hides_receipt_contents"
+      ],
+      "expected": "Apply time guards by cut, purpose and principal. The authorized auditor can replay the historical receipt. Loss of rights reveals only the allowed refusal. Caller state cannot select old authority."
+    },
+    {
+      "case": 14,
+      "tests": [
+        "po_epi_10::dependency_heads_and_recipient_bytes"
+      ],
+      "expected": "Replacement of a required right invalidates current use. Historical replay survives. Unrelated or undelivered changes leave the actor projection unchanged. Other-week vintages remain eligible."
+    },
+    {
+      "case": 15,
+      "tests": [
+        "po_epi_10::dependency_and_wire_closure"
+      ],
+      "expected": "The resolved in-workspace model dependency from frr-claim is frr-core. The consumers use its ClaimType wire definition and the model has no harness dependency."
+    }
+  ],
+  "summary": {
+    "ci": {
+      "workflow": "Both-ISA unit tests (.github/workflows/isa-units.yml)",
+      "script": "e2e/lib/isa_units.sh",
+      "lanes": {
+        "x86_64-linux": {
+          "run_id": 52467542551,
+          "job_id": 162962350950,
+          "host": "x86_64-unknown-linux-gnu",
+          "isa_host_line": "ISA_HOST Linux x86_64 host: x86_64-unknown-linux-gnu commit fc0935991b039152d471600e7174191eb62bc66d",
+          "targets": [
+            {
+              "command": "rch exec -- cargo test --locked -p frr-claim --test po_epi_10",
+              "results": [
+                "test result: ok. 23 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s"
+              ],
+              "tests": 23
+            }
+          ]
+        },
+        "aarch64-macos": {
+          "run_id": 52467542551,
+          "job_id": 162962348428,
+          "host": "aarch64-apple-darwin",
+          "isa_host_line": "ISA_HOST Darwin arm64 host: aarch64-apple-darwin commit fc0935991b039152d471600e7174191eb62bc66d",
+          "targets": [
+            {
+              "command": "rch exec -- cargo test --locked -p frr-claim --test po_epi_10",
+              "results": [
+                "test result: ok. 23 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.20s"
+              ],
+              "tests": 23
+            }
+          ]
+        }
+      }
+    },
+    "selected": 46,
+    "passed": 46,
+    "failed": 0
+  },
+  "tests": [
+    {
+      "name": "frr-claim/tests/po_epi_10.rs::access::eligible_bytes_still_require_session_access",
+      "verdict": "pass",
+      "lane": "x86_64-linux"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_10.rs::a_source_leaf_cannot_bypass_parent_verification",
+      "verdict": "pass",
+      "lane": "x86_64-linux"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_10.rs::access::public_archive_cannot_smuggle_unwitnessed_members",
+      "verdict": "pass",
+      "lane": "x86_64-linux"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_10.rs::counting::miles_and_hours_must_cover_the_same_cells",
+      "verdict": "pass",
+      "lane": "x86_64-linux"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_10.rs::counting::one_run_missing_hours_is_still_withheld",
+      "verdict": "pass",
+      "lane": "x86_64-linux"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_10.rs::equal_units_do_not_link_shipments",
+      "verdict": "pass",
+      "lane": "x86_64-linux"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_10.rs::historical_revocation_hides_receipt_contents",
+      "verdict": "pass",
+      "lane": "x86_64-linux"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_10.rs::dependency_heads_and_recipient_bytes",
+      "verdict": "pass",
+      "lane": "x86_64-linux"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_10.rs::omitted_source_is_still_a_consumed_input",
+      "verdict": "pass",
+      "lane": "x86_64-linux"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_10.rs::later_cut_preserves_only_eligible_reads",
+      "verdict": "pass",
+      "lane": "x86_64-linux"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_10.rs::producer_access_and_delivery",
+      "verdict": "pass",
+      "lane": "x86_64-linux"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_10.rs::point_only_never_reused",
+      "verdict": "pass",
+      "lane": "x86_64-linux"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_10.rs::qualification_suspension_preserves_history",
+      "verdict": "pass",
+      "lane": "x86_64-linux"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_10.rs::resolved_role_and_lane_are_distinct",
+      "verdict": "pass",
+      "lane": "x86_64-linux"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_10.rs::same_receipt_two_ledgers",
+      "verdict": "pass",
+      "lane": "x86_64-linux"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_10.rs::stale_caller_context",
+      "verdict": "pass",
+      "lane": "x86_64-linux"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_10.rs::stale_head_with_an_equal_or_unknown_time",
+      "verdict": "pass",
+      "lane": "x86_64-linux"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_10.rs::train_speed_and_withheld_hours",
+      "verdict": "pass",
+      "lane": "x86_64-linux"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_10.rs::report_and_grant_expiry",
+      "verdict": "pass",
+      "lane": "x86_64-linux"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_10.rs::worked_claim_scope_mutations",
+      "verdict": "pass",
+      "lane": "x86_64-linux"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_10.rs::workload_and_sealed_cargo",
+      "verdict": "pass",
+      "lane": "x86_64-linux"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_10.rs::activation_and_reverse_order",
+      "verdict": "pass",
+      "lane": "x86_64-linux"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_10.rs::dependency_and_wire_closure",
+      "verdict": "pass",
+      "lane": "x86_64-linux"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_10.rs::access::public_archive_cannot_smuggle_unwitnessed_members",
+      "verdict": "pass",
+      "lane": "aarch64-macos"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_10.rs::access::eligible_bytes_still_require_session_access",
+      "verdict": "pass",
+      "lane": "aarch64-macos"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_10.rs::a_source_leaf_cannot_bypass_parent_verification",
+      "verdict": "pass",
+      "lane": "aarch64-macos"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_10.rs::counting::one_run_missing_hours_is_still_withheld",
+      "verdict": "pass",
+      "lane": "aarch64-macos"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_10.rs::counting::miles_and_hours_must_cover_the_same_cells",
+      "verdict": "pass",
+      "lane": "aarch64-macos"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_10.rs::dependency_heads_and_recipient_bytes",
+      "verdict": "pass",
+      "lane": "aarch64-macos"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_10.rs::equal_units_do_not_link_shipments",
+      "verdict": "pass",
+      "lane": "aarch64-macos"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_10.rs::historical_revocation_hides_receipt_contents",
+      "verdict": "pass",
+      "lane": "aarch64-macos"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_10.rs::later_cut_preserves_only_eligible_reads",
+      "verdict": "pass",
+      "lane": "aarch64-macos"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_10.rs::omitted_source_is_still_a_consumed_input",
+      "verdict": "pass",
+      "lane": "aarch64-macos"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_10.rs::point_only_never_reused",
+      "verdict": "pass",
+      "lane": "aarch64-macos"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_10.rs::producer_access_and_delivery",
+      "verdict": "pass",
+      "lane": "aarch64-macos"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_10.rs::qualification_suspension_preserves_history",
+      "verdict": "pass",
+      "lane": "aarch64-macos"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_10.rs::report_and_grant_expiry",
+      "verdict": "pass",
+      "lane": "aarch64-macos"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_10.rs::resolved_role_and_lane_are_distinct",
+      "verdict": "pass",
+      "lane": "aarch64-macos"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_10.rs::same_receipt_two_ledgers",
+      "verdict": "pass",
+      "lane": "aarch64-macos"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_10.rs::stale_caller_context",
+      "verdict": "pass",
+      "lane": "aarch64-macos"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_10.rs::stale_head_with_an_equal_or_unknown_time",
+      "verdict": "pass",
+      "lane": "aarch64-macos"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_10.rs::train_speed_and_withheld_hours",
+      "verdict": "pass",
+      "lane": "aarch64-macos"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_10.rs::worked_claim_scope_mutations",
+      "verdict": "pass",
+      "lane": "aarch64-macos"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_10.rs::activation_and_reverse_order",
+      "verdict": "pass",
+      "lane": "aarch64-macos"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_10.rs::workload_and_sealed_cargo",
+      "verdict": "pass",
+      "lane": "aarch64-macos"
+    },
+    {
+      "name": "frr-claim/tests/po_epi_10.rs::dependency_and_wire_closure",
+      "verdict": "pass",
+      "lane": "aarch64-macos"
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "docs/evidence/BD-0023.2/2026-12-30/isa-162962350950-1.txt",
+      "sha256": "sha256:96f8702424f2e7890728c529acbd065310bb0e3072987bb15e8ad3024ed06fef"
+    },
+    {
+      "path": "docs/evidence/BD-0023.2/2026-12-30/isa-162962348428-1.txt",
+      "sha256": "sha256:15325f53ef04684fe793f7a8b4498ff821c5c224644f1ae8ca317031ef959895"
+    }
+  ],
+  "supersedes": "docs/delivery/receipts/BD-0023.2/2026-12-26-po_epi_10.json",
+  "supersedes_sha256": "sha256:16dea657ebd7b3f685fd214f4270a33a539bba3917cb0b58cb0faf79fed5ffe4",
+  "note": "The bead's test targets at fc0935991b039152d471600e7174191eb62bc66d on both reference ISAs (hosted ubuntu-24.04 x86_64 and macos-15 arm64). The receipt in supersedes recorded lane x86_64-linux at 93600c7e55d152d4f1d85fe8e9427d3c77cb6e97; it stays filed unchanged. Each test line carries the lane it ran on; each artifact is the exact job-log excerpt from the target's group line to its ISA_UNIT line.",
+  "verification": "Filed by FoggySpring from the two hosted job logs. It records test runs only; who authored and who independently reviewed the code is recorded in the bead comments."
+}

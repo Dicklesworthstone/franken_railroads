@@ -1,0 +1,28 @@
+2026-12-29T07:12:51.1983315Z ##[group]frr-lye.5.3: cargo test -p frr-claim --test po_epi_13
+2026-12-29T07:12:51.2320399Z warning: unused workspace dependency `frr-daemon`
+2026-12-29T07:12:51.2321012Z   --> Cargo.toml:28:1
+2026-12-29T07:12:51.2321336Z    |
+2026-12-29T07:12:51.2321887Z 28 | frr-daemon = { path = "crates/frr-daemon" }
+2026-12-29T07:12:51.2322388Z    | ^^^^^^^^^^
+2026-12-29T07:12:51.2322682Z    |
+2026-12-29T07:12:51.2323167Z    = note: `cargo::unused_workspace_dependencies` is set to `warn` by default
+2026-12-29T07:12:51.2323724Z help: consider removing the workspace dependency `frr-daemon`
+2026-12-29T07:12:51.2324164Z warning: workspace (manifest) generated 1 warning
+2026-12-29T07:12:51.2912412Z    Compiling frr-claim v0.1.0 (/home/runner/work/franken_railroads/franken_railroads/crates/frr-claim)
+2026-12-29T07:12:51.9649685Z     Finished `test` profile [unoptimized] target(s) in 0.74s
+2026-12-29T07:12:51.9717037Z      Running tests/po_epi_13.rs (/home/runner/work/_temp/frr-build/target/debug/build/frr-claim/be60ab92965492b0/out/po_epi_13-be60ab92965492b0)
+2026-12-29T07:12:51.9727212Z 
+2026-12-29T07:12:51.9728064Z running 9 tests
+2026-12-29T07:12:51.9778532Z test case_18_dependency_closure ... ok
+2026-12-29T07:12:51.9779297Z test case_17_ineligible_information ... ok
+2026-12-29T07:12:51.9781429Z test case_19_commit_stamps ... ok
+2026-12-29T07:12:51.9798819Z test case_16_as_of_replay ... ok
+2026-12-29T07:12:51.9824853Z test case_20_durable_before_witness ... ok
+2026-12-29T07:12:51.9844690Z test case_23_reporting_week ... ok
+2026-12-29T07:12:51.9879172Z test case_24_duplicate_resolution ... ok
+2026-12-29T07:12:51.9896437Z test case_22_pairing ... ok
+2026-12-29T07:12:51.9899426Z test case_21_slot_race ... ok
+2026-12-29T07:12:51.9899638Z 
+2026-12-29T07:12:51.9899929Z test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+2026-12-29T07:12:51.9900395Z 
+2026-12-29T07:12:51.9940333Z ISA_UNIT frr-lye.5.3 ok: -p frr-claim --test po_epi_13

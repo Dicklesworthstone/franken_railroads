@@ -1,0 +1,31 @@
+2026-12-29T07:10:53.8506861Z ##[group]frr-ily.1.1: cargo test -p frr-crew --lib hos::tests
+2026-12-29T07:10:53.8855903Z warning: unused workspace dependency `frr-daemon`
+2026-12-29T07:10:53.8856495Z   --> Cargo.toml:28:1
+2026-12-29T07:10:53.8856764Z    |
+2026-12-29T07:10:53.8857086Z 28 | frr-daemon = { path = "crates/frr-daemon" }
+2026-12-29T07:10:53.8857452Z    | ^^^^^^^^^^
+2026-12-29T07:10:53.8857870Z    |
+2026-12-29T07:10:53.8858300Z    = note: `cargo::unused_workspace_dependencies` is set to `warn` by default
+2026-12-29T07:10:53.8858822Z help: consider removing the workspace dependency `frr-daemon`
+2026-12-29T07:10:53.8859288Z warning: workspace (manifest) generated 1 warning
+2026-12-29T07:10:53.9458045Z    Compiling frr-net-schema v0.1.0 (/home/runner/work/franken_railroads/franken_railroads/crates/frr-net-schema)
+2026-12-29T07:10:53.9458668Z    Compiling smallvec v1.16.6
+2026-12-29T07:10:54.8617923Z    Compiling frr-regime v0.1.0 (/home/runner/work/franken_railroads/franken_railroads/crates/frr-regime)
+2026-12-29T07:10:56.0009931Z    Compiling frr-crew v0.1.0 (/home/runner/work/franken_railroads/franken_railroads/crates/frr-crew)
+2026-12-29T07:10:59.6171732Z     Finished `test` profile [unoptimized] target(s) in 5.74s
+2026-12-29T07:10:59.6241153Z      Running unittests src/lib.rs (/home/runner/work/_temp/frr-build/target/debug/build/frr-crew/f255fe08c38ad92a/out/frr_crew-f255fe08c38ad92a)
+2026-12-29T07:10:59.6250516Z 
+2026-12-29T07:10:59.6250782Z running 9 tests
+2026-12-29T07:10:59.6254108Z test hos::tests::duty_history_missing_names_clause ... ok
+2026-12-29T07:10:59.6257263Z test hos::tests::calendar_zone_never_defaults_utc ... ok
+2026-12-29T07:10:59.6268597Z test hos::tests::assignment_ref_is_core_reexport ... ok
+2026-12-29T07:10:59.6298637Z test hos::tests::district_basis_and_colour_separate ... ok
+2026-12-29T07:10:59.6328602Z test hos::tests::evidenced_bounds_non_negative ... ok
+2026-12-29T07:10:59.6348468Z test hos::tests::planned_assignment_orders_by_service_run ... ok
+2026-12-29T07:10:59.6415872Z test hos::tests::hos_is_schema_only ... ok
+2026-12-29T07:10:59.6661236Z test hos::tests::round_trip_all_types ... ok
+2026-12-29T07:10:59.7224836Z test hos::tests::no_std_time_reachable ... ok
+2026-12-29T07:10:59.7225124Z 
+2026-12-29T07:10:59.7225413Z test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 73 filtered out; finished in 0.10s
+2026-12-29T07:10:59.7225750Z 
+2026-12-29T07:10:59.7266905Z ISA_UNIT frr-ily.1.1 ok: -p frr-crew --lib hos::tests

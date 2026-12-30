@@ -1,0 +1,32 @@
+2026-12-30T02:09:12.2204980Z ##[group]frr-neo.1.4: cargo test -p frr-src --test roles
+2026-12-30T02:09:12.4702430Z warning: unused workspace dependency `frr-daemon`
+2026-12-30T02:09:12.4703690Z   --> Cargo.toml:28:1
+2026-12-30T02:09:12.4704370Z    |
+2026-12-30T02:09:12.4704710Z 28 | frr-daemon = { path = "crates/frr-daemon" }
+2026-12-30T02:09:12.4705260Z    | ^^^^^^^^^^
+2026-12-30T02:09:12.4705510Z    |
+2026-12-30T02:09:12.4706310Z    = note: `cargo::unused_workspace_dependencies` is set to `warn` by default
+2026-12-30T02:09:12.4707160Z help: consider removing the workspace dependency `frr-daemon`
+2026-12-30T02:09:12.4707880Z warning: workspace (manifest) generated 1 warning
+2026-12-30T02:09:12.6607080Z    Compiling frr-src v0.1.0 (/Users/runner/work/franken_railroads/franken_railroads/crates/frr-src)
+2026-12-30T02:09:13.6448720Z     Finished `test` profile [unoptimized] target(s) in 1.22s
+2026-12-30T02:09:13.6514520Z      Running tests/roles.rs (/Users/runner/work/_temp/frr-build/target/debug/build/frr-src/e9a9c0f48eb786ca/out/roles-e9a9c0f48eb786ca)
+2026-12-30T02:09:13.6568450Z 
+2026-12-30T02:09:13.6570360Z running 13 tests
+2026-12-30T02:09:13.6625340Z test alpha_schedule_known_answer ... ok
+2026-12-30T02:09:13.6627040Z test baseline_rule_lowest_only ... ok
+2026-12-30T02:09:13.6627860Z test max_uses_sealed_only ... ok
+2026-12-30T02:09:13.6629090Z test reused_request_needs_the_same_body_and_groups ... ok
+2026-12-30T02:09:13.6630620Z test roleplan_immutable_after_validate_read ... ok
+2026-12-30T02:09:13.6631620Z test roleplan_two_roles_rejected ... ok
+2026-12-30T02:09:13.6633000Z test rotation_cannot_unretire_a_group_or_replace_the_schedule ... ok
+2026-12-30T02:09:13.6634040Z test holdout_id_is_body_hash ... ok
+2026-12-30T02:09:13.6635070Z test rotation_keeps_exposure ... ok
+2026-12-30T02:09:13.6635940Z test shared_upstream_same_partition ... ok
+2026-12-30T02:09:13.6642640Z test resealed_invalid_manifest_never_charges_or_resumes ... ok
+2026-12-30T02:09:13.6643240Z test shared_upstream_closure_follows_only_declared_ancestors ... ok
+2026-12-30T02:09:13.6644410Z test strictest_accepted_ceiling_follows_the_group_across_rotations ... ok
+2026-12-30T02:09:13.6644970Z 
+2026-12-30T02:09:13.6645700Z test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+2026-12-30T02:09:13.6645990Z 
+2026-12-30T02:09:13.6669960Z ISA_UNIT frr-neo.1.4 ok: -p frr-src --test roles

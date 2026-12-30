@@ -1,0 +1,31 @@
+2026-12-29T07:08:43.9287201Z ##[group]frr-neo.1.3,frr-neo.5.2: cargo test -p frr-src --test taint
+2026-12-29T07:08:43.9668301Z warning: unused workspace dependency `frr-daemon`
+2026-12-29T07:08:43.9668881Z   --> Cargo.toml:28:1
+2026-12-29T07:08:43.9669159Z    |
+2026-12-29T07:08:43.9669441Z 28 | frr-daemon = { path = "crates/frr-daemon" }
+2026-12-29T07:08:43.9669837Z    | ^^^^^^^^^^
+2026-12-29T07:08:43.9670143Z    |
+2026-12-29T07:08:43.9670566Z    = note: `cargo::unused_workspace_dependencies` is set to `warn` by default
+2026-12-29T07:08:43.9671107Z help: consider removing the workspace dependency `frr-daemon`
+2026-12-29T07:08:43.9671562Z warning: workspace (manifest) generated 1 warning
+2026-12-29T07:08:44.0255891Z    Compiling frr-src v0.1.0 (/home/runner/work/franken_railroads/franken_railroads/crates/frr-src)
+2026-12-29T07:08:44.4589199Z     Finished `test` profile [unoptimized] target(s) in 0.50s
+2026-12-29T07:08:44.4651833Z      Running tests/taint.rs (/home/runner/work/_temp/frr-build/target/debug/build/frr-src/edc133d659e6a393/out/taint-edc133d659e6a393)
+2026-12-29T07:08:44.4661827Z 
+2026-12-29T07:08:44.4662552Z running 12 tests
+2026-12-29T07:08:44.4665442Z test lic8_metric_unreadable ... ok
+2026-12-29T07:08:44.4666061Z test contract::tnet3_osm_tag_mutant ... ok
+2026-12-29T07:08:44.4671799Z test human_attestation_layers ... ok
+2026-12-29T07:08:44.4678134Z test mixed_private_scopes ... ok
+2026-12-29T07:08:44.4678745Z test mutant_taint_by_values ... ok
+2026-12-29T07:08:44.4689522Z test registry_lanes_and_fail_closed ... ok
+2026-12-29T07:08:44.4695206Z test session::committed_snapshot_binding ... ok
+2026-12-29T07:08:44.4696486Z test unused_capability_negative_control ... ok
+2026-12-29T07:08:44.4697787Z test unused_capability_taints ... ok
+2026-12-29T07:08:44.4701874Z test session::eligible_inputs_still_require_a_grant ... ok
+2026-12-29T07:08:44.4731072Z test producer_access_open_vs_sharealike ... ok
+2026-12-29T07:08:44.6484362Z test contract::taint_dag_property ... ok
+2026-12-29T07:08:44.6484676Z 
+2026-12-29T07:08:44.6484911Z test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.18s
+2026-12-29T07:08:44.6485409Z 
+2026-12-29T07:08:44.6528138Z ISA_UNIT frr-neo.1.3,frr-neo.5.2 ok: -p frr-src --test taint

@@ -1,0 +1,196 @@
+{
+  "bead": "BD-0025.4",
+  "kind": "unit_tests",
+  "date": "2026-12-30",
+  "commit": "fc0935991b039152d471600e7174191eb62bc66d",
+  "lane": null,
+  "runner": null,
+  "run_dir_digest": null,
+  "summary": {
+    "ci": {
+      "workflow": "Both-ISA unit tests (.github/workflows/isa-units.yml)",
+      "script": "e2e/lib/isa_units.sh",
+      "lanes": {
+        "x86_64-linux": {
+          "run_id": 52467542551,
+          "job_id": 162962350950,
+          "host": "x86_64-unknown-linux-gnu",
+          "isa_host_line": "ISA_HOST Linux x86_64 host: x86_64-unknown-linux-gnu commit fc0935991b039152d471600e7174191eb62bc66d",
+          "targets": [
+            {
+              "command": "rch exec -- cargo test --locked -p frr-src --test roles",
+              "results": [
+                "test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s"
+              ],
+              "tests": 13
+            }
+          ]
+        },
+        "aarch64-macos": {
+          "run_id": 52467542551,
+          "job_id": 162962348428,
+          "host": "aarch64-apple-darwin",
+          "isa_host_line": "ISA_HOST Darwin arm64 host: aarch64-apple-darwin commit fc0935991b039152d471600e7174191eb62bc66d",
+          "targets": [
+            {
+              "command": "rch exec -- cargo test --locked -p frr-src --test roles",
+              "results": [
+                "test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s"
+              ],
+              "tests": 13
+            }
+          ]
+        }
+      }
+    },
+    "selected": 26,
+    "passed": 26,
+    "failed": 0
+  },
+  "tests": [
+    {
+      "name": "frr-src/tests/roles.rs::baseline_rule_lowest_only",
+      "verdict": "pass",
+      "lane": "x86_64-linux"
+    },
+    {
+      "name": "frr-src/tests/roles.rs::max_uses_sealed_only",
+      "verdict": "pass",
+      "lane": "x86_64-linux"
+    },
+    {
+      "name": "frr-src/tests/roles.rs::holdout_id_is_body_hash",
+      "verdict": "pass",
+      "lane": "x86_64-linux"
+    },
+    {
+      "name": "frr-src/tests/roles.rs::alpha_schedule_known_answer",
+      "verdict": "pass",
+      "lane": "x86_64-linux"
+    },
+    {
+      "name": "frr-src/tests/roles.rs::roleplan_two_roles_rejected",
+      "verdict": "pass",
+      "lane": "x86_64-linux"
+    },
+    {
+      "name": "frr-src/tests/roles.rs::reused_request_needs_the_same_body_and_groups",
+      "verdict": "pass",
+      "lane": "x86_64-linux"
+    },
+    {
+      "name": "frr-src/tests/roles.rs::resealed_invalid_manifest_never_charges_or_resumes",
+      "verdict": "pass",
+      "lane": "x86_64-linux"
+    },
+    {
+      "name": "frr-src/tests/roles.rs::rotation_keeps_exposure",
+      "verdict": "pass",
+      "lane": "x86_64-linux"
+    },
+    {
+      "name": "frr-src/tests/roles.rs::shared_upstream_closure_follows_only_declared_ancestors",
+      "verdict": "pass",
+      "lane": "x86_64-linux"
+    },
+    {
+      "name": "frr-src/tests/roles.rs::roleplan_immutable_after_validate_read",
+      "verdict": "pass",
+      "lane": "x86_64-linux"
+    },
+    {
+      "name": "frr-src/tests/roles.rs::rotation_cannot_unretire_a_group_or_replace_the_schedule",
+      "verdict": "pass",
+      "lane": "x86_64-linux"
+    },
+    {
+      "name": "frr-src/tests/roles.rs::shared_upstream_same_partition",
+      "verdict": "pass",
+      "lane": "x86_64-linux"
+    },
+    {
+      "name": "frr-src/tests/roles.rs::strictest_accepted_ceiling_follows_the_group_across_rotations",
+      "verdict": "pass",
+      "lane": "x86_64-linux"
+    },
+    {
+      "name": "frr-src/tests/roles.rs::alpha_schedule_known_answer",
+      "verdict": "pass",
+      "lane": "aarch64-macos"
+    },
+    {
+      "name": "frr-src/tests/roles.rs::baseline_rule_lowest_only",
+      "verdict": "pass",
+      "lane": "aarch64-macos"
+    },
+    {
+      "name": "frr-src/tests/roles.rs::max_uses_sealed_only",
+      "verdict": "pass",
+      "lane": "aarch64-macos"
+    },
+    {
+      "name": "frr-src/tests/roles.rs::reused_request_needs_the_same_body_and_groups",
+      "verdict": "pass",
+      "lane": "aarch64-macos"
+    },
+    {
+      "name": "frr-src/tests/roles.rs::roleplan_immutable_after_validate_read",
+      "verdict": "pass",
+      "lane": "aarch64-macos"
+    },
+    {
+      "name": "frr-src/tests/roles.rs::roleplan_two_roles_rejected",
+      "verdict": "pass",
+      "lane": "aarch64-macos"
+    },
+    {
+      "name": "frr-src/tests/roles.rs::rotation_cannot_unretire_a_group_or_replace_the_schedule",
+      "verdict": "pass",
+      "lane": "aarch64-macos"
+    },
+    {
+      "name": "frr-src/tests/roles.rs::holdout_id_is_body_hash",
+      "verdict": "pass",
+      "lane": "aarch64-macos"
+    },
+    {
+      "name": "frr-src/tests/roles.rs::rotation_keeps_exposure",
+      "verdict": "pass",
+      "lane": "aarch64-macos"
+    },
+    {
+      "name": "frr-src/tests/roles.rs::shared_upstream_same_partition",
+      "verdict": "pass",
+      "lane": "aarch64-macos"
+    },
+    {
+      "name": "frr-src/tests/roles.rs::resealed_invalid_manifest_never_charges_or_resumes",
+      "verdict": "pass",
+      "lane": "aarch64-macos"
+    },
+    {
+      "name": "frr-src/tests/roles.rs::shared_upstream_closure_follows_only_declared_ancestors",
+      "verdict": "pass",
+      "lane": "aarch64-macos"
+    },
+    {
+      "name": "frr-src/tests/roles.rs::strictest_accepted_ceiling_follows_the_group_across_rotations",
+      "verdict": "pass",
+      "lane": "aarch64-macos"
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "docs/evidence/BD-0025.4/2026-12-30/isa-162962350950-1.txt",
+      "sha256": "sha256:bd57b2be7faaff749ebd1c6ee0f20b2be2c79d09820ca4704d795a6b55e4c7ed"
+    },
+    {
+      "path": "docs/evidence/BD-0025.4/2026-12-30/isa-162962348428-1.txt",
+      "sha256": "sha256:6259fa65270e04b1b2f2e55c849d4d1adbd6ea9fe430db4a919adbdc08af78c3"
+    }
+  ],
+  "supersedes": "docs/delivery/receipts/BD-0025.4/2026-12-27-unit-tests.json",
+  "supersedes_sha256": "sha256:80277e2e1e8b34615cf89eac7ba9916adf9cadc48e4f1ea35257e2eaa0682cc4",
+  "note": "The bead's test targets at fc0935991b039152d471600e7174191eb62bc66d on both reference ISAs (hosted ubuntu-24.04 x86_64 and macos-15 arm64). The receipt in supersedes recorded lane x86_64-linux at 660cd2a11fbe296dd076e6231ca0179e049d9b20; it stays filed unchanged. Each test line carries the lane it ran on; each artifact is the exact job-log excerpt from the target's group line to its ISA_UNIT line.",
+  "verification": "Filed by FoggySpring from the two hosted job logs. It records test runs only; who authored and who independently reviewed the code is recorded in the bead comments."
+}
