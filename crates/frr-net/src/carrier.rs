@@ -671,7 +671,6 @@ pub fn coverage(
         release: lines.clone(),
         key: NativeKey::FraArc(key),
     };
-    let range = |from: u64, to: u64| SourceMeasureRange::new(Mm::new(from), Mm::new(to));
     let (mut source_arc_mm, mut covered_mm) = (0_u64, 0_u64);
     let (mut uncovered, mut overlaps) = (Vec::new(), Vec::new());
     let mut ordered: Vec<&SourceArc> = arcs.iter().collect();
@@ -679,41 +678,27 @@ pub fn coverage(
     for arc in ordered {
         let length = arc.length.get();
         source_arc_mm += length;
-        // Sweep the interval ends; at one position an end sorts before a start.
-        let mut events: Vec<(u64, i64)> = by_arc
-            .get(&arc.key)
-            .into_iter()
-            .flatten()
-            .map(|&(a, b)| (a.min(length), b.min(length)))
-            .filter(|(a, b)| a < b)
-            .flat_map(|(a, b)| [(a, 1), (b, -1)])
-            .collect();
-        events.sort_unstable();
-        let (mut depth, mut at) = (0_i64, 0_u64);
-        for (x, d) in events {
-            if x > at {
-                match depth {
-                    0 => uncovered.push((source(arc.key), range(at, x)?)),
-                    1 => covered_mm += x - at,
-                    n => {
-                        covered_mm += x - at;
-                        if cfg!(feature = "mut-net-coverage-sum") {
-                            eprintln!(
-                                "MUTANT_ACTIVATED: mut-net-coverage-sum (overlapping footprints summed instead of unioned)"
-                            );
-                            covered_mm += (x - at) * u64::try_from(n - 1).unwrap_or(0);
-                        }
-                        let multiplicity = u8::try_from(n).unwrap_or(u8::MAX);
-                        overlaps.push((source(arc.key), range(at, x)?, multiplicity));
-                    }
-                }
-                at = x;
+        let spans = by_arc.get(&arc.key).map_or(&[][..], Vec::as_slice);
+        sweep(length, spans, |range, depth| {
+            if depth == 0 {
+                uncovered.push((source(arc.key), range));
+                return;
             }
-            depth += d;
-        }
-        if at < length {
-            uncovered.push((source(arc.key), range(at, length)?));
-        }
+            covered_mm += range.length().get();
+            if depth > 1 {
+                if cfg!(feature = "mut-net-coverage-sum") {
+                    eprintln!(
+                        "MUTANT_ACTIVATED: mut-net-coverage-sum (overlapping footprints summed instead of unioned)"
+                    );
+                    covered_mm += range.length().get() * u64::try_from(depth - 1).unwrap_or(0);
+                }
+                overlaps.push((
+                    source(arc.key),
+                    range,
+                    u8::try_from(depth).unwrap_or(u8::MAX),
+                ));
+            }
+        })?;
     }
     let count = |n: u64| u32::try_from(n).unwrap_or(u32::MAX);
     Ok(CarrierCoverage {
@@ -727,6 +712,33 @@ pub fn coverage(
         self_loops: count(census.self_loop_total()),
         parallel_pairs: count(census.parallel_total()),
     })
+}
+
+/// Visit a source's half-open intervals in measure order, including gaps.
+/// Native keys remain with the caller, so the same sweep covers NARN and
+/// other parents without assigning FRA keys to non-NARN features.
+pub(crate) fn sweep(
+    length: u64,
+    spans: &[(u64, u64)],
+    mut emit: impl FnMut(SourceMeasureRange, i64),
+) -> Result<(), SchemaError> {
+    let mut events: Vec<(u64, i64)> = spans
+        .iter()
+        .map(|&(a, b)| (a.min(length), b.min(length)))
+        .filter(|(a, b)| a < b)
+        .flat_map(|(a, b)| [(a, 1), (b, -1)])
+        .collect();
+    // At the same measure an end sorts before a start.
+    events.sort_unstable();
+    let (mut depth, mut at) = (0_i64, 0_u64);
+    for (x, d) in events.into_iter().chain([(length, 0)]) {
+        if x > at {
+            emit(SourceMeasureRange::new(Mm::new(at), Mm::new(x))?, depth);
+            at = x;
+        }
+        depth += d;
+    }
+    Ok(())
 }
 
 impl Carrier {

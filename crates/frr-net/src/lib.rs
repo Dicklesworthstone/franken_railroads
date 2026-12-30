@@ -10,6 +10,7 @@ pub mod admitted;
 pub mod cache;
 pub mod carrier;
 pub mod ceiling;
+pub mod coverage;
 pub mod geodesy;
 pub mod ledger;
 pub mod narn;

@@ -35,17 +35,17 @@ use frr_core::{
         witness::RecordStamp,
     },
 };
-use frr_ingest::{
-    CanonicalTable,
-    narn::{self as rows, NarnArc, NarnNode},
-    narn_set::{self, Capture, Coherence, PublisherBundle, Traversal},
-};
+use frr_ingest::narn_set::{Coherence, Traversal};
+#[path = "support/admission.rs"]
+mod admission;
+#[path = "support/narn.rs"]
+mod narn_fixture;
 use frr_net::{
     admitted::{AdmittedFault, AdmittedInputs},
     cache::{Access, CacheFault, Denied, ProjectionCache},
     carrier::{self, Carrier, SourceArc, SourceNode},
     ledger::{LedgerStore, ReadFault},
-    narn::{self as roadbed, NarnCarrier},
+    narn::NarnCarrier,
     project::{CarrierProjector, ProjectFault, ValidAtInputs},
     schema::{
         Admissibility, AnchorId, AttrKey, AttrSet, CoherenceReceiptRef, Determinism, FirstKnown,
@@ -56,61 +56,22 @@ use frr_net::{
     traversal::{self, DatedTraversal, Gap, TURN, Traversability, TraversalFault, Turn},
     valid_time::{Evidence, InstrumentEvidence},
 };
-use frr_src::admission::{AdmissionId, AdmissionReceipt, MemberRole, ReaderRosterVersion};
+use frr_src::admission::{AdmissionId, AdmissionReceipt, MemberRole};
+use narn_fixture::{NarnSet, lines_table, resolving};
 
 /// Real admissions of a member snapshot, as BD-0025.5's tests build them,
 /// and a release-set manifest over them.
 mod admit {
-    use std::collections::{BTreeMap, BTreeSet};
-
+    pub fn real(label: &str, custody: frr_core::key::SnapshotId) -> AdmissionReceipt {
+        let id = frr_src::custody::InterpretationId(h(&format!("interp/{label}")));
+        super::admission::real(id, custody, "default")
+    }
     use frr_core::digest::{ContentHash, Digest};
-    use frr_core::ids::AnchorRef;
-    use frr_core::key::SnapshotId;
-    use frr_core::time::UtcMillis;
-    use frr_core::time::witness::RecordStamp;
     use frr_src::admission::*;
-    use frr_src::check::*;
-    use frr_src::custody::InterpretationId;
+    use std::collections::BTreeMap;
 
     fn h(label: &str) -> ContentHash {
         Digest::hash(label.as_bytes())
-    }
-
-    pub fn real(label: &str, custody: SnapshotId) -> AdmissionReceipt {
-        let stat = DriftStat {
-            value: DriftValue::Count(0),
-            threshold: DriftValue::Count(1),
-            reference: None,
-        };
-        AdmissionReceipt::admit(AdmissionParts {
-            interpretation: InterpretationId(h(&format!("interp/{label}"))),
-            drift: DriftVerdict {
-                checks: DriftKind::ALL
-                    .iter()
-                    .map(|k| (*k, DriftCheck::Clear { stat: stat.clone() }))
-                    .collect(),
-                detectors: DetectorSetVersion(h("detectors")),
-                semantic_mode: SemanticMonitorMode::Heuristic {
-                    sensitivity_label: "default".into(),
-                },
-            },
-            completeness: CompletenessVerdict {
-                expected: ExtentDigest(h("extent")),
-                observed: ExtentDigest(h("extent")),
-                disposition: Completeness::Complete,
-            },
-            frozen_readers: vec![],
-            roster: ReaderRosterVersion(h("roster")),
-            read_policy: ReadPolicyRef(h("policy")),
-            anchor: RecordStamp::new_checked(
-                UtcMillis::new(1_796_464_800_000),
-                AnchorRef::from_digest(h("anchor")),
-            ),
-            origin: OriginBinding::Real { custody },
-            prev: None,
-            uses: BTreeSet::from(["default".to_owned()]),
-        })
-        .expect("all eight drift kinds")
     }
 
     pub fn coherence() -> CoherenceReceiptRef {
@@ -832,126 +793,12 @@ fn schema_projector_surfaces_registered_refusals() {
     assert_eq!(refusal.code.raw(), 330);
 }
 
-macro_rules! fixture {
-    ($src:literal, $file:literal) => {
-        include_bytes!(concat!("../../../fixtures/ingest/", $src, "/1.0/", $file))
-    };
-}
-
-/// The committed BD-0032.2 fixture rows (SRC-NA-001/002 1.0).
-fn lines_table() -> CanonicalTable<NarnArc> {
-    rows::lines(
-        fixture!("SRC-NA-001", "layer.json"),
-        fixture!("SRC-NA-001", "ids.json"),
-        &[fixture!("SRC-NA-001", "page-1.json").to_vec()],
-    )
-    .unwrap()
-}
-
-fn nodes_table() -> CanonicalTable<NarnNode> {
-    rows::nodes(
-        fixture!("SRC-NA-002", "layer.json"),
-        fixture!("SRC-NA-002", "ids.json"),
-        &[fixture!("SRC-NA-002", "page-1.json").to_vec()],
-    )
-    .unwrap()
-}
-
-/// The fixture arcs whose end nodes are all in the nodes fixture.
-fn resolving(lines: CanonicalTable<NarnArc>) -> CanonicalTable<NarnArc> {
-    CanonicalTable::new(
-        lines
-            .rows
-            .into_iter()
-            .filter(|a| a.arc != 328175 && a.arc != 315770)
-            .collect(),
-    )
-}
-
-/// The one raw artifact the NARN lines capture is read from, as source
-/// claims name it.
+/// The raw lines capture as named in source claims.
 fn narn_artifact() -> SourceArtifactRef {
     SourceArtifactRef::from_digest(hash(b"SRC-NA-001 page-1.json"))
 }
 
-/// A NARN release set over the fixture rows, admitted by the manifest its
-/// coherence receipt names. A publisher bundle naming both snapshots makes it
-/// Coherent; without one it is StructuralOnly.
-struct NarnSet {
-    lines: ReleaseId,
-    nodes: ReleaseId,
-    narn: NarnCarrier,
-    admitted: AdmittedInputs,
-}
-
 impl NarnSet {
-    fn new(lines_rows: CanonicalTable<NarnArc>, bundled: bool) -> Self {
-        let nodes_rows = nodes_table();
-        let (lines, nodes) = (release("SRC-NA-001", 1), release("SRC-NA-002", 2));
-        let receipts = vec![
-            admit::real("narn-lines", lines.snapshot),
-            admit::real("narn-nodes", nodes.snapshot),
-        ];
-        let bundle = PublisherBundle {
-            evidence: SnapshotId(Sha256([7; 32])),
-            names: BTreeSet::from([lines.snapshot, nodes.snapshot]),
-        };
-        let receipt = narn_set::receipt(
-            &Capture {
-                admission: receipts[0].id(),
-                snapshot: lines.snapshot,
-                retrieved_at: UtcMillis::new(T0),
-                data_last_edit: UtcMillis::new(T0 - DAY),
-                table: &lines_rows,
-            },
-            &Capture {
-                admission: receipts[1].id(),
-                snapshot: nodes.snapshot,
-                retrieved_at: UtcMillis::new(T0),
-                data_last_edit: UtcMillis::new(T0 - 2 * DAY),
-                table: &nodes_rows,
-            },
-            bundled.then_some(&bundle),
-        );
-        let manifest = receipt.manifest(None, ReaderRosterVersion(hash(b"roster")));
-        let admitted = AdmittedInputs::from_manifest(&manifest, &receipts).unwrap();
-        let narn = roadbed::build(
-            LicenceLane::Open,
-            &lines,
-            &nodes,
-            &receipt,
-            &lines_rows,
-            &nodes_rows,
-        )
-        .unwrap();
-        Self {
-            lines,
-            nodes,
-            narn,
-            admitted,
-        }
-    }
-
-    fn projector(&self) -> CarrierProjector<'_> {
-        CarrierProjector {
-            carrier: &self.narn.carrier,
-            arcs: &self.narn.arcs,
-            macro_carrier: &self.narn.macro_carrier,
-            macro_arcs: &self.narn.macro_arcs,
-            geodesic: &self.narn.geodesic,
-            lines: &self.lines,
-            nodes: &self.nodes,
-            admitted: &self.admitted,
-            cut: EvidenceCutId::from_digest(hash(b"resolved-cut")),
-            carrier_taint: Taint::default(),
-            staleness: Staleness {
-                oldest_input: CivilDate::new(2025, 12, 1).unwrap(),
-                stale_sources: vec![],
-            },
-            valid_at: None,
-        }
-    }
-
     fn view(&self, ledger: &Ledger, at: i64) -> Result<DatedTraversal, TraversalFault> {
         view(&self.narn, &self.admitted, ledger, at)
     }
@@ -1015,6 +862,16 @@ fn turn_claim(
 #[test]
 fn coherence_copied_structural_only() {
     let set = NarnSet::new(resolving(lines_table()), false);
+    assert_eq!(set.manifest.id(), set.admitted.release_set);
+    assert_eq!(
+        set.gate
+            .read("lines", set.lines.snapshot, "net.coverage")
+            .unwrap()
+            .id(),
+        set.manifest.members[&MemberRole::NarnLines]
+    );
+    assert_eq!(set.receipt.lines.table, set.lines_rows.digest.0.to_string());
+    assert_eq!(set.receipt.nodes.table, set.nodes_rows.digest.0.to_string());
     assert_eq!(set.narn.coherence, Coherence::StructuralOnly);
     let (_, receipt) = set
         .projector()

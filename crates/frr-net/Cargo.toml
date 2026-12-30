@@ -34,6 +34,11 @@ mut-net-drop-coherence = []
 mut-net-widen-ceiling = []
 mut-net-warm-skips-access = []
 mut-net-mint-visit-order = []
+# BD-0039. Each changes the actual country reducer, with the precise
+# affected assertions recorded by the mutation runner.
+mut-country-sum-footprints = []
+mut-country-raw-rows = []
+mut-country-us-fallback = []
 
 [lints]
 workspace = true
