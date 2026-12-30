@@ -263,6 +263,69 @@ fn refused_batches_leave_the_ledger_unchanged() {
 }
 
 #[test]
+fn ineligible_claims_and_their_copies_cannot_retire_the_record() {
+    let (instruments, lags) = (BTreeMap::new(), BTreeMap::new());
+    let evidence = Evidence {
+        instruments: &instruments,
+        lags: &lags,
+    };
+    let a = claim(1, 7, "track_count", 0);
+    let mut simulated = superseding(claim(2, 7, "track_count", 2), &a);
+    simulated.evidence = EvidenceClass::Synthetic;
+    let mut held = superseding(claim(3, 7, "track_count", 3), &a);
+    held.admissibility = Admissibility::Quarantined {
+        reason: "pending review".into(),
+    };
+    let mut rejected = superseding(claim(4, 7, "track_count", 4), &a);
+    rejected.admissibility = Admissibility::Rejected {
+        reason: "wrong source".into(),
+    };
+    let copy = |tag, parent| {
+        let mut c = superseding(claim(tag, 7, "track_count", i64::from(tag)), &a);
+        c.evidence = EvidenceClass::Derived;
+        c.provenance = Provenance::new(
+            vec![parent],
+            vec![],
+            None,
+            EvidenceCutId::from_digest(hash(b"cut-1")),
+            ReadSetRef::from_digest(hash(b"used-1")),
+            ReadSetRef::from_digest(hash(b"access-1")),
+            vec![],
+        );
+        c
+    };
+    let mut book = Ledger::empty(hash(b"ledger-genesis"));
+    book.admit(
+        vec![
+            a.clone(),
+            simulated,
+            held,
+            rejected,
+            copy(5, id(2)),
+            copy(6, id(5)),
+            copy(7, id(3)),
+            copy(8, id(4)),
+        ],
+        evidence,
+    )
+    .unwrap();
+    assert_eq!(book.claims_map().len(), 8);
+    for day in 0..=9 {
+        assert_eq!(
+            book.claims(&a.subject, &a.attr, &twin_record(day)).unwrap(),
+            vec![&a]
+        );
+    }
+    let replacement = superseding(claim(10, 7, "track_count", 10), &a);
+    book.admit(vec![replacement.clone()], evidence).unwrap();
+    assert_eq!(book.current(&twin_record(9)).unwrap(), vec![&a]);
+    assert_eq!(book.current(&twin_record(10)).unwrap(), vec![&replacement]);
+    eprintln!(
+        "audit history preserved, synthetic and excluded ancestry cannot supersede a real observation"
+    );
+}
+
+#[test]
 fn claims_read_path_applies_cutoff_and_supersession() {
     let (instruments, lags) = (BTreeMap::new(), BTreeMap::new());
     let evidence = Evidence {

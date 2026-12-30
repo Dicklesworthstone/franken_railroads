@@ -198,6 +198,7 @@ impl NarnProjector<'_> {
                 read: vec![],
                 refused: 0,
                 feature_root: Some(self.mirror.digest()),
+                taint: p.carrier_taint.clone(),
             },
         )?;
         Ok(NarnProjection {

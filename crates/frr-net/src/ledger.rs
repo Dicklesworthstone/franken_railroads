@@ -17,17 +17,20 @@
 //! root construction.
 //!
 //! [`LedgerStore::claims`] is §13's read path for the twin-record information
-//! cut. It returns the claims on a subject and attribute first known by the
-//! cutoff, minus any superseded by a claim also known by then, in id order. A
+//! cut. It returns the admitted, non-synthetic claims on a subject and
+//! attribute first known by the cutoff, minus any superseded by another
+//! eligible claim known by then, in id order. A
 //! hindcast or actor cut needs §11's availability and visibility evidence. The
 //! ledger does not hold that evidence, so those cuts are refused rather than
 //! approximated.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use frr_claim::InformationCut;
 use frr_core::ContentHash;
-use frr_net_schema::{AsOf, AttrKey, ClaimId, Ledger, NetClaim, Subject, TwinVersion};
+use frr_net_schema::{
+    Admissibility, AsOf, AttrKey, ClaimId, EvidenceClass, Ledger, NetClaim, Subject, TwinVersion,
+};
 
 use crate::valid_time::{self, Evidence, ValidFault};
 
@@ -60,7 +63,7 @@ pub trait LedgerStore {
         evidence: Evidence<'_>,
     ) -> Result<TwinVersion, AdmitFault>;
 
-    /// Every claim current as of `as_of`, in id order.
+    /// Every claim current for the twin record as of `as_of`, in id order.
     fn current(&self, as_of: &AsOf) -> Result<Vec<&NetClaim>, ReadFault>;
 
     /// The claims on `subject` and `attr` current as of `as_of`.
@@ -131,7 +134,33 @@ impl LedgerStore for Ledger {
                 .values()
                 .filter(move |c| c.time.recorded.first_known_at() <= cutoff)
         };
-        let superseded: BTreeSet<ClaimId> = known().filter_map(|c| c.supersedes).collect();
-        Ok(known().filter(|c| !superseded.contains(&c.id)).collect())
+        // Apply eligibility before supersession. A simulated replacement
+        // must neither enter the record nor retire an observed claim.
+        let mut excluded: BTreeSet<_> = known()
+            .filter(|c| {
+                c.evidence == EvidenceClass::Synthetic
+                    || !matches!(c.admissibility, Admissibility::Admitted(_))
+            })
+            .map(|c| c.id)
+            .collect();
+        if !excluded.is_empty() {
+            // A copy or derivation of an excluded claim is still excluded.
+            // Propagate once per edge, without recursing through deep lineage.
+            let mut children: BTreeMap<ClaimId, Vec<ClaimId>> = BTreeMap::new();
+            for c in known() {
+                for parent in c.provenance.parents() {
+                    children.entry(*parent).or_default().push(c.id);
+                }
+            }
+            let mut stack: Vec<_> = excluded.iter().copied().collect();
+            while let Some(parent) = stack.pop() {
+                if let Some(ids) = children.remove(&parent) {
+                    stack.extend(ids.into_iter().filter(|id| excluded.insert(*id)));
+                }
+            }
+        }
+        let eligible = || known().filter(|c| !excluded.contains(&c.id));
+        let superseded: BTreeSet<ClaimId> = eligible().filter_map(|c| c.supersedes).collect();
+        Ok(eligible().filter(|c| !superseded.contains(&c.id)).collect())
     }
 }

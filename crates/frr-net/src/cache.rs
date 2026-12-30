@@ -3,7 +3,7 @@
 //! This slice caches whole projections in memory. The key is a digest of
 //! every input the projector reads:
 //! - the request and the ledger version;
-//! - for the meso and the macro carrier, its root and each source arc;
+//! - for both carriers, identity, source arcs, measured footprints and census;
 //! - each source arc's geodesic length;
 //! - both releases and the admitted inputs;
 //! - the evidence cut, the carrier taint and the staleness report.
@@ -30,7 +30,7 @@ use crate::{
     project::{CarrierProjector, ProjectFault},
 };
 
-const KEY_TAG: &[u8] = b"frr.net.projection_cache_key.v1\0";
+const KEY_TAG: &[u8] = b"frr.net.projection_cache_key.v2\0";
 
 /// The service's current authorization of a request.
 pub trait Access {
@@ -138,6 +138,36 @@ fn put_release(out: &mut Vec<u8>, release: &ReleaseId) {
 
 fn put_carrier(out: &mut Vec<u8>, carrier: &Carrier, arcs: &[SourceArc]) {
     out.extend_from_slice(carrier.root().as_bytes());
+    // The identity root binds the immutable birth keys and shapes. The
+    // projection selects and measures today's source intervals, which may
+    // change without minting another identity. Bind those inputs separately.
+    out.extend_from_slice(&(carrier.links.len() as u64).to_be_bytes());
+    for link in &carrier.links {
+        out.extend_from_slice(&link.id.to_bytes());
+        out.extend_from_slice(&(link.arcs.len() as u64).to_be_bytes());
+        for (arc, forward) in &link.arcs {
+            out.extend_from_slice(&arc.to_be_bytes());
+            out.push(u8::from(*forward));
+        }
+        out.extend_from_slice(&(link.measures.len() as u64).to_be_bytes());
+        for span in &link.measures {
+            out.extend_from_slice(&span.from.get().to_be_bytes());
+            out.extend_from_slice(&span.to.get().to_be_bytes());
+        }
+    }
+    let counts = &carrier.census;
+    for bin in [
+        &counts.closed_components,
+        &counts.self_loops,
+        &counts.parallel_pairs,
+    ] {
+        out.extend_from_slice(&(bin.len() as u64).to_be_bytes());
+        for ((country, class), count) in bin {
+            put(out, country.as_bytes());
+            put(out, class.as_bytes());
+            out.extend_from_slice(&count.to_be_bytes());
+        }
+    }
     out.extend_from_slice(&(arcs.len() as u64).to_be_bytes());
     for arc in arcs {
         for n in [arc.key, arc.from, arc.to] {
@@ -171,6 +201,18 @@ fn input_key(p: &CarrierProjector<'_>, ledger: &Ledger, req: &ProjectionRequest)
     put_release(&mut out, p.lines);
     put_release(&mut out, p.nodes);
     out.extend_from_slice(p.admitted.digest().0.as_bytes());
+    // The manifest digest binds IDs. A cold projection also checks the
+    // resolved custody snapshots and copies the resolved coherence reference.
+    out.extend_from_slice(p.admitted.coherence.0.as_bytes());
+    for member in p.admitted.members.values() {
+        match member.snapshot {
+            Some(id) => {
+                out.push(1);
+                out.extend_from_slice(&id.0.0);
+            }
+            None => out.push(0),
+        }
+    }
     out.extend_from_slice(&p.cut.to_bytes());
     let taint = &p.carrier_taint;
     out.extend_from_slice(&(taint.attribution().len() as u64).to_be_bytes());

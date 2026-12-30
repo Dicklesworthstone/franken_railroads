@@ -221,6 +221,11 @@ fn independent(
     current: &BTreeMap<ClaimId, &NetClaim>,
     set_sources: &BTreeSet<SourceArtifactRef>,
 ) -> bool {
+    // Without the member artifact inventory there is no way to show that
+    // the claimed support is independent of the unverified join.
+    if set_sources.is_empty() {
+        return false;
+    }
     let mut seen = BTreeSet::new();
     let mut stack = vec![claim];
     let mut named = false;

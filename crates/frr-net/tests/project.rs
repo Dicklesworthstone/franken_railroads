@@ -42,6 +42,8 @@ mod admission;
 mod narn_fixture;
 #[path = "support/parity.rs"]
 mod parity;
+#[path = "support/record.rs"]
+mod record;
 use frr_net::{
     admitted::{AdmittedFault, AdmittedInputs},
     cache::{Access, CacheFault, Denied, ProjectionCache},
@@ -951,6 +953,37 @@ fn coherence_copied_structural_only() {
     // An independent chart decides it by its window; the present but
     // unavailable turn stays in the view.
     let charted = turn_claim(42, turn, (service, chart), vec![], vec![scan]);
+    // Without the set's own artifact inventory even a named scan cannot be
+    // certified independent of its unverified line-node join.
+    let no_inventory = traversal::dated(
+        &set.narn,
+        &set.admitted,
+        &book(vec![charted.clone()]),
+        &request("US", LicenceLane::Open).as_of,
+        UtcMillis::new(T0 + DAY),
+        &BTreeSet::new(),
+        &FixtureEvidence::new(),
+    )
+    .unwrap();
+    assert_eq!(
+        no_inventory.turns[&turn],
+        Traversability::Unresolved(Gap::UnverifiedJoin)
+    );
+    // Synthetic observations cannot grant a turn or retire a real chart,
+    // including through a copy with an apparently independent source.
+    let mut simulated = turn_claim(72, turn, (service, chart), vec![], vec![scan]);
+    simulated.evidence = EvidenceClass::Synthetic;
+    let copied = turn_claim(73, turn, (service, chart), vec![simulated.id], vec![scan]);
+    let simulated_only = book(vec![simulated.clone(), copied]);
+    assert_eq!(
+        at(&simulated_only, T0 + DAY),
+        Traversability::Unresolved(Gap::NoTurnEvidence)
+    );
+    simulated.supersedes = Some(charted.id);
+    assert_eq!(
+        at(&book(vec![charted.clone(), simulated]), T0 + DAY),
+        Traversability::Traversable
+    );
     let both = book(vec![derived.clone(), charted]);
     assert_eq!(at(&both, T0 + DAY), Traversability::Traversable);
     assert_eq!(at(&both, T0 + 20 * DAY), Traversability::Unavailable);
@@ -978,6 +1011,13 @@ fn coherence_copied_structural_only() {
         Coherence::Coherent { .. }
     ));
     let derived_only = book(vec![derived]);
+    assert_eq!(
+        coherent.view(&simulated_only, T0 + DAY).unwrap().turns[&turn],
+        Traversability::Unresolved(Gap::NoTurnEvidence)
+    );
+    eprintln!(
+        "simulated turn and copy excluded on both joins, real chart preserved, empty inventory unresolved"
+    );
     assert_eq!(
         coherent.view(&derived_only, T0 + DAY).unwrap().turns[&turn],
         Traversability::Traversable
@@ -1156,6 +1196,26 @@ fn valid_at_record_view() {
         eprintln!("t = T0 + {} ms: {:?}", t - T0, receipt.counts);
         (receipt.counts.claims, receipt.counts.refused)
     };
+    // Even determining that this undated claim is unresolved consumes its
+    // lane. Neither the withheld count nor the claim may leak to Open.
+    let restricted = ledger(vec![claim(
+        61,
+        Subject::Anchor(world.anchor(10)),
+        "track_count",
+        EvidenceClass::Reported,
+        Taint::new(BTreeSet::new(), true, BTreeSet::new()),
+    )]);
+    let reader = resolved(T0 + DAY);
+    assert_eq!(
+        reader.project(&restricted, &req).unwrap_err().code.raw(),
+        330
+    );
+    let mut allowed = req.clone();
+    allowed.lane_ceiling = LicenceLane::ShareAlike;
+    let (_, withheld) = reader.try_project(&restricted, &allowed).unwrap();
+    assert_eq!(withheld.counts.refused, 1);
+    assert_eq!(withheld.taint.lane(), LicenceLane::ShareAlike);
+    eprintln!("membership read retains ShareAlike even when withholding the undated claim");
     // Both dated claims hold before the uncertain removal.
     assert_eq!(counts(T0 + DAY / 2), (2, 1));
     // Inside it, the removed track's membership is unresolved.

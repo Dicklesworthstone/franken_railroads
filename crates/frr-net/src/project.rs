@@ -69,9 +69,9 @@ use frr_core::{
     time::{CivilInstant, UtcMillis},
 };
 use frr_net_schema::{
-    ConservationReport, Counts, Determinism, EvidenceClass, EvidenceColour, EvidenceCutId, Graph,
-    Ledger, Level, LinkId, LinkShape, NetClaim, NetSelection, ProjectionReceipt, ProjectionRequest,
-    Projector, Region, ReleaseId, SchemaError, Staleness, Subject, TopologyLineage, ViewMode,
+    ConservationReport, Counts, Determinism, EvidenceColour, EvidenceCutId, Graph, Ledger, Level,
+    LinkId, LinkShape, NetClaim, NetSelection, ProjectionReceipt, ProjectionRequest, Projector,
+    Region, ReleaseId, SchemaError, Staleness, Subject, TopologyLineage, ViewMode,
 };
 use frr_src::admission::MemberRole;
 
@@ -220,6 +220,7 @@ pub(crate) struct Projected<'a> {
     pub read: Vec<&'a NetClaim>,
     pub refused: u64,
     pub feature_root: Option<ContentHash>,
+    pub taint: Taint,
 }
 
 impl CarrierProjector<'_> {
@@ -288,12 +289,14 @@ impl CarrierProjector<'_> {
             .current(&req.as_of)
             .map_err(ProjectFault::Read)?
             .into_iter()
-            .filter(|c| {
-                req.attrs.0.contains(&c.attr)
-                    && c.evidence != EvidenceClass::Synthetic
-                    && on_graph(&c.subject)
-            })
+            .filter(|c| req.attrs.0.contains(&c.attr) && on_graph(&c.subject))
             .collect();
+        // Deciding membership reads a claim even if its window is inactive
+        // or unresolved. Never expose that decision below its lane.
+        let taint = read
+            .iter()
+            .fold(self.carrier_taint.clone(), |t, c| t.join(c.taint()));
+        within_ceiling(req.lane_ceiling, &taint).map_err(ProjectFault::Ceiling)?;
         // `ValidAt` keeps the claims whose window holds at the instant. An
         // unresolved or conflicted membership is withheld and counted refused.
         let mut refused: u64 = 0;
@@ -324,6 +327,7 @@ impl CarrierProjector<'_> {
                 read,
                 refused,
                 feature_root: None,
+                taint,
             },
         )
     }
@@ -341,12 +345,9 @@ impl CarrierProjector<'_> {
             read,
             refused,
             feature_root,
+            taint,
         } = projection;
         let countries = countries(&req.region)?;
-        let taint = read
-            .iter()
-            .fold(self.carrier_taint.clone(), |t, c| t.join(c.taint()));
-        within_ceiling(req.lane_ceiling, &taint).map_err(ProjectFault::Ceiling)?;
 
         let keep = |map: &BTreeMap<(String, String), u64>| -> BTreeMap<(String, String), u64> {
             map.iter()
