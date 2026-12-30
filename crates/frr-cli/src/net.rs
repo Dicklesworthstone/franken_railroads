@@ -10,16 +10,19 @@ use std::collections::{BTreeMap, BTreeSet};
 use frr_core::lane::{LicenceLane, SrcId};
 use frr_ingest::excerpts::{Excerpts, Layer};
 use frr_net::{
-    carrier::{self, Census},
+    carrier,
+    coverage::{COUNTRIES, Captured, country_code},
     geodesy::LengthCheck,
     narn,
-    schema::ReleaseId,
+    schema::{CarrierCoverage, ReleaseId},
 };
 use frr_verbs::grammar::{Input, Readiness};
 use serde_json::{Value, json};
 
 use crate::out::Emit;
 use crate::table::{refuse, verb_mode};
+
+mod rows;
 
 pub(crate) fn local(input: &Input<'_>) -> Option<Emit> {
     let entry = input.entry();
@@ -32,20 +35,28 @@ pub(crate) fn local(input: &Input<'_>) -> Option<Emit> {
     }
     // `--countries US,CA` measures those countries' arcs. A bare call stays
     // the M0 unserved read that the Cab roster expects.
-    let countries: BTreeSet<String> = fields
-        .get("countries")?
-        .as_str()?
-        .split(',')
-        .map(|c| c.trim().to_owned())
-        .filter(|c| !c.is_empty())
-        .collect();
-    if countries.is_empty() {
+    let selection = fields.get("countries")?.as_str()?;
+    // Explicit, pinned fixture selection follows the local src.query convention.
+    let omission = selection == rows::OMISSION;
+    let codes = COUNTRIES.map(country_code);
+    let countries: BTreeSet<_> = if omission {
+        codes.into_iter().collect()
+    } else {
+        selection.split(',').map(str::trim).collect()
+    };
+    if countries.is_empty() || countries.iter().any(|c| !codes.contains(c)) {
         return None;
     }
     let mut output = match Excerpts::load().and_then(|excerpts| excerpts.narn()) {
         Ok((lines, nodes)) => Emit::ok(
             "frr.net.coverage",
-            coverage(entry.verb.name.0.as_str(), &lines, &nodes, &countries),
+            coverage(
+                entry.verb.name.0.as_str(),
+                &lines,
+                &nodes,
+                &countries,
+                omission,
+            ),
         ),
         Err(error) => {
             let mut output = refuse(entry, None, error.code.raw(), &error.detail);
@@ -73,7 +84,8 @@ fn coverage(
     verb: &str,
     lines: &Layer<frr_ingest::narn::NarnArc>,
     nodes: &Layer<frr_ingest::narn::NarnNode>,
-    countries: &BTreeSet<String>,
+    countries: &BTreeSet<&str>,
+    omission: bool,
 ) -> Value {
     let (lines_release, nodes_release) =
         (release("SRC-NA-001", lines), release("SRC-NA-002", nodes));
@@ -94,7 +106,7 @@ fn coverage(
             let main = build(&carrier::macro_arcs(&arcs))?;
             Ok((arcs, full, main))
         });
-    let (arcs, built, main) = match built {
+    let (arcs, mut built, main) = match built {
         Ok(pair) => pair,
         Err(why) => {
             return json!({"verb": verb, "served": false, "why": why});
@@ -106,54 +118,59 @@ fn coverage(
             return json!({"verb": verb, "served": false, "why": format!("{fault:?}")});
         }
     };
-    let selected: Vec<_> = arcs
-        .into_iter()
-        .filter(|a| countries.contains(&a.country))
+    let assignments = if omission {
+        let Some(spans) = rows::plant(lines, &lines_release, &nodes_release, &mut built) else {
+            return json!({"verb":verb,"served":false,"why":"omission fixture does not bind these layers"});
+        };
+        spans
+    } else {
+        Vec::new()
+    };
+    let captured = Captured {
+        lines: &lines_release,
+        nodes: &nodes_release,
+        carrier: &built,
+        arcs: &arcs,
+        geodesic: &geodesic,
+    };
+    let report = match captured.observe(&[], &assignments) {
+        Ok(r) => r,
+        Err(fault) => return json!({"verb":verb,"served":false,"why":format!("{fault:?}")}),
+    };
+    // Keep the aggregate fields for BD-0036 readers, reducing only selected
+    // rows. A partial request is never a fallback decision for all countries.
+    let selected: Vec<_> = report
+        .rows
+        .values()
+        .filter(|row| countries.contains(country_code(row.country)))
         .collect();
-    // Step 6 over the selected arcs. `sources` and `lengths` read the same
-    // rows, so every selected key has a geodesic length.
     let mut length_check = LengthCheck::default();
-    let mut geodesic_mm: u64 = 0;
-    for arc in &selected {
-        let measured = geodesic[&arc.key];
-        length_check.add(measured, arc.length);
-        geodesic_mm += measured.get();
+    let mut geodesic_mm = 0u64;
+    let mut by_country = BTreeMap::new();
+    for row in &selected {
+        length_check.arcs += row.lengths.arcs;
+        length_check.over += row.lengths.over;
+        geodesic_mm += row.geodesic_mm;
+        by_country.insert(country_code(row.country), rows::excerpt(row));
     }
-    type Classes = BTreeMap<(String, String), u64>;
-    let keep = |map: &Classes| -> Classes {
-        map.iter()
-            .filter(|((country, _), _)| countries.contains(country))
-            .map(|(k, v)| (k.clone(), *v))
-            .collect()
-    };
-    let census = Census {
-        closed_components: keep(&built.census.closed_components),
-        self_loops: keep(&built.census.self_loops),
-        parallel_pairs: keep(&built.census.parallel_pairs),
-    };
-    let footprints = built.footprints(&selected);
-    match carrier::coverage(&lines_release, &selected, &footprints, &census) {
-        Ok(c) => json!({
-            "verb": verb, "served": true, "synthetic": false, "admitted": false,
-            "coherence": Value::Null,
-            "lines": lines_release.snapshot.0.to_string(),
-            "nodes": nodes_release.snapshot.0.to_string(),
-            "countries": countries,
-            "arcs": selected.len(),
-            "links": built.links.len(),
-            "macro_links": main.links.len(),
-            "carrier_root": built.root().to_string(),
-            "lengths": {
-                "arcs": length_check.arcs, "over": length_check.over,
-                "passes": length_check.passes(), "geodesic_mm": geodesic_mm
-            },
-            "coverage": {
-                "source_arc_mm": c.source_arc_mm, "covered_mm": c.covered_mm,
-                "uncovered": c.uncovered.len(), "overlaps": c.overlaps.len(),
-                "routed_mm": c.routed_mm, "closed_components": c.closed_components,
-                "self_loops": c.self_loops, "parallel_pairs": c.parallel_pairs
-            }
-        }),
-        Err(fault) => json!({"verb": verb, "served": false, "why": format!("{fault:?}")}),
-    }
+    let total =
+        |f: fn(&CarrierCoverage) -> u64| selected.iter().map(|row| f(&row.coverage)).sum::<u64>();
+    json!({
+        "verb":verb,"served":true,"synthetic":omission,"admitted":false,"coherence":null,
+        "fixture":omission.then_some(rows::OMISSION),
+        "lines":lines_release.snapshot.0.to_string(),"nodes":nodes_release.snapshot.0.to_string(),
+        "countries":countries,"arcs":length_check.arcs,"links":built.links.len(),
+        "macro_links":main.links.len(),"carrier_root":built.root().to_string(),
+        "lengths":{"arcs":length_check.arcs,"over":length_check.over,"passes":length_check.passes(),"geodesic_mm":geodesic_mm},
+        "coverage":{
+            "source_arc_mm":total(|c|c.source_arc_mm),"covered_mm":total(|c|c.covered_mm),
+            "uncovered":total(|c|c.uncovered.len() as u64),"overlaps":total(|c|c.overlaps.len() as u64),
+            "routed_mm":total(|c|c.routed_mm),"closed_components":total(|c|c.closed_components.into()),
+            "self_loops":total(|c|c.self_loops.into()),"parallel_pairs":total(|c|c.parallel_pairs.into())
+        },
+        "rows":by_country,
+        "coverage_scope":(selected.len()==COUNTRIES.len()).then(||rows::scope(report.coverage_scope)),
+        "respondent_assignments":if omission {"Fixture"} else {"Unavailable"},
+        "residuals":rows::residuals(&report),
+    })
 }

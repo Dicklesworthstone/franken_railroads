@@ -197,7 +197,14 @@ pub(crate) fn build(argv: &[String], e: Emit) -> (Value, u8) {
         env.budget.omitted = omitted;
     }
     let mut v = env.to_json(Value::clone);
-    v["data_digest"] = json!(data_digest(&v["data"]));
+    let digest = data_digest(&v["data"]);
+    // The served net.coverage data is the complete read-only report.
+    // BD-0049 records the algorithm-tagged digest of that object, separate
+    // from the hash of the entire stdout envelope.
+    if e.refusal.is_none() && v["event"] == "frr.net.coverage/1" && v["data"]["served"] == true {
+        v["artifact_digest"] = json!(format!("blake3:{digest}"));
+    }
+    v["data_digest"] = json!(digest);
     let exit = match e.refusal {
         Some(code) => {
             let r = refusal_row(code);

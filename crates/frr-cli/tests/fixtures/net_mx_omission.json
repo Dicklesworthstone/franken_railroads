@@ -1,0 +1,11 @@
+{
+  "lines_snapshot": "329b910f81bffc0f917abf0d3e98534af7a340c4de6a91440b2dca929b2ec3f7",
+  "nodes_snapshot": "aedebbf10ade4cc875318a2f74d11a5ded2bd435cae49433f552b30665d25bab",
+  "omit_projected_arcs": [900034],
+  "fixture_allocations": [
+    {"arc": 300006, "respondent": "fixture-a", "state": "OR"},
+    {"arc": 304795, "respondent": "fixture-a", "state": "OR"},
+    {"arc": 700028, "respondent": "fixture-b", "state": "NT"},
+    {"arc": 900034, "respondent": "fixture-b", "state": "BJ"}
+  ]
+}
