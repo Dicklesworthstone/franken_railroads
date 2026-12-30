@@ -11,6 +11,7 @@ mod assign_car_orders;
 mod assign_yard_tracks;
 mod audit_crew_duty;
 pub mod authz;
+mod border_and_disruption;
 pub mod caps;
 pub mod ci_lane;
 pub mod contracts;
@@ -255,6 +256,12 @@ pub const CHECKS: &[Check] = &[
         owner: "BD-0058/BD-0117",
         about: "check PO-KERN-2 under every shipped kernel feature selection",
         run: Some(kernel_closure::check),
+    },
+    Check {
+        name: "border-replay",
+        owner: "BDX-0126",
+        about: "emit physical crossings and typed disturbances or resume saved scheduler cuts",
+        run: Some(border_and_disruption::run),
     },
     Check {
         name: "check-det",
@@ -515,6 +522,7 @@ mod tests {
                     | "adr-freeze-check"
                     | "check-deps"
                     | "check-kernel-closure"
+                    | "border-replay"
                     | "gate-record"
                     | "loc"
                     | "check-det"
