@@ -1,0 +1,189 @@
+{
+  "bead": "BD-0087.3",
+  "kind": "unit_tests",
+  "date": "2026-12-30",
+  "commit": "fc0935991b039152d471600e7174191eb62bc66d",
+  "lane": "x86_64-linux + aarch64-darwin",
+  "runner": null,
+  "run_dir_digest": null,
+  "summary": {
+    "selected": 9,
+    "passed_per_host": 9,
+    "failed_per_host": 0,
+    "toolchain": "rustc 1.100.0 (0ef1bc386 2026-11-09)",
+    "hosts": [
+      {
+        "job_id": 162962350950,
+        "run_id": 52467542551,
+        "lane": "x86_64-linux",
+        "host": "x86_64-unknown-linux-gnu",
+        "commit": "fc0935991b039152d471600e7174191eb62bc66d"
+      },
+      {
+        "job_id": 162962348428,
+        "run_id": 52467542551,
+        "lane": "aarch64-darwin",
+        "host": "aarch64-apple-darwin",
+        "commit": "fc0935991b039152d471600e7174191eb62bc66d"
+      }
+    ],
+    "targets": [
+      {
+        "command": "cargo test -p frr-regime --test clauses",
+        "passed_per_host": 8,
+        "failed": 0,
+        "ignored": 0,
+        "filtered_out": 0
+      },
+      {
+        "command": "cargo test -p frr-cli --test regime",
+        "passed_per_host": 5,
+        "failed": 0,
+        "ignored": 0,
+        "filtered_out": 0
+      }
+    ],
+    "nightly": {
+      "job_id": 162471445395,
+      "run_id": 52515464308,
+      "commit": "fc0935991b039152d471600e7174191eb62bc66d",
+      "lane": "x86_64-linux",
+      "exit": 3,
+      "registered": 333,
+      "killed": 329,
+      "invalid_runs": [
+        "mut-exit-notrun-as-met",
+        "mut-sweep-inline-on-deny",
+        "mut-population-adds-passenger",
+        "mut-net-drop-coherence"
+      ],
+      "selected": [
+        {
+          "id": "mut-clause-edit-in-place",
+          "verdict": "Killed",
+          "activation": 2,
+          "failed": [
+            "clause_pins_text"
+          ]
+        },
+        {
+          "id": "mut-orphan-code-list",
+          "verdict": "Killed",
+          "activation": 1,
+          "failed": [
+            "code_list_from_clause"
+          ]
+        },
+        {
+          "id": "mut-receipt-ref-over-partial-encoding",
+          "verdict": "Killed",
+          "activation": 1,
+          "failed": [
+            "receipt_ref_sha256"
+          ]
+        },
+        {
+          "id": "mut-outside-scope-as-unresolved",
+          "verdict": "Killed",
+          "activation": 1,
+          "failed": [
+            "outside_scope_distinct"
+          ]
+        }
+      ]
+    },
+    "scope": [
+      "BD-0087.3 clause lineage, code lists, scoped receipt and Cab reads"
+    ]
+  },
+  "tests": [
+    {
+      "case": 1,
+      "name": "frr-regime/tests/clauses.rs::clause_pins_text",
+      "verdict": "pass",
+      "lanes": [
+        "x86_64-linux",
+        "aarch64-darwin"
+      ]
+    },
+    {
+      "case": 2,
+      "name": "frr-regime/tests/clauses.rs::clause_successor_chain",
+      "verdict": "pass",
+      "lanes": [
+        "x86_64-linux",
+        "aarch64-darwin"
+      ]
+    },
+    {
+      "case": 3,
+      "name": "frr-regime/tests/clauses.rs::code_list_from_clause",
+      "verdict": "pass",
+      "lanes": [
+        "x86_64-linux",
+        "aarch64-darwin"
+      ]
+    },
+    {
+      "case": 4,
+      "name": "frr-regime/tests/clauses.rs::three_jurisdiction_lists",
+      "verdict": "pass",
+      "lanes": [
+        "x86_64-linux",
+        "aarch64-darwin"
+      ]
+    },
+    {
+      "case": 5,
+      "name": "frr-regime/tests/clauses.rs::receipt_ref_sha256",
+      "verdict": "pass",
+      "lanes": [
+        "x86_64-linux",
+        "aarch64-darwin"
+      ]
+    },
+    {
+      "case": 6,
+      "name": "frr-regime/tests/clauses.rs::applicability_unresolved_lists_missing",
+      "verdict": "pass",
+      "lanes": [
+        "x86_64-linux",
+        "aarch64-darwin"
+      ]
+    },
+    {
+      "case": 7,
+      "name": "frr-regime/tests/clauses.rs::outside_scope_distinct",
+      "verdict": "pass",
+      "lanes": [
+        "x86_64-linux",
+        "aarch64-darwin"
+      ]
+    },
+    {
+      "case": 8,
+      "name": "frr-cli/tests/regime.rs::cab_rows_registered",
+      "verdict": "pass",
+      "lanes": [
+        "x86_64-linux",
+        "aarch64-darwin"
+      ]
+    },
+    {
+      "case": 9,
+      "name": "frr-cli/tests/regime.rs::regime_show_exit_codes",
+      "verdict": "pass",
+      "lanes": [
+        "x86_64-linux",
+        "aarch64-darwin"
+      ]
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "docs/evidence/BD-0087.3/2026-12-30/clauses-fc093599.txt",
+      "sha256": "sha256:01fa0949099fb1d2a09b59eac17b1d3ee8fa38a3debe9ad101ada8682bbe1008"
+    }
+  ],
+  "notes": "Both hosts ran the eight clause tests and five CLI tests. Cases 8 and 9 exercise the read registrations and CV-3 exits. The three seed lists are test inputs. This evidence makes no finding about real rules or Canadian licence terms. The separate regime_register run belongs to BD-0087.2. The selected Linux mutants were killed. The complete nightly exited 3 with four separate invalid runs."
+}

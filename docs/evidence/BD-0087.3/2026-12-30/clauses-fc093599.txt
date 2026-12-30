@@ -1,0 +1,78 @@
+https://github.com/Dicklesworthstone/franken_railroads/actions/runs/52467542551/job/162962350950
+ISA_HOST Linux x86_64 host: x86_64-unknown-linux-gnu commit fc0935991b039152d471600e7174191eb62bc66d
+  1.100.0-x86_64-unknown-linux-gnu installed - rustc 1.100.0 (0ef1bc386 2026-11-09)
+
+##[group]frr-rv4.1.3: cargo test -p frr-regime --test clauses
+     Running tests/clauses.rs (/home/runner/work/_temp/frr-build/target/debug/build/frr-regime/a090bcbd94b278be/out/clauses-a090bcbd94b278be)
+
+running 8 tests
+test clause_pins_text ... ok
+test clause_successor_chain ... ok
+test clause_source_integrity ... ok
+test applicability_unresolved_lists_missing ... ok
+test outside_scope_distinct ... ok
+test receipt_ref_sha256 ... ok
+test three_jurisdiction_lists ... ok
+test code_list_from_clause ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+ISA_UNIT frr-rv4.1.3 ok: -p frr-regime --test clauses
+
+##[group]frr-rv4.1.3: cargo test -p frr-cli --test regime
+     Running tests/regime.rs (/home/runner/work/_temp/frr-build/target/debug/build/frr-cli/16ec70d4c477f778/out/regime-16ec70d4c477f778)
+
+running 5 tests
+test archive_rechecks_bytes_and_reviews ... ok
+test help_runs_real_archive_reads_from_context ... ok
+test cab_rows_registered ... ok
+test regime_branch_pins_basis ... ok
+test regime_show_exit_codes ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s
+
+ISA_UNIT frr-rv4.1.3 ok: -p frr-cli --test regime
+
+https://github.com/Dicklesworthstone/franken_railroads/actions/runs/52467542551/job/162962348428
+ISA_HOST Darwin arm64 host: aarch64-apple-darwin commit fc0935991b039152d471600e7174191eb62bc66d
+  1.100.0-aarch64-apple-darwin installed - rustc 1.100.0 (0ef1bc386 2026-11-09)
+
+##[group]frr-rv4.1.3: cargo test -p frr-regime --test clauses
+     Running tests/clauses.rs (/Users/runner/work/_temp/frr-build/target/debug/build/frr-regime/15e198b4f2f47147/out/clauses-15e198b4f2f47147)
+
+running 8 tests
+test clause_source_integrity ... ok
+test clause_pins_text ... ok
+test applicability_unresolved_lists_missing ... ok
+test outside_scope_distinct ... ok
+test clause_successor_chain ... ok
+test receipt_ref_sha256 ... ok
+test three_jurisdiction_lists ... ok
+test code_list_from_clause ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+ISA_UNIT frr-rv4.1.3 ok: -p frr-regime --test clauses
+
+##[group]frr-rv4.1.3: cargo test -p frr-cli --test regime
+     Running tests/regime.rs (/Users/runner/work/_temp/frr-build/target/debug/build/frr-cli/bb123e02c98ccbbe/out/regime-bb123e02c98ccbbe)
+
+running 5 tests
+test archive_rechecks_bytes_and_reviews ... ok
+test help_runs_real_archive_reads_from_context ... ok
+test cab_rows_registered ... ok
+test regime_branch_pins_basis ... ok
+test regime_show_exit_codes ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.31s
+
+ISA_UNIT frr-rv4.1.3 ok: -p frr-cli --test regime
+
+https://github.com/Dicklesworthstone/franken_railroads/actions/runs/52515464308/job/162471445395
+fc0935991b039152d471600e7174191eb62bc66d
+rch exec -- cargo run -p xtask --locked -- mutants --report "$RUNNER_TEMP/mutation-x86_64-linux.json"
+[mutants] mut-clause-edit-in-place: Killed (failed=["clause_pins_text"], activation=2)
+[mutants] mut-orphan-code-list: Killed (failed=["code_list_from_clause"], activation=1)
+[mutants] mut-receipt-ref-over-partial-encoding: Killed (failed=["receipt_ref_sha256"], activation=1)
+[mutants] mut-outside-scope-as-unresolved: Killed (failed=["outside_scope_distinct"], activation=1)
+mutants: 333 registered, 329 killed, 0 survived, 4 invalid_run (exit 3)
