@@ -1,0 +1,245 @@
+{
+  "bead": "BD-0087.2",
+  "kind": "e2e",
+  "date": "2026-12-30",
+  "commit": "fc0935991b039152d471600e7174191eb62bc66d",
+  "lane": "x86_64-linux",
+  "runner": "e2e/lib/runner.sh",
+  "run_dir_digest": "sha256:0d684cb87b07ed684c9a46629badd1d59923e9b63b6027f9628cd5bd27ef22ee",
+  "summary": {
+    "tag": "summary",
+    "ts_utc": "2026-12-29T08:54:05.244Z",
+    "run_id": "20261229T085405Z-27075",
+    "script": "regime_register",
+    "denominator": 7,
+    "passed": 7,
+    "failed": 0,
+    "skipped": 0,
+    "unexecuted": 0,
+    "first_failing": null,
+    "run_manifest": "run_manifest.json",
+    "bead": "BD-0087.2",
+    "replay_refs": [],
+    "faults": 0,
+    "runner": "frr-harness-e2e/1",
+    "budget": {
+      "byte_budget": 1048576,
+      "bytes_used": 5955,
+      "summary_reserve_bytes": 4096,
+      "interruption_reserve_bytes": 4096,
+      "sampled_bytes_admitted": 408,
+      "truncated": false
+    },
+    "ci": {
+      "job_id": 162337870786,
+      "run_id": 52467542497,
+      "commit": "fc0935991b039152d471600e7174191eb62bc66d",
+      "artifact_id": 18130727921,
+      "archive_sha256": "sha256:4c65414c480c5ec78ea82069c30d79f27ae2028980c9b8c3bf5c090dc0dbdc9d",
+      "job_conclusion": "failure"
+    },
+    "script_exit": 0,
+    "validated": "Valid",
+    "met": true,
+    "register": {
+      "cut": "d8da7f2bdb359377310e8108c4cc5c46e2645c7dc038440ba980a0b20bf58d6a",
+      "held": 3,
+      "removed": 0,
+      "status": "loaded",
+      "synthetic": true,
+      "total": 3
+    },
+    "stale": {
+      "age": 91,
+      "code": 258,
+      "exit": 3,
+      "missing": [
+        "verified_on"
+      ],
+      "proof": "324e8b3484c7c9a7b3aeb207961a428c1d85c177ce7d8e701a275255a040d3b5",
+      "row": 1144,
+      "status": "refused",
+      "version": "42495d93b1c0821d36fb46c36d1e15ceb3c2620218a00520180a48fc6d35f884"
+    },
+    "boundary_control": {
+      "age": 90,
+      "proof": "324e8b3484c7c9a7b3aeb207961a428c1d85c177ce7d8e701a275255a040d3b5",
+      "status": "admitted",
+      "version": "42495d93b1c0821d36fb46c36d1e15ceb3c2620218a00520180a48fc6d35f884"
+    },
+    "omitted": {
+      "expected_digest": "48ae3c1f026be06c86b30fc16c3db0527e25e4090e68753b5bdb6d6b37acfe58",
+      "expected_row": 788,
+      "missing_digest": "48ae3c1f026be06c86b30fc16c3db0527e25e4090e68753b5bdb6d6b37acfe58",
+      "removed": 1,
+      "row": 788,
+      "status": "unresolved_source"
+    },
+    "probes": [
+      {
+        "id": "plant-missing_snapshot",
+        "first_failing": "load_register",
+        "unexecuted": 6,
+        "script_exit": 2,
+        "validated": "Valid",
+        "met": false,
+        "log_sha256": "sha256:7f2179c71cbf320dc33103f3996703e767f34a80d43ad13e67b735958a675da0"
+      },
+      {
+        "id": "plant-nonoperative_admitted",
+        "first_failing": "recorded_refused",
+        "unexecuted": 3,
+        "script_exit": 2,
+        "validated": "Valid",
+        "met": false,
+        "log_sha256": "sha256:4a25254154b480aee0d703da78fb882c7760197739c7ec2ab6b323da188d231f"
+      },
+      {
+        "id": "plant-stale_admitted",
+        "first_failing": "stale_refused",
+        "unexecuted": 1,
+        "script_exit": 2,
+        "validated": "Valid",
+        "met": false,
+        "log_sha256": "sha256:715bca29e0f31a6d059b2413fccccca50ade7ba97b5da5f520ef1d9e584c00da"
+      }
+    ]
+  },
+  "tests": [
+    {
+      "name": "load_register",
+      "verdict": "pass"
+    },
+    {
+      "name": "part_1144",
+      "verdict": "pass"
+    },
+    {
+      "name": "part_1145",
+      "verdict": "pass"
+    },
+    {
+      "name": "recorded_refused",
+      "verdict": "pass"
+    },
+    {
+      "name": "scenario_branch",
+      "verdict": "pass"
+    },
+    {
+      "name": "stale_refused",
+      "verdict": "pass"
+    },
+    {
+      "name": "unresolved_snapshot",
+      "verdict": "pass"
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "docs/evidence/BD-0087.2/2026-12-30/register.json",
+      "sha256": "sha256:b2653eed18ee8ee29bbb0babb10e4708b6c026dd576039c9da5adf302c50efa0"
+    },
+    {
+      "path": "docs/evidence/BD-0087.2/2026-12-30/omitted.json",
+      "sha256": "sha256:71a9f60067596dda82e07656c2b53b6b74aae173857fdd9b7f46f55bf7ce1a0e"
+    },
+    {
+      "path": "docs/evidence/BD-0087.2/2026-12-30/stale.json",
+      "sha256": "sha256:2d7add45e069c441630767931efe8f5748bbfeee6bd9731a929e5c7fa88e0fd2"
+    },
+    {
+      "path": "docs/evidence/BD-0087.2/2026-12-30/steps/part_1144/envelope.json",
+      "sha256": "sha256:6d929cd4aebb110a26ecef3b6e7f1dbd50bfc2e3ef08c2075d5ec82c4f3afd70"
+    },
+    {
+      "path": "docs/evidence/BD-0087.2/2026-12-30/steps/part_1145/envelope.json",
+      "sha256": "sha256:7487a7207838a64a19f3587ff893ca1e9898ac3f0a13b8c37d059d92a1fb60bf"
+    },
+    {
+      "path": "docs/evidence/BD-0087.2/2026-12-30/steps/recorded_refused/envelope.json",
+      "sha256": "sha256:5b57923c4b52acbbf58c29c4ec2979f0489e9055956a9be093478bcdae1edf4f"
+    },
+    {
+      "path": "docs/evidence/BD-0087.2/2026-12-30/steps/scenario_branch/envelope.json",
+      "sha256": "sha256:c9237fdd83ca3738c6522984b939441f473e9739b3c6f260a577b2bac2932521"
+    },
+    {
+      "path": "docs/evidence/BD-0087.2/2026-12-30/log.jsonl",
+      "sha256": "sha256:0d684cb87b07ed684c9a46629badd1d59923e9b63b6027f9628cd5bd27ef22ee"
+    },
+    {
+      "path": "docs/evidence/BD-0087.2/2026-12-30/run_manifest.json",
+      "sha256": "sha256:bad42e51e35bc42d059f2a78e84b7251f5563bf0a38a372ce13a0450a6ca17c4"
+    },
+    {
+      "path": "docs/evidence/BD-0087.2/2026-12-30/validate_log.json",
+      "sha256": "sha256:bda0f529637463295273410888a209a6db18d44cea22b8bd21cfab26238ec140"
+    },
+    {
+      "path": "docs/evidence/BD-0087.2/2026-12-30/plan.json",
+      "sha256": "sha256:cbf671b074c0924bca4663b28768f5383279c3964e1de53f6674663683f2b064"
+    },
+    {
+      "path": "docs/evidence/BD-0087.2/2026-12-30/plant-missing_snapshot/register.json",
+      "sha256": "sha256:71a9f60067596dda82e07656c2b53b6b74aae173857fdd9b7f46f55bf7ce1a0e"
+    },
+    {
+      "path": "docs/evidence/BD-0087.2/2026-12-30/plant-missing_snapshot/log.jsonl",
+      "sha256": "sha256:7f2179c71cbf320dc33103f3996703e767f34a80d43ad13e67b735958a675da0"
+    },
+    {
+      "path": "docs/evidence/BD-0087.2/2026-12-30/plant-missing_snapshot/run_manifest.json",
+      "sha256": "sha256:c35d1742dafadcc0288235c26d360967b1b7dd9f5f3d18cf25e37aa5bf809b47"
+    },
+    {
+      "path": "docs/evidence/BD-0087.2/2026-12-30/plant-missing_snapshot/validate_log.json",
+      "sha256": "sha256:d75619f7e603b50843e525046697afe260b237a76a0c81a215749e54d16db920"
+    },
+    {
+      "path": "docs/evidence/BD-0087.2/2026-12-30/plant-missing_snapshot/plan.json",
+      "sha256": "sha256:02c10de97a765c146cf37ed1303a4a702f22fb38b808f48ec66c263fd2400175"
+    },
+    {
+      "path": "docs/evidence/BD-0087.2/2026-12-30/plant-nonoperative_admitted/steps/recorded_refused/envelope.json",
+      "sha256": "sha256:c9237fdd83ca3738c6522984b939441f473e9739b3c6f260a577b2bac2932521"
+    },
+    {
+      "path": "docs/evidence/BD-0087.2/2026-12-30/plant-nonoperative_admitted/log.jsonl",
+      "sha256": "sha256:4a25254154b480aee0d703da78fb882c7760197739c7ec2ab6b323da188d231f"
+    },
+    {
+      "path": "docs/evidence/BD-0087.2/2026-12-30/plant-nonoperative_admitted/run_manifest.json",
+      "sha256": "sha256:eadc83d78e0652a17b60cd952a8ba9e550261dcd331810b7795c466652b97077"
+    },
+    {
+      "path": "docs/evidence/BD-0087.2/2026-12-30/plant-nonoperative_admitted/validate_log.json",
+      "sha256": "sha256:c804c5989f0c64efb969933cc1390f14e794de1a75fa73a418884f990ac99045"
+    },
+    {
+      "path": "docs/evidence/BD-0087.2/2026-12-30/plant-nonoperative_admitted/plan.json",
+      "sha256": "sha256:0269889b10ada391f01a8d562c2088325d416d3943ae8c6a08780a49912dcd9b"
+    },
+    {
+      "path": "docs/evidence/BD-0087.2/2026-12-30/plant-stale_admitted/stale.json",
+      "sha256": "sha256:b2e2dfb3899ee36595d5077abe564e655dbc29ae4f91c6324dff147421b09575"
+    },
+    {
+      "path": "docs/evidence/BD-0087.2/2026-12-30/plant-stale_admitted/log.jsonl",
+      "sha256": "sha256:715bca29e0f31a6d059b2413fccccca50ade7ba97b5da5f520ef1d9e584c00da"
+    },
+    {
+      "path": "docs/evidence/BD-0087.2/2026-12-30/plant-stale_admitted/run_manifest.json",
+      "sha256": "sha256:2ed519b8e9423b1ed9e3b3012f4732c4aca0aebc6b63af2651f71f407b4faeb9"
+    },
+    {
+      "path": "docs/evidence/BD-0087.2/2026-12-30/plant-stale_admitted/validate_log.json",
+      "sha256": "sha256:47f98fb12afd4111d85a17cb4c3d3d7e3d1e7ded6e536c2559b7930769475514"
+    },
+    {
+      "path": "docs/evidence/BD-0087.2/2026-12-30/plant-stale_admitted/plan.json",
+      "sha256": "sha256:66408e3e7368b60f120cd6c19550140b9269c64c66096b3a239ca374e47988ca"
+    }
+  ],
+  "notes": "Synthetic register at a frozen cut. The recorded 1145 citation is refused with RC-258 and exit 3. The hypothetical branch has estimated weight 1/4 and grants no execution. Negative inputs remove row 788’s snapshot, substitute the scenario card for the recorded one, or use a 90-day row where the probe expects a 91-day refusal. All three stop on the designated step. The archived job failed elsewhere."
+}

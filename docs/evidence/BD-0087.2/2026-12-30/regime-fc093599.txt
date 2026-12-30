@@ -1,0 +1,68 @@
+https://github.com/Dicklesworthstone/franken_railroads/actions/runs/52467542551/job/162962350950
+ISA_HOST Linux x86_64 host: x86_64-unknown-linux-gnu commit fc0935991b039152d471600e7174191eb62bc66d
+  1.100.0-x86_64-unknown-linux-gnu installed - rustc 1.100.0 (0ef1bc386 2026-11-09)
+
+##[group]frr-rv4.1.2: cargo test -p frr-regime --test bundle
+     Running tests/bundle.rs (/home/runner/work/_temp/frr-build/target/debug/build/frr-regime/a2e194afb57a6167/out/bundle-a2e194afb57a6167)
+
+running 18 tests
+test current_use_boundary ... ok
+test bundle_interim_plus_rule ... ok
+test expired_instrument_missing_dispositive ... ok
+test hypothetical_branch_only ... ok
+test historical_cut_frozen ... ok
+test later_correction_visible_later ... ok
+test immutable_dates_recheck_conditions_and_scope ... ok
+test material_change_requires_new_draft ... ok
+test open_docket_event_suspends ... ok
+test mismatched_dates_cannot_supply_a_reusable_bundle ... ok
+test out_of_scope_approval ... ok
+test overlapping_interim_and_final ... ok
+test performance_date_cannot_be_shortened_or_forged ... ok
+test resolve_deterministic ... ok
+test preflight_stale ... ok
+test territory_and_party_scope ... ok
+test unbounded_needs_its_own_anchor_and_source ... ok
+test verification_refresh_preserves_the_offer ... ok
+
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+ISA_UNIT frr-rv4.1.2 ok: -p frr-regime --test bundle
+
+https://github.com/Dicklesworthstone/franken_railroads/actions/runs/52467542551/job/162962348428
+ISA_HOST Darwin arm64 host: aarch64-apple-darwin commit fc0935991b039152d471600e7174191eb62bc66d
+  1.100.0-aarch64-apple-darwin installed - rustc 1.100.0 (0ef1bc386 2026-11-09)
+
+##[group]frr-rv4.1.2: cargo test -p frr-regime --test bundle
+     Running tests/bundle.rs (/Users/runner/work/_temp/frr-build/target/debug/build/frr-regime/67501d05a7341eac/out/bundle-67501d05a7341eac)
+
+running 18 tests
+test bundle_interim_plus_rule ... ok
+test current_use_boundary ... ok
+test expired_instrument_missing_dispositive ... ok
+test historical_cut_frozen ... ok
+test hypothetical_branch_only ... ok
+test later_correction_visible_later ... ok
+test material_change_requires_new_draft ... ok
+test mismatched_dates_cannot_supply_a_reusable_bundle ... ok
+test open_docket_event_suspends ... ok
+test out_of_scope_approval ... ok
+test overlapping_interim_and_final ... ok
+test immutable_dates_recheck_conditions_and_scope ... ok
+test performance_date_cannot_be_shortened_or_forged ... ok
+test resolve_deterministic ... ok
+test territory_and_party_scope ... ok
+test preflight_stale ... ok
+test verification_refresh_preserves_the_offer ... ok
+test unbounded_needs_its_own_anchor_and_source ... ok
+
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+ISA_UNIT frr-rv4.1.2 ok: -p frr-regime --test bundle
+
+https://github.com/Dicklesworthstone/franken_railroads/actions/runs/52515464308/job/162471445395
+fc0935991b039152d471600e7174191eb62bc66d
+rch exec -- cargo run -p xtask --locked -- mutants --report "$RUNNER_TEMP/mutation-x86_64-linux.json"
+[mutants] mut-bare-inforce-check: Killed (failed=["bundle_interim_plus_rule", "hypothetical_branch_only", "preflight_stale"], activation=4)
+[mutants] mut-silent-instrument-switch: Killed (failed=["material_change_requires_new_draft"], activation=1)
+mutants: 333 registered, 329 killed, 0 survived, 4 invalid_run (exit 3)

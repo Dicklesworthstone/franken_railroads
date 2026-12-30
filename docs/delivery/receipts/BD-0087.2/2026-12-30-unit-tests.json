@@ -1,0 +1,206 @@
+{
+  "bead": "BD-0087.2",
+  "kind": "unit_tests",
+  "date": "2026-12-30",
+  "commit": "fc0935991b039152d471600e7174191eb62bc66d",
+  "lane": "x86_64-linux + aarch64-darwin",
+  "runner": null,
+  "run_dir_digest": null,
+  "summary": {
+    "selected": 13,
+    "passed_per_host": 13,
+    "failed_per_host": 0,
+    "toolchain": "rustc 1.100.0 (0ef1bc386 2026-11-09)",
+    "hosts": [
+      {
+        "job_id": 162962350950,
+        "run_id": 52467542551,
+        "lane": "x86_64-linux",
+        "host": "x86_64-unknown-linux-gnu",
+        "commit": "fc0935991b039152d471600e7174191eb62bc66d"
+      },
+      {
+        "job_id": 162962348428,
+        "run_id": 52467542551,
+        "lane": "aarch64-darwin",
+        "host": "aarch64-apple-darwin",
+        "commit": "fc0935991b039152d471600e7174191eb62bc66d"
+      }
+    ],
+    "targets": [
+      {
+        "command": "cargo test -p frr-regime --test bundle",
+        "passed_per_host": 18,
+        "failed": 0,
+        "ignored": 0,
+        "filtered_out": 0
+      }
+    ],
+    "nightly": {
+      "job_id": 162471445395,
+      "run_id": 52515464308,
+      "commit": "fc0935991b039152d471600e7174191eb62bc66d",
+      "lane": "x86_64-linux",
+      "exit": 3,
+      "registered": 333,
+      "killed": 329,
+      "invalid_runs": [
+        "mut-exit-notrun-as-met",
+        "mut-sweep-inline-on-deny",
+        "mut-population-adds-passenger",
+        "mut-net-drop-coherence"
+      ],
+      "selected": [
+        {
+          "id": "mut-bare-inforce-check",
+          "verdict": "Killed",
+          "activation": 4,
+          "failed": [
+            "bundle_interim_plus_rule",
+            "hypothetical_branch_only",
+            "preflight_stale"
+          ]
+        },
+        {
+          "id": "mut-silent-instrument-switch",
+          "verdict": "Killed",
+          "activation": 1,
+          "failed": [
+            "material_change_requires_new_draft"
+          ]
+        }
+      ]
+    },
+    "scope": [
+      "PO-REG-1 (mechanism)",
+      "PO-REG-2 (mechanism)",
+      "G-REG-1 (synthetic control)"
+    ]
+  },
+  "tests": [
+    {
+      "case": 1,
+      "name": "frr-regime/tests/bundle.rs::bundle_interim_plus_rule",
+      "verdict": "pass",
+      "lanes": [
+        "x86_64-linux",
+        "aarch64-darwin"
+      ]
+    },
+    {
+      "case": 2,
+      "name": "frr-regime/tests/bundle.rs::historical_cut_frozen",
+      "verdict": "pass",
+      "lanes": [
+        "x86_64-linux",
+        "aarch64-darwin"
+      ]
+    },
+    {
+      "case": 3,
+      "name": "frr-regime/tests/bundle.rs::current_use_boundary",
+      "verdict": "pass",
+      "lanes": [
+        "x86_64-linux",
+        "aarch64-darwin"
+      ]
+    },
+    {
+      "case": 4,
+      "name": "frr-regime/tests/bundle.rs::open_docket_event_suspends",
+      "verdict": "pass",
+      "lanes": [
+        "x86_64-linux",
+        "aarch64-darwin"
+      ]
+    },
+    {
+      "case": 5,
+      "name": "frr-regime/tests/bundle.rs::out_of_scope_approval",
+      "verdict": "pass",
+      "lanes": [
+        "x86_64-linux",
+        "aarch64-darwin"
+      ]
+    },
+    {
+      "case": 6,
+      "name": "frr-regime/tests/bundle.rs::preflight_stale",
+      "verdict": "pass",
+      "lanes": [
+        "x86_64-linux",
+        "aarch64-darwin"
+      ]
+    },
+    {
+      "case": 7,
+      "name": "frr-regime/tests/bundle.rs::hypothetical_branch_only",
+      "verdict": "pass",
+      "lanes": [
+        "x86_64-linux",
+        "aarch64-darwin"
+      ]
+    },
+    {
+      "case": 8,
+      "name": "frr-regime/tests/bundle.rs::overlapping_interim_and_final",
+      "verdict": "pass",
+      "lanes": [
+        "x86_64-linux",
+        "aarch64-darwin"
+      ]
+    },
+    {
+      "case": 9,
+      "name": "frr-regime/tests/bundle.rs::later_correction_visible_later",
+      "verdict": "pass",
+      "lanes": [
+        "x86_64-linux",
+        "aarch64-darwin"
+      ]
+    },
+    {
+      "case": 10,
+      "name": "frr-regime/tests/bundle.rs::territory_and_party_scope",
+      "verdict": "pass",
+      "lanes": [
+        "x86_64-linux",
+        "aarch64-darwin"
+      ]
+    },
+    {
+      "case": 11,
+      "name": "frr-regime/tests/bundle.rs::expired_instrument_missing_dispositive",
+      "verdict": "pass",
+      "lanes": [
+        "x86_64-linux",
+        "aarch64-darwin"
+      ]
+    },
+    {
+      "case": 12,
+      "name": "frr-regime/tests/bundle.rs::resolve_deterministic",
+      "verdict": "pass",
+      "lanes": [
+        "x86_64-linux",
+        "aarch64-darwin"
+      ]
+    },
+    {
+      "case": 13,
+      "name": "frr-regime/tests/bundle.rs::material_change_requires_new_draft",
+      "verdict": "pass",
+      "lanes": [
+        "x86_64-linux",
+        "aarch64-darwin"
+      ]
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "docs/evidence/BD-0087.2/2026-12-30/regime-fc093599.txt",
+      "sha256": "sha256:83def0794b308c7231920f1f1e420036705c0684bb4a2e1bf07a86ababe30a5b"
+    }
+  ],
+  "notes": "The thirteen named bundle cases include the cut, age boundary, docket events, conflicting instruments, branch scope, preflight and draft binding. Both mutation verdicts come from the Linux nightly. The fixtures make no finding about current law. The selected Linux mutants were killed. The complete nightly exited 3 with four separate invalid runs."
+}
