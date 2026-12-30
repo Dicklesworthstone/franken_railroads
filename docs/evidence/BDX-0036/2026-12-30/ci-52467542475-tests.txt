@@ -1,0 +1,12 @@
+Running frr-cli/src/lib.rs
+test doctor::exit::tests::empty_report_never_passes ... ok
+test doctor::exit::tests::fixture_is_evidence_only_for_fixture ... ok
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+Running frr-harness/tests/exit.rs
+test no_diagnosis_writes ... ok
+test required_use_parity ... ok
+test scope_and_roster_match ... ok
+test result: ok. 26 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+Running frr-cli/tests/cli.rs
+test doctor_renders_gate_predicate ... ok
+test result: ok. 25 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.67s

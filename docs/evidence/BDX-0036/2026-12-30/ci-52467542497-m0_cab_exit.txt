@@ -1,0 +1,4 @@
+[e2e-ci] m0_cab_exit exit=0 seconds=2 free=67862M
+[e2e-ci] m0_cab_exit run=20261229T081958Z-27075 log.jsonl sha256=d6e00c9e38f299630fa7bfd1acfb0540d02f8f98b6e0dea5e535cf6a6f4173c4
+[e2e-ci] m0_cab_exit summary {"tag":"summary","ts_utc":"2026-12-29T08:20:00.818Z","run_id":"20261229T081958Z-27075","script":"m0_cab_exit","denominator":1,"passed":1,"failed":0,"skipped":0,"unexecuted":0,"first_failing":null,"run_manifest":"run_manifest.json","bead":"BDX-0036","replay_refs":[],"faults":0,"runner":"frr-harness-e2e/1","budget":{"byte_budget":1048576,"bytes_used":646,"summary_reserve_bytes":4096,"interruption_reserve_bytes":4096,"sampled_bytes_admitted":0,"truncated":false}}
+[e2e-plant] m0_cab_exit wrong_count exit=2 free=55857M

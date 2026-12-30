@@ -1,0 +1,60 @@
+{
+  "bead": "BDX-0036",
+  "kind": "unit_tests",
+  "date": "2026-12-30",
+  "commit": "fc0935991b039152d471600e7174191eb62bc66d",
+  "lane": "x86_64-linux",
+  "runner": null,
+  "run_dir_digest": null,
+  "summary": {
+    "ci": {
+      "workflow": "Rust verification (.github/workflows/rust.yml)",
+      "run_id": 52467542475,
+      "job_id": 162311099804,
+      "step": "Run the workspace regression batch"
+    },
+    "selected": 6,
+    "passed": 6,
+    "failed": 0
+  },
+  "tests": [
+    {
+      "case": "1",
+      "name": "frr-cli/src/lib.rs::doctor::exit::tests::empty_report_never_passes",
+      "verdict": "pass"
+    },
+    {
+      "case": "2",
+      "name": "frr-harness/tests/exit.rs::scope_and_roster_match",
+      "verdict": "pass"
+    },
+    {
+      "case": "3",
+      "name": "frr-harness/tests/exit.rs::required_use_parity",
+      "verdict": "pass"
+    },
+    {
+      "case": "4",
+      "name": "frr-cli/src/lib.rs::doctor::exit::tests::fixture_is_evidence_only_for_fixture",
+      "verdict": "pass"
+    },
+    {
+      "case": "5",
+      "name": "frr-harness/tests/exit.rs::no_diagnosis_writes",
+      "verdict": "pass"
+    },
+    {
+      "case": "6",
+      "name": "frr-cli/tests/cli.rs::doctor_renders_gate_predicate",
+      "verdict": "pass"
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "docs/evidence/BDX-0036/2026-12-30/ci-52467542475-tests.txt",
+      "sha256": "sha256:662d5a0daf51da81ca4aab1b4afef1164e1495c55a834319388e416edc790832"
+    }
+  ],
+  "note": "BDX-0036 unit tests 1-5 and the retained doctor_renders_gate_predicate negative, at fc093599.",
+  "verification": "Filed by FoggySpring from the CI job log. Each name was matched to the libtest target whose Running header precedes it; every occurrence is ok."
+}

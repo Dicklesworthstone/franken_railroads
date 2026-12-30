@@ -1,0 +1,56 @@
+{
+  "bead": "BDX-0036",
+  "kind": "e2e",
+  "date": "2026-12-30",
+  "commit": "fc0935991b039152d471600e7174191eb62bc66d",
+  "lane": "x86_64-linux",
+  "runner": "e2e/lib/runner.sh",
+  "run_dir_digest": "sha256:d6e00c9e38f299630fa7bfd1acfb0540d02f8f98b6e0dea5e535cf6a6f4173c4",
+  "summary": {
+    "tag": "summary",
+    "ts_utc": "2026-12-29T08:20:00.818Z",
+    "run_id": "20261229T081958Z-27075",
+    "script": "m0_cab_exit",
+    "denominator": 1,
+    "passed": 1,
+    "failed": 0,
+    "skipped": 0,
+    "unexecuted": 0,
+    "first_failing": null,
+    "run_manifest": "run_manifest.json",
+    "bead": "BDX-0036",
+    "replay_refs": [],
+    "faults": 0,
+    "runner": "frr-harness-e2e/1",
+    "budget": {
+      "byte_budget": 1048576,
+      "bytes_used": 646,
+      "summary_reserve_bytes": 4096,
+      "interruption_reserve_bytes": 4096,
+      "sampled_bytes_admitted": 0,
+      "truncated": false
+    },
+    "ci": {
+      "workflow": "e2e (.github/workflows/e2e.yml)",
+      "run_id": 52467542497,
+      "job_id": 162337870786,
+      "commit": "fc0935991b039152d471600e7174191eb62bc66d"
+    }
+  },
+  "script_exit": 0,
+  "negative_controls": [
+    {
+      "plant": "wrong_count",
+      "exit_code": 2
+    }
+  ],
+  "tests": [],
+  "artifacts": [
+    {
+      "path": "docs/evidence/BDX-0036/2026-12-30/ci-52467542497-m0_cab_exit.txt",
+      "sha256": "sha256:8b6bf6be3fc43f59593ffe6c3f8aaca4c4726d7c508148793842aa9145cc0d39"
+    }
+  ],
+  "note": "BDX-0036 m0_cab_exit: one required artifact step (cab_exit) that runs e2e/lib/cab_exit.py over 22 report variants against the real frr and frr-harness binaries, checking JSON, human, triage, doctor and next views plus an unchanged evidence tree. The wrong_count plant (23 declared variants) exited 2.",
+  "verification": "Filed by FoggySpring from the hosted job log only; no artifact was downloaded. run_dir_digest is the log.jsonl SHA-256 the job printed for this run."
+}
