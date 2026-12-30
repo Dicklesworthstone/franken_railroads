@@ -7,6 +7,8 @@
 //!   directory to retain the 3 native compartments and the separate publication receipt.
 //! - `frr-bench validate <receipt>` prints `{valid, violations, host_contended, calibration_ok}` (exit 0
 //!   valid, 3 refused, 2 usage, 5 unreadable).
+//! - For T-KERN-17, `validate <receipt> --battery <run-directory>` also
+//!   verifies the schedule suite, native restarts and captured mutation kills.
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -79,12 +81,29 @@ fn run(args: &[String]) -> Result<u8, (u8, String)> {
 }
 
 fn validate(args: &[String]) -> Result<u8, (u8, String)> {
-    let [path] = args else {
-        return Err((2, "usage: frr-bench validate <receipt>".into()));
+    let (path, battery) = match args {
+        [path] => (path, None),
+        [path, flag, dir] if flag == "--battery" => (path, Some(PathBuf::from(dir))),
+        _ => {
+            return Err((
+                2,
+                "usage: frr-bench validate <receipt> [--battery <run-directory>]".into(),
+            ));
+        }
     };
     let text = std::fs::read_to_string(path).map_err(|e| (5, format!("{path}: {e}")))?;
     let v: Value = serde_json::from_str(&text).map_err(|e| (5, format!("{path}: {e}")))?;
     let mut violations = frr_bench::validate(&v);
+    let mut coverage = None;
+    if let Some(root) = battery {
+        if v["schema"] != frr_bench::t_kern_17::SCHEMA {
+            return Err((2, "--battery requires a T-KERN-17 dry run".into()));
+        }
+        match frr_bench::t_kern_17::battery::verify(&root, path.as_ref(), &v) {
+            Ok(observed) => coverage = Some(observed),
+            Err(why) => violations.push(("bench/ballast-battery", why)),
+        }
+    }
     if v["schema"] == frr_bench::t_kern_17::SCHEMA {
         let manifest = PathBuf::from(path).with_file_name("manifest.json");
         let actual = std::fs::read(&manifest)
@@ -108,6 +127,9 @@ fn validate(args: &[String]) -> Result<u8, (u8, String)> {
         report["schema"] = v["schema"].clone();
         report["manifest_sha256"] = v["manifest_sha256"].clone();
         report["strata"] = json!(v["strata"].as_array().map(Vec::len));
+        if let Some(observed) = coverage {
+            report["battery"] = observed;
+        }
     }
     if v["schema"] == frr_bench::durability::SCHEMA {
         report["schema"] = v["schema"].clone();

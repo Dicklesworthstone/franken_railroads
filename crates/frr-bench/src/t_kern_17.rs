@@ -6,6 +6,7 @@ use frr_core::Digest;
 use frr_harness::exit::HostAllocation;
 use serde::{Deserialize, Serialize};
 
+pub mod battery;
 mod driver;
 mod verdict;
 pub use verdict::{Assessment, Census, Disposition, Probe, Run, assess};
@@ -14,6 +15,10 @@ mod tests;
 
 pub const NAME: &str = "t-kern-17";
 pub const SCHEMA: &str = "frr.bench.t-kern-17.dry-run/1";
+/// BD-0081.2, 2026-12-25. The handoff is the exact manifest.json bytes
+/// including the final LF. This is distinct from the enclosing CV-7 digest.
+pub const HANDOFF_V1: &str =
+    "sha256:0c12c60e8add95397e09fc1d4a0389cd78afad5edd539ba44e5358198977a47c";
 const VERSION: &str = "frr.t-kern-17.sweep/1";
 const QUEUED: usize = 4;
 const WORKING: u64 = 4_096;
@@ -128,6 +133,16 @@ impl Manifest {
         ensure(
             *self == manifest(),
             "unregistered T-KERN-17 fixture or endpoint",
+        )?;
+        self.verify_handoff(HANDOFF_V1)
+    }
+
+    /// A daemon manifest must adopt this workload unchanged. No thresholds
+    /// or host allocation participate in the workload's byte identity.
+    pub fn verify_handoff(&self, cited: &str) -> Result<(), String> {
+        ensure(
+            cited == HANDOFF_V1 && self.digest()? == cited,
+            "T-KERN-17 differs from the filed BD-0081.2 handoff",
         )
     }
 }
@@ -207,6 +222,7 @@ impl Receipt {
 
 pub fn measure(allocation: &Allocation) -> Result<Receipt, String> {
     let m = manifest();
+    m.validate()?;
     let pin = m.digest()?;
     let h = host::capture(allocation);
     let mut samples = vec![host::sample_load_milli()];
