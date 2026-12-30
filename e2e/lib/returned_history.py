@@ -3,6 +3,8 @@ from freight_checks import check, fields, unique
 
 
 DECIDE, CLOSE, DEPART, END = 47_000_000, 50_000_000, 57_600_000, 100_000_000
+# Locomotive 501 turns for an hour after the return train's rear clear.
+TURNAROUND = 3_600_000
 SHIP = {8: 2879848715469461626, 81: 17611098368775468217, 82: 5784439901778870826}
 # car, incoming setout, pickup, departure, rear clear, customer setout, report delay
 INITIAL = [(1, 29_126_136, 30_000_001, 30_600_000, 31_893_367, 33_600_002, 11_899_996),
@@ -216,12 +218,17 @@ def decision(r, arm, inventory, journal):
 
 
 def execute(r, inventory, delivered, journal, arrival):
-    """Only the rear clear is data dependent. Bind it to crew, power and the fresh full run."""
+    """Only the rear clear is data dependent. Bind it to crew, power and the fresh full run.
+
+    The fuel ledger closes at each management close (CLOSE and END). The last close is
+    still scheduled movement work, so the return stays pending after its report and
+    after the turnaround, until END."""
     t, v = r["until_ms"], r["returned"]
     if arrival is None:
         arrival = v["arrival_event"]["t"]
     check("train.positive_transit", True, DEPART < arrival < END-2_160_001)
     setout, placed, done, report = [arrival+d for d in (60_000, 360_001, 1_560_001, 2_160_001)]
+    turnaround = arrival + TURNAROUND
     events = [
         ("placement", event(DECIDE+1, 5, 1, 19, 8)),
         ("loaded", event(CLOSE-1, 5, 1, 19, 9)),
@@ -244,7 +251,7 @@ def execute(r, inventory, delivered, journal, arrival):
               (CLOSE, "boarded"), (CLOSE+1, "picked_up"), (DEPART, "in_transit"),
               (arrival, "delivered"), (setout, "set_out"), (setout+1, "spotting"),
               (placed, "unloading"), (done, "empty_unreported"), (report, "released_empty")]
-    fields("reload", v, status=max(s for s in states if s[0] <= t)[1], pending=t < report,
+    fields("reload", v, status=max(s for s in states if s[0] <= t)[1], pending=t < max(report, END),
            remaining_load_kg=90_000 if CLOSE-1 <= t < done else 0,
            occupied_spots=int(DECIDE < t < CLOSE-1 or setout < t < done))
     if t < CLOSE:
@@ -266,7 +273,7 @@ def execute(r, inventory, delivered, journal, arrival):
                clearance_event=v["arrival_event"])
     if t >= arrival:
         fields("train.engine", unique(v["power"]["fleet"], "locomotive", "power")["501"],
-               last_train="61", available_ms=arrival+3_600_000)
+               last_train="61", available_ms=turnaround)
         delivered[(81, 1)] = (v["arrival_event"], (placed, done) if t >= done else None)
     dest = v["destination"]
     fields("destination", dest, site=29, yard=2, unloaded_kg=90_000 if t >= done else None)

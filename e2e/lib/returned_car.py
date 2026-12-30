@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from freight_checks import Mismatch, check, decode, encode, fields, sha
 from freight_journey import Execution, executable, digest_file, fixture, load, reject, revision, write
 from returned_accounts import accounts
-from returned_history import CLOSE, DECIDE, DEPART, END, SHIP, empty, history
+from returned_history import CLOSE, DECIDE, DEPART, END, SHIP, TURNAROUND, empty, history
 from test_returned_car import MUTANTS, SPOT_FAULTS, activate
 
 
@@ -19,8 +19,8 @@ FULL = ("initial", "early", "tie", "late", "permuted", "capacity", "repair", "as
         "held", "missing", "occupied", "cutoff")
 FIXED = (35_100_002, 35_100_003, DECIDE-2, DECIDE-1, DECIDE, DECIDE+1, CLOSE-1, CLOSE, CLOSE+1)
 CUTS = {f"{arm}-{tick}": (arm, tick) for arm in ("early", "tie", "late") for tick in FIXED}
-CUTS.update({f"early-{tick}": ("early", tick) for tick in (DEPART-1, DEPART)})
-CUTS.update({f"early-{c}-{d}": ("early", (c, d)) for c in ("arrival", "completed", "reported")
+CUTS.update({f"early-{tick}": ("early", tick) for tick in (DEPART-1, DEPART, END-1)})
+CUTS.update({f"early-{c}-{d}": ("early", (c, d)) for c in ("arrival", "completed", "reported", "turnaround")
              for d in ("before", "at")})
 # Keep the original 35 second-cycle cuts. Also pin the first trip's
 # transfer of evidence from the train to the customer one tick later.
@@ -74,11 +74,11 @@ def plan(predicate):
     if PLANT and PLANT not in MUTANTS:
         raise ValueError("unknown returned-car plant")
     enrolled = {arm: sha(scenario(arm)) for arm in (*FULL, "turnaround")}
-    check("enrollment", (12, 35, 4, 3, 13, 69, 69),
+    check("enrollment", (12, 38, 4, 3, 13, 72, 72),
           (len(FULL), len(CUTS), len(FIRST_CUTS), len(REFUSE), len(MUTANTS), len(STEPS), len(set(STEPS))))
-    check("native enrollment", 132, sum(expected(n)["native"] for n in STEPS))
+    check("native enrollment", 141, sum(expected(n)["native"] for n in STEPS))
     return dict(bead="BDX-0043", byte_budget=8*1024*1024, plant=PLANT or None,
-                breakdown=dict(inputs=enrolled, checkpoints={**FIRST_CUTS, **CUTS}, native=132, refused=REFUSE,
+                breakdown=dict(inputs=enrolled, checkpoints={**FIRST_CUTS, **CUTS}, native=141, refused=REFUSE,
                                shipments={str(n): str(s) for n, s in SHIP.items()}, declined=[9],
                                cars=[1, 2], trains=[51, 1, 2, 3, 4, 61], second_departure=DEPART,
                                mutants={k: fn.__name__ for k, fn in MUTANTS.items()}),
@@ -142,8 +142,11 @@ def restart(ex, arm, cut):
     at = (v.get("arrival_event") or {}).get("t")
     if isinstance(cut, tuple):
         label, side = cut
-        row = v if label == "arrival" else v["destination"]
-        cut = row[label+"_event"]["t"] - int(side == "before")
+        if label == "turnaround":
+            cut = v["arrival_event"]["t"] + TURNAROUND - int(side == "before")
+        else:
+            row = v if label == "arrival" else v["destination"]
+            cut = row[label+"_event"]["t"] - int(side == "before")
     path = ex.save("scenario", scenario(arm))
     prefix, checkpoint = trip(ex, "cut", path, cut)
     observation = fold(prefix, arm, at)
@@ -215,7 +218,7 @@ def expected(name):
         return dict(native=0, plant=name, test=MUTANTS[name].__name__, rejected=True)
     if name == "pair":
         return dict(native=0, first_completion=35_100_003, reports=[DECIDE-1, DECIDE, DECIDE+1])
-    return dict(enrolled=69, total_native=132, refusals=3, activated=13, native=0)
+    return dict(enrolled=72, total_native=141, refusals=3, activated=13, native=0)
 
 
 def coverage(binary):
@@ -235,7 +238,7 @@ def coverage(binary):
             check(name+".raw_exit", 2 if name in REFUSE else 0, run["raw_exit"])
             for key in ("stdout", "stderr") if name in REFUSE else ("stdout", "stderr", "checkpoint"):
                 check("file."+run[key], run[key+"_sha256"], digest_file(run[key]))
-    check("coverage", (132, 3, 13), (count, denied, detected))
+    check("coverage", (141, 3, 13), (count, denied, detected))
     return dict(native=count, refusals=denied, activated=detected)
 
 
