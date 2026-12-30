@@ -897,6 +897,7 @@ dependencies = [
  "frr-core",
  "frr-net-schema",
  "serde",
+ "serde_json",
  "toml",
 ]
 
