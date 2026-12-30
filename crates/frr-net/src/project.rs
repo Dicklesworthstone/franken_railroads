@@ -80,7 +80,7 @@ use crate::{
     carrier::{self, Carrier, Census, SourceArc},
     ceiling::{CeilingRefusal, within_ceiling},
     coverage::ReleasePin,
-    facility::{self, RecordProjection},
+    facility::{self, FacilityBinding, RecordProjection},
     geodesy::LengthCheck,
     ledger::{LedgerStore, ReadFault},
 };
@@ -228,7 +228,82 @@ pub(crate) struct Projected<'a> {
     pub taint: Taint,
 }
 
+/// The graph and read claims in ID order. Keep this identical for receipt
+/// production and warm validation, including optional replay and site roots.
+fn projection_root(
+    graph: &Graph,
+    feature: Option<(ContentHash, &ReleaseId, &ReleaseId)>,
+    facilities: Option<ContentHash>,
+    read: &[&NetClaim],
+) -> Sha256 {
+    let mut merkle = MERKLE_TAG.to_vec();
+    merkle.extend_from_slice(graph.digest().as_bytes());
+    if let Some((root, lines, nodes)) = feature {
+        merkle.extend_from_slice(b"narn-parity.v1\0");
+        merkle.extend_from_slice(&lines.canonical_bytes());
+        merkle.extend_from_slice(&nodes.canonical_bytes());
+        merkle.extend_from_slice(root.as_bytes());
+    }
+    if let Some(root) = facilities {
+        merkle.extend_from_slice(b"facilities.v1\0");
+        merkle.extend_from_slice(root.as_bytes());
+    }
+    for claim in read {
+        merkle.extend_from_slice(ContentHash::hash(&claim.canonical_bytes()).as_bytes());
+    }
+    Sha256(*ContentHash::hash(&merkle).as_bytes())
+}
+
 impl CarrierProjector<'_> {
+    fn authorized_claims<'a>(
+        &self,
+        ledger: &'a Ledger,
+        req: &ProjectionRequest,
+        graph: &Graph,
+        facilities: &BTreeMap<frr_net_schema::FacilityId, FacilityBinding>,
+    ) -> Result<(Vec<&'a NetClaim>, Taint), ProjectFault> {
+        let has_link = |id| graph.edges().binary_search_by_key(&id, |e| e.0).is_ok();
+        let on_graph = |subject: &Subject| match subject {
+            Subject::Anchor(anchor) => graph.anchors().binary_search(anchor).is_ok(),
+            Subject::Span(span) => has_link(span.link().link),
+            Subject::Point(point) => has_link(point.link.link),
+            Subject::Facility(id) => facilities.contains_key(id),
+            _ => false,
+        };
+        let read: Vec<&NetClaim> = ledger
+            .current(&req.as_of)
+            .map_err(ProjectFault::Read)?
+            .into_iter()
+            .filter(|c| req.attrs.0.contains(&c.attr) && on_graph(&c.subject))
+            .collect();
+        // Deciding membership reads a claim even if its window is inactive
+        // or unresolved. Never expose that decision below its lane.
+        let taint = read
+            .iter()
+            .fold(self.carrier_taint.clone(), |t, c| t.join(c.taint()));
+        within_ceiling(req.lane_ceiling, &taint).map_err(ProjectFault::Ceiling)?;
+        Ok((read, taint))
+    }
+
+    /// The schema can load a version and claims independently. A matching
+    /// TwinVersion alone cannot authorize or identify the cached read set.
+    pub(crate) fn current_record(
+        &self,
+        ledger: &Ledger,
+        req: &ProjectionRequest,
+        cached: &RecordProjection,
+    ) -> Result<bool, ProjectFault> {
+        let (read, taint) =
+            self.authorized_claims(ledger, req, &cached.graph, &cached.facilities)?;
+        Ok(taint == cached.receipt.taint
+            && projection_root(
+                &cached.graph,
+                None,
+                facility::digest(&cached.facilities),
+                &read,
+            ) == cached.receipt.merkle_root)
+    }
+
     /// Project, reporting a refusal as its typed fault.
     pub fn try_project(
         &self,
@@ -294,30 +369,14 @@ impl CarrierProjector<'_> {
         }
         let graph = Graph::new(req.level, anchors.into_iter().collect(), edges, Vec::new())?;
 
-        let links: BTreeSet<LinkId> = graph.edges().iter().map(|e| e.0).collect();
         let facilities = match pin {
-            Some(pin) => facility::on_graph(pin, self, carrier, &arcs, &links)?,
+            Some(pin) => {
+                let links: BTreeSet<LinkId> = graph.edges().iter().map(|e| e.0).collect();
+                facility::on_graph(pin, self, carrier, &arcs, &links)?
+            }
             None => BTreeMap::new(),
         };
-        let on_graph = |subject: &Subject| match subject {
-            Subject::Anchor(anchor) => graph.anchors().binary_search(anchor).is_ok(),
-            Subject::Span(span) => links.contains(&span.link().link),
-            Subject::Point(point) => links.contains(&point.link.link),
-            Subject::Facility(id) => facilities.contains_key(id),
-            _ => false,
-        };
-        let read: Vec<&NetClaim> = ledger
-            .current(&req.as_of)
-            .map_err(ProjectFault::Read)?
-            .into_iter()
-            .filter(|c| req.attrs.0.contains(&c.attr) && on_graph(&c.subject))
-            .collect();
-        // Deciding membership reads a claim even if its window is inactive
-        // or unresolved. Never expose that decision below its lane.
-        let taint = read
-            .iter()
-            .fold(self.carrier_taint.clone(), |t, c| t.join(c.taint()));
-        within_ceiling(req.lane_ceiling, &taint).map_err(ProjectFault::Ceiling)?;
+        let (read, taint) = self.authorized_claims(ledger, req, &graph, &facilities)?;
         // `ValidAt` keeps the claims whose window holds at the instant. An
         // unresolved or conflicted membership is withheld and counted refused.
         let mut refused: u64 = 0;
@@ -410,21 +469,12 @@ impl CarrierProjector<'_> {
 
         // HYPOTHESIS: the plan fixes no tree shape; this is a flat digest
         // over the graph and each read claim in id order.
-        let mut merkle = MERKLE_TAG.to_vec();
-        merkle.extend_from_slice(graph.digest().as_bytes());
-        if let Some(root) = feature_root {
-            merkle.extend_from_slice(b"narn-parity.v1\0");
-            merkle.extend_from_slice(&self.lines.canonical_bytes());
-            merkle.extend_from_slice(&self.nodes.canonical_bytes());
-            merkle.extend_from_slice(root.as_bytes());
-        }
-        if let Some(root) = facility_root {
-            merkle.extend_from_slice(b"facilities.v1\0");
-            merkle.extend_from_slice(root.as_bytes());
-        }
-        for claim in &read {
-            merkle.extend_from_slice(ContentHash::hash(&claim.canonical_bytes()).as_bytes());
-        }
+        let merkle_root = projection_root(
+            &graph,
+            feature_root.map(|root| (root, self.lines, self.nodes)),
+            facility_root,
+            &read,
+        );
         let snapshots = vec![self.lines.snapshot, self.nodes.snapshot];
         #[cfg(not(feature = "mut-net-drop-coherence"))]
         let coherence = self.admitted.coherence;
@@ -446,7 +496,7 @@ impl CarrierProjector<'_> {
             evidence_cut: self.cut,
             admitted_inputs: self.admitted.digest(),
             attestations: Vec::new(),
-            merkle_root: Sha256(*ContentHash::hash(&merkle).as_bytes()),
+            merkle_root,
             taint,
             color_floor: read
                 .iter()

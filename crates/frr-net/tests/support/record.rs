@@ -7,6 +7,132 @@ use super::{
 use frr_net::schema::SourceMeasureRange;
 
 #[test]
+fn admitted_cache_cannot_borrow_a_carrier_or_a_lapsed_release() {
+    use super::{
+        AttrKey, EvidenceClass, Subject, Taint,
+        admission::ADMITTED_AT,
+        claim,
+        parity::{fixture, interpreted, record},
+    };
+    use frr_net::parity::READ_SCOPE;
+    let (set, _) = fixture(&[READ_SCOPE], false);
+    let grant = Grant(Cell::new(true));
+    let mut p = interpreted(&set, &grant);
+    let mut req = record(ADMITTED_AT);
+    req.attrs.0.insert(AttrKey::new("track_count").unwrap());
+    let observed = p.record(&ledger(vec![]), &req).unwrap();
+    let site = *observed.facilities.keys().next().unwrap();
+    let book = ledger(vec![claim(
+        24,
+        Subject::Facility(site),
+        "track_count",
+        EvidenceClass::Reported,
+        Taint::default(),
+    )]);
+    let mut cache = ProjectionCache::default();
+    let bare = cache.project(&p.carrier, &book, &req, &grant).unwrap();
+    assert_eq!(bare.receipt.counts.claims, 0);
+    let admitted = cache.record(&p, &book, &req).unwrap();
+    assert!(!admitted.warm);
+    assert_eq!(admitted.record.receipt.counts.claims, 1);
+    assert_eq!(admitted.record, p.record(&book, &req).unwrap());
+    let warm = cache.record(&p, &book, &req).unwrap();
+    assert!(warm.warm);
+    assert_eq!(warm.record, admitted.record);
+    assert_eq!(
+        cache
+            .project(&p.carrier, &book, &req, &grant)
+            .unwrap()
+            .receipt,
+        bare.receipt
+    );
+    grant.0.set(false);
+    assert_eq!(
+        cache.record(&p, &book, &req),
+        Err(ProjectFault::AccessDenied)
+    );
+    grant.0.set(true);
+    p.pin.nodes_path = "store/staging/nodes";
+    assert_eq!(
+        cache.record(&p, &book, &req),
+        Err(ProjectFault::UseDenied(MemberRole::NarnNodes))
+    );
+    p.pin.nodes_path = "open/narn/nodes";
+    let empty = frr_src::admission::ReadGate::default();
+    p.pin.gate = &empty;
+    assert_eq!(
+        cache.record(&p, &book, &req),
+        Err(ProjectFault::UseDenied(MemberRole::NarnLines))
+    );
+    p.pin.gate = &set.gate;
+    let early = record(ADMITTED_AT - 1);
+    assert_eq!(
+        cache.record(&p, &book, &early),
+        Err(ProjectFault::ReleaseMismatch)
+    );
+    assert_eq!(cache.record(&p, &book, &req).unwrap(), warm);
+    eprintln!(
+        "separate site record on the same carrier, renewed principal, cut and both admission reads on retrieval"
+    );
+}
+
+#[test]
+fn loaded_ledger_version_is_not_a_grant_for_different_claims() {
+    use super::{BTreeSet, ClaimValue, EvidenceClass, NetValue, Subject, Taint, claim, reported};
+    let w = World::new();
+    let p = w.projector();
+    let open = request("US", LicenceLane::Open);
+    let grant = Grant(Cell::new(true));
+    let mut cache = ProjectionCache::default();
+    let original = reported(&w, 23, 10);
+    let mut book = ledger(vec![original.clone()]);
+    let version = book.version();
+    let first = cache.project(&p, &book, &open, &grant).unwrap();
+    assert_eq!(first.receipt.counts.claims, 1);
+    assert!(cache.project(&p, &book, &open, &grant).unwrap().warm);
+
+    // A loaded schema Ledger can retain the version and the ID despite
+    // changed contents. The cold reader sees the replacement's actual lane.
+    let restricted = claim(
+        23,
+        Subject::Anchor(w.anchor(10)),
+        "track_count",
+        EvidenceClass::Reported,
+        Taint::new(BTreeSet::new(), true, BTreeSet::new()),
+    );
+    assert_eq!(restricted.id, original.id);
+    book.claims_map_mut().insert(original.id, restricted);
+    assert_eq!(book.version(), version);
+    let cold = p.try_project(&book, &open).unwrap_err();
+    assert_eq!(cold.code().raw(), 330);
+    assert_eq!(
+        cache.project(&p, &book, &open, &grant),
+        Err(CacheFault::Project(cold))
+    );
+    let mut allowed = open.clone();
+    allowed.lane_ceiling = LicenceLane::ShareAlike;
+    let authorized = cache.project(&p, &book, &allowed, &grant).unwrap();
+    assert_eq!(authorized.receipt.taint.lane(), LicenceLane::ShareAlike);
+
+    let mut replacement = original.clone();
+    replacement.value = ClaimValue::Exact(NetValue::Mm(42));
+    book.claims_map_mut().insert(original.id, replacement);
+    let changed = cache.project(&p, &book, &open, &grant).unwrap();
+    assert!(!changed.warm);
+    assert_ne!(changed.receipt.merkle_root, first.receipt.merkle_root);
+    assert_eq!(changed.receipt, p.try_project(&book, &open).unwrap().1);
+    assert!(cache.project(&p, &book, &open, &grant).unwrap().warm);
+    book.claims_map_mut().remove(&original.id);
+    let gone = cache.project(&p, &book, &open, &grant).unwrap();
+    assert!(!gone.warm);
+    assert_eq!(gone.receipt.counts.claims, 0);
+    assert_eq!(gone.receipt.twin_version, version);
+    eprintln!(
+        "one version, same claim ID: RC-330 for changed lane, new root for changed value, no claim after removal"
+    );
+}
+
+#[test]
 fn cache_tracks_current_measures_and_census_beside_stable_birth_keys() {
     let mut w = World::new();
     let book = ledger(vec![]);

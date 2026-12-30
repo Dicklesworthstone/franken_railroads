@@ -152,6 +152,12 @@ impl NarnProjector<'_> {
         ledger: &Ledger,
         req: &ProjectionRequest,
     ) -> Result<RecordProjection, ProjectFault> {
+        self.authorize_record(req)?;
+        self.carrier.record(ledger, req, Some(&self.pin))
+    }
+
+    /// Always re-resolve both member reads, including on warm retrieval.
+    pub(crate) fn authorize_record(&self, req: &ProjectionRequest) -> Result<(), ProjectFault> {
         self.access
             .authorize(req)
             .map_err(|_| ProjectFault::AccessDenied)?;
@@ -162,7 +168,7 @@ impl NarnProjector<'_> {
         if req.level == Level::Macro && macro_arcs(self.carrier.arcs) != self.carrier.macro_arcs {
             return Err(ProjectFault::ReleaseMismatch);
         }
-        self.carrier.record(ledger, req, Some(&self.pin))
+        Ok(())
     }
 
     /// HYPOTHESIS: the full release uses an empty attribute filter (all

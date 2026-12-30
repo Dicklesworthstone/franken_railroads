@@ -2,14 +2,14 @@
 //!
 //! This slice caches whole projections in memory. The key is a digest of
 //! every input the projector reads:
-//! - the request and the ledger version;
+//! - the request, ledger version and whether the read resolves named sites;
 //! - for both carriers, identity, source arcs, measured footprints and census;
 //! - each source arc's geodesic length;
 //! - both releases and the admitted inputs;
 //! - the evidence cut, the carrier taint and the staleness report.
 //!
-//! Reuse therefore requires the same input closure, and any changed input
-//! misses. A `ValidAt` projection is never stored: it reads the caller's
+//! A hit also rechecks the selected claims' full taint and projected root.
+//! A `ValidAt` projection is never stored: it reads the caller's
 //! evidence reader, which has no digest. The plan's shard-level cache, with
 //! registered invalidation of neighbouring shards, aggregates and priors, is
 //! not built.
@@ -27,10 +27,13 @@ use frr_net_schema::{
 
 use crate::{
     carrier::{Carrier, SourceArc},
+    coverage::ReleasePin,
+    facility::RecordProjection,
+    parity::NarnProjector,
     project::{CarrierProjector, ProjectFault},
 };
 
-const KEY_TAG: &[u8] = b"frr.net.projection_cache_key.v2\0";
+const KEY_TAG: &[u8] = b"frr.net.projection_cache_key.v3\0";
 
 /// The service's current authorization of a request.
 pub trait Access {
@@ -56,12 +59,36 @@ pub struct Served {
     pub warm: bool,
 }
 
+/// The admitted record preserves its facility bindings on hits and misses.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ServedRecord {
+    pub record: RecordProjection,
+    pub warm: bool,
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct ProjectionCache {
-    entries: BTreeMap<ContentHash, (Graph, ProjectionReceipt)>,
+    entries: BTreeMap<ContentHash, RecordProjection>,
 }
 
 impl ProjectionCache {
+    /// Recheck the principal, information cut and both release admissions
+    /// before any cache lookup, with the same scope as a cold record.
+    pub fn record(
+        &mut self,
+        projector: &NarnProjector<'_>,
+        ledger: &Ledger,
+        req: &ProjectionRequest,
+    ) -> Result<ServedRecord, ProjectFault> {
+        projector.authorize_record(req)?;
+        let p = &projector.carrier;
+        let key = input_key(p, ledger, req, true);
+        if let Some(record) = self.current(key, p, ledger, req)? {
+            return Ok(ServedRecord { record, warm: true });
+        }
+        self.rebuild(key, p, ledger, req, Some(&projector.pin))
+    }
+
     /// Authorize, then serve the cached projection for these exact inputs or
     /// project and cache it.
     pub fn project(
@@ -75,33 +102,66 @@ impl ProjectionCache {
         if !skip_warm {
             access.authorize(req).map_err(CacheFault::Denied)?;
         }
-        let key = input_key(projector, ledger, req);
-        if let Some((graph, receipt)) = self.entries.get(&key) {
+        let key = input_key(projector, ledger, req, false);
+        if let Some(record) = self
+            .current(key, projector, ledger, req)
+            .map_err(CacheFault::Project)?
+        {
             if skip_warm {
                 eprintln!(
                     "MUTANT_ACTIVATED: mut-net-warm-skips-access (warm hit served without the access recheck)"
                 );
             }
             return Ok(Served {
-                graph: graph.clone(),
-                receipt: receipt.clone(),
+                graph: record.graph,
+                receipt: record.receipt,
                 warm: true,
             });
         }
         if skip_warm {
             access.authorize(req).map_err(CacheFault::Denied)?;
         }
-        let (graph, receipt) = projector
-            .try_project(ledger, req)
+        let served = self
+            .rebuild(key, projector, ledger, req, None)
             .map_err(CacheFault::Project)?;
+        Ok(Served {
+            graph: served.record.graph,
+            receipt: served.record.receipt,
+            warm: served.warm,
+        })
+    }
+
+    fn current(
+        &self,
+        key: ContentHash,
+        p: &CarrierProjector<'_>,
+        ledger: &Ledger,
+        req: &ProjectionRequest,
+    ) -> Result<Option<RecordProjection>, ProjectFault> {
+        if let Some(record) = self.entries.get(&key)
+            && p.current_record(ledger, req, record)?
+        {
+            return Ok(Some(record.clone()));
+        }
+        Ok(None)
+    }
+
+    fn rebuild(
+        &mut self,
+        key: ContentHash,
+        p: &CarrierProjector<'_>,
+        ledger: &Ledger,
+        req: &ProjectionRequest,
+        pin: Option<&ReleasePin<'_>>,
+    ) -> Result<ServedRecord, ProjectFault> {
+        let record = p.record(ledger, req, pin)?;
         // A dated projection also reads the caller's evidence reader, which
         // has no digest to key on, so it is served cold and never stored.
         if !matches!(req.selection, NetSelection::ValidAt { .. }) {
-            self.entries.insert(key, (graph.clone(), receipt.clone()));
+            self.entries.insert(key, record.clone());
         }
-        Ok(Served {
-            graph,
-            receipt,
+        Ok(ServedRecord {
+            record,
             warm: false,
         })
     }
@@ -185,8 +245,14 @@ fn put_carrier(out: &mut Vec<u8>, carrier: &Carrier, arcs: &[SourceArc]) {
     }
 }
 
-fn input_key(p: &CarrierProjector<'_>, ledger: &Ledger, req: &ProjectionRequest) -> ContentHash {
+fn input_key(
+    p: &CarrierProjector<'_>,
+    ledger: &Ledger,
+    req: &ProjectionRequest,
+    sites: bool,
+) -> ContentHash {
     let mut out = KEY_TAG.to_vec();
+    out.push(u8::from(sites));
     put(&mut out, &req.canonical_bytes());
     let version = ledger.version();
     out.extend_from_slice(&version.seq.to_be_bytes());
