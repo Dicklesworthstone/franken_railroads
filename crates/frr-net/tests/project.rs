@@ -46,6 +46,8 @@ mod narn_fixture;
 mod parity;
 #[path = "support/record.rs"]
 mod record;
+#[path = "support/shards.rs"]
+mod shards;
 use frr_net::{
     admitted::{AdmittedFault, AdmittedInputs},
     cache::{Access, CacheFault, Denied, ProjectionCache},

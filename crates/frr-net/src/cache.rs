@@ -1,6 +1,7 @@
 //! The projection cache (BD-0036 tests 10 and 11; plan §12.3, §12.5).
 //!
-//! This slice caches whole projections in memory. The key is a digest of
+//! This cache holds record projections and their immutable graph shards
+//! in memory. The key for the whole projection is a digest of
 //! every input the projector reads:
 //! - the request, ledger version and whether the read resolves named sites;
 //! - for both carriers, identity, source arcs, measured footprints and census;
@@ -10,15 +11,17 @@
 //!
 //! A hit also rechecks the selected claims' full taint and projected root.
 //! A `ValidAt` projection is never stored: it reads the caller's
-//! evidence reader, which has no digest. The plan's shard-level cache, with
-//! registered invalidation of neighbouring shards, aggregates and priors, is
-//! not built.
+//! evidence reader, which has no digest. See [`crate::shards`] for reuse
+//! across versions and cross-page incidence.
 //!
 //! Current access is rechecked on every retrieval, warm hits included, before
 //! any input or cached result is read (§12.5). A cached projection never
 //! stands in for authorization.
 
-use std::collections::BTreeMap;
+use std::{
+    collections::BTreeMap,
+    sync::{Arc, OnceLock},
+};
 
 use frr_core::{ContentHash, lane::PrivateScope, time::CivilDate};
 use frr_net_schema::{
@@ -31,6 +34,7 @@ use crate::{
     facility::RecordProjection,
     parity::NarnProjector,
     project::{CarrierProjector, ProjectFault},
+    shards::{Directory, ShardCache},
 };
 
 const KEY_TAG: &[u8] = b"frr.net.projection_cache_key.v3\0";
@@ -66,9 +70,16 @@ pub struct ServedRecord {
     pub warm: bool,
 }
 
+#[derive(Debug)]
+pub(crate) struct Entry {
+    pub record: RecordProjection,
+    pub directory: OnceLock<Directory>,
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct ProjectionCache {
-    entries: BTreeMap<ContentHash, RecordProjection>,
+    entries: BTreeMap<ContentHash, Arc<Entry>>,
+    pub(crate) shards: ShardCache,
 }
 
 impl ProjectionCache {
@@ -80,13 +91,27 @@ impl ProjectionCache {
         ledger: &Ledger,
         req: &ProjectionRequest,
     ) -> Result<ServedRecord, ProjectFault> {
+        let (_, entry, warm) = self.admitted(projector, ledger, req)?;
+        Ok(ServedRecord {
+            record: entry.record.clone(),
+            warm,
+        })
+    }
+
+    pub(crate) fn admitted(
+        &mut self,
+        projector: &NarnProjector<'_>,
+        ledger: &Ledger,
+        req: &ProjectionRequest,
+    ) -> Result<(ContentHash, Arc<Entry>, bool), ProjectFault> {
         projector.authorize_record(req)?;
         let p = &projector.carrier;
         let key = input_key(p, ledger, req, true);
-        if let Some(record) = self.current(key, p, ledger, req)? {
-            return Ok(ServedRecord { record, warm: true });
+        if let Some(entry) = self.current(key, p, ledger, req)? {
+            return Ok((key, entry, true));
         }
-        self.rebuild(key, p, ledger, req, Some(&projector.pin))
+        let entry = self.rebuild(key, p, ledger, req, Some(&projector.pin))?;
+        Ok((key, entry, false))
     }
 
     /// Authorize, then serve the cached projection for these exact inputs or
@@ -103,7 +128,7 @@ impl ProjectionCache {
             access.authorize(req).map_err(CacheFault::Denied)?;
         }
         let key = input_key(projector, ledger, req, false);
-        if let Some(record) = self
+        if let Some(entry) = self
             .current(key, projector, ledger, req)
             .map_err(CacheFault::Project)?
         {
@@ -113,8 +138,8 @@ impl ProjectionCache {
                 );
             }
             return Ok(Served {
-                graph: record.graph,
-                receipt: record.receipt,
+                graph: entry.record.graph.clone(),
+                receipt: entry.record.receipt.clone(),
                 warm: true,
             });
         }
@@ -125,9 +150,9 @@ impl ProjectionCache {
             .rebuild(key, projector, ledger, req, None)
             .map_err(CacheFault::Project)?;
         Ok(Served {
-            graph: served.record.graph,
-            receipt: served.record.receipt,
-            warm: served.warm,
+            graph: served.record.graph.clone(),
+            receipt: served.record.receipt.clone(),
+            warm: false,
         })
     }
 
@@ -137,11 +162,11 @@ impl ProjectionCache {
         p: &CarrierProjector<'_>,
         ledger: &Ledger,
         req: &ProjectionRequest,
-    ) -> Result<Option<RecordProjection>, ProjectFault> {
-        if let Some(record) = self.entries.get(&key)
-            && p.current_record(ledger, req, record)?
+    ) -> Result<Option<Arc<Entry>>, ProjectFault> {
+        if let Some(entry) = self.entries.get(&key)
+            && p.current_record(ledger, req, &entry.record)?
         {
-            return Ok(Some(record.clone()));
+            return Ok(Some(Arc::clone(entry)));
         }
         Ok(None)
     }
@@ -153,17 +178,17 @@ impl ProjectionCache {
         ledger: &Ledger,
         req: &ProjectionRequest,
         pin: Option<&ReleasePin<'_>>,
-    ) -> Result<ServedRecord, ProjectFault> {
-        let record = p.record(ledger, req, pin)?;
+    ) -> Result<Arc<Entry>, ProjectFault> {
+        let entry = Arc::new(Entry {
+            record: p.record(ledger, req, pin)?,
+            directory: OnceLock::new(),
+        });
         // A dated projection also reads the caller's evidence reader, which
         // has no digest to key on, so it is served cold and never stored.
         if !matches!(req.selection, NetSelection::ValidAt { .. }) {
-            self.entries.insert(key, record.clone());
+            self.entries.insert(key, Arc::clone(&entry));
         }
-        Ok(ServedRecord {
-            record,
-            warm: false,
-        })
+        Ok(entry)
     }
 }
 
@@ -253,7 +278,7 @@ fn input_key(
 ) -> ContentHash {
     let mut out = KEY_TAG.to_vec();
     out.push(u8::from(sites));
-    put(&mut out, &req.canonical_bytes());
+    out.extend_from_slice(scope(p, req).as_bytes());
     let version = ledger.version();
     out.extend_from_slice(&version.seq.to_be_bytes());
     out.extend_from_slice(version.root.as_bytes());
@@ -264,6 +289,14 @@ fn input_key(
         out.extend_from_slice(&key.to_be_bytes());
         out.extend_from_slice(&mm.get().to_be_bytes());
     }
+    ContentHash::hash(&out)
+}
+
+/// Scope shared by the aggregate and immutable shards. A change here
+/// invalidates even a shard whose own physical edges have not changed.
+pub(crate) fn scope(p: &CarrierProjector<'_>, req: &ProjectionRequest) -> ContentHash {
+    let mut out = b"frr.net.record.scope.v1\0".to_vec();
+    put(&mut out, &req.canonical_bytes());
     put_release(&mut out, p.lines);
     put_release(&mut out, p.nodes);
     out.extend_from_slice(p.admitted.digest().0.as_bytes());

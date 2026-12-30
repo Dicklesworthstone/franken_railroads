@@ -17,6 +17,7 @@ pub mod ledger;
 pub mod narn;
 pub mod parity;
 pub mod project;
+pub mod shards;
 pub mod traversal;
 pub mod valid_time;
 

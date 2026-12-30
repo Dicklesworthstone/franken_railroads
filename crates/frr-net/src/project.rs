@@ -255,7 +255,7 @@ fn projection_root(
 }
 
 impl CarrierProjector<'_> {
-    fn authorized_claims<'a>(
+    pub(crate) fn authorized_claims<'a>(
         &self,
         ledger: &'a Ledger,
         req: &ProjectionRequest,
