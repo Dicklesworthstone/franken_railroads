@@ -89,6 +89,25 @@ jobs:
       - name: Verify native crash recovery, request retries, sweep retirement and Train Sheet clock isolation
         if: ${{ !cancelled() }}
         run: 'rch exec -- cargo test --locked -p frr-runtime --features native-store --lib -- job::rt1_drain:: lab::rt4:: native_store::tests::sweep_store_ native_store::rt2:: lab::rt3:: native_store::restart:: --test-threads=1 --show-output'
+      - name: Run the Roadbed licence firewall on Linux
+        id: net_licence
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git diff --quiet HEAD -- crates Cargo.toml Cargo.lock e2e
+          python3 -IB -m unittest discover -s e2e/lib -p test_net_licence.py
+          rch exec -- cargo build --locked -p frr-harness --bin frr-harness
+          FRR_HARNESS_BIN="$CARGO_TARGET_DIR/debug/frr-harness" \
+            E2E_RUN_DIR="$RUNNER_TEMP/net-licence" bash e2e/net_licence_firewall.sh
+      - name: Upload Linux Roadbed observations
+        if: ${{ !cancelled() && steps.net_licence.outcome == 'success' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: net-licence-x86_64-linux
+          path: ${{ runner.temp }}/net-licence
+          if-no-files-found: error
       - name: Replay README simulations on Linux
         if: ${{ !cancelled() }}
         shell: bash
@@ -211,6 +230,25 @@ jobs:
       - name: Verify native crash recovery, request retries, sweep retirement and Train Sheet clock isolation
         if: ${{ !cancelled() }}
         run: 'rch exec -- cargo test --locked -p frr-runtime --features native-store --lib -- job::rt1_drain:: lab::rt4:: native_store::tests::sweep_store_ native_store::rt2:: lab::rt3:: native_store::restart:: --test-threads=1 --show-output'
+      - name: Run the Roadbed licence firewall on macOS
+        id: net_licence
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git diff --quiet HEAD -- crates Cargo.toml Cargo.lock e2e
+          python3 -IB -m unittest discover -s e2e/lib -p test_net_licence.py
+          rch exec -- cargo build --locked -p frr-harness --bin frr-harness
+          FRR_HARNESS_BIN="$CARGO_TARGET_DIR/debug/frr-harness" \
+            E2E_RUN_DIR="$RUNNER_TEMP/net-licence" bash e2e/net_licence_firewall.sh
+      - name: Upload macOS Roadbed observations
+        if: ${{ !cancelled() && steps.net_licence.outcome == 'success' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: net-licence-aarch64-macos
+          path: ${{ runner.temp }}/net-licence
+          if-no-files-found: error
       - name: Replay README simulations on macOS
         if: ${{ !cancelled() }}
         shell: bash
@@ -303,6 +341,30 @@ jobs:
             --commit "$GITHUB_SHA" \
             --expected-red registries/ci_expected_red.toml \
             --out "$RUNNER_TEMP/merge-report.json"
+      - name: Download this run's Roadbed observations
+        if: ${{ !cancelled() }}
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: net-licence-*
+          path: ${{ runner.temp }}/roadbed
+      - name: Compare Open projections and receipts across reference ISAs
+        id: net_compare
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 -IB e2e/lib/net_licence.py compare \
+            "$RUNNER_TEMP/roadbed/net-licence-x86_64-linux/baseline.json" \
+            "$RUNNER_TEMP/roadbed/net-licence-aarch64-macos/baseline.json" \
+            "$GITHUB_SHA" | tee "$RUNNER_TEMP/net-golden.json"
+      - name: Upload matching Roadbed roots
+        if: ${{ !cancelled() && steps.net_compare.outcome == 'success' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: roadbed-golden
+          path: ${{ runner.temp }}/net-golden.json
+          if-no-files-found: error
       - name: Upload merge decision report
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
