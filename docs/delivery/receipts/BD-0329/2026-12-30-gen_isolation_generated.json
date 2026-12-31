@@ -1,0 +1,257 @@
+{
+  "bead": "BD-0329",
+  "kind": "e2e",
+  "date": "2026-12-30",
+  "commit": "fc0935991b039152d471600e7174191eb62bc66d",
+  "lane": "x86_64-linux",
+  "runner": "e2e/lib/runner.sh",
+  "run_dir_digest": "sha256:41d6cce3b3c203cdd1ff2c803fd70a505ddace8e510c7320fce792d3c83a4162",
+  "summary": {
+    "tag": "summary",
+    "ts_utc": "2026-12-29T08:19:24.184Z",
+    "run_id": "20261229T081915Z-27075",
+    "script": "gen_isolation_generated",
+    "denominator": 6,
+    "passed": 6,
+    "failed": 0,
+    "skipped": 0,
+    "unexecuted": 0,
+    "first_failing": null,
+    "run_manifest": "run_manifest.json",
+    "bead": "BD-0329",
+    "replay_refs": [],
+    "faults": 0,
+    "runner": "frr-harness-e2e/1",
+    "budget": {
+      "byte_budget": 1048576,
+      "bytes_used": 8114,
+      "summary_reserve_bytes": 4096,
+      "interruption_reserve_bytes": 4096,
+      "sampled_bytes_admitted": 1053,
+      "truncated": false
+    }
+  },
+  "script_exit": 0,
+  "negative_controls": [
+    {
+      "plant": "leak_passes",
+      "exit_code": 2,
+      "first_failing": "report_leak",
+      "run_dir_digest": "sha256:362025fd516da6b5f5cde1988eab439c970216b82df626e89f35388a8462cd04"
+    },
+    {
+      "plant": "unequal_twin_bytes",
+      "exit_code": 2,
+      "first_failing": "twin_bytes",
+      "run_dir_digest": "sha256:d1c174827eae8ae711a6a1a6c1887afc1403fefd2909fd8668833f2ad7b08a7f"
+    },
+    {
+      "plant": "wrong_refusal",
+      "exit_code": 2,
+      "first_failing": "cross_firm_delivery",
+      "run_dir_digest": "sha256:a27e93da0f2f2e338488226b1050a7cfec0a18ff4a49600a5efdd83548f33db4"
+    }
+  ],
+  "tests": [
+    {
+      "name": "no_projection_receipt",
+      "verdict": "pass"
+    },
+    {
+      "name": "cross_firm_delivery_rejected",
+      "verdict": "pass"
+    },
+    {
+      "name": "illicit_truth_fork_rejected",
+      "verdict": "pass"
+    },
+    {
+      "name": "answer_key_leak_planted_fails",
+      "verdict": "pass"
+    },
+    {
+      "name": "privileged_channels_disabled_in_scoring",
+      "verdict": "pass"
+    },
+    {
+      "name": "truth_field_in_report_rejected",
+      "verdict": "pass"
+    },
+    {
+      "name": "twin_ab_bytes_equal",
+      "verdict": "pass"
+    },
+    {
+      "name": "twin_ab_mask_and_reward_leak_detected",
+      "verdict": "pass"
+    },
+    {
+      "name": "twin_ab_timestamp_leak_detected",
+      "verdict": "pass"
+    },
+    {
+      "name": "twin_ab_refusal_leak_detected",
+      "verdict": "pass"
+    },
+    {
+      "name": "renamed_real_graph_refused",
+      "verdict": "pass"
+    },
+    {
+      "name": "wall_location_matrix",
+      "verdict": "pass"
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "docs/evidence/BD-0329/2026-12-30/gen_isolation_generated/20261229T081915Z-27075/log.jsonl",
+      "sha256": "sha256:41d6cce3b3c203cdd1ff2c803fd70a505ddace8e510c7320fce792d3c83a4162"
+    },
+    {
+      "path": "docs/evidence/BD-0329/2026-12-30/gen_isolation_generated/20261229T081915Z-27075/plan.json",
+      "sha256": "sha256:e103f9ad607f01d89aede7a6663752ac699cb54fb32ee00d0b8db66fa6389da9"
+    },
+    {
+      "path": "docs/evidence/BD-0329/2026-12-30/gen_isolation_generated/20261229T081915Z-27075/run_manifest.json",
+      "sha256": "sha256:0114c488c00a90f5655569c3d102c25caaebb006213f02d2b8e692578397940c"
+    },
+    {
+      "path": "docs/evidence/BD-0329/2026-12-30/gen_isolation_generated/20261229T081915Z-27075/validate_log.json",
+      "sha256": "sha256:ac80ea5d6c1fb1a3530c797d91ced352669bdb865949cff951390b09cfc18f1a"
+    },
+    {
+      "path": "docs/evidence/BD-0329/2026-12-30/gen_isolation_generated/20261229T081915Z-27075/twin_pair.json",
+      "sha256": "sha256:b93c28239f34276bec20d6b620c3e69be23fd5beda4462c37421f5fa360c80ab"
+    },
+    {
+      "path": "docs/evidence/BD-0329/2026-12-30/gen_isolation_generated/20261229T081915Z-27075/twin_bytes.json",
+      "sha256": "sha256:f7c2d3ed1b3e735ca95af03a4b5fa94a583c709a8813e6f0c177570e82ed43ca"
+    },
+    {
+      "path": "docs/evidence/BD-0329/2026-12-30/gen_isolation_generated/20261229T081915Z-27075/report_leak.json",
+      "sha256": "sha256:3667cb1a2382b35c9cee7c18ca205ce9aa088c689c97b73319fc25e22781b129"
+    },
+    {
+      "path": "docs/evidence/BD-0329/2026-12-30/gen_isolation_generated/20261229T081915Z-27075/cross_firm_delivery.json",
+      "sha256": "sha256:69c4bbda585eb560d0bc99c935b82a71fb21d25332902db799784dbf00ebe9be"
+    },
+    {
+      "path": "docs/evidence/BD-0329/2026-12-30/gen_isolation_generated/20261229T081915Z-27075/renamed_real_graph.json",
+      "sha256": "sha256:23986045fddcc7e919b9bfdc53f37a931d16a49b41bbe422e30a060aefaad182"
+    },
+    {
+      "path": "docs/evidence/BD-0329/2026-12-30/gen_isolation_generated/20261229T081915Z-27075/wall_locations.json",
+      "sha256": "sha256:938fc18a8610db5fc1da260b8ca62395e956c3a30469a85d571240df59aa5301"
+    },
+    {
+      "path": "docs/evidence/BD-0329/2026-12-30/gen_isolation_generated/plant-leak_passes/log.jsonl",
+      "sha256": "sha256:362025fd516da6b5f5cde1988eab439c970216b82df626e89f35388a8462cd04"
+    },
+    {
+      "path": "docs/evidence/BD-0329/2026-12-30/gen_isolation_generated/plant-leak_passes/plan.json",
+      "sha256": "sha256:95f345fdd2a0dcbbeefd65a727e2d9883e8fcf1e6b16c70b31293ed0d0994a61"
+    },
+    {
+      "path": "docs/evidence/BD-0329/2026-12-30/gen_isolation_generated/plant-leak_passes/run_manifest.json",
+      "sha256": "sha256:cf9a7a2ef48b0e29fda750ceeef15e827ae35a0a784f19b5b6a08068dba6c6c6"
+    },
+    {
+      "path": "docs/evidence/BD-0329/2026-12-30/gen_isolation_generated/plant-leak_passes/validate_log.json",
+      "sha256": "sha256:3bd47fe476fa595396a6cc41471fd965441182f9f6a64f3c22496d55881c6513"
+    },
+    {
+      "path": "docs/evidence/BD-0329/2026-12-30/gen_isolation_generated/plant-leak_passes/twin_pair.json",
+      "sha256": "sha256:b93c28239f34276bec20d6b620c3e69be23fd5beda4462c37421f5fa360c80ab"
+    },
+    {
+      "path": "docs/evidence/BD-0329/2026-12-30/gen_isolation_generated/plant-leak_passes/twin_bytes.json",
+      "sha256": "sha256:f7c2d3ed1b3e735ca95af03a4b5fa94a583c709a8813e6f0c177570e82ed43ca"
+    },
+    {
+      "path": "docs/evidence/BD-0329/2026-12-30/gen_isolation_generated/plant-leak_passes/report_leak.json",
+      "sha256": "sha256:2d353e9538e82eb3bf4deb76501afade73f4f740d60bf4d81eb983df8e3a5e61"
+    },
+    {
+      "path": "docs/evidence/BD-0329/2026-12-30/gen_isolation_generated/plant-unequal_twin_bytes/log.jsonl",
+      "sha256": "sha256:d1c174827eae8ae711a6a1a6c1887afc1403fefd2909fd8668833f2ad7b08a7f"
+    },
+    {
+      "path": "docs/evidence/BD-0329/2026-12-30/gen_isolation_generated/plant-unequal_twin_bytes/plan.json",
+      "sha256": "sha256:37e5b70ac698bf9684f69b8815468c251591b5e985f72b185cae6fe3f27cf11f"
+    },
+    {
+      "path": "docs/evidence/BD-0329/2026-12-30/gen_isolation_generated/plant-unequal_twin_bytes/run_manifest.json",
+      "sha256": "sha256:8db6f1b682a9a317faf9bf4fd9400346617853ca780b6b706252ac46f0f3d9a7"
+    },
+    {
+      "path": "docs/evidence/BD-0329/2026-12-30/gen_isolation_generated/plant-unequal_twin_bytes/validate_log.json",
+      "sha256": "sha256:a1eec2142919afa8efa15afd91687d5cffec72074c509e1b5457dab37db3ae30"
+    },
+    {
+      "path": "docs/evidence/BD-0329/2026-12-30/gen_isolation_generated/plant-unequal_twin_bytes/twin_pair.json",
+      "sha256": "sha256:b93c28239f34276bec20d6b620c3e69be23fd5beda4462c37421f5fa360c80ab"
+    },
+    {
+      "path": "docs/evidence/BD-0329/2026-12-30/gen_isolation_generated/plant-unequal_twin_bytes/twin_bytes.json",
+      "sha256": "sha256:9f945fedaf2ea2003be418e0bdbae9b3377cf1ae1f6a50f1a4c9113dad39879e"
+    },
+    {
+      "path": "docs/evidence/BD-0329/2026-12-30/gen_isolation_generated/plant-wrong_refusal/log.jsonl",
+      "sha256": "sha256:a27e93da0f2f2e338488226b1050a7cfec0a18ff4a49600a5efdd83548f33db4"
+    },
+    {
+      "path": "docs/evidence/BD-0329/2026-12-30/gen_isolation_generated/plant-wrong_refusal/plan.json",
+      "sha256": "sha256:b7255f20cfe00af3909ef06cc1becddc15b1f423939aab3a170b8fcb20fc1b34"
+    },
+    {
+      "path": "docs/evidence/BD-0329/2026-12-30/gen_isolation_generated/plant-wrong_refusal/run_manifest.json",
+      "sha256": "sha256:573900a15e007e3186641b645662feccee41cf85bc89740ef8422aa565e99686"
+    },
+    {
+      "path": "docs/evidence/BD-0329/2026-12-30/gen_isolation_generated/plant-wrong_refusal/validate_log.json",
+      "sha256": "sha256:02ce052a4189f850b48a56ff9ef5c0dc1b52d8ae9a2141ce87c661f9d4648707"
+    },
+    {
+      "path": "docs/evidence/BD-0329/2026-12-30/gen_isolation_generated/plant-wrong_refusal/twin_pair.json",
+      "sha256": "sha256:b93c28239f34276bec20d6b620c3e69be23fd5beda4462c37421f5fa360c80ab"
+    },
+    {
+      "path": "docs/evidence/BD-0329/2026-12-30/gen_isolation_generated/plant-wrong_refusal/twin_bytes.json",
+      "sha256": "sha256:f7c2d3ed1b3e735ca95af03a4b5fa94a583c709a8813e6f0c177570e82ed43ca"
+    },
+    {
+      "path": "docs/evidence/BD-0329/2026-12-30/gen_isolation_generated/plant-wrong_refusal/report_leak.json",
+      "sha256": "sha256:3667cb1a2382b35c9cee7c18ca205ce9aa088c689c97b73319fc25e22781b129"
+    },
+    {
+      "path": "docs/evidence/BD-0329/2026-12-30/gen_isolation_generated/plant-wrong_refusal/cross_firm_delivery.json",
+      "sha256": "sha256:692a56a3ae135dc46afc601a8d81c811ab2daeba87a354b29f4026652cca5f3f"
+    },
+    {
+      "path": "docs/evidence/BD-0329/2026-12-30/tests-162311099804.txt",
+      "sha256": "sha256:d304fd46a3cb2d2a0e09b3bd4b3088242dd176ef69ad4dcdcc8968e38f488f5d"
+    }
+  ],
+  "ci": {
+    "workflow": "e2e.yml",
+    "run_id": 52467542497,
+    "job_id": 162337870786,
+    "job_conclusion": "failure",
+    "artifact_id": 18130727921,
+    "archive_sha256": "sha256:4c65414c480c5ec78ea82069c30d79f27ae2028980c9b8c3bf5c090dc0dbdc9d"
+  },
+  "unit_source": {
+    "workflow": "rust.yml",
+    "run_id": 52467542475,
+    "job_id": 162311099804,
+    "job_conclusion": "failure"
+  },
+  "twin_pair": [
+    "569dd29b187490ee6c3ee4e246ce506665f98ca08ac9b0aefee8d5f3d8700e08",
+    "aee3ca099e6d1175b081df0e3ef8bbd171c74f4a5c8d36eee9562f8169b4f6bd"
+  ],
+  "frame_commitments": [
+    "4e338f5e962c996d15c3711cc17551916ccb73e6c76f4389083a607db81e3b64",
+    "4e338f5e962c996d15c3711cc17551916ccb73e6c76f4389083a607db81e3b64"
+  ]
+}

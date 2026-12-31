@@ -1,0 +1,9 @@
+{
+  "bead": "BD-0329",
+  "plan": "plan.json",
+  "plant": "unequal_twin_bytes",
+  "run_id": "plant-unequal_twin_bytes",
+  "runner": "frr-harness-e2e/1",
+  "script": "gen_isolation_generated",
+  "self_test": false
+}

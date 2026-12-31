@@ -1,0 +1,9 @@
+{
+  "bead": "BD-0329",
+  "plan": "plan.json",
+  "plant": null,
+  "run_id": "20261229T081915Z-27075",
+  "runner": "frr-harness-e2e/1",
+  "script": "gen_isolation_generated",
+  "self_test": false
+}
