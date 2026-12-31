@@ -1,0 +1,79 @@
+{
+  "bead": "BD-0046.1",
+  "kind": "e2e",
+  "date": "2026-12-30",
+  "commit": "5aa49e6fe423cec9b031e278e9fdc70abedc8247",
+  "lane": "x86_64-linux",
+  "runner": "e2e/lib/runner.sh",
+  "run_dir_digest": "sha256:91862d244be7235ae4c6cb55b603d6946427a36290148ea331a7ec234ddb790e",
+  "summary": {
+    "tag": "summary",
+    "ts_utc": "2026-12-30T14:54:18.156Z",
+    "run_id": "20261230T145225Z-27608",
+    "script": "m0_store_crash_cuts",
+    "denominator": 6,
+    "passed": 6,
+    "failed": 0,
+    "skipped": 0,
+    "unexecuted": 0,
+    "first_failing": null,
+    "run_manifest": "run_manifest.json",
+    "bead": "BD-0046.1",
+    "replay_refs": [],
+    "faults": 0,
+    "runner": "frr-harness-e2e/1",
+    "budget": {
+      "byte_budget": 1048576,
+      "bytes_used": 7704,
+      "summary_reserve_bytes": 4096,
+      "interruption_reserve_bytes": 4096,
+      "sampled_bytes_admitted": 2192,
+      "truncated": false
+    },
+    "ci": {
+      "workflow": "e2e (.github/workflows/e2e.yml)",
+      "run_id": 52762781398,
+      "job_id": 163316018768,
+      "commit": "5aa49e6fe423cec9b031e278e9fdc70abedc8247"
+    }
+  },
+  "script_exit": 0,
+  "negative_controls": [
+    {
+      "run_id": "plant-missing",
+      "validated": "Valid",
+      "detail": "met=false, unmet_required=[\"acknowledgement\", \"durability_cost\"]"
+    },
+    {
+      "run_id": "plant-writer_missing",
+      "validated": "Valid",
+      "detail": "met=false, unmet_required=[\"object_staging\", \"persistence\", \"fence_check\", \"metadata_commit\", \"acknowledgement\", \"durability_cost\"]"
+    },
+    {
+      "run_id": "plant-skip",
+      "validated": "Valid",
+      "detail": "met=false, unmet_required=[\"acknowledgement\"]"
+    },
+    {
+      "plant": "missing",
+      "exit_code": 2
+    },
+    {
+      "plant": "writer_missing",
+      "exit_code": 3
+    },
+    {
+      "plant": "skip",
+      "exit_code": 2
+    }
+  ],
+  "tests": [],
+  "artifacts": [
+    {
+      "path": "docs/evidence/BD-0046.1/2026-12-30/ci-52762781398-m0_store_crash_cuts.txt",
+      "sha256": "sha256:4bfb42ab6e36178cde8374409791c1fc567d58e9b35293943adae604360cd8d6"
+    }
+  ],
+  "note": "e2e.yml run 52762781398 job 163316018768 (x86_64-linux) at 5aa49e6f: m0_store_crash_cuts 6/6; plants missing/skip exit 2, writer_missing exits 3 (runner_fault at launch, as e2e.yml asserts). native/store source identical from 6840ef91 to 5aa49e6f.",
+  "verification": "Filed by FoggySpring from the hosted job log only; no artifact was downloaded. run_dir_digest is the log.jsonl SHA-256 the job printed for this run."
+}

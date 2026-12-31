@@ -1,0 +1,158 @@
+{
+  "bead": "BD-0046.1",
+  "kind": "durability_cost",
+  "date": "2026-12-30",
+  "commit": "5aa49e6fe423cec9b031e278e9fdc70abedc8247",
+  "lane": "x86_64-linux",
+  "runner": "e2e/lib/runner.sh",
+  "run_dir_digest": null,
+  "summary": {
+    "ci": {
+      "workflow": "E2E scripts (.github/workflows/e2e.yml)",
+      "run_id": 52762781398,
+      "job_id": 163316018768
+    },
+    "e2e_run_id": "20261230T145225Z-27608",
+    "step": "durability_cost (step 6 of m0_store_crash_cuts)",
+    "schema": "frr.bench.durability/1",
+    "workload": {
+      "input_digest": "193d34d7e88f27cd2e6a16088b63990ff705b09f36b04bfa4150aae3415df3de",
+      "name": "native-durability",
+      "version": 1
+    },
+    "classes": 3
+  },
+  "cost_receipt_file_sha256": "sha256:7d4a2a988efde00b56131b3430caf3af2981343f08f7fb4ea98cc729544572b6",
+  "host": {
+    "host": {
+      "host": "runnervmdxvd2",
+      "load_milli": 2090,
+      "scheduled_cores": 4
+    },
+    "declared_allocation": "unpinned",
+    "applied_affinity": "0-3",
+    "pinning": "None",
+    "host_contended": true,
+    "load_samples_milli": [
+      2090,
+      2000,
+      1840,
+      1310
+    ]
+  },
+  "classes": [
+    {
+      "storage": "inline",
+      "object_bytes": 128,
+      "commits": 100,
+      "rates": {
+        "commits_per_second_milli": 32054,
+        "p50_ns": 26257420,
+        "p99_ns": 188509063
+      },
+      "wall_ns": 3119639457,
+      "head": "d79dc1bac28222cf837c9ffdb938e7419606052005a9d6276f282a4856b45761",
+      "native_profile": {
+        "extensions": [],
+        "features": [
+          "native"
+        ],
+        "filesystem_id": "66305",
+        "fsqlite": "0.5.1",
+        "install": [
+          "write",
+          "file_sync_all",
+          "verify",
+          "atomic_rename",
+          "directory_sync_all"
+        ],
+        "journal": "wal",
+        "os": "linux",
+        "power_loss_qualified": false,
+        "revision": "b6586d7a50645dbda4e94afb06d4a3a2c789a2ab",
+        "schema": "frr.native.durability/1",
+        "scope": "process reopen only",
+        "synchronous": "full"
+      },
+      "native_profile_digest": "76202aa7e4aaa87773c4fe1ca68412c13d11853b209087b874cb68df76219e4c"
+    },
+    {
+      "storage": "external",
+      "object_bytes": 4096,
+      "commits": 100,
+      "rates": {
+        "commits_per_second_milli": 11350,
+        "p50_ns": 84112476,
+        "p99_ns": 197523004
+      },
+      "wall_ns": 8810335805,
+      "head": "a17703749b06d665b38cf785b6cd6c5793b476d25e2770ed2a8257913e1877cc",
+      "native_profile": {
+        "extensions": [],
+        "features": [
+          "native"
+        ],
+        "filesystem_id": "66305",
+        "fsqlite": "0.5.1",
+        "install": [
+          "write",
+          "file_sync_all",
+          "verify",
+          "atomic_rename",
+          "directory_sync_all"
+        ],
+        "journal": "wal",
+        "os": "linux",
+        "power_loss_qualified": false,
+        "revision": "b6586d7a50645dbda4e94afb06d4a3a2c789a2ab",
+        "schema": "frr.native.durability/1",
+        "scope": "process reopen only",
+        "synchronous": "full"
+      },
+      "native_profile_digest": "76202aa7e4aaa87773c4fe1ca68412c13d11853b209087b874cb68df76219e4c"
+    },
+    {
+      "storage": "external",
+      "object_bytes": 65536,
+      "commits": 100,
+      "rates": {
+        "commits_per_second_milli": 1084,
+        "p50_ns": 883628976,
+        "p99_ns": 1952776988
+      },
+      "wall_ns": 92197791193,
+      "head": "f42ffcaeeb57f7c4f15e7d9fa9110a481d89e31635ec0a4952bd8b9b2fcbb3e6",
+      "native_profile": {
+        "extensions": [],
+        "features": [
+          "native"
+        ],
+        "filesystem_id": "66305",
+        "fsqlite": "0.5.1",
+        "install": [
+          "write",
+          "file_sync_all",
+          "verify",
+          "atomic_rename",
+          "directory_sync_all"
+        ],
+        "journal": "wal",
+        "os": "linux",
+        "power_loss_qualified": false,
+        "revision": "b6586d7a50645dbda4e94afb06d4a3a2c789a2ab",
+        "schema": "frr.native.durability/1",
+        "scope": "process reopen only",
+        "synchronous": "full"
+      },
+      "native_profile_digest": "76202aa7e4aaa87773c4fe1ca68412c13d11853b209087b874cb68df76219e4c"
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "docs/evidence/BD-0046.1/2026-12-30/ci-52762781398-durability-cost.json",
+      "sha256": "sha256:4918407a952829c485b528df6ad785ecd4af33a960ecce7abcf1fbf09f696fc3"
+    }
+  ],
+  "note": "The frr-bench durability-cost receipt (schema frr.bench.durability/1), separate from kernel throughput. Engineering evidence only: one hosted runner, host_contended=true, unpinned. The native profile scope is 'process reopen only' with power_loss_qualified=false; it makes no power-loss claim. Performance thresholds belong to the daemon owner. m0_store_crash_cuts step 6 had frr-bench validate accept this receipt (summary 6/6).",
+  "verification": "Filed by FoggySpring from the e2e job log. The cost line appears once. Every class reopened to its committed head with one latency per commit. The evidence file holds the compact JSON as printed; cost_receipt_file_sha256 is the workflow's sha256 of the original file."
+}

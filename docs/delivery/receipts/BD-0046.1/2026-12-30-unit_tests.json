@@ -1,0 +1,432 @@
+{
+  "bead": "BD-0046.1",
+  "kind": "unit_tests",
+  "date": "2026-12-30",
+  "commit": "5aa49e6fe423cec9b031e278e9fdc70abedc8247",
+  "lane": "x86_64-linux + aarch64-macos",
+  "runner": null,
+  "run_dir_digest": null,
+  "summary": {
+    "selected": 34,
+    "passed": 34,
+    "failed": 0,
+    "native_sources": {
+      "x86_64-linux@5aa49e6f": {
+        "run_id": 52762781349,
+        "job_id": 163307493258,
+        "commit": "5aa49e6fe423cec9b031e278e9fdc70abedc8247"
+      },
+      "x86_64-linux@6840ef91": {
+        "run_id": 52194521779,
+        "job_id": 161401744722,
+        "commit": "6840ef91f614c3a7a472b24d75ca626098f57c1f"
+      },
+      "aarch64-macos@6840ef91": {
+        "run_id": 52194521779,
+        "job_id": 161401744977,
+        "commit": "6840ef91f614c3a7a472b24d75ca626098f57c1f"
+      }
+    },
+    "memory_source": {
+      "workflow": "rust.yml",
+      "run_id": 52467542475,
+      "job_id": 162311099804,
+      "commit": "fc0935991b039152d471600e7174191eb62bc66d",
+      "isa": "x86_64-linux"
+    },
+    "models_identical_except_host_fields": [
+      "process_failure.pid",
+      "process_failure.profile_digest",
+      "storage_fault_model.profile.filesystem_id",
+      "storage_fault_model.profile.os"
+    ]
+  },
+  "tests": [
+    {
+      "name": "frr-runtime::native_store::rt2::crash_cut_object_staging_native",
+      "driver": "native",
+      "case": 1,
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-runtime::native_store::rt2::crash_cut_persistence_native",
+      "driver": "native",
+      "case": 1,
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-runtime::native_store::rt2::crash_cut_fence_check_native",
+      "driver": "native",
+      "case": 1,
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-runtime::native_store::rt2::crash_cut_metadata_commit_native",
+      "driver": "native",
+      "case": 1,
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-runtime::native_store::rt2::crash_cut_acknowledgement_native",
+      "driver": "native",
+      "case": 1,
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-runtime::native_store::rt2::old_epoch_writer_after_transfer",
+      "driver": "native",
+      "case": 2,
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-runtime::native_store::rt2::equal_epoch_conflicting_successor",
+      "driver": "native",
+      "case": 2,
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-runtime::native_store::rt2::abandoned_staged_blob_reclaimed",
+      "driver": "native",
+      "case": 3,
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-runtime::native_store::rt2::missing_referenced_blob_detected",
+      "driver": "native",
+      "case": 3,
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-runtime::native_store::rt2::stale_cross_cell_reference_refused",
+      "driver": "native",
+      "case": 3,
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-runtime::native_store::rt2::reclaim_races_install",
+      "driver": "native",
+      "case": 4,
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-runtime::native_store::rt2::reclaim_races_publish",
+      "driver": "native",
+      "case": 4,
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-runtime::native_store::rt2::retained_reader_resume",
+      "driver": "native",
+      "case": 5,
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-runtime::native_store::rt2::exact_retry_after_head_advance",
+      "driver": "native",
+      "case": 5,
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-runtime::native_store::rt2::process::native_process_kill_object_staging",
+      "driver": "native",
+      "case": 7,
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-runtime::native_store::rt2::process::native_process_kill_persistence",
+      "driver": "native",
+      "case": 7,
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-runtime::native_store::rt2::process::native_process_kill_fence_check",
+      "driver": "native",
+      "case": 7,
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-runtime::native_store::rt2::process::native_process_kill_metadata_commit",
+      "driver": "native",
+      "case": 7,
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-runtime::native_store::rt2::process::native_process_kill_acknowledgement",
+      "driver": "native",
+      "case": 7,
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-runtime::native_store::rt2::tests::fault_models_reported_separately",
+      "driver": "native",
+      "case": 8,
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-store::suite::memory::tests::crash_cut_object_staging_memory",
+      "driver": "memory",
+      "case": 1,
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-store::suite::memory::tests::crash_cut_persistence_memory",
+      "driver": "memory",
+      "case": 1,
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-store::suite::memory::tests::crash_cut_fence_check_memory",
+      "driver": "memory",
+      "case": 1,
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-store::suite::memory::tests::crash_cut_metadata_commit_memory",
+      "driver": "memory",
+      "case": 1,
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-store::suite::memory::tests::crash_cut_acknowledgement_memory",
+      "driver": "memory",
+      "case": 1,
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-store::suite::memory::tests::old_epoch_writer_after_transfer",
+      "driver": "memory",
+      "case": 2,
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-store::suite::memory::tests::equal_epoch_conflicting_successor",
+      "driver": "memory",
+      "case": 2,
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-store::suite::memory::tests::abandoned_staged_blob_reclaimed",
+      "driver": "memory",
+      "case": 3,
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-store::suite::memory::tests::missing_referenced_blob_detected",
+      "driver": "memory",
+      "case": 3,
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-store::suite::memory::tests::stale_cross_cell_reference_refused",
+      "driver": "memory",
+      "case": 3,
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-store::suite::memory::tests::reclaim_races_install",
+      "driver": "memory",
+      "case": 4,
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-store::suite::memory::tests::reclaim_races_publish",
+      "driver": "memory",
+      "case": 4,
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-store::suite::memory::tests::retained_reader_resume",
+      "driver": "memory",
+      "case": 5,
+      "verdict": "pass"
+    },
+    {
+      "name": "frr-store::suite::memory::tests::exact_retry_after_head_advance",
+      "driver": "memory",
+      "case": 5,
+      "verdict": "pass"
+    }
+  ],
+  "fault_models": {
+    "by_source": {
+      "x86_64-linux@5aa49e6f": {
+        "process_failure": {
+          "anchor_after": "66bd158ec5481303058c0bd4694ac3b031e728e7698f2d36fc4b26fdd278fd48",
+          "anchor_before": "4caed72114115357021ecb84ae6808895350dccdfb21fd752250c902fa3b1725",
+          "cut": "acknowledgement",
+          "disposition_verified": true,
+          "expected": "66bd158ec5481303058c0bd4694ac3b031e728e7698f2d36fc4b26fdd278fd48",
+          "head": "66bd158ec5481303058c0bd4694ac3b031e728e7698f2d36fc4b26fdd278fd48",
+          "pid": 132836,
+          "prefix_verified": true,
+          "profile_digest": "76202aa7e4aaa87773c4fe1ca68412c13d11853b209087b874cb68df76219e4c",
+          "seed": 98,
+          "signal": 9,
+          "verified": true
+        },
+        "storage_fault_model": {
+          "directory_sync": true,
+          "file_sync": true,
+          "live_readback": true,
+          "lost_directory_control": "cell_corrupted",
+          "metadata": "actual closed database preserved",
+          "model": "external-object-drop-unsynced/1",
+          "profile": {
+            "extensions": [],
+            "features": [
+              "native"
+            ],
+            "filesystem_id": "66305",
+            "fsqlite": "0.5.1",
+            "install": [
+              "write",
+              "file_sync_all",
+              "verify",
+              "atomic_rename",
+              "directory_sync_all"
+            ],
+            "journal": "wal",
+            "os": "linux",
+            "power_loss_qualified": false,
+            "revision": "b6586d7a50645dbda4e94afb06d4a3a2c789a2ab",
+            "schema": "frr.native.durability/1",
+            "scope": "process reopen only",
+            "synchronous": "full"
+          },
+          "published": "691950718c78456ecaed4251b73e1a9546d0cc62e5d6ae7b76ed30692862a8dc",
+          "survived": true
+        }
+      },
+      "x86_64-linux@6840ef91": {
+        "process_failure": {
+          "anchor_after": "66bd158ec5481303058c0bd4694ac3b031e728e7698f2d36fc4b26fdd278fd48",
+          "anchor_before": "4caed72114115357021ecb84ae6808895350dccdfb21fd752250c902fa3b1725",
+          "cut": "acknowledgement",
+          "disposition_verified": true,
+          "expected": "66bd158ec5481303058c0bd4694ac3b031e728e7698f2d36fc4b26fdd278fd48",
+          "head": "66bd158ec5481303058c0bd4694ac3b031e728e7698f2d36fc4b26fdd278fd48",
+          "pid": 36575,
+          "prefix_verified": true,
+          "profile_digest": "2bc3730828aeb27269161c2be9701233fe733abdf819b4062ff8311aa8a11f95",
+          "seed": 98,
+          "signal": 9,
+          "verified": true
+        },
+        "storage_fault_model": {
+          "directory_sync": true,
+          "file_sync": true,
+          "live_readback": true,
+          "lost_directory_control": "cell_corrupted",
+          "metadata": "actual closed database preserved",
+          "model": "external-object-drop-unsynced/1",
+          "profile": {
+            "extensions": [],
+            "features": [
+              "native"
+            ],
+            "filesystem_id": "64512",
+            "fsqlite": "0.5.1",
+            "install": [
+              "write",
+              "file_sync_all",
+              "verify",
+              "atomic_rename",
+              "directory_sync_all"
+            ],
+            "journal": "wal",
+            "os": "linux",
+            "power_loss_qualified": false,
+            "revision": "b6586d7a50645dbda4e94afb06d4a3a2c789a2ab",
+            "schema": "frr.native.durability/1",
+            "scope": "process reopen only",
+            "synchronous": "full"
+          },
+          "published": "691950718c78456ecaed4251b73e1a9546d0cc62e5d6ae7b76ed30692862a8dc",
+          "survived": true
+        }
+      },
+      "aarch64-macos@6840ef91": {
+        "process_failure": {
+          "anchor_after": "66bd158ec5481303058c0bd4694ac3b031e728e7698f2d36fc4b26fdd278fd48",
+          "anchor_before": "4caed72114115357021ecb84ae6808895350dccdfb21fd752250c902fa3b1725",
+          "cut": "acknowledgement",
+          "disposition_verified": true,
+          "expected": "66bd158ec5481303058c0bd4694ac3b031e728e7698f2d36fc4b26fdd278fd48",
+          "head": "66bd158ec5481303058c0bd4694ac3b031e728e7698f2d36fc4b26fdd278fd48",
+          "pid": 13502,
+          "prefix_verified": true,
+          "profile_digest": "6d869bdf16bc51b47e51172c69760b44c71dacc6408956e19f0cbaf356d4849b",
+          "seed": 98,
+          "signal": 9,
+          "verified": true
+        },
+        "storage_fault_model": {
+          "directory_sync": true,
+          "file_sync": true,
+          "live_readback": true,
+          "lost_directory_control": "cell_corrupted",
+          "metadata": "actual closed database preserved",
+          "model": "external-object-drop-unsynced/1",
+          "profile": {
+            "extensions": [],
+            "features": [
+              "native"
+            ],
+            "filesystem_id": "16777229",
+            "fsqlite": "0.5.1",
+            "install": [
+              "write",
+              "file_sync_all",
+              "verify",
+              "atomic_rename",
+              "directory_sync_all"
+            ],
+            "journal": "wal",
+            "os": "macos",
+            "power_loss_qualified": false,
+            "revision": "b6586d7a50645dbda4e94afb06d4a3a2c789a2ab",
+            "schema": "frr.native.durability/1",
+            "scope": "process reopen only",
+            "synchronous": "full"
+          },
+          "published": "691950718c78456ecaed4251b73e1a9546d0cc62e5d6ae7b76ed30692862a8dc",
+          "survived": true
+        }
+      }
+    },
+    "scope_note": "Both reference ISAs report a storage fault model, so neither receipt scope is limited."
+  },
+  "mutants": {
+    "ci": {
+      "run_id": 52097952369,
+      "commit": "339bc6b1",
+      "jobs": {
+        "x86_64-linux": 161091915778,
+        "aarch64-macos": 161091915698
+      }
+    },
+    "records": {
+      "x86_64-linux": {
+        "mut-rt2-gc-heads-only": "[mutants] mut-rt2-gc-heads-only: Killed (failed=[\"suite::memory::tests::reclaim_races_install\", \"suite::memory::tests::reclaim_races_publish\", \"suite::memory::tests::retained_reader_resume\"], activation=7)",
+        "mut-rt2-root-before-bytes": "[mutants] mut-rt2-root-before-bytes: Killed (failed=[\"suite::memory::tests::crash_cut_acknowledgement_memory\"], activation=2)",
+        "mut-rt2-readback-as-durable": "[mutants] mut-rt2-readback-as-durable: Killed (failed=[\"native_store::rt2::tests::fault_models_reported_separately\"], activation=2)",
+        "mut-rt2-equal-epoch-accept": "[mutants] mut-rt2-equal-epoch-accept: Killed (failed=[\"suite::memory::tests::equal_epoch_conflicting_successor\"], activation=1)"
+      },
+      "aarch64-macos": {
+        "mut-rt2-gc-heads-only": "[mutants] mut-rt2-gc-heads-only: Killed (failed=[\"suite::memory::tests::reclaim_races_install\", \"suite::memory::tests::reclaim_races_publish\", \"suite::memory::tests::retained_reader_resume\"], activation=7)",
+        "mut-rt2-root-before-bytes": "[mutants] mut-rt2-root-before-bytes: Killed (failed=[\"suite::memory::tests::crash_cut_acknowledgement_memory\"], activation=2)",
+        "mut-rt2-readback-as-durable": "[mutants] mut-rt2-readback-as-durable: Killed (failed=[\"native_store::rt2::tests::fault_models_reported_separately\"], activation=2)",
+        "mut-rt2-equal-epoch-accept": "[mutants] mut-rt2-equal-epoch-accept: Killed (failed=[\"suite::memory::tests::equal_epoch_conflicting_successor\"], activation=1)"
+      }
+    }
+  },
+  "source_identity": "crates/frr-store/src and crates/frr-runtime/src/native_store are identical at 6840ef91, fc093599 and 5aa49e6f. From 339bc6b1 to 5aa49e6f only native_store test files changed on those paths, and the mut-rt2 registry rows are unchanged.",
+  "artifacts": [
+    {
+      "path": "docs/evidence/BD-0046.1/2026-12-30/ci-unit-tests.txt",
+      "sha256": "sha256:0c130be02e843880445a1034a76ccd880d0f08337dae3195d252f6620faec0ae"
+    }
+  ],
+  "note": "PO-RT-2 cases 1-8. Case 6 is the four mutant kills on both ISAs. The memory driver ran on x86_64-linux only; the native driver ran on both reference ISAs at 6840ef91 and on x86_64-linux at 5aa49e6f.",
+  "verification": "Filed by FoggySpring from six CI job logs. Each named test appears exactly once as ok in each source log, one BD-0046.1 models record per native log, one Killed record per mutant per ISA."
+}
