@@ -22,6 +22,7 @@ pub mod refusal;
 pub mod rng;
 pub mod service;
 pub mod time;
+pub mod timing;
 
 pub use digest::{Blake3, ContentHash, Digest, MmrRoot};
 // BDX-0012 shared decision and exposure declarations, re-exported at the root.
