@@ -8,6 +8,7 @@
 use serde::{Deserialize, Serialize};
 
 pub mod cell;
+pub mod compartment;
 pub mod idem;
 pub mod lease;
 pub mod maint;

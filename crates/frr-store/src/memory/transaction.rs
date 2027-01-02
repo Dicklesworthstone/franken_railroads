@@ -17,6 +17,10 @@ pub struct Image {
 /// Storage owns transaction isolation, object installation and durability.
 /// The callback runs inside the transaction. None means rollback.
 pub trait Backend {
+    /// Unclassified backends cannot serve a compartment-bound recipe.
+    fn database(&self) -> Option<&crate::compartment::Database> {
+        None
+    }
     fn transaction<T>(
         &self,
         apply: impl FnOnce(Image) -> Result<(Option<Image>, T), CellFault>,
@@ -102,6 +106,14 @@ impl Image {
 pub struct Session<B> {
     backend: Rc<B>,
     view: MemoryStore,
+}
+
+impl<B: Backend> crate::compartment::BoundStore for Session<B> {
+    fn admits_share_alike(&self, grant: &frr_core::lane::Taint) -> bool {
+        self.backend
+            .database()
+            .is_some_and(|db| db.admits_share_alike(grant))
+    }
 }
 
 impl<B> Clone for Session<B> {
