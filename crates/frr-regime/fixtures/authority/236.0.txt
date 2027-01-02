@@ -1,0 +1,11 @@
+(2) On and after January 17, 2012, where a passenger train is permitted to operate at a speed of
+60 or more miles per hour, or a freight train is permitted to operate at a speed of 50 or more
+miles per hour, a block signal system complying with the provisions of this part shall be
+installed, unless an FRA approved PTC system meeting the requirements of this part for the
+subject speed and other operating conditions is installed.
+
+(2) On and after December 31, 2015, where any train is permitted to operate at a speed of 80 or
+more miles per hour, a PTC system complying with the provisions of subpart I shall be installed
+and operational, unless FRA approval to continue to operate with an automatic cab signal,
+automatic train stop, or automatic train control system complying with the provisions of this
+part has been justified to, and approved by, the Associate Administrator.

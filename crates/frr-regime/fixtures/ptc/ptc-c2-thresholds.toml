@@ -1,0 +1,48 @@
+domain = "Signal"
+name = "ptc-c2-thresholds"
+cites = [236032, 236042]
+expected = { c2 = ["Flagged", "Flagged", "Satisfied", "Satisfied"], d2 = ["BelowThreshold", "BelowThreshold", "BelowThreshold", "BelowThreshold"] }
+
+[[services]]
+train = "Freight"
+mph = 50
+block = false
+installed = false
+operational = false
+subpart_i = false
+at_speed = "Absent"
+continuation = "Absent"
+cab_ats_atc = false
+
+[[services]]
+train = "Passenger"
+mph = 60
+block = false
+installed = false
+operational = false
+subpart_i = false
+at_speed = "Absent"
+continuation = "Absent"
+cab_ats_atc = false
+
+[[services]]
+train = "Freight"
+mph = 50
+block = false
+installed = true
+operational = true
+subpart_i = true
+at_speed = "InScope"
+continuation = "Absent"
+cab_ats_atc = false
+
+[[services]]
+train = "Passenger"
+mph = 60
+block = false
+installed = true
+operational = true
+subpart_i = true
+at_speed = "InScope"
+continuation = "Absent"
+cab_ats_atc = false

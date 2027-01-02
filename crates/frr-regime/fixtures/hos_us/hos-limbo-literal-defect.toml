@@ -1,0 +1,20 @@
+domain = "Hours"
+name = "hos-limbo-literal-defect"
+clause = "US-C1"
+cites = [2110306, 2110305, 7712408]
+reading = "LiteralSensitivity"
+employee = 1
+carrier = 7
+month = "2027-01"
+opening_minutes = 0
+events = [
+  { at = 0, kind = "Report" },
+  { at = 0, kind = "Operating" },
+  { at = 360, kind = "InterimRelease" },
+  { at = 600, kind = "Operating" },
+  { at = 930, kind = "AssignmentRelease" },
+  { at = 930, kind = "AwaitingTransport" },
+  { at = 975, kind = "DeadheadToRelease" },
+  { at = 1110, kind = "FinalRelease" },
+]
+expected = { kind = "Limbo", charged_minutes = 0 }

@@ -1,0 +1,19 @@
+domain = "Hours"
+name = "hos-monthly-276"
+clause = "US-A1"
+cites = [2110301, 2110305, 7712408]
+reading = "Standard"
+employee = 1
+carrier = 7
+month = "2027-01"
+opening_minutes = 15840
+events = [
+  { at = 0, kind = "Report" },
+  { at = 0, kind = "Operating" },
+  { at = 600, kind = "OtherMandatoryService" },
+  { at = 660, kind = "AssignmentRelease" },
+  { at = 660, kind = "AwaitingTransport" },
+  { at = 690, kind = "DeadheadToRelease" },
+  { at = 720, kind = "FinalRelease" },
+]
+expected = { kind = "CapReached", minutes = 16560 }

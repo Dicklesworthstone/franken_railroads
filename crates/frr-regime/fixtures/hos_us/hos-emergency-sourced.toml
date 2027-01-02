@@ -1,0 +1,18 @@
+domain = "Hours"
+name = "hos-emergency-sourced"
+clause = "US-D"
+cites = [2110310, 2110305, 7712408]
+reading = "Standard"
+employee = 1
+carrier = 7
+month = "2027-01"
+opening_minutes = 0
+events = [
+  { at = 0, kind = "Report" },
+  { at = 0, kind = "Operating" },
+  { at = 720, kind = "WreckWork", source = "Synthetic incident 34. Relief crew clearing a wreck until line opens at minute 960." },
+  { at = 960, kind = "LineOpen" },
+  { at = 960, kind = "AssignmentRelease" },
+  { at = 960, kind = "FinalRelease" },
+]
+expected = { kind = "Emergency", with_source = true, without_source = false }

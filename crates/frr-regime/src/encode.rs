@@ -542,3 +542,96 @@ pub(crate) fn revision(
     }
     crate::RegisterRevision(Digest::hash(&out.0))
 }
+
+impl crate::audit::Review {
+    pub(crate) fn digest(&self) -> Digest {
+        let mut out = Out(b"frr.regime.audit_review.v1\0".to_vec());
+        out.0.extend_from_slice(self.reviewer.as_bytes());
+        out.0.extend_from_slice(self.source.as_bytes());
+        out.text(&self.quote);
+        out.status(&self.status);
+        out.window(&self.valid);
+        out.successor(self.successor);
+        Digest::hash(&out.0)
+    }
+}
+
+impl Out {
+    fn successor(&mut self, id: Option<crate::LawVersionId>) {
+        self.u8(u8::from(id.is_some()));
+        if let Some(value) = id {
+            self.u32(value.get());
+        }
+    }
+
+    fn scopes(&mut self, scopes: &[crate::audit::JurisdictionScope]) {
+        self.count(scopes.len());
+        for scope in scopes {
+            self.u8(scope.jurisdiction.code());
+            self.laws(&scope.rows);
+        }
+    }
+}
+
+impl crate::audit::AuditReceipt {
+    pub fn canonical_bytes(&self) -> Vec<u8> {
+        use crate::audit::{Attempt, Disposition};
+        let mut out = Out(b"frr.regime.audit.v1\0".to_vec());
+        out.0.extend_from_slice(self.register_revision.0.as_bytes());
+        out.date(self.today);
+        out.u8(u8::from(self.synthetic));
+        out.count(self.rows.len());
+        for row in &self.rows {
+            out.u32(row.row.get());
+            out.u8(row.jurisdiction.code());
+            out.u8(match row.disposition {
+                Disposition::Verified => 0,
+                Disposition::Corrected => 1,
+                Disposition::Stale => 2,
+                Disposition::Unreachable => 3,
+                Disposition::PendingReview => 4,
+            });
+            out.0.extend_from_slice(row.snapshot.as_bytes());
+            out.window(&row.valid);
+            out.0.extend_from_slice(row.docket.0.as_bytes());
+            out.0.extend_from_slice(&row.previous_at.to_bytes());
+            out.0.extend_from_slice(&row.verified_at.to_bytes());
+            out.0.extend_from_slice(&row.checked_at.to_bytes());
+            out.count(row.attempts.len());
+            for attempt in &row.attempts {
+                match attempt {
+                    Attempt::Captured { snapshot, digest } => {
+                        out.u8(1);
+                        out.0.extend_from_slice(&snapshot.0.to_bytes());
+                        out.0.extend_from_slice(digest.as_bytes());
+                    }
+                    Attempt::Unreachable => out.u8(0),
+                }
+            }
+            out.count(row.pending_actions.len());
+            for action in &row.pending_actions {
+                out.u32(action.get());
+            }
+            out.u8(u8::from(row.review.is_some()));
+            if let Some(review) = row.review {
+                out.0.extend_from_slice(review.as_bytes());
+            }
+            out.successor(row.successor);
+            out.u8(u8::from(row.planted_error));
+        }
+        out.scopes(&self.releasable);
+        out.scopes(&self.blocked);
+        out.count(self.by_jurisdiction.len());
+        for counts in &self.by_jurisdiction {
+            out.u8(counts.jurisdiction.code());
+            out.u32(counts.enrolled);
+            out.u32(counts.stale);
+            out.u32(counts.pending_review);
+        }
+        out.0
+    }
+
+    pub fn digest(&self) -> Digest {
+        Digest::hash(&self.canonical_bytes())
+    }
+}

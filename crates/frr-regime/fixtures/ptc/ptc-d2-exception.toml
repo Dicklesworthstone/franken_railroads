@@ -1,0 +1,15 @@
+domain = "Signal"
+name = "ptc-d2-exception"
+cites = [236032, 236042]
+expected = { c2 = ["Satisfied"], d2 = ["Satisfied"] }
+
+[[services]]
+train = "Freight"
+mph = 80
+block = true
+installed = false
+operational = false
+subpart_i = false
+at_speed = "Absent"
+continuation = "InScope"
+cab_ats_atc = true

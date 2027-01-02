@@ -117,6 +117,8 @@ pub struct DocketView<'a> {
 #[derive(Debug, Serialize)]
 pub struct LawView<'a> {
     pub id: LawVersionId,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub us_rule: Option<crate::us::Provenance>,
     pub jurisdiction: Jurisdiction,
     pub provision: &'a ProvisionRef,
     pub status: &'a LawStatus,
@@ -143,6 +145,8 @@ pub struct CabRegister {
     as_of: CivilDate,
     cut: EvidenceCutId,
     rows: Register,
+    pub(crate) snapshots: BTreeMap<SnapshotId, Snapshot>,
+    pub(crate) index: SnapshotIndex,
     previous: BTreeMap<(LawVersionId, CivilDate), (LawVersion, Verification)>,
     reviewed: BTreeSet<Blake3>,
     cards: BTreeMap<String, RegimeCard>,
@@ -224,6 +228,8 @@ impl RegisterArchive {
             as_of: self.as_of,
             cut: self.cut,
             rows,
+            snapshots,
+            index,
             previous,
             reviewed,
             cards,
@@ -254,7 +260,7 @@ fn verify_sources(
     Ok(())
 }
 
-fn fresh(day: CivilDate, today: CivilDate) -> bool {
+pub(crate) fn fresh(day: CivilDate, today: CivilDate) -> bool {
     (0..=90).contains(&(today.days_since_unix_epoch() - day.days_since_unix_epoch()))
 }
 
@@ -387,6 +393,7 @@ impl CabRegister {
         let docket_cursor = actions.iter().map(|a| a.verification.row_digest).collect();
         Ok(LawView {
             id,
+            us_rule: crate::us::provenance(law, self.rows.snapshots(RowId::Law(id))),
             jurisdiction: law.jurisdiction,
             provision: &law.provision,
             status: &law.status,

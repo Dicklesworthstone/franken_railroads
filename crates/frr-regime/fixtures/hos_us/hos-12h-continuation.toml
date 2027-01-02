@@ -1,0 +1,17 @@
+domain = "Hours"
+name = "hos-12h-continuation"
+clause = "US-A2"
+cites = [2110302, 2110305, 7712408]
+reading = "Standard"
+employee = 1
+carrier = 7
+month = "2027-01"
+opening_minutes = 0
+events = [
+  { at = 0, kind = "Report" },
+  { at = 0, kind = "Operating" },
+  { at = 720, kind = "Continuation" },
+  { at = 721, kind = "AssignmentRelease" },
+  { at = 721, kind = "FinalRelease" },
+]
+expected = { kind = "Violation", clause = "US-A2", after_minutes = 720 }

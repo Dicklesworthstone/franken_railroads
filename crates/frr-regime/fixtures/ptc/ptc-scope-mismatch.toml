@@ -1,0 +1,26 @@
+domain = "Signal"
+name = "ptc-scope-mismatch"
+cites = [236032, 236042]
+expected = { c2 = ["Satisfied", "Satisfied"], d2 = ["Flagged", "Flagged"] }
+
+[[services]]
+train = "Freight"
+mph = 80
+block = true
+installed = false
+operational = false
+subpart_i = false
+at_speed = "Absent"
+continuation = "OtherTerritory"
+cab_ats_atc = true
+
+[[services]]
+train = "Freight"
+mph = 80
+block = true
+installed = false
+operational = false
+subpart_i = false
+at_speed = "Absent"
+continuation = "OtherService"
+cab_ats_atc = true

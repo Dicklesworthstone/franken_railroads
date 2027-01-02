@@ -1,0 +1,26 @@
+domain = "Signal"
+name = "ptc-s21-continuation"
+cites = [236032, 236042]
+expected = { c2 = ["Satisfied", "Satisfied"], d2 = ["Satisfied", "Flagged"] }
+
+[[services]]
+train = "Passenger"
+mph = 80
+block = true
+installed = false
+operational = false
+subpart_i = false
+at_speed = "Absent"
+continuation = "InScope"
+cab_ats_atc = true
+
+[[services]]
+train = "Passenger"
+mph = 80
+block = true
+installed = false
+operational = false
+subpart_i = false
+at_speed = "Absent"
+continuation = "InScope"
+cab_ats_atc = false

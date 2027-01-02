@@ -49,6 +49,11 @@ pub enum RowLoadError {
     NoSource { row: RowId },
     /// Two rows share an id.
     Duplicate { row: RowId },
+    /// A Canadian or Mexican HOS provision requires a factual basis.
+    ForeignHosWithoutFact {
+        row: RowId,
+        jurisdiction: crate::Jurisdiction,
+    },
 }
 
 impl fmt::Display for RowLoadError {
@@ -62,6 +67,9 @@ impl fmt::Display for RowLoadError {
             }
             Self::NoSource { row } => write!(f, "{row:?} cites no source"),
             Self::Duplicate { row } => write!(f, "{row:?} appears twice"),
+            Self::ForeignHosWithoutFact { row, jurisdiction } => {
+                write!(f, "{row:?} requires a FACT HOS source for {jurisdiction:?}")
+            }
         }
     }
 }

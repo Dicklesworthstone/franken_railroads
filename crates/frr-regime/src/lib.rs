@@ -16,6 +16,7 @@
 //! `Jurisdiction` is declared once, in `frr-core` beside `Currency` (§35.1), because `frr-core`'s border
 //! values need it and `frr-core` cannot depend on this crate. It is re-exported here.
 
+pub mod audit;
 mod bundle;
 mod cab;
 mod clauses;
@@ -24,6 +25,7 @@ mod load;
 mod preflight;
 mod receipt;
 mod row;
+pub mod us;
 
 pub use bundle::*;
 pub use cab::*;

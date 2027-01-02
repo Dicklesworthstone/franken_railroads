@@ -1,0 +1,398 @@
+Statement of Agency Policy and Interpretation on the Hours of Service Laws as Amended; Response
+to Public Comment
+
+DATES: This document is effective on May 29, 2012.
+
+A. FRA's Decision To Retain its Longstanding ``Fresh Start'' Interpretation and Not To Adopt the
+Proposed ``Continuous Lookback'' Interpretation In the Federal Register document that included
+the Interim Interpretations, FRA proposed a new interpretation of what constitutes ``during the
+prior 24 hours'' for the purposes of the prohibition against requiring or permitting a train
+employee or a signal employee to remain on duty without having had a certain minimum number of
+consecutive hours off duty during the prior 24 hours. This prohibition is currently found in 49
+U.S.C. 21103(a)(3) and 21104(a)(2) (Sec. 21103(a)(3) and 21104(a)(2)). Under FRA's current
+``fresh start'' interpretation of this prohibition, ``the prior 24 hours'' end when an employee
+reports for a new duty tour. At the instant that the employee reports for duty, FRA looks back
+at the single 24-hour period before the employee reported for duty to see that the employee had
+at least 10 consecutive hours off following the prior duty [[Page 12415]] assignment. If so,
+then the employee may be required or permitted to work a maximum of 12 consecutive hours or a
+total of 12 hours, in broken service, in the next 24 hours, and must get 10 hours off either
+after working that 12 hours or at the end of the 24-hour period that began when the employee
+went on duty, whichever occurs first, before the employee is allowed to go on duty again. If an
+employee had a duty tour involving broken service, including an interim release of at least 4
+hours, but less than the 10 hours required for a statutory minimum off-duty period, between two
+periods of service within the same duty tour, some or all of the employee's eventual statutory
+minimum off-duty period would come after the 24-hour period that began when the employee
+reported for duty. The following example illustrates the application of FRA's current, ``fresh
+start'' interpretation of ``the prior 24 hours'': <bullet> An employee reports for duty at 10
+a.m. on a Monday. If the employee had had 10 consecutive hours off duty at any time between 10
+a.m. on the preceding day (Sunday) to 10 a.m. on that Monday, FRA would consider the employee as
+having had the minimum off-duty period during ``prior 24 hours'' because the ``prior 24 hours''
+is defined as the 24 hours prior to the employee's act of reporting for duty. The employee would
+then be permitted to remain on duty for up to 12 hours in the following 24 hours, such that the
+employee must no longer accrue time on duty after 10 a.m. on Tuesday. Conversely, under the
+Proposed Interpretation (which takes the ``continuous lookback'' approach to identifying the
+statutory minimum off-duty period during ``the prior 24 hours''), the statutory minimum off-duty
+period would have to be within each of the floating 24-hour periods not only starting when an
+employee begins a new duty tour, but also during the employee's duty tour, and ending when the
+employee is relieved from duty, meaning that upon reporting for duty, the employee would have a
+maximum of 14 hours within which to work a maximum of 12 hours, before the employee would be
+required to be finally released to have a statutory minimum off-duty period. The following two
+examples illustrate the application of the proposed ``continuous lookback'' interpretation. 1.
+If an employee is off duty from 1 a.m. Monday until 11 a.m. on Monday and then reports for duty
+at 11 a.m. and works until 11 p.m. on Monday, the 10-hour statutory minimum off-duty period is
+within the prior 24 hours from any moment while the employee is on duty, up to the time of the
+employee's final release at 11 p.m. on Monday. 2. However, if the same employee, who was off
+duty from 1 a.m. Monday until 11 a.m. on Monday and went on duty at 11 a.m. on Monday, then
+worked for 6 hours and had an interim release from 5 p.m. until 11 p.m. on Monday before
+returning to duty from 11 p.m. and worked for six more hours until being finally released at 5
+a.m. on Tuesday, the employee's time on duty after 1 a.m. on Tuesday would violate the statute
+because the required full statutory off- duty period would not be within the 24 hours prior to
+any moment after 1 a.m. on Tuesday). In other words, in this scenario, the employee must no
+longer accrue time on duty after 1 a.m. on Tuesday. In discussing the Proposed Interpretation,
+FRA stated that the ``fresh start'' interpretation of the law (the interpretation issued more
+than 30 years prior to the enactment of RSIA, at 42 FR 4464, Jan. 25, 1977, which has remained
+FRA's interpretation since that time) may no longer be consistent with the plain language of the
+statute. By the terms of the statute as amended by the RSIA, a railroad may not require or allow
+a train employee to ``remain or go on duty unless that employee has had at least 10 consecutive
+hours off duty during the prior 24 hours.'' As explained above, under the ``fresh start''
+interpretation, a new 24-hour period begins when an employee reports for duty after having had
+at least the minimum required off-duty period of 10 consecutive hours, and the 24-hour period
+within which the employee is required to have had the required off-duty period is a single,
+static prior period, looking only at the 24-hour period prior to when the employee goes on duty
+for the first time in the new duty tour. Accordingly, when determining if an employee may
+continue on duty (``remain on duty'') after any point in time later in the duty tour, FRA would
+not look to find the required 10-hour rest period within the 24 hours prior to that later point
+in time; instead, FRA would look for the required rest period only during the single 24-hour
+period immediately prior to the initiation of the duty tour. The RSIA added 49 U.S.C. 21103(e)
+and 21104(d), which prohibit communication with train employees and signal employees
+respectively during the 10 hour statutory minimum off-duty period. (FRA's interpretations of
+these provisions are discussed in Sections IV.C and V.A of this document.) Under the ``fresh
+start'' approach, since the statutory minimum off- duty period must simply be found in the 24
+hours prior to the employee reporting for duty, an employee whose off-duty period was longer
+than 10 hours could be subject to unlimited communication once the employee had received the
+required 10 hours uninterrupted, which would reduce or eliminate the benefits of the requirement
+of an uninterrupted rest period. By contrast, under the Proposed Interpretation, FRA would
+instead look for a statutory rest period that is within each 24-hour period prior to any moment
+during the employee's duty tour. This Proposed Interpretation is referred to as ``continuous
+lookback'' or the ```continuous lookback' approach.'' This approach would require the
+uninterrupted 10 hours to be closer to the time that the employee reports for a new duty tour,
+so that it could still be found within the 24-hour period at any point in the new duty tour.
+Reaction to this Proposed Interpretation largely favors rejecting it, with BRS, BLET, UTU, AAR,
+and APTA lined up on one side opposing the proposal and several individuals and two State boards
+of rail labor unions on the other side supporting the proposal. Of the commenters that favor the
+proposed ``continuous lookback approach,'' a substantial number express concern over a railroad
+practice of repeatedly calling an employee as soon as he or she has met the threshold for
+minimum hours off duty, even though that employee has a scheduled assignment well afterwards. In
+so doing, commenters contend the practice prevents an employee from being able to rest
+immediately prior to his or her assignment and thereby increases that employee's fatigue while
+performing his or her duties. These commenters uniformly hope that the ``continuous lookback''
+approach would increase the train employees' and signal employees' opportunity for rest by
+giving them at least 10 hours of notice prior to beginning an on-duty period and, therefore,
+enabling them to schedule their rest accordingly, though FRA believes this is unlikely to be the
+case for the reasons discussed below. Comments that oppose the ``continuous lookback''
+interpretation are summarized in turn, by commenter. BRS expresses several concerns. First, BRS
+argues that the ``continuous lookback'' is overly complex, in that a signal employee may no
+longer simply look for a rest period ending within the 24 hours prior to starting a new duty
+tour. Second, BRS argues that because the ``continuous lookback'' approach would limit signal
+employees to working within a period of 14 hours after the completion of their required off-duty
+period, within which to accumulate up to the maximum of 12 [[Page 12416]] hours on duty, the
+interpretation would substantially limit the ability of signal employees to work after their
+scheduled hours, including response to trouble calls or on rest days. Finally, BRS asserts that
+the interpretation prevents the ``emergency'' provision of the statute (49 U.S.C. 21104(c) (Sec.
+21104(c)), i.e., permission to work up to 4 additional hours within the 24-hour period, which
+was unchanged by the RSIA, from being effective. Another commenter, AAR, argues that the option
+of taking the ``continuous lookback'' approach has been foreclosed through Congressional
+inaction in the face of FRA's longstanding interpretation. Next, AAR echoes the BRS's argument
+regarding the emergency provision in 49 U.S.C. 21104(c). Further, AAR claims that, because the
+``continuous lookback'' approach would limit the number of hours available to an employee in
+which to accumulate time on duty before the statutory off-duty period is required, the approach
+would prohibit employees from working as many hours as they are permitted under the current
+``fresh start'' interpretation, which would harm both management and employees in a number of
+ways. For example, AAR expresses concern that call times \3\ of greater than 2 hours and less
+than 10 hours, would prevent an employee from working a full 12 hours, and that increasing call
+times to 10 hours to avoid this problem would lead to unacceptable train delays. AAR also points
+out that the decreased period available for employees to accrue time on duty would limit the
+railroads' ability to make use of periods of interim release within a duty tour, which could
+mean that employees would more often instead have to spend a statutory off-duty period at an
+away-from-home terminal. Likewise, if the ``continuous lookback'' interpretation were extended
+to passenger railroads, AAR noted that the time available to work would be significantly reduced
+for passenger railroad employees working split-shifts, such that this common scheduling practice
+would not be possible in many circumstances. Finally, AAR discusses how a ``continuous
+lookback'' approach would make current practices, such as setting back calls (either through a
+call-and-release or an early release) or calling a large number of employees to find one willing
+to take an earlier assignment, such as when an employee marks off sick, infeasible.
+--------------------------------------------------------------------------- \3\ ``Call time'' is
+the amount of prior notice that an employee receives from the railroad concerning when he or she
+must next report to duty. The minimum necessary call time is usually the subject of collective
+bargaining. --------------------------------------------------------------------------- BLET and
+UTU submitted a joint comment arguing that the ``continuous lookback'' approach would negatively
+affect both safety and the financial well-being of employees. Because the Proposed
+Interpretation would include call times in the 14-hour period following 10 hours of rest, BLET
+and UTU argue that railroads would be given an incentive to minimize call times and thereby
+reduce an employee's ability to schedule his or her rest. Employees would stand to lose
+substantial earning potential, BLET and UTU assert, because the maximum number of hours the
+employees may work would be limited to effectively less than the 12 consecutive or aggregate
+hours authorized by the statute, especially when taking into consideration call times, and the
+possible use of periods of interim release. The unions also assert that the ``continuous
+lookback'' approach does not resolve the problem that they see with railroads continually
+calling employees who have regular times to report for duty. Finally, BLET and UTU echo the
+concerns expressed by BRS and AAR that the ``continuous lookback'' approach would be too
+difficult to administer, both in terms of compliance and enforcement. APTA's comment agrees with
+the views expressed by BRS, AAR, BLET and UTU discussed above, arguing that the ``fresh start''
+interpretation is now the only valid interpretation due to Congressional inaction, and repeating
+the argument that Sec. 21104(c), which deals with emergencies, would be voided by the
+``continuous lookback'' approach. Commenters in favor of the ``continuous lookback'' approach
+note that an employee can be more rested if that individual has the information to know when he
+or she will next be expected to report for duty. The hope of these commenters is that the
+``continuous lookback'' approach would induce railroad carriers to provide employees with a 10-
+hour call time and therefore allow those employees to appropriately plan their rest so that they
+are rested immediately prior to the coming on-duty period. However, in light of the comments
+received from AAR, APTA, BLET, and UTU, FRA is deeply concerned that railroads would instead
+shorten call times as much as practicable in order to maintain flexibility in scheduling crews
+in spite of the ``continuous lookback.'' Shortened call times would leave employees in the same
+informational deficit as presently exists, but with even less of an opportunity to engage in
+strategic napping to mitigate fatigue. This outcome would result in more fatigue for railroad
+workers, and is therefore inconsistent with Congress's clear goal of improving railroad safety
+by reducing fatigue among railroad employees. Several commenters in favor of the ``continuous
+lookback'' further suggest that FRA act to prohibit railroad carriers from making optional duty
+calls to employees who do not wish to accept an assignment other than their regularly-scheduled
+assignment. That idea would require FRA to promulgate a new regulation, and is therefore outside
+the scope of FRA's present effort to interpret the text of the statute as most recently amended
+by the RSIA. As was discussed above, commenters also highlighted a number of implementation
+issues in the potential use of the ``continuous lookback'' interpretation. While these
+difficulties are not insurmountable, they are nonetheless important to consider. FRA has an
+interest in keeping the burden of complying with the hours of service laws as low as possible
+while achieving the safety goals mandated by Congress. Given the uncertain effect of the
+``continuous lookback'' on railroad safety, FRA believes it is not currently reasonable to
+impose such a significant burden on the regulated community. In addition, minor changes to the
+statute over time also demonstrate Congress's acceptance of FRA's ``fresh start''
+interpretation. In the 1978 amendments to the Hours of Service Act, Congress added a definition
+of the ``24 hour period'' within which a signal employee may work. The statute explicitly
+defined the period as beginning ``when an individual reports for duty immediately after he has
+had at least eight consecutive hours off duty.'' Federal Railroad Safety Authorization Act of
+1978, Public Law 95-578, 92 Stat. 2459 (Nov. 2, 1978). The amendment adding the language was
+referred to in the relevant committee report as ``principally * * * technical amendments which
+would have the effect of making the statute more certain of application.'' H.R. Rep. No.
+95-1176, at 8 (1978), reprinted in 1978 U.S.C.C.A.N. 5499, 5505. This addition reflects
+Congressional approval of FRA's pre-existing interpretation of a parallel provision in the
+section applicable to train employees, then codified at 45 U.S.C. 62, to apply in a similar
+manner. This language was stripped from the statute in the RSIA. This change is best understood
+as a reflection of Congress's judgment that the paragraph was redundant given the 1994 [[Page
+12417]] recodification's increased symmetry between the ``train employee'' section, now codified
+at 49 U.S.C. 21103, and the ``signal employee'' section, now codified at 49 U.S.C. 21104. The
+plain language continues to be ambiguous on the question of within which period the required
+rest time may be found. In light of FRA's longstanding and consistent construction of the hours
+of service laws as requiring rest at some point in the 24 hours prior to initiating an on-duty
+period, leaving that ambiguity intact signals Congressional approval for FRA's interpretation.
+Additionally, nothing in the legislative history of the RSIA reflects an intent to upset the
+existing interpretation, and the ``fresh start'' interpretation remains a reasonable reading of
+the plain language of the statute. FRA has decided that these arguments against the ``continuous
+lookback'' approach discussed above merit remaining with the current ``fresh start''
+interpretation. At this time, it appears from the comments that the effect of a ``continuous
+lookback'' on safety may well be to increase fatigue. The proposed interpretation is therefore
+less consistent with the goals of Congress in enacting the original Hours of Service Act,
+subsequent amendments, recodification, and the RSIA amendments to increase railroad safety by
+reducing fatigue. Additionally, small changes to the statute support the position that Congress
+has given its imprimatur to FRA's existing ``fresh start'' interpretation. Finally,
+implementation of the ``continuous lookback'' at this time would be so difficult as to make the
+interpretation unjustified in light of its speculative safety benefits. For all of these
+reasons, FRA concludes that under the current circumstances, its longstanding interpretation of
+``the prior 24 hours'' as a reference to a 24-hour period prior to reporting for duty, the
+``fresh start'' interpretation, remains the most reasonable reading of the statute, and thus FRA
+will keep that interpretation in place.
+
+2. What ``Work'' may an employee do on a seventh consecutive day under sec. 21103(a)(4)(A)? The
+statute provides that a train employee may ``work a seventh consecutive day'' under certain
+limited circumstances, and requires that employee to have 72 hours off duty at the employee's
+home terminal before returning to duty after ``working'' the seventh day. In Interim
+Interpretation IV.B.3,\6\ FRA asserted that Congress's choice of a different word (``work''),
+rather than continuing to use the ``initiate an on-duty period'' construction, implied a
+different meaning for that word, so that if an employee did not initiate an on-duty period, but
+performed other service for the carrier on the seventh consecutive day, after six consecutive
+days of initiating an on-duty period, the string of consecutive days would not have been broken,
+and the employee would be required to have the 72 hours off duty that would be required after
+seven consecutive days. In response to comments received on this Interim Interpretation, and in
+consideration of the confusion caused by this interpretation, FRA now interprets ``works'' in
+Sec. 21103(a)(4)(A)(ii) to be synonymous with ``initiates an on-duty period.''
+--------------------------------------------------------------------------- \6\ 74 FR 30665,
+30673-74 (June 26, 2009).
+--------------------------------------------------------------------------- The BLET and UTU
+joint comment argues against the Interim Interpretation that considered ``work'' as a different
+word with a different meaning. The unions assert that, because time spent deadheading from a
+duty assignment to the point of final release is neither time on duty nor time off duty, FRA's
+including such deadheading in the definition of ``work'' is inconsistent with the clear
+statutory provision, at 49 U.S.C. 21103(b)(4) (unchanged by the RSIA) defining ``time spent in
+deadhead transportation from a duty assignment to the place of final release'' as ``neither time
+on duty nor time off duty.'' Thus, BLET and UTU contend that if the only service an employee
+performs on the seventh consecutive day is deadheading, separate from any covered service, the
+string of consecutive days should be broken, just as it would if the deadhead transportation had
+occurred on the sixth consecutive day \7\ or any other day in the sequence of consecutive days.
+The comment also notes FRA's admission of construction problems in other portions of the
+statute.\8\ Finally, the comment claims that this interpretation leads to absurd results when
+combined with Interim Interpretation IV.B.6,\9\ which allows rest at an away-from-home terminal
+to break consecutiveness and thereby require only 48 hours of rest after a deadhead home. The
+Georgia Legislative Board of the BLET concurs, arguing that such deadheading should
+categorically not be counted as a ``day'' for the purpose of this section.
+--------------------------------------------------------------------------- \7\ BLET and UTU
+point out that FRA acknowledged this outcome on the sixth consecutive day in the interim
+interpretations. 74 FR 30665, 30673 (June 26, 2009). \8\ Specifically, the comment refers to the
+fact that the language of the statute would not allow an employee to be deadheaded back to his
+or her home terminal, if that employee had exceeded the 276-hour monthly cap in 49 U.S.C.
+21103(a)(1), which includes time spent awaiting and in deadhead transportation from a duty
+assignment to the place of final release. \9\ 74 FR 30665, 30674 (June 26, 2009).
+--------------------------------------------------------------------------- Despite the
+interpretive canon that statutes should be construed with attention to Congress's choice to use
+different words in the same statute, FRA concludes, for the reasons described in this section,
+that to ``work'' and to ``be on duty'' are sufficiently related concepts to infer that Congress
+chose the former over the latter out of stylistic preference (to avoid repetitive language) and
+not to adjust the substantive scope of the provision. This reading of the text preserves the
+parallelism between Sec. 21103(a)(4)(A)(i) and subsection (a)(4) generally, in that subsection
+(a)(4)(A)(i) allows an employee to ``work'' a seventh consecutive day notwithstanding subsection
+(a)(4)(A)'s rest requirement after initiating an ``on duty period'' for the prior six
+consecutive days. This interpretation of the text is also supported by FRA's interest in
+avoiding a needlessly complex reading of the statute. FRA notes that there has been confusion
+among railroads and employees, about the fact that under the Interim Interpretation, deadheads
+were treated differently on different days.
+
+D. Questions Regarding the 276-Hour Monthly Limit on Service for the Railroad by Train Employees
+BLET and UTU request clarification on the 276-hour limit on time spent on duty, waiting for or
+in deadhead transportation to the place of final release, or in any other mandatory service for
+the railroad during a calendar month. The comment notes FRA's discussion of the issue in Section
+IV.C.6 of the Interim Interpretations, in which FRA stated that completing hazardous materials
+records is a task that falls within the category of ``other mandatory service for the
+carrier[.]'' \20\ The unions request clarification that all Federal recordkeeping requirements
+are considered ``other mandatory service'' and, therefore, will be counted towards an employee's
+276-hour limitation for each month. FRA confirms that if an employee has the duty to carry out a
+Federal recordkeeping requirement applicable to a railroad, action by the employee to carry out
+the requirement is to be considered ``other mandatory service'' and, therefore, will be counted
+towards the employee's 276-hour limitation for each month. In the Interim Interpretations, FRA
+provided the act of completing a record on the transfer of hazardous material, as required by
+Transportation Security Administration regulations, as one example of ``other mandatory service
+for a railroad carrier[.]'' This example is simply illustrative of the sort of activities that
+are included as ``other mandatory service,'' and not an exception from FRA's general
+interpretation. --------------------------------------------------------------------------- \20\
+74 FR 30665, 30676 (June 26, 2009).
+--------------------------------------------------------------------------- The BLET and UTU
+joint comment then asks if attendance at a rules class can avoid being considered as other
+mandatory service for the carrier if the employee is given the discretion on when to schedule
+and complete the training and the railroad simply provides a deadline date for completion of the
+training. FRA confirms that this arrangement is consistent with FRA's position taken in the
+Interim Interpretations, and remains FRA's interpretation: if an employee has the opportunity to
+schedule such training at a time that is convenient for him or her, then the time spent training
+in these circumstances would not be counted for the purposes of the 276-hour limitation.\21\
+Although training under the given circumstances can be excluded from the 276- hour monthly
+limitation, it is nonetheless service for the railroad carrier and can commingle with covered
+service. As such, an employee must communicate the beginning and ending times of such activities
+with the railroad, and if a statutory off duty period does not exist between the activity and
+covered service the time spent in these activities will commingle becoming time on duty which
+will be included in the 276- hour monthly limitation.
+--------------------------------------------------------------------------- \21\ See 74 FR
+30665, 30675 (June 26, 2009).
+--------------------------------------------------------------------------- Another commenter,
+AAR, seeks clarification with respect to an employee's responsibility to comply with the
+276-hour monthly limitation, and asks that FRA consider an employee to have ``deliberately
+misrepresented his or her availability'' when ``accepting a full-duty tour after completing an
+hours of service record for a prior duty tour showing that the employee does not have sufficient
+hours for another full duty tour.'' FRA declines to do so. As was discussed in Section IV.B.10,
+above, in response to AAR's similar comment regarding the ``consecutive-days'' limitations,
+given that FRA's enforcement policy with regard to its hours of service recordkeeping regulation
+allows railroads to keep ``consecutive-days'' limitation and monthly-service and limbo-time
+limitation data in a separate administrative ledger, rather than tracking the data daily on the
+record for each individual duty tour, railroads are in the best position to know whether or not
+an employee may report to perform service for the railroad. Additionally, while the penalty
+provision of the hours of service laws provides for individual liability for violation of the
+hours of service laws, the substantive restrictions operate on ``a railroad carrier and its
+officers and agents.'' Employees have the obligation to provide accurate information to
+railroads regarding their service, and FRA will consider action as appropriate under the
+agency's Statement of Agency Policy Concerning Enforcement of the Federal Railroad Safety Laws,
+49 CFR part 209, appendix A, when employees fail to meet this obligation. However, simply
+reporting to perform service for the railroad is insufficient to demonstrate that an employee
+``deliberately misrepresented his or her availability.'' One individual commenter asks if an
+individual who works for multiple railroads will be required to total all service for all of
+these railroads to calculate whether that individual has reached the 276-hour limitation.
+Because the hours of service laws do not restrict an employee's choice, of his or her own
+volition, to perform covered service for multiple railroad carriers [[Page 12427]] (with the
+exception of Sec. 21103(a)(4), as discussed above in the interpretations governing that
+provision), the 276-hour limitation applies only to the employee's service for each railroad.
+Such an employee would not need to total all service for all of these railroads, but instead
+would be subject to a separate 276-hour limitation for each railroad for which he or she
+performs covered service as a train employee. However, as discussed in Section IV.B.7 above, for
+the purposes of compliance with Sec. 21103(a)(4), employees are responsible for reporting all
+service for any railroad carrier to each of their railroad carrier employers. While FRA has
+previously acknowledged its lack of authority to regulate employees who choose to be employed by
+multiple railroads, except with regard to Sec. 21103(a)(4), FRA notes that an employee working
+for multiple railroads may nonetheless be subject to an excessive risk of human factors
+accidents caused by fatigue. Further, FRA does have the authority to pursue individual liability
+enforcement action against individuals who willfully fail to report all service for any railroad
+carrier or individuals who perform service for any railroad carrier during the extended rest
+required by Sec. 21103(a)(4).
+
+6. Application of Exception to Limitation on Certain Limbo Time The RSIA's amendments to Sec.
+21103 added a limitation, effective October 16, 2009, of 30 hours per calendar month, on the
+amount of time each employee may spend in a particular category of limbo time--that is, time
+that is neither on-duty nor off-duty; namely, when the total of time on duty time and time spent
+either waiting for deadhead transportation or in deadhead transportation from a duty assignment
+to the place of final release exceeds 12 consecutive hours. 49 U.S.C. 21103(c)(1)(B). However,
+the amendments also include an exception from the limitation at Sec. 21103(c)(2), which excludes
+delays caused by casualty, accident, act of God, derailment, major equipment failure preventing
+the train from advancing, or other delays caused by a source unknown and unforeseeable to the
+railroad carrier or its officer or agent in charge of the employee when the employee left a
+terminal. In their joint comment, BLET and UTU request clarification on whether this exception
+also applies to Sec. 21103(c)(4), which requires additional rest for train employees if time
+spent on duty, waiting for deadhead transportation to a point of final release, and in deadhead
+transportation to a point of final release exceeds 12 hours. By the express language of the
+statute, the exception does not apply to Sec. 21103(c)(4). The language introducing the
+exception expressly states that it applies to ``paragraph (1)'' (i.e., Sec. 21103(c)(1)) and
+therefore presumably does not apply to paragraph (4) (i.e., Sec. 21103(c)(4)); had Congress
+wished for the exception to apply to paragraph (4), it would have written the law accordingly.
+
+2. Is the additional rest for a train employee when on-duty time plus limbo time exceeds 12
+hours mandatory, or may the employee decline it? The additional rest is mandatory and may not be
+declined. 3. If an employee is called to report for duty after having 10 hours of uninterrupted
+time off duty, but then receives a call canceling the call to report before he or she leaves the
+place of rest, is a new period of 10 uninterrupted hours off duty required? If the employee has
+not left the place of rest, the employee has not accrued on-duty time and would still be off
+duty, with the exception that the time spent in multiple calls could in certain circumstances
+commingle with a future duty tour. 4. What if the call is cancelled just one minute before
+report-for-duty time? Although the employee will almost certainly have left the place of rest,
+the result to this scenario is the same as the result in the preceding question, in that the
+employee will not have accrued any time on duty. 5. What if the employee was told before going
+off duty to report at the end of required rest (either 10 hours or 48 or 72 hours after working
+6 or 7 days), and is released from that call prior to the report-for-duty time? The answer to
+this scenario is the same as the answer to the two preceding questions. [[Page 12429]] 6. Are
+text messages or email permitted during the rest period? (This question is answered in section
+IV.C.7 and IV.C.8 above.) 7. May the railroad return an employee's call during the rest period
+without violating the prohibition on communication? (This question is answered in section IV.C.4
+above.) 8. May the railroad call to alert an employee to a delay (set back) or displacement?
+(This question is answered in section IV.C.5 above.) 9. If the railroad violates the requirement
+of undisturbed rest, is the undisturbed rest period restarted from the beginning? Yes. (But see
+section IV.C.1, describing the time to which the prohibition on communication applies.) 10.
+Should any violation of undisturbed rest be documented by a record? Yes. The communication and
+the time involved in it must be recorded as an activity on the employee's hours of service
+record, as required by 49 CFR 228.11(b)(9) for train employees and 49 CFR 228.11(e)(9) for
+signal employees. (This question is discussed in more detail in section IV.C.1 and IV.C.2
+above.) 11. Is the additional rest required when on-duty time plus limbo time exceeds 12 hours
+(during which communication with an employee is prohibited) to be measured only in whole hours,
+so that the additional rest requirement is not a factor until the total reaches 13 hours? No.
+The additional undisturbed time off that an employee must receive includes any fraction of an
+hour that is in excess of 12 hours.
+
+D. Other Interpretive Questions Related to the RSIA Amendments to the Old Hours of Service Laws
+1. Does the 30-hour monthly maximum limitation on time awaiting and in deadhead transportation
+to final release only apply to time awaiting and in deadhead transportation after 12 consecutive
+hours on duty? No. Sec. 21103(c)(1)(B) provides that ``[a] railroad may not require or allow an
+employee * * * to exceed 30 hours per month--(i) waiting for deadhead transportation; or (ii) in
+deadhead transportation from a duty assignment to a place of final release, following a period
+of 12 consecutive hours on duty * * * .'' The intent of this provision is to prevent situations
+in which employees are left waiting on trains for extended periods of time awaiting deadhead
+transportation, and then in the deadhead transportation. This purpose would be frustrated if
+none of the limbo time is counted toward the limitation unless the on- duty time for the duty
+tour is already at or exceeding 12 hours, as an employee who has accumulated 11 hours and 59
+minutes in his or her duty tour could be subjected to limitless time awaiting and in deadhead
+transportation. FRA will interpret this provision to include all time spent awaiting or in
+deadhead transportation to a place of final release that occurs more than 12 hours after the
+beginning of the duty tour, minus any time spent in statutory interim periods of release. For
+example, if an employee is on duty for 11 hours 30 minutes, and then spends an additional 3
+hours awaiting and in deadhead transportation to the point of final release, for a total duty
+tour of 14 hours and 30 minutes, 2 hours and 30 minutes of the time spent awaiting or in
+deadhead transportation will be counted toward the 30-hour monthly limit.

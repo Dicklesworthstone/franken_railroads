@@ -1,0 +1,18 @@
+domain = "Hours"
+name = "hos-c4-additional-rest"
+clause = "US-C4"
+cites = [2110309, 2110305, 7712408]
+reading = "Standard"
+employee = 1
+carrier = 7
+month = "2027-01"
+opening_minutes = 0
+events = [
+  { at = 0, kind = "Report" },
+  { at = 0, kind = "Operating" },
+  { at = 690, kind = "AssignmentRelease" },
+  { at = 690, kind = "AwaitingTransport" },
+  { at = 720, kind = "DeadheadToRelease" },
+  { at = 870, kind = "FinalRelease" },
+]
+expected = { kind = "AdditionalRest", minutes = 150 }

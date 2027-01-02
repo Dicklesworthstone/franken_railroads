@@ -133,7 +133,7 @@ pub(crate) struct Edition {
     pub revision: RegisterRevision,
     pub cursor: DocketCursor,
     pub unwitnessed: BTreeSet<LawVersionId>,
-    eligible: BTreeSet<Blake3>,
+    pub(crate) eligible: BTreeSet<Blake3>,
 }
 
 fn supported(eligible: &BTreeSet<Blake3>, sources: &[SourceRef], verified: CivilDate) -> bool {
