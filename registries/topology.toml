@@ -83,6 +83,7 @@ edge = [
     { from = "frr-net", to = "frr-net-schema", kind = "normal", feature = "" },
     { from = "frr-net", to = "frr-core", kind = "normal", feature = "" },
     { from = "frr-net", to = "frr-ingest", kind = "normal", feature = "" },
+    { from = "frr-net", to = "frr-ingest", kind = "dev", feature = "" },
     { from = "frr-net", to = "frr-src", kind = "normal", feature = "" },
     { from = "frr-net", to = "frr-claim", kind = "normal", feature = "" },
     { from = "frr-kernel", to = "frr-core", kind = "normal", feature = "" },
