@@ -60,6 +60,22 @@ pub struct MovementRoots {
     pub demand_draw: Digest,
 }
 
+/// Both known-answer families use ordinal zero of each loaded car's own
+/// stream. The planner checks these words independently during admission.
+pub(crate) fn draw_demand(
+    streams: &WorldStreams,
+    orders: &[Row<Order>],
+) -> Result<Vec<Row<Draw>>, WorldError> {
+    let draws = streams.draws(Process::Demand)?;
+    let mut demand = Vec::with_capacity(orders.len());
+    for order in orders {
+        let car = order.value.car;
+        let word = draws.word(car, 0)?;
+        demand.push(Row::new(car, Draw { ordinal: 0, word }));
+    }
+    Ok(demand)
+}
+
 impl MovementInputs<'_> {
     pub fn roots(&self, epoch: ScenarioEpoch) -> Result<MovementRoots, WorldError> {
         use crate::generated::table;

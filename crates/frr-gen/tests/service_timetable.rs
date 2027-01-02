@@ -282,6 +282,26 @@ fn sequential_accounting_charges_both_actual_mainline_paths_without_siding_dista
             .mass_distance,
         totals[&1].mass_distance,
     );
+    // The short line has no surveyed geography. Even an unknown state
+    // must survive both accounting paths without a numeric sentinel.
+    let key = frr_net_schema::opening::StateKey {
+        country: "US",
+        state: None,
+    };
+    let sections = world.mileage_supports(key);
+    let classified = table
+        .totals_by_coverage(sections.iter().copied(), Kg::new(100), Kg::new(200))
+        .unwrap();
+    assert_eq!(classified[&key], totals[&1]);
+    let all: Vec<_> = sections.into_iter().map(|(cut, _)| cut).collect();
+    let whole = table
+        .totals_by_support(&all, Kg::new(100), Kg::new(200))
+        .unwrap();
+    assert_eq!(whole[&key].mass_distance, totals[&1].mass_distance);
+    assert_eq!(whole[&key].route_length, totals[&1].track_length);
+    eprintln!(
+        "both scheduled services retain the unknown state key and the original exact gross exposure"
+    );
 }
 
 #[test]

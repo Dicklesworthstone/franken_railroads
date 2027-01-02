@@ -2,9 +2,10 @@
 //! never entitles that store's scorer to resolve this handle.
 mod mini;
 use super::*;
+use crate::generated::{BlindedExclusion, check_blinded_topology};
 pub use mini::*;
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     sync::{Arc, Weak},
 };
 
@@ -25,7 +26,7 @@ impl SealedWorld {
         self.handle
             .0
             .upgrade()
-            .map(|data| data.truth.shippers.private)
+            .map(|data| data.truth.data.shippers.private)
     }
 }
 
@@ -48,6 +49,14 @@ pub(crate) struct MirrorScope {
     pub streams: WorldStreams,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub struct RoadbedRoots {
+    pub inherited: Digest,
+    pub delivered: Digest,
+    #[cfg_attr(feature = "mut-narn-drop-alignment", serde(skip))]
+    pub alignment: Digest,
+}
+
 /// Opaque commitments for the evaluator's audit. No realized table is
 /// serialized into the external handle.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -57,9 +66,12 @@ pub struct SealRoots {
     pub observations: Digest,
     pub truth: Digest,
     pub roster: Option<Digest>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub roadbed: Option<RoadbedRoots>,
 }
 
 pub struct AnswerKey<'a> {
+    pub roadbed: Option<&'a ReportedGraph>,
     pub generated: Option<&'a crate::generated::GeneratedTables>,
     pub movements: Option<&'a crate::movement::inference::MovementTable>,
     pub topology: &'a NetworkRealization,
@@ -100,6 +112,9 @@ pub struct Evaluator {
     pub(super) issuer: Arc<()>,
     records: BTreeMap<WorldCommitment, Arc<Stored>>,
     confirmed: BTreeMap<(Digest, WorldAddress), WorldCommitment>,
+    retired: BTreeSet<TruthFamilyId>,
+    training: BTreeSet<(Digest, u32)>,
+    physical_edges: BTreeSet<[[u8; 16]; 2]>,
     /// Mini, parent, paired arms and disruptions share one registered draw.
     /// No window or exposure limit belongs to this key.
     hazard_draws: BTreeMap<(TruthFamilyId, u64), (Digest, HazardCardCommitment)>,
@@ -111,6 +126,33 @@ pub(crate) type StartRenderer<'a> =
     &'a mut dyn FnMut(&crate::movement::inference::MovementTable) -> Result<Vec<u8>, WorldError>;
 
 impl Evaluator {
+    /// Monotone exclusions on the issuing authority, outside candidate input.
+    /// Preserve old handles for audit even when confirmation is no longer legal.
+    pub fn retire_family(&mut self, family: TruthFamilyId) {
+        self.retired.insert(family);
+    }
+
+    /// Cluster numbers are meaningful only within a committed roster.
+    pub fn mark_training_cluster(&mut self, roster: Digest, cluster: u32) {
+        self.training.insert((roster, cluster));
+    }
+
+    /// The offline index contains FRA numbers. Also check physical anchors
+    /// from authenticated Roadbed openings, even behind a missed junction.
+    pub fn screen_blinded(&self, draft: &crate::GeneratedTopology) -> Result<(), BlindedExclusion> {
+        check_blinded_topology(draft)?;
+        for &(_, a, b) in draft.graph.edges() {
+            let pair = [a.min(b), a.max(b)].map(AnchorId::to_bytes);
+            if self.physical_edges.contains(&pair) {
+                #[cfg(feature = "mut-narn-allow-renamed")]
+                eprintln!("MUTANT_ACTIVATED: mut-narn-allow-renamed (ignored physical adjacency)");
+                #[cfg(not(feature = "mut-narn-allow-renamed"))]
+                return Err(BlindedExclusion::RealAdjacency);
+            }
+        }
+        Ok(())
+    }
+
     fn check_draw(
         &self,
         family_id: &TruthFamilyId,
@@ -118,22 +160,16 @@ impl Evaluator {
         draw: Digest,
         commitment: HazardCardCommitment,
     ) -> Result<(), WorldError> {
-        let key = (family_id.clone(), rotation);
-        if self
-            .hazard_draws
-            .get(&key)
-            .is_some_and(|old| *old != (draw, commitment))
-        {
-            return Err(invalid("hazard law changed within a family rotation"));
-        }
-        if self
-            .hazard_draws
-            .iter()
-            .any(|((family, earlier), (prior, _))| {
-                family == family_id && *earlier != rotation && *prior == draw
-            })
-        {
-            return Err(invalid("family rotation reused a hazard draw"));
+        for ((family, epoch), prior) in &self.hazard_draws {
+            if family != family_id {
+                continue;
+            }
+            if *epoch == rotation && *prior != (draw, commitment) {
+                return Err(invalid("hazard law changed within a family rotation"));
+            }
+            if *epoch != rotation && prior.0 == draw {
+                return Err(invalid("family rotation reused a hazard draw"));
+            }
         }
         Ok(())
     }
@@ -206,6 +242,12 @@ impl Evaluator {
     ) -> Result<SealedWorld, WorldError> {
         let manifest = request.family.manifest().clone();
         let (roster, streams) = campaign.enrolled(cluster, request.spec, &manifest)?;
+        if self.retired.contains(&manifest.id) {
+            return Err(invalid("retired truth family"));
+        }
+        if self.training.contains(&(roster, cluster)) {
+            return Err(invalid("training-derived cluster"));
+        }
         self.store(request, manifest, streams, Some(roster), None)
     }
 
@@ -261,19 +303,9 @@ impl Evaluator {
         let truth = family.draw(&ordered, inputs, streams)?;
         if family.manifest() != &manifest
             || truth.world != streams.world
-            || truth.operating.epoch != spec.epoch
+            || truth.data.operating.epoch != spec.epoch
         {
             return Err(invalid("family, epoch or namespace changed during draw"));
-        }
-        match (&spec.topology, &truth.topology.inherited) {
-            (TopologySpec::Generated { .. }, None) => {
-                if spec.use_case == WorldUse::BlindedPolicyQualification {
-                    crate::generated::check_enrollment(spec, streams, truth.topology.graph)?;
-                }
-            }
-            (TopologySpec::NarnInference { projection, .. }, Some(receipt))
-                if projection == receipt => {}
-            _ => return Err(invalid("inherited topology does not match specification")),
         }
         let initial = match render {
             Some(render) => {
@@ -285,14 +317,54 @@ impl Evaluator {
             }
             None => Digest::hash(observations),
         };
+        let recipe = spec.digest()?;
+        let network = &truth.data.topology;
+        let roadbed = match (&spec.topology, &network.inherited, truth.roadbed.as_deref()) {
+            (TopologySpec::Generated { .. }, None, None) => {
+                if spec.use_case == WorldUse::BlindedPolicyQualification {
+                    crate::generated::check_enrollment(self, spec, streams, network.graph)?;
+                }
+                None
+            }
+            (
+                TopologySpec::NarnInference {
+                    projection,
+                    footprint,
+                    ..
+                },
+                Some(receipt),
+                Some((bound, report)),
+            ) if projection == receipt && recipe == *bound && initial == report.graph.digest() => {
+                #[cfg(not(feature = "mut-narn-merge-roots"))]
+                let delivered = initial;
+                #[cfg(feature = "mut-narn-merge-roots")]
+                let delivered = {
+                    eprintln!(
+                        "MUTANT_ACTIVATED: mut-narn-merge-roots (delivered replaced by inherited)"
+                    );
+                    footprint.digest()
+                };
+                #[cfg(feature = "mut-narn-drop-alignment")]
+                eprintln!(
+                    "MUTANT_ACTIVATED: mut-narn-drop-alignment (alignment omitted from seal)"
+                );
+                Some(RoadbedRoots {
+                    inherited: footprint.digest(),
+                    delivered,
+                    alignment: report.alignment,
+                })
+            }
+            _ => return Err(invalid("inherited topology does not match specification")),
+        };
         let roots = SealRoots {
+            roadbed,
             manifest: manifest_commitment(&manifest, card)?,
             namespace: root("frr.namespace/v1", (streams.world.0, &streams.streams))?,
             observations: initial,
             truth: truth.commitment(&carriers)?,
             roster,
         };
-        let id = WorldCommitment(root("frr.seal/v1", (spec.digest()?, inputs, roots))?);
+        let id = WorldCommitment(root("frr.seal/v1", (recipe, inputs, roots))?);
         // Replaying an enrolled cluster may recover the same answer key.
         // A second answer for either arm of a comparison is inadmissible.
         if let Some(roster) = roster
@@ -305,6 +377,12 @@ impl Evaluator {
         if let Some(((rotation, draw), commitment)) = enrollment {
             self.hazard_draws
                 .insert((manifest.id, rotation), (draw, commitment));
+        }
+        if let Some((_, report)) = truth.roadbed.as_deref() {
+            for endpoint in &report.endpoints {
+                let [a, b] = endpoint.physical;
+                self.physical_edges.insert([a.min(b), a.max(b)]);
+            }
         }
         let stored = self.records.entry(id).or_insert_with(|| {
             Arc::new(Stored {
@@ -371,17 +449,18 @@ impl Evaluator {
         let row = self.scorer_record(grant, world)?;
         let t = &row.truth;
         Ok(AnswerKey {
+            roadbed: t.roadbed.as_deref().map(|(_, report)| report),
             generated: t.generated.as_ref().map(|written| &written.tables),
             movements: t.movements.as_deref(),
-            topology: &t.topology,
-            rights: &t.rights,
-            operating: &t.operating,
-            traffic: &t.traffic,
-            shippers: &t.shippers,
-            assets: &t.assets,
-            crews: &t.crews,
-            firm_types: t.firms.0,
-            initial_cash: &t.initial_cash,
+            topology: &t.data.topology,
+            rights: &t.data.rights,
+            operating: &t.data.operating,
+            traffic: &t.data.traffic,
+            shippers: &t.data.shippers,
+            assets: &t.data.assets,
+            crews: &t.data.crews,
+            firm_types: t.data.firms.0,
+            initial_cash: &t.data.initial_cash,
             hazard: row.hazard.as_ref(),
             carriers: &row.carriers,
             roots: row.roots,
@@ -413,36 +492,20 @@ impl NetworkRealization {
 
 impl TruthWorld {
     fn commitment(&self, carriers: &CarrierRegistry) -> Result<Digest, WorldError> {
+        let data = &self.data;
+        let topology = &data.topology;
+        let inherited = topology.inherited.as_ref().map(ProjectionReceipt::digest);
         let network = root(
             "frr.network/v1",
-            (
-                self.topology.graph,
-                self.topology.infra,
-                self.topology
-                    .inherited
-                    .as_ref()
-                    .map(ProjectionReceipt::digest),
-                &carriers.0,
-            ),
+            (topology.graph, topology.infra, inherited, &carriers.0),
         )?;
-        let rights = root(
-            "frr.rights/v1",
-            (
-                table(&self.rights.rights, |r| r.id, Right::canonical_bytes)?,
-                table(
-                    &self.rights.interchanges,
-                    |r| r.id,
-                    Interchange::canonical_bytes,
-                )?,
-                table(
-                    &self.rights.crossings,
-                    |r| r.id,
-                    BorderCrossing::canonical_bytes,
-                )?,
-            ),
-        )?;
+        let rows = &data.rights;
+        let grants = table(&rows.rights, |r| r.id, Right::canonical_bytes)?;
+        let exchanges = table(&rows.interchanges, |r| r.id, Interchange::canonical_bytes)?;
+        let borders = table(&rows.crossings, |r| r.id, BorderCrossing::canonical_bytes)?;
+        let rights = root("frr.rights/v1", (grants, exchanges, borders))?;
         let mut cash = BTreeMap::new();
-        for &(firm, money) in &self.initial_cash.opening_cash {
+        for &(firm, money) in &data.initial_cash.opening_cash {
             if cash
                 .insert((firm, money.currency()), money.to_bytes())
                 .is_some()
@@ -460,12 +523,12 @@ impl TruthWorld {
                 self.world.0,
                 network,
                 rights,
-                &self.operating,
-                &self.traffic,
-                &self.shippers,
-                &self.assets,
-                &self.crews,
-                self.firms.0,
+                &data.operating,
+                &data.traffic,
+                &data.shippers,
+                &data.assets,
+                &data.crews,
+                data.firms.0,
                 balances,
             ),
         )?;

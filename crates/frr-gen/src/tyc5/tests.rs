@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::{
-    generated::{Draw, Infra, InfraProvenance, Row, generate_world},
+    generated::{Draw, Infra, InfraProvenance, Row},
     movement::inference::MovementLeg,
 };
 use frr_core::{
@@ -173,7 +173,7 @@ fn streams_stable() {
     assert_eq!(only(&original), only(&changed));
     let legs = rows.legs();
     let inputs = rows.bind(&f.graph, &legs);
-    let mut mismatched = rows.realization(&inputs, &spec).unwrap();
+    let mut mismatched = inputs.realization(spec.epoch).unwrap();
     mismatched.traffic.orders = Digest::hash(b"other orders");
     assert!(
         TruthWorld::from_draw(streams, mismatched)
@@ -184,9 +184,9 @@ fn streams_stable() {
     assert!(run(&rows).is_err(), "foreign demand word was accepted");
 }
 
-// Schema-only delivery fixture. There is no claim of a captured public
-// network here. The movement generator receives precisely the graph and
-// infra rows, with source-specific receipt binding outside that module.
+// This used to seal successfully because the store checked receipt equality
+// alone. Keep the exact unverified draw as a negative. The positive generator
+// comparison now runs on the pinned opening in tests/roadbed/movement.rs.
 struct Delivered(Family);
 
 impl TruthFamily for Delivered {
@@ -210,7 +210,7 @@ impl TruthFamily for Delivered {
         };
         let legs = rows.legs();
         let inputs = rows.bind(&self.0.graph, &legs);
-        let mut data = rows.realization(&inputs, spec)?;
+        let mut data = inputs.realization(spec.epoch)?;
         data.topology.inherited = Some(projection.clone());
         TruthWorld::from_draw(streams, data).with_movements(streams, &inputs)
     }
@@ -272,7 +272,7 @@ fn fixture_receipt(f: &Family, spec: &WorldSpec) -> ProjectionReceipt {
 }
 
 #[test]
-fn same_generator_both_families() {
+fn copied_receipt_cannot_seal_a_generated_graph_as_roadbed() {
     let (mut f, mut spec) = Family::registered(Start::FreshCounts).unwrap();
     let graph = f.graph.digest();
     spec.topology = TopologySpec::NarnInference {
@@ -283,43 +283,30 @@ fn same_generator_both_families() {
     spec.truth_family = TruthFamilyId::new_checked("fixture:narn/v1").unwrap();
     f.manifest.id = spec.truth_family.clone();
     let mut store = Evaluator::default();
-    let scorer = scorer(&store);
     let delivery = Delivered(f);
     let inputs = GenerationInputs {
         cut: spec.condition_on,
         cards: spec.scenario_cards,
         fitted: None,
     };
-    let delivered = store
-        .generate(
-            DrawRequest {
-                family: &delivery,
-                spec: &spec,
-                inputs: &inputs,
-                hazard: None,
-                carriers: CarrierRegistry::default(),
-                observations: &[],
-            },
-            &DrawContext::default(),
-            Digest::hash(b"delivered fixture"),
-        )
-        .unwrap();
-    let local = generate_world(&mut store, "shortline-mini/v1", 42).unwrap();
-    let a = store.open(&scorer, &delivered).unwrap();
-    let b = store.open(&scorer, &local.sealed).unwrap();
-    assert!(a.topology.inherited.is_some() && b.topology.inherited.is_none());
-    assert!(a.generated.is_none() && b.generated.is_some());
-    let a = a.movements.unwrap();
-    let b = b.movements.unwrap();
-    assert_eq!(a.rows().len(), 2);
-    assert!(b.rows().len() > 2);
-    assert_ne!(a.digest().unwrap(), b.digest().unwrap());
-    assert_eq!(a.algorithm(), b.algorithm());
+    let result = store.generate(
+        DrawRequest {
+            family: &delivery,
+            spec: &spec,
+            inputs: &inputs,
+            hazard: None,
+            carriers: CarrierRegistry::default(),
+            observations: &[],
+        },
+        &DrawContext::default(),
+        Digest::hash(b"delivered fixture"),
+    );
+    assert_eq!(
+        result.err(),
+        Some(invalid("inherited topology does not match specification"))
+    );
     eprintln!(
-        "delivered fixture and generated use {}, tables {} {}",
-        a.algorithm(),
-        a.digest().unwrap(),
-        b.digest().unwrap()
+        "Matching unauthenticated receipts no longer seal a Yard Check draw as a Roadbed world"
     );
 }
 

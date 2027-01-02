@@ -167,19 +167,21 @@ impl Arm<'_> {
         inspection: bool,
     ) -> Check<ReportWindow> {
         let window = release(self.setup, inspection).window;
-        let payload = if inspection {
-            serde_json::json!({"defect_ppm": self.defect_ppm})
+        let (key, payload) = if inspection {
+            (
+                b"inspected",
+                serde_json::json!({"defect_ppm": self.defect_ppm}),
+            )
         } else {
-            serde_json::json!({"assets": self.asset_count})
+            (
+                b"inventory",
+                serde_json::json!({"assets": self.asset_count}),
+            )
         };
         let fact = FactDelta {
             schema: schema()?,
             scope: Digest::hash(CONTRACT),
-            key: Digest::hash(if inspection {
-                b"inspected"
-            } else {
-                b"inventory"
-            }),
+            key: Digest::hash(key),
             observed_ms: window.start_ms + 1,
             change: Change::Insert(Contribution::Row(
                 serde_json::to_vec(&payload).map_err(detail)?,
@@ -212,10 +214,7 @@ impl Arm<'_> {
         let meter = Meter::default();
         let mut episode = self.begin(&mirror, &meter)?;
         let recipient = self.recipient();
-        let mut actor = self
-            .owner
-            .scoring_actor(&recipient, self.world)
-            .map_err(detail)?;
+        let mut actor = self.actor_for(&recipient)?;
         let window = self.commit_report(&mut episode, false)?;
         let id = inspection_operator();
         let mut copied = false;
@@ -261,7 +260,7 @@ impl Arm<'_> {
         let mut episode = self.begin(&mirror, &clock)?;
         let report = self.issue(&mut episode, false)?;
         let a = self.recipient();
-        let mut good = self.owner.scoring_actor(&a, self.world).map_err(detail)?;
+        let mut good = self.actor_for(&a)?;
         let at = Tick::new(INVENTORY_DELIVERY);
         good.receive(&mut episode, &report, at, None)
             .map_err(detail)?;
@@ -270,10 +269,7 @@ impl Arm<'_> {
             DeliveryTarget::WrongDesk => (self.setup.firms[0], DeskId::Strategy),
         };
         let recipient = self.owner.grant(to, actor(desk));
-        let mut receiver = self
-            .owner
-            .scoring_actor(&recipient, self.world)
-            .map_err(detail)?;
+        let mut receiver = self.actor_for(&recipient)?;
         let before = receiver.delivered().canonical_bytes().map_err(detail)?;
         let refusal = match receiver.receive(&mut episode, &report, at, None) {
             Err(RenderError::OutOfScope) => {

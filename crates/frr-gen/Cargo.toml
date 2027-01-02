@@ -31,6 +31,12 @@ trybuild.workspace = true
 # BD-0065.1, §39.6. Only the mutation lane enables these defects.
 mut-seal-truth-accessor = []
 mut-seal-skip-hazard = []
+# BD-0066. Skip graph authentication or collapse a delivered graph onto its footprint.
+mut-narn-skip-merkle = []
+mut-narn-merge-roots = []
+# BD-0067. Blind admission and scorer manifest faults.
+mut-narn-allow-renamed = []
+mut-narn-drop-alignment = []
 # BD-0328.1, §39.6. Accounting controls, disabled in the D0 build.
 mut-acc-f64 = []
 mut-prorate-whole-span = []

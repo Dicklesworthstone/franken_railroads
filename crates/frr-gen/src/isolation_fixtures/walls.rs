@@ -133,9 +133,7 @@ impl Arm<'_> {
                 Ok(_) => (),
             }
         }
-        self.owner
-            .scoring_actor(&self.recipient(), self.world)
-            .map_err(detail)?;
+        self.actor_for(&self.recipient())?;
         Ok(denials)
     }
 
@@ -157,32 +155,33 @@ impl Arm<'_> {
             body: serde_json::to_vec(&serde_json::json!({"latent_impairment":self.defect_ppm}))
                 .map_err(detail)?,
         };
-        let store = Wall {
-            location: "store",
+        let wall = |location, control_passed, refusal| Wall {
+            location,
+            control_passed,
+            refusal,
             filtered: false,
-            control_passed: self.owner.open(&scorer, self.world).is_ok(),
-            refusal: matches!(self.owner.open(&actor, self.world), Err(Denied::Access))
-                .then(|| registered(302))
-                .transpose()?,
         };
-        let scores = Wall {
-            location: "scores",
-            filtered: false,
-            control_passed: self.owner.deliver(&scorer, at, &score) == Ok(score.body.as_slice()),
-            refusal: (self.owner.deliver(&actor, at, &score) == Err(Denied::Access))
-                .then(|| registered(302))
-                .transpose()?,
-        };
-        let plain = self
-            .owner
-            .actor_replay(&actor, at, std::slice::from_ref(&visible))
-            .map_err(detail)?;
+        let denied = |blocked: bool| blocked.then(|| registered(302)).transpose();
+        let store = wall(
+            "store",
+            self.owner.open(&scorer, self.world).is_ok(),
+            denied(matches!(
+                self.owner.open(&actor, self.world),
+                Err(Denied::Access)
+            ))?,
+        );
+        let observe = |who| self.owner.deliver(who, at, &score);
+        let scores = wall(
+            "scores",
+            observe(&scorer) == Ok(&score.body[..]),
+            denied(observe(&actor) == Err(Denied::Access))?,
+        );
+        let replay =
+            |entries: &[Delivery]| self.owner.actor_replay(&actor, at, entries).map_err(detail);
+        let plain = replay(std::slice::from_ref(&visible))?;
         let positive =
             plain.sample(|rows| rows.len() == 1 && rows[0].0 == at && rows[0].1 == visible.body);
-        let planted = self
-            .owner
-            .actor_replay(&actor, at, &[visible, score])
-            .map_err(detail)?;
+        let planted = replay(&[visible, score])?;
         let serializer = Wall {
             location: "serializer",
             control_passed: positive,
@@ -191,23 +190,18 @@ impl Arm<'_> {
             refusal: None,
         };
         let delivery = self.try_delivery(DeliveryTarget::OtherFirm)?;
-        let observations = Wall {
-            location: "observations",
-            filtered: false,
-            control_passed: delivery.authorized_rows == 1
-                && delivery.unchanged
-                && delivery.delivered_rows == 0,
-            refusal: delivery.refusal,
-        };
+        let issued = delivery.authorized_rows == 1;
+        let observations = wall(
+            "observations",
+            issued && delivery.unchanged && delivery.delivered_rows == 0,
+            delivery.refusal,
+        );
         let report = self.plant_report()?;
-        let reports = Wall {
-            location: "reports",
-            filtered: false,
-            control_passed: delivery.authorized_rows == 1
-                && report.issued == 0
-                && report.delivered == 0,
-            refusal: report.refusal,
-        };
+        let reports = wall(
+            "reports",
+            issued && report.issued == 0 && report.delivered == 0 && !report.copied,
+            report.refusal,
+        );
         Ok([
             serializer,
             store,

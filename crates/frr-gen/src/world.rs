@@ -24,7 +24,10 @@ use frr_core::{
     quantity::Determinism,
     time::{ScenarioEpoch, Tick, TickInterval},
 };
-use frr_net_schema::{BorderCrossing, Interchange, ProjectionReceipt, Right};
+use frr_net_schema::{
+    AnchorId, BorderCrossing, Graph, Interchange, LinkId, LinkVersionRef, ProjectionReceipt, Right,
+    opening::{LinkFilter, Measured, MesoOpening, OpeningFault, ReportedGraph},
+};
 use serde::{Deserialize, Serialize};
 
 /// HYPOTHESIS: registry references are content addresses until their
@@ -87,7 +90,78 @@ pub enum TopologySpec {
     },
 }
 
+/// HYPOTHESIS. Cycle through each stratum in link order for reproducible
+/// coverage. The supplied owner roster is a scenario assumption. Sparse
+/// means no uniquely linked observations in the admitted inventory.
+/// Empty strata stay missing. A single physical link can serve several.
+#[derive(Debug, PartialEq, Eq)]
+pub struct FootprintSample {
+    pub shared: Option<LinkVersionRef>,
+    pub crossing_rich: Option<LinkVersionRef>,
+    pub short_line: Option<LinkVersionRef>,
+    pub sparse: Option<LinkVersionRef>,
+}
+impl FootprintSample {
+    pub fn select(
+        footprint: &Measured<'_>,
+        short_lines: &[&str],
+        min_observations: std::num::NonZeroU32,
+        rotation: usize,
+    ) -> Result<Self, OpeningFault> {
+        use LinkFilter::*;
+        let pick = |filter| -> Result<_, OpeningFault> {
+            let group = footprint.eligible(filter)?;
+            Ok(rotation.checked_rem(group.len()).map(|i| group[i]))
+        };
+        Ok(Self {
+            shared: pick(Shared)?,
+            crossing_rich: pick(SingleOwnerMain { min_observations })?,
+            short_line: pick(Owners(short_lines))?,
+            sparse: pick(Sparse {
+                max_observations: 0,
+            })?,
+        })
+    }
+}
+
 impl TopologySpec {
+    /// Open an independently pinned D0 record. Verify the exact bytes
+    /// before decoding incidence or deriving the segmentation. A new
+    /// attestation requires a new pin even with unchanged adjacency.
+    pub fn narn(input: &MesoOpening, pin: Digest) -> Result<(Self, Graph), OpeningFault> {
+        Self::measured(input, pin).map(|(spec, graph, _)| (spec, graph))
+    }
+
+    pub fn measured(
+        input: &MesoOpening,
+        pin: Digest,
+    ) -> Result<(Self, Graph, Measured<'_>), OpeningFault> {
+        let (request, projection) = input.resolve_inputs(pin)?;
+        #[cfg(feature = "mut-narn-skip-merkle")]
+        eprintln!("MUTANT_ACTIVATED: mut-narn-skip-merkle (accepted an unchecked graph)");
+        #[cfg(not(feature = "mut-narn-skip-merkle"))]
+        if input.graph_root() != projection.merkle_root {
+            return Err(OpeningFault::GraphIntegrity);
+        }
+        let (graph, measured) = input.decode_measured(&request, &projection)?;
+        let segmentation = SegmentationId::from_digest(
+            root("frr.narn.segmentation/v1", &input.support).map_err(|_| OpeningFault::Encoding)?,
+        );
+        let footprint = FootprintId::from_digest(
+            root("frr.narn.footprint/v1", (pin, segmentation))
+                .map_err(|_| OpeningFault::Encoding)?,
+        );
+        Ok((
+            Self::NarnInference {
+                projection,
+                segmentation,
+                footprint,
+            },
+            graph,
+            measured,
+        ))
+    }
+
     /// Resolve the very same grammar and parameter bytes consumed by placement.
     pub fn shortline(card: &str) -> Result<Self, WorldError> {
         let card = crate::Card::resolve(card).ok_or_else(|| invalid("unknown Shortline card"))?;
@@ -213,19 +287,123 @@ pub struct Realization {
     pub initial_cash: InitialCashState,
 }
 
+/// Draw synthetic traffic on the physical spans of this exact D0 opening.
+/// A missed junction affects only the delivered observation. Supply its
+/// canonical graph bytes as the initial observation to the evaluator.
+pub struct RoadbedFamily<'a> {
+    pub manifest: &'a FamilyManifest,
+    pub source: &'a MesoOpening,
+    pub pin: Digest,
+    pub missed: Option<(LinkId, AnchorId)>,
+    /// One synthetic hidden impairment per resource, in infrastructure order.
+    pub condition_ppm: &'a [crate::generated::Row<u32>],
+    /// The card supplies orders. Demand words belong to the evaluator.
+    pub rows: crate::movement::inference::MovementInputs<'a>,
+}
+
+impl TruthFamily for RoadbedFamily<'_> {
+    fn manifest(&self) -> &FamilyManifest {
+        self.manifest
+    }
+
+    fn draw(
+        &self,
+        spec: &WorldSpec,
+        _: &GenerationInputs,
+        streams: &WorldStreams,
+    ) -> Result<TruthWorld, WorldError> {
+        use crate::movement::inference::{MovementInputs, draw_demand};
+        if spec.use_case != WorldUse::InferenceKnownAnswers || !self.rows.demand.is_empty() {
+            return Err(invalid("expected an undrawn inference scenario"));
+        }
+        let (recipe, _, physical) = TopologySpec::measured(self.source, self.pin)
+            .map_err(|_| invalid("unverified Roadbed opening"))?;
+        if recipe != spec.topology || physical.graph() != self.rows.graph {
+            return Err(invalid("Roadbed recipe or physical graph mismatch"));
+        }
+        let TopologySpec::NarnInference { projection, .. } = recipe else {
+            return Err(invalid("expected an inherited graph"));
+        };
+        let report = physical
+            .report(self.missed)
+            .map_err(|_| invalid("Roadbed junction"))?;
+        let rows = MovementInputs {
+            demand: &draw_demand(streams, self.rows.orders)?,
+            ..self.rows
+        };
+        let mut data = rows.realization(spec.epoch)?;
+        let conditions = self.condition_ppm;
+        let resources = &rows.infra.rows;
+        if conditions.len() != resources.len() {
+            return Err(invalid("Roadbed resource condition"));
+        }
+        for (c, r) in conditions.iter().zip(resources) {
+            if c.key != r.key || c.value > 1_000_000 {
+                return Err(invalid("Roadbed resource identity or impairment"));
+            }
+        }
+        data.assets.hidden_condition = crate::generated::table("frr.gen.condition/v1", conditions)?;
+        data.topology.inherited = Some(projection);
+        let mut truth = TruthWorld::from_draw(streams, data);
+        truth.roadbed = Some(Box::new((spec.digest()?, report)));
+        truth.with_movements(streams, &rows)
+    }
+}
+
+impl crate::movement::inference::MovementInputs<'_> {
+    /// The minimal inference setup uses only materialized input rows.
+    /// Keep the original Yard Check domains for identical draws.
+    pub(crate) fn realization(&self, epoch: ScenarioEpoch) -> Result<Realization, WorldError> {
+        let r = self.roots(epoch)?;
+        let empty = root("frr.tyc5.empty/v1", ())?;
+        let roster: Vec<_> = self.schedules.iter().map(|r| r.value.crew).collect();
+        let tracks = &self.infra.rows;
+        let mapping: Vec<_> = tracks.iter().map(|r| (r.key, r.value.span)).collect();
+        let resources = root("frr.tyc5.resources/v1", mapping)?;
+        Ok(Realization {
+            topology: NetworkRealization {
+                graph: r.graph,
+                infra: r.infra,
+                inherited: None,
+            },
+            rights: RightsRealization::default(),
+            operating: OperatingSetup {
+                resources,
+                consists_and_schedule: r.consists_and_schedule,
+                epoch,
+            },
+            traffic: TrafficScenario {
+                orders: r.orders,
+                demand_draw: r.demand_draw,
+            },
+            shippers: ShipperPopulation {
+                sites: r.sites,
+                private: empty,
+            },
+            assets: AssetAndConditionState {
+                assets: resources,
+                hidden_condition: empty,
+            },
+            crews: CrewScenario {
+                boards: empty,
+                employees: root("frr.tyc5.crews/v1", roster)?,
+            },
+            firms: SealedFirmTypes::from_root(empty),
+            initial_cash: InitialCashState {
+                opening_cash: Vec::new(),
+            },
+        })
+    }
+}
+
 pub struct TruthWorld {
     world: WorldAddress,
+    // Only RoadbedFamily can supply this witness. A receipt alone cannot
+    // establish the graph, segmentation, support or endpoint alignment.
+    roadbed: Option<Box<(Digest, ReportedGraph)>>,
     pub(crate) generated: Option<Box<crate::generated::Written>>,
     movements: Option<Box<crate::movement::inference::MovementTable>>,
-    topology: NetworkRealization,
-    rights: RightsRealization,
-    operating: OperatingSetup,
-    traffic: TrafficScenario,
-    shippers: ShipperPopulation,
-    assets: AssetAndConditionState,
-    crews: CrewScenario,
-    firms: SealedFirmTypes,
-    initial_cash: InitialCashState,
+    data: Realization,
 }
 
 impl TruthWorld {
@@ -237,15 +415,15 @@ impl TruthWorld {
         streams: &WorldStreams,
         inputs: &crate::movement::inference::MovementInputs<'_>,
     ) -> Result<Self, WorldError> {
-        let roots = inputs.roots(self.operating.epoch)?;
+        let roots = inputs.roots(self.data.operating.epoch)?;
         if !self.owns(streams)
             || self.movements.is_some()
-            || self.topology.graph != roots.graph
-            || self.topology.infra != roots.infra
-            || self.operating.consists_and_schedule != roots.consists_and_schedule
-            || self.shippers.sites != roots.sites
-            || self.traffic.orders != roots.orders
-            || self.traffic.demand_draw != roots.demand_draw
+            || self.data.topology.graph != roots.graph
+            || self.data.topology.infra != roots.infra
+            || self.data.operating.consists_and_schedule != roots.consists_and_schedule
+            || self.data.shippers.sites != roots.sites
+            || self.data.traffic.orders != roots.orders
+            || self.data.traffic.demand_draw != roots.demand_draw
         {
             return Err(invalid("movement inputs differ from sealed draw"));
         }
@@ -258,30 +436,12 @@ impl TruthWorld {
     }
 
     pub fn from_draw(streams: &WorldStreams, data: Realization) -> Self {
-        let Realization {
-            topology,
-            rights,
-            operating,
-            traffic,
-            shippers,
-            assets,
-            crews,
-            firms,
-            initial_cash,
-        } = data;
         Self {
             world: streams.world,
+            roadbed: None,
             generated: None,
             movements: None,
-            topology,
-            rights,
-            operating,
-            traffic,
-            shippers,
-            assets,
-            crews,
-            firms,
-            initial_cash,
+            data,
         }
     }
 }

@@ -31,11 +31,20 @@ fn scheduled_freight_uses_actual_track_and_each_single_track_link_is_exclusive()
             .unwrap();
         let totals = timetable
             .totals_by_coverage(
-                topology.mileage_supports(0),
+                topology.mileage_supports(0_u32),
                 Kg::new(600_000),
                 Kg::new(900_000),
             )
             .unwrap();
+        let named = timetable
+            .totals_by_coverage(
+                topology.mileage_supports(card),
+                Kg::new(600_000),
+                Kg::new(900_000),
+            )
+            .unwrap();
+        assert_eq!(named.len(), 1);
+        assert_eq!(named[card], totals[&0]);
         assert_eq!(
             i128::from(totals[&0].route_length.get()),
             direct_length - 900_000

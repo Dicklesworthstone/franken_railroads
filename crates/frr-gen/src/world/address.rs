@@ -39,6 +39,8 @@ impl WorldSpec {
                 footprint,
             } => {
                 if projection.evidence_cut != self.condition_on
+                    || !projection.taint.publishable_open()
+                    || projection.det != frr_net_schema::Determinism::D0
                     || !matches!(&projection.topology_lineage, frr_net_schema::TopologyLineage::RealAdjacency { snapshots } if !snapshots.is_empty())
                     || matches!(
                         self.use_case,

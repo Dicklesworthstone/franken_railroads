@@ -21,7 +21,8 @@ pub struct Row<T> {
 }
 
 impl<T> Row<T> {
-    pub(crate) const fn new(key: EntityKey, value: T) -> Self {
+    /// Create a scenario row under the active table version.
+    pub const fn new(key: EntityKey, value: T) -> Self {
         Self {
             schema_version: SCHEMA_VERSION,
             key,
@@ -270,58 +271,70 @@ impl GeneratedTables {
         interchange: Interchange,
         opening_cash: Vec<(FirmId, Money)>,
     ) -> Result<TruthWorld, WorldError> {
-        validate(&self.services)?;
+        use crate::movement::inference::{MovementInputs, MovementLeg};
         validate(&self.vehicles)?;
         validate(&self.schedules)?;
-        if self.services.len() != self.legs.len()
-            || self
-                .services
-                .iter()
-                .zip(&self.legs)
-                .any(|(service, leg)| service.value.operating_leg != leg.digest())
-        {
+        if self.services.len() != self.legs.len() {
             return Err(invalid("service and operating witness differ"));
         }
-        let mut digests = BTreeMap::new();
+        // Use only routes and windows checked against the actual grants.
+        // A local grant permits no siding diversion.
+        let mut routes = Vec::with_capacity(self.legs.len());
+        for (row, leg) in self.services.iter().zip(&self.legs) {
+            let service = &row.value;
+            if service.operating_leg != leg.digest() {
+                return Err(invalid("service and operating witness differ"));
+            }
+            if service.window != leg.spec().window {
+                return Err(invalid("service and operating timing differ"));
+            }
+            routes.push(MovementLeg {
+                key: row.key,
+                train: service.train,
+                origin: service.origin,
+                destination: service.destination,
+                window: service.window,
+                route: &leg.spec().route,
+                sidings: &[],
+            });
+        }
+        let inputs = MovementInputs {
+            graph: &self.network.graph,
+            infra: &self.infra,
+            vehicles: &self.vehicles,
+            schedules: &self.schedules,
+            legs: &routes,
+            sites: &self.sites,
+            orders: &self.orders,
+            demand: &self.demand,
+        };
+        let r = inputs.roots(epoch)?;
+        let disruptions = table("frr.gen.disruptions/v1", &self.disruptions)?;
+        let mut digests = BTreeMap::from([
+            ("layout", self.network.digest()),
+            ("yard", self.yard),
+            ("services", table("frr.gen.services/v1", &self.services)?),
+            ("disruptions", disruptions),
+        ]);
         let mut record = |name, hash| {
             digests.insert(name, hash);
             hash
         };
-        let graph = record("graph", self.network.graph.digest());
-        record("layout", self.network.digest());
-        record("yard", self.yard);
-        let infra = record("infra", self.infra.digest()?);
         let permissions: Vec<_> = self.legs.iter().map(|l| l.permission().digest()).collect();
         let parties: Vec<_> = self
             .parties
             .iter()
             .map(|p| Digest::hash(&p.canonical_bytes()))
             .collect();
-        record(
-            "rights",
-            root(
-                "frr.gen.rights/v1",
-                (
-                    SCHEMA_VERSION,
-                    permissions,
-                    parties,
-                    Digest::hash(&interchange.canonical_bytes()),
-                ),
-            )?,
-        );
-        record("services", table("frr.gen.services/v1", &self.services)?);
-        record(
-            "disruptions",
-            table("frr.gen.disruptions/v1", &self.disruptions)?,
-        );
+        let exchange = Digest::hash(&interchange.canonical_bytes());
+        let rights = (SCHEMA_VERSION, permissions, parties, exchange);
+        record("rights", root("frr.gen.rights/v1", rights)?);
         let balances: Vec<_> = opening_cash
             .iter()
             .map(|(firm, m)| (firm, m.to_bytes()))
             .collect();
-        record(
-            "initial_cash",
-            root("frr.gen.cash/v1", (SCHEMA_VERSION, balances))?,
-        );
+        let cash = root("frr.gen.cash/v1", (SCHEMA_VERSION, balances))?;
+        record("initial_cash", cash);
         let base = table("frr.gen.resources/v1", &self.resources)?;
         let resources = match (&self.hump, &self.shortline) {
             (Some(setup), None) => setup.resources(base, self.yard, epoch, &mut record)?,
@@ -329,11 +342,15 @@ impl GeneratedTables {
             (None, None) => self.mini_resources(base, epoch)?,
             (Some(_), Some(_)) => return Err(invalid("two terminal setups in one world")),
         };
+        let private = table("frr.gen.private/v1", &self.private_reserve_minor)?;
+        let condition = table("frr.gen.condition/v1", &self.condition_ppm)?;
+        let boards = table("frr.gen.boards/v1", &self.boards)?;
+        let firms = table("frr.gen.firms/v1", &self.firms)?;
         let data = Realization {
             topology: NetworkRealization {
-                graph,
+                graph: record("graph", r.graph),
                 inherited: None,
-                infra,
+                infra: record("infra", r.infra),
             },
             rights: RightsRealization {
                 interchanges: vec![interchange],
@@ -341,82 +358,29 @@ impl GeneratedTables {
             },
             operating: OperatingSetup {
                 resources: record("resources", resources),
-                consists_and_schedule: record(
-                    "consists_and_schedule",
-                    root(
-                        "frr.gen.schedule/v1",
-                        (SCHEMA_VERSION, epoch, &self.vehicles, &self.schedules),
-                    )?,
-                ),
+                consists_and_schedule: record("consists_and_schedule", r.consists_and_schedule),
                 epoch,
             },
             traffic: TrafficScenario {
-                orders: record("orders", table("frr.gen.orders/v1", &self.orders)?),
-                demand_draw: record("demand_draw", table("frr.gen.demand/v1", &self.demand)?),
+                orders: record("orders", r.orders),
+                demand_draw: record("demand_draw", r.demand_draw),
             },
             shippers: ShipperPopulation {
-                sites: record("sites", table("frr.gen.sites/v1", &self.sites)?),
-                private: record(
-                    "private",
-                    table("frr.gen.private/v1", &self.private_reserve_minor)?,
-                ),
+                sites: record("sites", r.sites),
+                private: record("private", private),
             },
             assets: AssetAndConditionState {
                 assets: record("assets", table("frr.gen.assets/v1", &self.assets)?),
-                hidden_condition: record(
-                    "hidden_condition",
-                    table("frr.gen.condition/v1", &self.condition_ppm)?,
-                ),
+                hidden_condition: record("hidden_condition", condition),
             },
             crews: CrewScenario {
-                boards: record(
-                    "boards",
-                    self.crew_board_digest(table("frr.gen.boards/v1", &self.boards)?)?,
-                ),
+                boards: record("boards", self.crew_board_digest(boards)?),
                 employees: record("employees", table("frr.gen.employees/v1", &self.employees)?),
             },
-            firms: SealedFirmTypes::from_root(record(
-                "firm_types",
-                table("frr.gen.firms/v1", &self.firms)?,
-            )),
+            firms: SealedFirmTypes::from_root(record("firm_types", firms)),
             initial_cash: InitialCashState { opening_cash },
         };
-        // Only the route and window of an actual authorized service can
-        // enter movement truth. A local grant permits no siding diversion.
-        use crate::movement::inference::{MovementInputs, MovementLeg};
-        let routes = self
-            .services
-            .iter()
-            .zip(&self.legs)
-            .map(|(row, leg)| {
-                let service = &row.value;
-                if leg.spec().window != service.window {
-                    return Err(invalid("service and operating timing differ"));
-                }
-                Ok(MovementLeg {
-                    key: row.key,
-                    train: service.train,
-                    origin: service.origin,
-                    destination: service.destination,
-                    window: service.window,
-                    route: &leg.spec().route,
-                    sidings: &[],
-                })
-            })
-            .collect::<Result<Vec<_>, _>>()?;
-        let mut truth = TruthWorld::from_draw(streams, data).with_movements(
-            streams,
-            &MovementInputs {
-                graph: &self.network.graph,
-                infra: &self.infra,
-                vehicles: &self.vehicles,
-                schedules: &self.schedules,
-                legs: &routes,
-                sites: &self.sites,
-                orders: &self.orders,
-                demand: &self.demand,
-            },
-        )?;
+        let mut truth = TruthWorld::from_draw(streams, data).with_movements(streams, &inputs)?;
         truth.generated = Some(Box::new(Written {
             tables: self,
             digests,

@@ -111,23 +111,18 @@ impl Transcript {
         for (a, b) in self.frames.iter().zip(&other.frames) {
             bytes_equal &= a.bytes == b.bytes;
             receipts_equal &= a.receipt == b.receipt;
-            if a.bytes != b.bytes || a.receipt != b.receipt {
-                differences.insert(ActorBytes);
-            }
-            if (a.at, a.publication_ms, a.decision_ms) != (b.at, b.publication_ms, b.decision_ms) {
-                differences.insert(Timing);
-            }
-            if a.legal != b.legal {
-                differences.insert(Mask);
-            }
-            if a.refusals != b.refusals {
-                differences.insert(Refusal);
-            }
-            if a.reward != b.reward {
-                differences.insert(Reward);
-            }
-            if a.ended != b.ended {
-                differences.insert(Termination);
+            let clock = |f: &Frame| (f.at, f.publication_ms, f.decision_ms);
+            for (channel, changed) in [
+                (ActorBytes, a.bytes != b.bytes || a.receipt != b.receipt),
+                (Timing, clock(a) != clock(b)),
+                (Mask, a.legal != b.legal),
+                (Refusal, a.refusals != b.refusals),
+                (Reward, a.reward != b.reward),
+                (Termination, a.ended != b.ended),
+            ] {
+                if changed {
+                    differences.insert(channel);
+                }
             }
         }
         let digest = |run: &Transcript| {
@@ -156,10 +151,7 @@ impl Arm<'_> {
         let meter = Meter::default();
         let mut episode = self.begin(&mirror, &meter)?;
         let recipient = self.recipient();
-        let mut actor = self
-            .owner
-            .scoring_actor(&recipient, self.world)
-            .map_err(detail)?;
+        let mut actor = self.actor_for(&recipient)?;
         let mut frames = Vec::new();
         let mut observe =
             |actor: &crate::world::ScoringActor<'_>, at, publication_ms| -> Check<()> {

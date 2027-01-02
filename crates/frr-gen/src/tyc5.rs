@@ -19,7 +19,7 @@ use frr_core::{
     quantity::Determinism,
     time::{ScenarioEpoch, Tick, TickInterval, UtcMillis},
 };
-use frr_net_schema::{Graph, Level, SpanRef, TrackSlot};
+use frr_net_schema::{AnchorId, Graph, Level, SpanRef, TrackSlot};
 use serde::{Deserialize, Serialize};
 
 const REGISTRY: &str = include_str!("../../../registries/movement_truth.toml");
@@ -92,6 +92,7 @@ pub struct StartCase {
 struct Family {
     manifest: FamilyManifest,
     graph: Graph,
+    anchors: [AnchorId; 3],
     spans: [SpanRef; 2],
     card: Card,
 }
@@ -122,34 +123,24 @@ impl Family {
         let entry = &registry.case[i];
         let card: Card = toml::from_str(source).map_err(|_| invalid("T-YC-5 case"))?;
         let scenario = Digest::hash(source.as_bytes());
+        let timed = match (start, &card.anchor, &card.copied_counts) {
+            (Start::FreshCounts, Some(_), None) => card.counts_as_of_ms == HOUR,
+            (Start::StaleBatch, None, Some(_)) => card.counts_as_of_ms < HOUR,
+            _ => false,
+        };
         if entry.id != id
             || entry.path != format!("fixtures/shortline/tyc5/{id}.toml")
             || entry.blake3 != scenario.to_string()
             || card.id != id
             || card.issued_ms != HOUR
-            || match start {
-                Start::FreshCounts => {
-                    card.counts_as_of_ms != HOUR
-                        || card.anchor.is_none()
-                        || card.copied_counts.is_some()
-                }
-                Start::StaleBatch => {
-                    card.counts_as_of_ms >= HOUR
-                        || card.anchor.is_some()
-                        || card.copied_counts.is_none()
-                }
-            }
+            || !timed
         {
             return Err(invalid("T-YC-5 case binding"));
         }
         let grammar = Digest::hash(registry.skeleton.as_bytes());
         let parameters = root("frr.tyc5.skeleton/v1", registry.span_mm)?;
         let mut layout = Layout::new(grammar, parameters, 0);
-        let anchors = [
-            layout.anchor(1, 0),
-            layout.anchor(1, 1),
-            layout.anchor(1, 2),
-        ];
+        let anchors = [0, 1, 2].map(|serial| layout.anchor(1, serial));
         for (n, sites) in anchors.windows(2).enumerate() {
             layout
                 .link(
@@ -196,15 +187,14 @@ impl Family {
             horizon_ms: HOUR,
             disclosure: DisclosureMirrorId::from_digest(Digest::hash(b"frr.tyc5.counts/v1")),
         };
-        Ok((
-            Self {
-                manifest,
-                graph,
-                spans,
-                card,
-            },
-            spec,
-        ))
+        let family = Self {
+            manifest,
+            graph,
+            anchors,
+            spans,
+            card,
+        };
+        Ok((family, spec))
     }
 
     fn observe(&self, table: &MovementTable, replay: bool) -> Result<Observations, WorldError> {
@@ -234,12 +224,15 @@ impl Family {
                 return Err(invalid("T-YC-5 anchor disagreement"));
             }
         }
-        masses.sort_unstable();
         let card = &self.card;
+        // Charge loads in segment order before removing their locations
+        // for the histogram.
         let county = masses
             .into_iter()
-            .map(|kg| i128::from(kg) * i128::from(self.spans[0].length().get()))
+            .zip(self.spans)
+            .map(|(kg, span)| i128::from(kg) * i128::from(span.length().get()))
             .sum();
+        masses.sort_unstable();
         Ok(Observations {
             skeleton: self.graph.digest(),
             issued_ms: card.issued_ms,
@@ -275,7 +268,7 @@ impl TruthFamily for Family {
         let rows = rows::Inputs::new(self, streams)?;
         let legs = rows.legs();
         let inputs = rows.bind(&self.graph, &legs);
-        let data = rows.realization(&inputs, spec)?;
+        let data = inputs.realization(spec.epoch)?;
         TruthWorld::from_draw(streams, data).with_movements(streams, &inputs)
     }
 }

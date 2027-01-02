@@ -136,10 +136,10 @@ impl MovementTable {
         )
     }
 
-    pub fn totals_by_coverage(
+    pub fn totals_by_coverage<K: Copy + Ord>(
         &self,
-        cuts: impl IntoIterator<Item = (SupportInterval, MileageCoverage)>,
-    ) -> Result<BTreeMap<u32, SupportTotals>, AccountingError> {
+        cuts: impl IntoIterator<Item = (SupportInterval<K>, MileageCoverage)>,
+    ) -> Result<BTreeMap<K, SupportTotals>, AccountingError<K>> {
         account_movements_with_coverage(
             cuts,
             self.rows.iter().map(|m| (m.passage.span, m.gross_mass)),

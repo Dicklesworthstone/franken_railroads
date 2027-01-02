@@ -37,6 +37,7 @@ pub fn check_blinded_topology(network: &GeneratedTopology) -> Result<(), Blinded
 /// An unrecognized recipe or substituted graph cannot clear the exclusion
 /// check by dropping the underlying graph and claiming Generated lineage.
 pub(crate) fn check_enrollment(
+    owner: &crate::world::Evaluator,
     spec: &WorldSpec,
     streams: &WorldStreams,
     supplied: Digest,
@@ -47,7 +48,7 @@ pub(crate) fn check_enrollment(
         .find(|id| TopologySpec::shortline(id).as_ref() == Ok(&spec.topology))
         .ok_or_else(rejected)?;
     let drawn = streams.shortline(spec, card)?;
-    check_blinded_topology(&drawn).map_err(|_| rejected())?;
+    owner.screen_blinded(&drawn).map_err(|_| rejected())?;
     if drawn.graph.digest() != supplied {
         return Err(rejected());
     }

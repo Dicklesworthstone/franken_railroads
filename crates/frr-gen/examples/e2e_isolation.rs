@@ -1,5 +1,7 @@
-//! Produce one synthetic BD-0329 artifact. Exit indicates driver health.
+//! Produce one synthetic BD-0329 or BD-0067 artifact. Exit indicates driver health.
 //! The harness evaluates the observed access decision, including a leak.
+#[path = "e2e_isolation/roadbed.rs"]
+mod roadbed;
 use frr_core::refusal::CV6_PENDING_NOTE;
 use frr_gen::{
     generated::BlindedExclusion,
@@ -13,6 +15,7 @@ const USAGE: &str = "e2e_isolation CASE --world CARD --report PATH";
 
 fn measure(case: &str, id: &str) -> Check<Value> {
     let seed = match id {
+        roadbed::CARD => return roadbed::measure(case),
         "gen:shortline-mini/v1" => 42,
         "gen:shortline/v1" => 17,
         _ => return Err(format!("unknown generated world {id}")),

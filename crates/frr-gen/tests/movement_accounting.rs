@@ -38,6 +38,7 @@ fn totals(mass_distance: i128, route: u64, track: u64) -> SupportTotals {
         mass_distance: KgMm::new(mass_distance),
         route_length: Mm::new(route),
         track_length: Mm::new(track),
+        uncounted_length: Mm::ZERO,
     }
 }
 
@@ -186,6 +187,60 @@ fn refuses_mass_distance_and_denominator_overflow() {
         account_movements(&[cut(link, 1, 0, u64::MAX, 2)], []),
         Err(AccountingError::Quantity(QuantityFault::Overflow))
     );
+}
+
+#[test]
+fn unreported_parallel_tracks_never_yield_a_complete_denominator() {
+    use frr_gen::movement::accounting::{MileageCoverage::*, account_movements_with_coverage};
+    let link = link();
+    let unknown = cut(link, 1, 0, 40, 0);
+    for strict in [RouteAndTrack, TrackOnly] {
+        assert_eq!(
+            account_movements_with_coverage([(unknown, strict)], []),
+            Err(AccountingError::NoTracks(unknown))
+        );
+    }
+    let counted = cut(link, 1, 40, 50, 3);
+    for route in [false, true] {
+        let policies = [(unknown, Reported { route }), (counted, Reported { route })];
+        let rows = account_movements_with_coverage(policies, [(span(link, 10, 46, 1), Kg::new(5))])
+            .unwrap();
+        let row = rows[&1];
+        assert_eq!(
+            row,
+            SupportTotals {
+                uncounted_length: Mm::new(40),
+                ..totals(180, if route { 50 } else { 0 }, 30)
+            }
+        );
+        assert_eq!(row.complete_track_length(), None);
+        let empty = account_movements_with_coverage([policies[1]], []).unwrap();
+        assert_eq!(empty[&1].complete_track_length(), Some(Mm::new(30)));
+        assert!(matches!(
+            account_movements_with_coverage([policies[0], policies[0]], []),
+            Err(AccountingError::OverlappingIntervals { .. })
+        ));
+    }
+    let other = generate_topology("shortline-mini/v1", 0)
+        .unwrap()
+        .graph
+        .spans()
+        .iter()
+        .map(|s| s.link())
+        .find(|v| v.link != link.link)
+        .unwrap();
+    let policy = Reported { route: false };
+    assert_eq!(
+        account_movements_with_coverage(
+            [
+                (cut(link, 1, 0, u64::MAX, 0), policy),
+                (cut(other, 1, 0, 1, 0), policy),
+            ],
+            []
+        ),
+        Err(AccountingError::Quantity(QuantityFault::Overflow))
+    );
+    eprintln!("Uncounted track retained with and without route mileage, including overflow");
 }
 
 #[test]

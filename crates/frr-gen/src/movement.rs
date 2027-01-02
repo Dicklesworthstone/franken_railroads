@@ -21,66 +21,43 @@ use frr_core::quantity::Kg;
 use frr_net_schema::TrackSlot;
 use std::collections::BTreeMap;
 
-impl Timetable {
-    /// Charge each train's gross mass over its actual scheduled spans. A train
-    /// taking the siding contributes to that track, including its extra length.
-    pub fn totals_by_support(
-        &self,
-        supports: &[SupportInterval],
-        east_mass: Kg,
-        west_mass: Kg,
-    ) -> Result<BTreeMap<u32, SupportTotals>, AccountingError> {
-        self.totals_by_coverage(
-            supports
-                .iter()
-                .map(|&cut| (cut, MileageCoverage::RouteAndTrack)),
-            east_mass,
-            west_mass,
-        )
-    }
+// The same pair of paths is stored directly on a meet and behind the
+// schedule variant on a service. Share the public accounting methods
+// without cloning either path or forcing callers to import a trait.
+macro_rules! timetable_accounting {
+    ($table:ty, $this:ident => ($east:expr, $west:expr)) => {
+        impl $table {
+            /// Charge the actual paths, including any siding used in a meet.
+            pub fn totals_by_support<K: Copy + Ord>(
+                &self,
+                supports: &[SupportInterval<K>],
+                east_mass: Kg,
+                west_mass: Kg,
+            ) -> Result<BTreeMap<K, SupportTotals>, AccountingError<K>> {
+                self.totals_by_coverage(
+                    supports.iter().map(|&cut| (cut, MileageCoverage::RouteAndTrack)),
+                    east_mass,
+                    west_mass,
+                )
+            }
 
-    /// Account for the traversed paths with an explicit route-vs-track mileage
-    /// classification on each infrastructure interval.
-    pub fn totals_by_coverage(
-        &self,
-        supports: impl IntoIterator<Item = (SupportInterval, MileageCoverage)>,
-        east_mass: Kg,
-        west_mass: Kg,
-    ) -> Result<BTreeMap<u32, SupportTotals>, AccountingError> {
-        let east = self.east.iter().map(|passage| (passage.span, east_mass));
-        let west = self.west.iter().map(|passage| (passage.span, west_mass));
-        account_movements_with_coverage(supports, east.chain(west))
-    }
+            /// Use the infrastructure's explicit route and track classification.
+            pub fn totals_by_coverage<K: Copy + Ord>(
+                &$this,
+                supports: impl IntoIterator<Item = (SupportInterval<K>, MileageCoverage)>,
+                east_mass: Kg,
+                west_mass: Kg,
+            ) -> Result<BTreeMap<K, SupportTotals>, AccountingError<K>> {
+                let east = $east.iter().map(|p| (p.span, east_mass));
+                let west = $west.iter().map(|p| (p.span, west_mass));
+                account_movements_with_coverage(supports, east.chain(west))
+            }
+        }
+    };
 }
 
-impl ServiceTimetable {
-    /// Account for the actual paths, including a siding only for a real meet.
-    pub fn totals_by_support(
-        &self,
-        supports: &[SupportInterval],
-        east_mass: Kg,
-        west_mass: Kg,
-    ) -> Result<BTreeMap<u32, SupportTotals>, AccountingError> {
-        self.totals_by_coverage(
-            supports
-                .iter()
-                .map(|&cut| (cut, MileageCoverage::RouteAndTrack)),
-            east_mass,
-            west_mass,
-        )
-    }
-
-    pub fn totals_by_coverage(
-        &self,
-        supports: impl IntoIterator<Item = (SupportInterval, MileageCoverage)>,
-        east_mass: Kg,
-        west_mass: Kg,
-    ) -> Result<BTreeMap<u32, SupportTotals>, AccountingError> {
-        let east = self.east().iter().map(|passage| (passage.span, east_mass));
-        let west = self.west().iter().map(|passage| (passage.span, west_mass));
-        account_movements_with_coverage(supports, east.chain(west))
-    }
-}
+timetable_accounting!(Timetable, self => (self.east, self.west));
+timetable_accounting!(ServiceTimetable, self => (self.east(), self.west()));
 
 impl GeneratedTopology {
     /// Reporting footprint of the two Shortline generator cards. Each emitted
@@ -88,7 +65,10 @@ impl GeneratedTopology {
     /// carries route mileage; passing sidings, industry spurs, the yard lead
     /// and the interchange lead add track mileage. This convention is local
     /// to these cards, not a general interpretation of a Roadbed track slot.
-    pub fn mileage_supports(&self, support: u32) -> Vec<(SupportInterval, MileageCoverage)> {
+    pub fn mileage_supports<K: Copy>(
+        &self,
+        support: K,
+    ) -> Vec<(SupportInterval<K>, MileageCoverage)> {
         self.graph
             .spans()
             .iter()
