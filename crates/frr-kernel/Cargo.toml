@@ -12,10 +12,14 @@ publish = false
 determinism = "D0"
 
 [dependencies]
+frr-assets.workspace = true
+frr-claim.workspace = true
 frr-core.workspace = true
 frr-crew.workspace = true
+frr-mow.workspace = true
 frr-net-schema.workspace = true
 frr-plan.workspace = true
+frr-yard.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 
@@ -33,6 +37,8 @@ mut-oseq-u32 = []
 mut-external-same-round = []
 mut-cap-lt-not-le = []
 mut-registry-from-comments = []
+mut-rules-from-method-projection = []
+mut-kernel-bound-from-grant = []
 
 [lints]
 workspace = true

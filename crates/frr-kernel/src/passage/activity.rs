@@ -19,6 +19,8 @@ pub struct Relief {
 /// the observation horizon. It is not a release instruction.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Duty {
+    /// Completed activity before each employee's first assignment on
+    /// this train. A relief employee may still be working at train start.
     pub prior: Vec<ActivityRecord>,
     pub open: OpenActivity,
     pub reliefs: Vec<Relief>,
@@ -78,7 +80,7 @@ pub(super) fn duties(
         }
         row.reliefs.sort_by_key(|r| r.physical);
         let mut replacements = row.reliefs.iter().peekable();
-        let mut members = BTreeSet::from([current.employee]);
+        let mut starts = BTreeMap::from([(current.employee, current.from)]);
         // Only a committed arrival at a registered, directed facility can
         // consume an incoming employee. Validate every link before enqueue.
         for (_, visit) in visits.range((train, current.from)..(train, current.to)) {
@@ -106,7 +108,9 @@ pub(super) fn duties(
                 {
                     return Err(KernelFault::InvalidInput("relief at wrong passage"));
                 }
-                members.insert(incoming.employee);
+                // A returning employee cannot backfill a second history
+                // over the duty already recorded on this train.
+                starts.entry(incoming.employee).or_insert(incoming.from);
                 current = incoming;
             } else {
                 current.from = visit.physical.t;
@@ -121,7 +125,10 @@ pub(super) fn duties(
         occupy(&mut slots, current)?;
         row.prior.sort_by_key(|r| (r.employee, r.from, r.to));
         for old in &row.prior {
-            if !members.contains(&old.employee) || old.to > row.open.facts.from {
+            if starts
+                .get(&old.employee)
+                .is_none_or(|&first| old.to > first)
+            {
                 return Err(KernelFault::InvalidInput(
                     "unrelated or future duty history",
                 ));
@@ -144,7 +151,12 @@ impl Duty {
         let mut open = self.open;
         open.facts.to = open.facts.from;
         Journal {
-            prior: self.prior.clone(),
+            prior: self
+                .prior
+                .iter()
+                .copied()
+                .filter(|r| r.to <= open.facts.from)
+                .collect(),
             closed: Vec::new(),
             open,
         }
@@ -172,7 +184,22 @@ impl Duty {
             .reliefs
             .binary_search_by_key(&visit.physical, |r| r.physical)
         {
-            Ok(i) => self.reliefs[i].incoming,
+            Ok(i) => {
+                let incoming = self.reliefs[i].incoming;
+                // Admit later history only in the transaction that takes
+                // over duty. Keep the manifest order on retries and re-entry.
+                if !journal
+                    .closed
+                    .iter()
+                    .any(|r| r.employee == incoming.employee)
+                {
+                    journal.prior.extend(self.prior.iter().filter(|r| {
+                        r.employee == incoming.employee && r.to > self.open.facts.from
+                    }));
+                    journal.prior.sort_by_key(|r| (r.employee, r.from, r.to));
+                }
+                incoming
+            }
             Err(_) => ActivityRecord {
                 from: key.t,
                 jurisdiction: entering,

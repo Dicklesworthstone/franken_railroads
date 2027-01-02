@@ -3,9 +3,24 @@
 //! This layer accounts for finite slots, standing clearance, conflicting
 //! resources and shared traffic-direction claims. The caller supplies admitted
 //! resource specifications and actual head-entry and tail-clearance events.
-//! Crew, operating rights, control state and movement legality are checked by
-//! their respective adapters before a physical reservation is requested.
+//! The legal module checks the operating leg and current control evidence
+//! against this same ledger at reservation and again at actual head entry.
+mod control;
+mod resources;
+mod restrictions;
+mod view;
 mod wire;
+
+use crate::Tick;
+pub use crate::passage::TrainKey;
+pub use control::*;
+use frr_claim::EvidenceColour;
+use frr_core::key::RailroadId;
+use frr_mow::{MovementClassSet, RestrictionCause, SlowOrderId, WindowId};
+use frr_net_schema::{ControlState, SpanRef, TwinVersion as TwinVersionRef};
+pub use resources::*;
+pub use restrictions::*;
+pub use view::*;
 
 use frr_core::{
     ContentHash,
@@ -113,10 +128,74 @@ struct Hold {
     standing: bool,
 }
 
+/// A unit is bound to physical slices of a particular network, independent
+/// of its display label. Clear length can be shorter than track length.
 #[derive(Clone, Debug, PartialEq, Eq)]
-struct DirectionHolders {
-    direction: Direction,
-    grants: BTreeSet<GrantId>,
+pub struct AuthorityUnit {
+    pub id: UnitId,
+    pub length_mm: u64,
+    pub tracks: u8,
+    pub control: ControlState,
+    pub method: MethodOfOperation,
+    pub method_colour: EvidenceColour,
+    pub capacity: u8,
+    pub aspect_class: AspectClass,
+    pub dispatcher: RailroadId,
+    pub ptc: PtcTerritory,
+    pub timing_segment: SegId,
+    pub coverage: ResourceCoverage,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ResourceCoverage {
+    pub spans: Vec<SpanRef>,
+    pub valid: VersionRange,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UnitWorkWindow {
+    pub units: BTreeSet<UnitId>,
+    pub from: Tick,
+    pub to: Tick,
+    pub source: WindowId,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UnitRestriction {
+    pub source: SlowOrderId,
+    pub revision: ContentHash,
+    pub network_version: TwinVersionRef,
+    pub coverage: Vec<(UnitId, SpanRef)>,
+    pub applies_to: MovementClassSet,
+    pub max_mm_s: u32,
+    pub from: Tick,
+    pub to: Option<Tick>,
+    pub cause: RestrictionCause,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TrafficSegment {
+    pub units: Vec<UnitId>,
+    pub direction_lock: Option<SegmentDirectionClaims>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RouteLock {
+    pub interlocking: IlId,
+    pub conflict_set: BTreeSet<UnitId>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ClearanceReservation {
+    pub unit: UnitId,
+    pub for_train: TrainKey,
+    pub grant: GrantId,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SegmentDirectionClaims {
+    pub direction: Direction,
+    pub holders: BTreeSet<GrantId>,
 }
 
 /// A single-writer state machine. Reserving a path checks every requested
@@ -129,7 +208,7 @@ pub struct PhysicalAuthority {
     next_grant: u64,
     grants: BTreeMap<GrantId, Grant>,
     holds: BTreeMap<UnitId, BTreeMap<GrantId, Hold>>,
-    directions: BTreeMap<SegId, DirectionHolders>,
+    directions: BTreeMap<SegId, SegmentDirectionClaims>,
     // Work occupies every claimed unit exclusively, regardless of its train
     // capacity. These are real possession identities, never synthetic trains.
     possessions: BTreeMap<EntityKey, Vec<UnitId>>,
@@ -197,14 +276,17 @@ impl PhysicalAuthority {
     /// Claim a complete protected work scope against the live train and work
     /// reservations. Either every unit is clear or nothing changes. A caller
     /// using additional approach locks must check those in the same transaction.
-    /// The built-in Intervention kind identifies this synthetic possession;
-    /// the replay adapter prevents reuse anywhere in its admitted program.
+    /// Replay interventions and Section Gang's WorkWindow are distinct
+    /// registered owners. A desk proposal alone never reaches this call.
     pub fn grant_possession(
         &mut self,
         possession: EntityKey,
         units: &[UnitId],
     ) -> Result<(), AuthorityError> {
-        if possession.kind().code() != 4 || units.is_empty() {
+        if (possession.kind().code() != 4
+            && WindowId::from_bytes(&WindowId(possession).to_bytes()).is_none())
+            || units.is_empty()
+        {
             return Err(AuthorityError::InvalidPossession);
         }
         if self.possessions.contains_key(&possession) {
@@ -276,7 +358,21 @@ impl PhysicalAuthority {
 
     /// Admit the whole route, direction claims and receiving capacity together.
     /// A successful grant is monotonically numbered within this state lineage.
-    pub fn reserve(&mut self, mut request: Reservation) -> Result<GrantId, AuthorityError> {
+    pub fn reserve(&mut self, request: Reservation) -> Result<GrantId, AuthorityError> {
+        let (id, next, grant) = self.prepare(request)?;
+        self.acquire(id, &grant);
+        self.grants.insert(id, grant);
+        self.next_grant = next;
+        Ok(id)
+    }
+
+    /// A preview borrows the current counter. No candidate owns that ID
+    /// until reserve rechecks it against the accumulating transaction.
+    pub(crate) fn preview(&self, request: Reservation) -> Result<GrantId, AuthorityError> {
+        self.prepare(request).map(|(id, _, _)| id)
+    }
+
+    fn prepare(&self, mut request: Reservation) -> Result<(GrantId, u64, Grant), AuthorityError> {
         request.directions.sort_unstable();
         self.validate_request(&request)?;
         let next = self
@@ -290,10 +386,7 @@ impl PhysicalAuthority {
             cleared: 0,
         };
         self.check_resources(&grant, None)?;
-        self.acquire(id, &grant);
-        self.grants.insert(id, grant);
-        self.next_grant = next;
-        Ok(id)
+        Ok((id, next, grant))
     }
 
     /// Recheck live physical protection before the train's head enters a unit.
@@ -394,7 +487,7 @@ impl PhysicalAuthority {
         self.directions
             .get(&segment)
             .into_iter()
-            .flat_map(|h| h.grants.iter().copied())
+            .flat_map(|h| h.holders.iter().copied())
     }
 
     fn owned(&self, id: GrantId, train: EntityKey) -> Result<&Grant, AuthorityError> {
@@ -525,7 +618,7 @@ impl PhysicalAuthority {
                     return Err(AuthorityError::OpposingDirection(claim.segment));
                 }
                 if let Some(id) = own
-                    && !held.grants.contains(&id)
+                    && !held.holders.contains(&id)
                 {
                     return Err(AuthorityError::InvalidSnapshot);
                 }
@@ -555,11 +648,11 @@ impl PhysicalAuthority {
         {
             self.directions
                 .entry(claim.segment)
-                .or_insert_with(|| DirectionHolders {
+                .or_insert_with(|| SegmentDirectionClaims {
                     direction: claim.direction,
-                    grants: BTreeSet::new(),
+                    holders: BTreeSet::new(),
                 })
-                .grants
+                .holders
                 .insert(id);
         }
     }
@@ -575,8 +668,8 @@ impl PhysicalAuthority {
 
     fn release_direction(&mut self, id: GrantId, segment: SegId) {
         if let Some(held) = self.directions.get_mut(&segment) {
-            held.grants.remove(&id);
-            if held.grants.is_empty() {
+            held.holders.remove(&id);
+            if held.holders.is_empty() {
                 self.directions.remove(&segment);
             }
         }

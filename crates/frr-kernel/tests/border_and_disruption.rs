@@ -395,6 +395,66 @@ fn duty_change_partition() {
 }
 
 #[test]
+fn relief_history_commits_with_the_physical_handoff() {
+    let motion = motion(94, false);
+    let m = manifest(&motion, true, Some(40), true);
+    let prior = &m.duties[0].prior;
+    assert_eq!(prior.len(), 3);
+    assert_eq!(
+        (prior[2].employee, prior[2].from.get(), prior[2].to.get()),
+        (key(8, 2), 45, 65),
+    );
+    let world = PassageWorld::bind(&motion, m.clone()).expect("relief prior ends at its own start");
+    let mut run = world.start().unwrap();
+    let train = train(1);
+    let handoff = loop {
+        let (key, event) = run.next_event().expect("physical passage");
+        if let Some(journal) = run.journal(train).unwrap() {
+            assert_eq!(journal.prior, prior[..2], "early relief history at {key:?}");
+            assert_eq!(journal.open.facts.employee, prior[0].employee);
+        }
+        if matches!(event, RailEvent::Train(TrainEvent::BorderPassage { .. })) {
+            break key;
+        }
+        run.step().unwrap();
+    };
+    let cut = run.checkpoint();
+    let deny = KernelFault::InvalidInput("reject staged handoff");
+    assert_eq!(
+        run.step_checked(|_, txn| {
+            assert_eq!(txn.usage().len(), 1);
+            Err(deny.clone())
+        }),
+        Err(deny)
+    );
+    assert_eq!(run.checkpoint(), cut);
+    assert_eq!(run.journal(train).unwrap().unwrap().prior, prior[..2]);
+    let mut resumed = world.restore(cut.bytes(), cut.digest()).unwrap();
+    for replay in [&mut run, &mut resumed] {
+        assert_eq!(replay.step().unwrap(), Some(handoff));
+        let journal = replay.journal(train).unwrap().unwrap();
+        assert_eq!(&journal.prior, prior);
+        assert_eq!(journal.closed[0].to, prior[2].to);
+        assert_eq!(journal.open.facts.from, prior[2].to);
+        assert_eq!(journal.open.facts.employee, prior[2].employee);
+        while replay.step().unwrap().is_some() {}
+        assert_eq!(&replay.journal(train).unwrap().unwrap().prior, prior);
+    }
+    assert_eq!(run.checkpoint(), resumed.checkpoint());
+    for (employee, until) in [(1, 65), (2, 66), (3, 65)] {
+        let mut bad = m.clone();
+        bad.duties[0].prior[2].employee = key(8, employee);
+        bad.duties[0].prior[2].to = Tick::new(until);
+        assert_eq!(
+            PassageWorld::bind(&motion, bad).unwrap_err(),
+            KernelFault::InvalidInput("unrelated or future duty history"),
+            "employee {employee}, history to {until}",
+        );
+    }
+    eprintln!("relief history [45,65) committed exactly at {handoff:?}, veto and restart checked");
+}
+
+#[test]
 fn typed_disturbance_dispatch() {
     let replay = motion(94, false);
     let m = manifest(&replay, false, None, true);

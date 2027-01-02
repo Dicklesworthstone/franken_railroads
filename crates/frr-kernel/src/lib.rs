@@ -21,6 +21,7 @@ pub mod entity;
 pub mod fault;
 pub mod fork;
 pub mod frontier;
+pub mod legal;
 pub mod live;
 pub mod movement;
 pub mod passage;
