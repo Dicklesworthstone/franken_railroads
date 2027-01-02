@@ -278,3 +278,97 @@ fn rights_and_prior_input_changes_invalidate_pages_even_with_fixed_version() {
         "same geometry and version, new rights claim then new prior reference, all pages reused only after matching cold rebuild"
     );
 }
+
+#[test]
+fn cab_cursor_is_canonical_scoped_and_never_a_grant() {
+    use frr_core::ids::{PrincipalId, PrincipalKind, PrincipalRef};
+    use frr_net::shards::PageAudience;
+    let audience = PageAudience {
+        principal: PrincipalRef {
+            id: PrincipalId::new(1),
+            kind: PrincipalKind::Human,
+            registry_head: hash(b"registry"),
+        },
+        key: &[133; 32],
+    };
+    let (set, _) = fixture(&[READ_SCOPE], false);
+    let grant = Grant(Cell::new(true));
+    let p = interpreted(&set, &grant);
+    let req = record(ADMITTED_AT);
+    let book = ledger(vec![]);
+    let mut cache = ProjectionCache::default();
+    let all = pages(&mut cache, &p, &book, &req);
+    assert!(all.len() > 1);
+    let cursor = all[0].next.unwrap().cursor(&audience).to_string();
+    {
+        let mut scan = cache.record_pages(&p, &book, &req).unwrap();
+        for pair in all.windows(2) {
+            let token = pair[0].next.unwrap().cursor(&audience).to_string();
+            let got = scan.resume(&token, &audience).unwrap();
+            assert!(got.reused);
+            assert_eq!(got.shard, pair[1].shard);
+            assert_eq!(got.next, pair[1].next);
+            assert_eq!(got.receipt, pair[1].receipt);
+        }
+        grant.0.set(false);
+        for value in [cursor.as_str(), "bad"] {
+            assert_eq!(
+                scan.resume(value, &audience),
+                Err(PageFault::Project(ProjectFault::AccessDenied))
+            );
+        }
+        grant.0.set(true);
+        for other in [
+            PageAudience {
+                principal: PrincipalRef {
+                    id: PrincipalId::new(2),
+                    ..audience.principal
+                },
+                ..audience
+            },
+            PageAudience {
+                principal: PrincipalRef {
+                    registry_head: hash(b"new roster"),
+                    ..audience.principal
+                },
+                ..audience
+            },
+            PageAudience {
+                key: &[177; 32],
+                ..audience
+            },
+        ] {
+            assert_eq!(
+                scan.resume(&cursor, &other),
+                Err(PageFault::StaleContinuation)
+            );
+        }
+        let mut changed = cursor.clone();
+        let last = changed.pop().unwrap();
+        changed.push(if last == '0' { '1' } else { '0' });
+        for value in [
+            "",
+            "非ASCII",
+            "00",
+            &changed,
+            &cursor.to_uppercase(),
+            &format!("{cursor}x"),
+        ] {
+            assert_eq!(
+                scan.resume(value, &audience),
+                Err(PageFault::StaleContinuation)
+            );
+        }
+    }
+    let mut other = req.clone();
+    other.level = Level::Macro;
+    let mut scan = cache.record_pages(&p, &book, &other).unwrap();
+    assert_eq!(
+        scan.resume(&cursor, &audience),
+        Err(PageFault::StaleContinuation)
+    );
+    eprintln!(
+        "{} shard positions round-trip, reject edits, cross-level and revoked reads",
+        all.len() - 1
+    );
+}

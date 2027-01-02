@@ -20,10 +20,10 @@
 //! one formula over the nodes release, so a macro anchor is the meso anchor
 //! of the same node.
 //!
-//! The graph holds the selected links as edges between their end anchors. It
-//! carries no spans: a span names a geometry version, and the carrier mints
-//! none yet, so meso's track slots and sidings are not spans here (a siding
-//! is its own link). A link is selected when any of its source arcs lies in a country
+//! The graph holds the selected links as edges between their end anchors.
+//! The record graph carries no spans. Dated projections additionally measure
+//! coverage from their partition of the versioned corridor on each link.
+//! A link is selected when any of its source arcs lies in a country
 //! the request's region names. HYPOTHESIS: the plan's `Region` is Train
 //! Sheet's (§15) and has no grammar yet, so this slice reads it as
 //! comma-separated two-letter country codes and refuses anything else.
@@ -39,9 +39,10 @@
 //! is not the admitted member's is refused (test 15). Receipt fields with no
 //! producer in this crate are the caller's inputs and
 //! are never invented here: the resolved evidence cut (§6.3), the carrier
-//! inputs' taint and the staleness report. `attestations` and `linkage` are
-//! empty because this slice reads no attestation and links no point objects
-//! (A5).
+//! inputs' taint and the staleness report. No point inventory is read on
+//! the carrier-only path. Its four denominators count zero observations
+//! and have no precision audit. [`crate::linkage`] measures the admitted
+//! inventories separately and binds their scopes to the projected record.
 //!
 //! [`CarrierProjector::try_project`] returns a typed [`ProjectFault`]. The
 //! schema's [`Projector`] trait surfaces each fault as its registered §31
@@ -78,14 +79,12 @@ use frr_src::admission::MemberRole;
 use crate::{
     admitted::AdmittedInputs,
     carrier::{self, Carrier, Census, SourceArc},
-    ceiling::{CeilingRefusal, within_ceiling},
+    ceiling::{CeilingRefusal, ReadSetFault, read_set},
     coverage::ReleasePin,
     facility::{self, FacilityBinding, RecordProjection},
     geodesy::LengthCheck,
     ledger::{LedgerStore, ReadFault},
 };
-
-const MERKLE_TAG: &[u8] = b"frr.net.projection_merkle.v1\0";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ProjectFault {
@@ -183,6 +182,22 @@ pub struct ValidAtInputs<'a> {
     pub instant: &'a CivilInstant,
     pub at: UtcMillis,
     pub evidence: &'a dyn EvidenceRead,
+    /// Authorities resolved at this same cut for the claims being read.
+    /// A valid civil instant alone cannot establish an instrument's force.
+    pub validity: crate::valid_time::Evidence<'a>,
+}
+
+impl ValidAtInputs<'_> {
+    pub(crate) fn check_times<'c>(
+        self,
+        claims: impl IntoIterator<Item = &'c NetClaim>,
+    ) -> Result<(), ProjectFault> {
+        for claim in claims {
+            crate::valid_time::lint(&claim.time.valid, self.validity)
+                .map_err(|_| ProjectFault::ReleaseMismatch)?;
+        }
+        Ok(())
+    }
 }
 
 impl fmt::Debug for ValidAtInputs<'_> {
@@ -194,7 +209,7 @@ impl fmt::Debug for ValidAtInputs<'_> {
     }
 }
 
-fn countries(region: &Region) -> Result<BTreeSet<&str>, ProjectFault> {
+pub(crate) fn countries(region: &Region) -> Result<BTreeSet<&str>, ProjectFault> {
     let codes: BTreeSet<&str> = region.0.split(',').collect();
     let country = |code: &&str| code.len() == 2 && code.bytes().all(|b| b.is_ascii_uppercase());
     if codes.iter().all(country) {
@@ -221,6 +236,9 @@ pub(crate) struct Projected<'a> {
     pub graph: Graph,
     pub carrier: &'a Carrier,
     pub arcs: &'a [SourceArc],
+    /// A dated projection must account for exactly the emitted spans, even
+    /// if a faulty partition silently drops all of them.
+    pub span_table: Option<frr_ingest::TableDigest>,
     pub read: Vec<&'a NetClaim>,
     pub refused: u64,
     pub feature_root: Option<ContentHash>,
@@ -244,22 +262,13 @@ fn projection_root(
     facilities: Option<ContentHash>,
     read: &[&NetClaim],
 ) -> Sha256 {
-    let mut merkle = MERKLE_TAG.to_vec();
-    merkle.extend_from_slice(graph.digest().as_bytes());
-    if let Some((root, lines, nodes)) = feature {
-        merkle.extend_from_slice(b"narn-parity.v1\0");
-        merkle.extend_from_slice(&lines.canonical_bytes());
-        merkle.extend_from_slice(&nodes.canonical_bytes());
-        merkle.extend_from_slice(root.as_bytes());
-    }
-    if let Some(root) = facilities {
-        merkle.extend_from_slice(b"facilities.v1\0");
-        merkle.extend_from_slice(root.as_bytes());
-    }
-    for claim in read {
-        merkle.extend_from_slice(ContentHash::hash(&claim.canonical_bytes()).as_bytes());
-    }
-    Sha256(*ContentHash::hash(&merkle).as_bytes())
+    frr_net_schema::opening::projection_root(
+        graph.digest(),
+        feature,
+        facilities,
+        read.iter()
+            .map(|claim| ContentHash::hash(&claim.canonical_bytes())),
+    )
 }
 
 impl CarrierProjector<'_> {
@@ -286,10 +295,16 @@ impl CarrierProjector<'_> {
             .collect();
         // Deciding membership reads a claim even if its window is inactive
         // or unresolved. Never expose that decision below its lane.
-        let taint = read
-            .iter()
-            .fold(self.carrier_taint.clone(), |t, c| t.join(c.taint()));
-        within_ceiling(req.lane_ceiling, &taint).map_err(ProjectFault::Ceiling)?;
+        let taint = read_set(
+            ledger,
+            read.iter().copied(),
+            req.lane_ceiling,
+            self.carrier_taint.clone(),
+        )
+        .map_err(|fault| match fault {
+            ReadSetFault::Ceiling(c) => ProjectFault::Ceiling(c),
+            ReadSetFault::Incomplete => ProjectFault::ReleaseMismatch,
+        })?;
         Ok((read, taint))
     }
 
@@ -399,6 +414,9 @@ impl CarrierProjector<'_> {
             None => BTreeMap::new(),
         };
         let (read, taint) = self.authorized_claims(ledger, req, &graph, &facilities)?;
+        if let Some(inputs) = dated {
+            inputs.check_times(read.iter().copied())?;
+        }
         // `ValidAt` keeps the claims whose window holds at the instant. An
         // unresolved or conflicted membership is withheld and counted refused.
         let mut refused: u64 = 0;
@@ -426,6 +444,7 @@ impl CarrierProjector<'_> {
                 graph,
                 carrier,
                 arcs: &arcs,
+                span_table: None,
                 read,
                 refused,
                 feature_root: None,
@@ -450,6 +469,7 @@ impl CarrierProjector<'_> {
             graph,
             carrier,
             arcs,
+            span_table,
             read,
             refused,
             feature_root,
@@ -469,7 +489,23 @@ impl CarrierProjector<'_> {
             self_loops: keep(&carrier.census.self_loops),
             parallel_pairs: keep(&carrier.census.parallel_pairs),
         };
-        let footprints = carrier.footprints(arcs);
+        let footprints = match span_table {
+            Some(table) => {
+                // The Meso link version covers its entire chain. Resolve
+                // stations in that frame, then require every emitted piece
+                // to belong to the requested country selection.
+                let parts = carrier.span_footprints(self.arcs, table, graph.spans())?;
+                if arcs.len() != self.arcs.len() {
+                    let selected: BTreeSet<_> = arcs.iter().map(|a| a.key).collect();
+                    if parts.iter().any(|(key, _, _)| !selected.contains(key)) {
+                        return Err(ProjectFault::ReleaseMismatch);
+                    }
+                }
+                parts
+            }
+            None if graph.spans().is_empty() => carrier.footprints(arcs),
+            None => return Err(ProjectFault::ReleaseMismatch),
+        };
         let coverage = carrier::coverage(self.lines, arcs, &footprints, &census)?;
         let mut lengths = LengthCheck::default();
         for arc in arcs {
@@ -535,7 +571,7 @@ impl CarrierProjector<'_> {
             coverage,
             conservation,
             det: Determinism::D0,
-            linkage: Vec::new(),
+            linkage: crate::linkage::unobserved(),
             topology_lineage: TopologyLineage::RealAdjacency { snapshots },
             coherence,
         };

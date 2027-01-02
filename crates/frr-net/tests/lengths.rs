@@ -169,6 +169,105 @@ const EXCERPT: [(u32, u64); 20] = [
 ];
 
 #[test]
+fn a1_length_screen_preserves_claim_and_checks_both_tails() {
+    // Independent GRS80 inverse via PROJ 9.5.1 gives 1,349,579,034.207 mm.
+    // The old chord approximation is 24 mm longer on this segment.
+    let mut arc = lines_table().rows.remove(0);
+    arc.paths = vec![vec![
+        ["-100".into(), "40".into()],
+        ["-85".into(), "45".into()],
+    ]];
+    let key = u32::try_from(arc.arc).unwrap();
+    // Exact bracketing of 200 * distance against 201 and 199 times
+    // the claim. A shift in either direction changes a real verdict.
+    for (claim, over) in [
+        (1_342_864_710, 1),
+        (1_342_864_711, 0),
+        (1_356_360_838, 0),
+        (1_356_360_839, 1),
+    ] {
+        arc.length_mm = Some(claim);
+        let lines = std::slice::from_ref(&arc);
+        let (measured, check) = roadbed::lengths(lines).unwrap();
+        let (native, _) = roadbed::sources(lines, &[]).unwrap();
+        eprintln!("claim {claim}, measured {:?}, {check:?}", measured[&key]);
+        assert_eq!(native[0].length.get(), u64::try_from(claim).unwrap());
+        assert_eq!(measured[&key], Mm::new(1_349_579_034));
+        assert_eq!(check, LengthCheck { arcs: 1, over });
+        assert_eq!(check.passes(), over == 0);
+    }
+}
+
+#[test]
+fn karney_inverse_matches_grs80_reference_in_both_directions() {
+    // Independently evaluated using PROJ 9.5.1, Geod(ellps="GRS80").
+    // Latitude 1° and the diagonal chord deliberately differ from v1.
+    let references = [
+        ([0, 0], [D, 0], 111_319_491),
+        ([0, 0], [0, D], 110_574_389),
+        ([-100 * D, 40 * D], [-85 * D, 45 * D], 1_349_579_034),
+        ([15 * D, 40 * D], [-50 * D, 40 * D], 5_418_722_591),
+        ([0, 0], [60 * D, 0], 6_679_169_448),
+        ([0, 89 * D], [180 * D, 89 * D], 223_387_730),
+        ([25 * D, 90 * D], [-85 * D, 40 * D], 5_572_436_699),
+        ([-D, -90 * D], [113 * D, -90 * D], 0),
+        ([0, -42 * D], [-1_000_000, -42_000_002_000], 82_851),
+        (
+            [179_990_000_000, 52 * D],
+            [-179_990_000_000, 52 * D],
+            1_373_560,
+        ),
+        ([-180 * D, 49 * D], [180 * D, 49 * D], 0),
+    ];
+    for (p, q, mm) in references {
+        for (a, b) in [(p, q), (q, p)] {
+            assert_eq!(
+                geodesy::karney_length(&[vec![a, b]]),
+                Some(Mm::new(mm)),
+                "{a:?} -> {b:?}"
+            );
+        }
+    }
+    for point in [
+        [180 * D + 1, 0],
+        [0, -90 * D - 1],
+        [i64::MIN, 0],
+        [0, i64::MAX],
+    ] {
+        assert_eq!(geodesy::karney_length(&[vec![point]]), None);
+    }
+    for end in [60 * D + 1, 90 * D, 180 * D] {
+        assert_eq!(geodesy::karney_length(&[vec![[0, 0], [end, 0]]]), None);
+    }
+    eprintln!(
+        "{} bidirectional GRS80 vectors and seven domain refusals",
+        references.len()
+    );
+}
+
+#[test]
+fn karney_rounds_only_the_whole_arc() {
+    let measure = |parts: Parts| geodesy::karney_length(&parts).unwrap().get();
+    assert_eq!(measure(vec![]), 0);
+    assert_eq!(measure(vec![vec![], vec![[0, 0]]]), 0);
+    // One step is 0.111319... mm. Splitting at a path boundary must
+    // neither round each half separately nor count the 90 degree gap.
+    let tiny = vec![[0, 0], [4, 0]];
+    let far = vec![[90 * D, 0], [90 * D + 4, 0]];
+    assert_eq!(measure(vec![tiny.clone()]), 0);
+    assert_eq!(measure(vec![far.clone(), tiny.clone()]), 1);
+    assert_eq!(measure(vec![tiny, far]), 1);
+    let dense = (0..=10_000).map(|x| [x, 0]).collect();
+    assert_eq!(measure(vec![dense]), 1_113);
+    // Equal coordinates and paths with different numbers of inserted
+    // vertices are allowed. A change in quadrature order on the same
+    // equatorial geodesic must still agree at the final millimetre.
+    let steps = [0, 110_000_000, 120_000_000, 7 * D, 7 * D, 32 * D, 60 * D];
+    assert_eq!(measure(vec![steps.map(|x| [x, 0]).to_vec()]), 6_679_169_448);
+    eprintln!("Disconnected, sub-mm and dense chainage conserved through the single rounding");
+}
+
+#[test]
 fn a1_length_check() {
     let claim = Mm::new(1_000_000);
     let run = |over: u64, geodesic: u64| {

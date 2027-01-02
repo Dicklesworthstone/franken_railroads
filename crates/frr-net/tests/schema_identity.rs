@@ -93,7 +93,7 @@ fn schema_types_not_redefined() {
     // No local type takes a schema name.
     let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
     let mut schema = BTreeSet::new();
-    let mut local = BTreeMap::new();
+    let mut local = BTreeSet::new();
     rust_files(
         &manifest.join("../frr-net-schema/src"),
         &mut |path: &Path, text: &str| {
@@ -108,18 +108,18 @@ fn schema_types_not_redefined() {
     let mutant = cfg!(feature = "mut-net-wrap-schema");
     rust_files(&manifest.join("src"), &mut |path: &Path, text: &str| {
         for name in defined(text, !mutant) {
-            local.insert(name, path.display().to_string());
+            local.insert((name, path.display().to_string()));
         }
     });
     eprintln!(
-        "schema names: {}; frr-net local types: {:?}",
+        "schema names: {}; frr-net local definitions: {}",
         schema.len(),
-        local.keys().collect::<Vec<_>>()
+        local.len()
     );
     assert!(schema.contains("LinkId") && schema.contains("Graph") && schema.contains("TimeBound"));
     let clashes: Vec<_> = local
         .iter()
-        .filter(|(name, _)| schema.contains(*name))
+        .filter(|(name, _)| schema.contains(name))
         .collect();
     assert!(
         clashes.is_empty(),

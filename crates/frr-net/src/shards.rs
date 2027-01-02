@@ -39,6 +39,33 @@ pub struct Continuation {
     next: u8,
 }
 
+/// Deployment-bound recipient and secret for paged reads (§31.8). Do
+/// not take either value from argv. Retention belongs to the session.
+/// No world is implied by a twin record. The canonical request already
+/// binds the actor anchor, cut and any simulation cursor in AsOf.
+pub struct PageAudience<'a> {
+    pub principal: frr_core::ids::PrincipalRef,
+    pub key: &'a [u8; 32],
+}
+
+impl Continuation {
+    fn tag(self, audience: &PageAudience<'_>) -> blake3::Hash {
+        let mut state = blake3::Hasher::new_keyed(audience.key);
+        state.update(b"frr.net.shard.position.v1\0");
+        state.update(&audience.principal.to_bytes());
+        state.update(self.input.as_bytes());
+        state.update(self.receipt.as_bytes());
+        state.update(&[self.next]);
+        state.finalize()
+    }
+
+    /// An opaque, authenticated position. No dependency key, ordering
+    /// information or reusable read authority leaves the reader.
+    pub fn cursor(self, audience: &PageAudience<'_>) -> ContentHash {
+        ContentHash::from_bytes(*self.tag(audience).as_bytes())
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PageFault {
     Project(ProjectFault),
@@ -267,6 +294,36 @@ pub struct RecordPages<'a> {
 }
 
 impl RecordPages<'_> {
+    /// Resume a Cab scan after resolving the current projection. Check
+    /// grants even for malformed input and require an actual successor
+    /// slot, so a cursor cannot silently restart a scan at the first page.
+    pub fn resume(
+        &mut self,
+        cursor: &str,
+        audience: &PageAudience<'_>,
+    ) -> Result<RecordPage, PageFault> {
+        self.projector.reauthorize_page(self.req)?;
+        let supplied = cursor
+            .parse::<ContentHash>()
+            .map_err(|_| PageFault::StaleContinuation)?;
+        let tag = blake3::Hash::from(supplied.to_bytes());
+        // At most 255 successors. No wire decoder for private positions,
+        // mutable server cursor map, or untrusted offsets into the graph.
+        let position = self
+            .directory
+            .parts
+            .keys()
+            .skip(1)
+            .map(|&next| Continuation {
+                input: self.input,
+                receipt: self.directory.receipt,
+                next,
+            })
+            .find(|p| p.tag(audience) == tag)
+            .ok_or(PageFault::StaleContinuation)?;
+        self.read_authorized(Some(position))
+    }
+
     /// Start with no cursor. A failed access check does not advance it.
     pub fn page(&mut self, cursor: Option<Continuation>) -> Result<RecordPage, PageFault> {
         self.projector.reauthorize_page(self.req)?;

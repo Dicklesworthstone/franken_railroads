@@ -3,6 +3,11 @@
 
 use std::collections::BTreeMap;
 
+#[path = "ledger/checked.rs"]
+mod checked;
+#[path = "ledger/m0.rs"]
+mod m0;
+
 use frr_claim::{
     Additivity, AggregateRef, AsOf, ClaimValue, EvidenceClass, EvidenceColour, IdentificationRef,
     InformationCut, KnowledgeState, MeasureRef, PeriodRef, PopulationRef, Provenance, ReadSetRef,
@@ -171,6 +176,27 @@ fn admit_chains_twin_version() {
     eprintln!("reversed batch = {flipped:?}");
     assert_eq!(flipped.seq, 1);
     assert_ne!(flipped.root, v1.root);
+}
+
+#[test]
+fn checked_import_exhausted_version_cannot_wrap_or_change_the_head() {
+    let mut ledger = Ledger::empty(hash(b"full ledger"));
+    ledger.set_version(TwinVersion {
+        seq: u64::MAX,
+        ..ledger.version()
+    });
+    let before = ledger.canonical_bytes();
+    let evidence = Evidence {
+        instruments: &BTreeMap::new(),
+        lags: &BTreeMap::new(),
+    };
+    assert_eq!(
+        ledger.admit(vec![claim(1, 7, "track_count", 0)], evidence),
+        Err(AdmitFault::VersionExhausted),
+        "the last representable TwinVersion must not wrap"
+    );
+    assert_eq!(ledger.canonical_bytes(), before);
+    eprintln!("exhausted sequence refused atomically, without creating a claim or a new root");
 }
 
 #[test]

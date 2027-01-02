@@ -19,9 +19,12 @@
 
 use std::collections::BTreeMap;
 
-use frr_core::time::UtcMillis;
+use frr_core::time::{
+    CalendarFault, CivilDate, LocalTime, OperatingCalendar, PinnedZoneRules, UtcMillis,
+};
 use frr_net_schema::{
-    InstrumentRef, LagAssurance, LagBound, LagBoundId, ObsWitness, TimeBound, ValidBasis, ValidSpan,
+    InstrumentRef, LagAssurance, LagBound, LagBoundId, ObsWitness, TimeBound, ValidBasis,
+    ValidSpan, ValidWindow,
 };
 
 const DAY_MS: i64 = 86_400_000;
@@ -54,6 +57,8 @@ pub enum Endpoint {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ValidFault {
+    /// Even individually supported endpoints must form a storable window.
+    InvalidWindow,
     /// The instrument is unknown, or is not operative and applicable.
     Instrument(Endpoint),
     /// The bound is not the one the instrument establishes for this endpoint.
@@ -75,8 +80,38 @@ fn enclosing(lag: &LagBound) -> bool {
     matches!(lag.assurance, LagAssurance::Enclosing { .. })
 }
 
+/// A date-only instrument bounds the instant by successive civil midnights.
+/// Preserve the pinned rules and ambiguity policy, even for a railroad
+/// whose operating day starts at a different hour.
+pub fn instrument_day(
+    day: CivilDate,
+    rules: &PinnedZoneRules,
+    calendar: &OperatingCalendar,
+) -> Result<TimeBound, CalendarFault> {
+    let civil = OperatingCalendar::new(
+        calendar.zone_rules().clone(),
+        calendar.rule_revision(),
+        LocalTime::new(0, 0, 0, 0).expect("midnight"),
+        calendar.boundary_resolution(),
+    );
+    let (not_before, not_after) = rules.operating_interval(day, &civil)?;
+    Ok(TimeBound::Between {
+        not_before,
+        not_after,
+    })
+}
+
+fn dated(witness: &ObsWitness) -> bool {
+    witness.window.start <= witness.window.end
+}
+
 /// `Between(a − L, b)` of two witnesses under a lag bound of `L` days.
 fn lagged(old: &ObsWitness, new: &ObsWitness, lag: &LagBound) -> Option<TimeBound> {
+    // A lag limits reporting delay. It cannot turn one repeated assertion
+    // or a strictly reversed observation pair into a witnessed transition.
+    if !dated(old) || !dated(new) || old.claim == new.claim || old.window.start > new.window.end {
+        return None;
+    }
     let l = i64::from(lag.bound_days).checked_mul(DAY_MS)?;
     let not_before = UtcMillis::new(old.window.start.get().checked_sub(l)?);
     let not_after = new.window.end;
@@ -114,7 +149,11 @@ pub fn onset(
         };
         return (bound, basis);
     }
-    match transition.map(|(_, new, _)| new).or(new_state) {
+    match transition
+        .map(|(_, new, _)| new)
+        .filter(dated)
+        .or_else(|| new_state.filter(dated))
+    {
         Some(new) => (
             TimeBound::NotAfter(new.window.end),
             ValidBasis::AssertedCurrent { new },
@@ -163,7 +202,7 @@ fn endpoint(
             )
         }
         ValidBasis::AssertedCurrent { new } => holds(
-            bound == TimeBound::NotAfter(new.window.end),
+            dated(new) && bound == TimeBound::NotAfter(new.window.end),
             ValidFault::Asserted(at),
         ),
         ValidBasis::Unknown => holds(bound == TimeBound::Open, ValidFault::Unknown(at)),
@@ -172,6 +211,10 @@ fn endpoint(
 
 /// The PO-NET-7 lint of one span: each endpoint against its own basis.
 pub fn lint(span: &ValidSpan, evidence: Evidence<'_>) -> Result<(), ValidFault> {
+    // Gauge can represent contradictory bounds for a conflict query.
+    // Reject them here before committing bytes the schema cannot reload.
+    ValidWindow::new(span.window.start(), span.window.end())
+        .map_err(|_| ValidFault::InvalidWindow)?;
     endpoint(
         Endpoint::Start,
         span.window.start(),

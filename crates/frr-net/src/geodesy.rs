@@ -4,19 +4,23 @@
 //! keeps NARN `MILES` as a source claim, and the receipt fails when the two
 //! differ by more than 0.5% on more than 1% of arcs.
 //!
-//! This crate admits no floating point, so the length is computed in integers.
+//! A1 uses [`karney_length`] on the auxiliary sphere. The older [`length`]
+//! remains available to reproduce the provisional chord approximation.
+//! Both paths use integer arithmetic.
 //! Vertices at 1e-9 degree map to Earth-centred coordinates in 2^-20 mm. A
 //! chord longer than 10 km is bisected at the ellipsoid surface, and each
 //! remaining chord `c` counts as the arc `c + c³/(24R²)`, with
 //! `R = (2a + b)/3`. Angles and ratios are 2^-60 fixed point, and sine and
 //! cosine are Taylor sums. Every division truncates and every shift floors.
 //!
-//! HYPOTHESIS: this method stands in for Karney. Measured against a float64
+//! HYPOTHESIS behind the original approximation. Measured against a float64
 //! Vincenty inverse, it is within 4 mm on every arc of the Week-0 NARN lines
 //! capture (302,774 arcs, the longest 1,544 km) and within 24 mm on a single
 //! 1,350 km chord.
 
+mod inverse;
 use frr_core::quantity::Mm;
+pub use inverse::karney_length;
 
 /// Vertex quantum: a vertex is `[longitude, latitude]` in 1e-9 degree.
 pub const QUANTA_PER_DEGREE: i64 = 1_000_000_000;
@@ -76,6 +80,16 @@ fn ecef([lon, lat]: [i128; 2]) -> [i128; 3] {
     [(n_cos * cos_lon) >> 60, (n_cos * sin_lon) >> 60, z]
 }
 
+/// Same ellipsoid and angular quantization as A1. A2 uses the nearest
+/// Cartesian mm (ties toward positive infinity) for proximity searches.
+pub(crate) fn cartesian_mm([lon, lat]: [i64; 2]) -> Option<[i64; 3]> {
+    let q = QUANTA_PER_DEGREE.unsigned_abs();
+    if lon.unsigned_abs() > 180 * q || lat.unsigned_abs() > 90 * q {
+        return None;
+    }
+    Some(ecef([i128::from(lon), i128::from(lat)]).map(|v| ((v + (1 << 19)) >> 20) as i64))
+}
+
 /// The point where the ray from the centre through `p` meets the ellipsoid.
 fn surface([x, y, z]: [i128; 3]) -> [i128; 3] {
     let u = (x << 40) / A_MM;
@@ -100,7 +114,8 @@ fn arc(p: [i128; 3], q: [i128; 3]) -> Option<i128> {
     Some(c + ((c * ratio / 24) >> 60))
 }
 
-/// The summed length of a polyline's parts in mm, rounded half up. Returns `None`
+/// Legacy chord estimate for reproducing v1 results. Use [`karney_length`]
+/// for A1. Sum a polyline's parts in mm, rounded half up. Returns `None`
 /// for a vertex off the globe or a chord longer than the semi-major axis.
 pub fn length(parts: &[Vec<[i64; 2]>]) -> Option<Mm> {
     let q = QUANTA_PER_DEGREE.unsigned_abs();

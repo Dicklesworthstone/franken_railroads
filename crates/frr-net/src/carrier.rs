@@ -41,6 +41,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+mod spans;
+pub use spans::link_version;
+
 use frr_core::{ContentHash, lane::LicenceLane, quantity::Mm};
 use frr_net_schema::{
     AnchorId, AnchorKind, BorderKind, CarrierCoverage, IdContract, LinkBirthKey, LinkId,
@@ -89,7 +92,7 @@ pub struct CarrierLink {
     /// whole arc, or one part of a cut arc. Measures run from the arc's
     /// smaller-key end node, so re-digitizing an arc moves none (PO-NET-12;
     /// HYPOTHESIS: the plan fixes no measure origin). A self-loop measures
-    /// from its digitized start.
+    /// along its lexicographically smaller quantized vertex sequence.
     pub measures: Vec<SourceMeasureRange>,
 }
 
@@ -186,7 +189,7 @@ pub fn anchor_id(nodes: &ReleaseId, node: u32) -> AnchorId {
 }
 
 /// The anchor ID of a cut on a lines-release arc, `at` mm from the arc's
-/// smaller-key end (see [`CarrierLink::measures`]).
+/// canonical origin (see [`CarrierLink::measures`]).
 pub fn cut_anchor_id(lines: &ReleaseId, arc: u32, at: u64) -> AnchorId {
     let mut bytes = b"frr.anchor.cut.v1".to_vec();
     bytes.extend(lines.canonical_bytes());
@@ -215,9 +218,13 @@ struct Seg {
 
 /// Whether an arc's measures run against its digitized direction: they start
 /// at its smaller-key end, so re-digitizing an arc moves no measure. A
-/// self-loop keeps its digitized frame.
+/// self-loop has equal keys, so the geometry determines the frame.
 fn flipped(arc: &SourceArc) -> bool {
-    arc.from > arc.to
+    arc.from > arc.to || (arc.from == arc.to && reverse_loop(&arc.vertices))
+}
+
+pub(crate) fn reverse_loop(vertices: &[[i64; 2]]) -> bool {
+    vertices.iter().cmp(vertices.iter().rev()).is_gt()
 }
 
 /// A digitized position on `arc` as a measure from its smaller-key end.
@@ -375,7 +382,21 @@ pub fn build_cut(
     let mut degree: BTreeMap<Node, u32> = BTreeMap::new();
     let mut adj: BTreeMap<Node, Vec<Half>> = BTreeMap::new();
     let mut loops = Vec::new();
-    let mut pairs: BTreeMap<(Node, Node), Vec<usize>> = BTreeMap::new();
+    // Normalize the source multigraph before counting parts. Cutting one
+    // parallel track must preserve the other track's boundary anchors.
+    // Conversely, two halves of one loop are not two source tracks.
+    let mut pairs = BTreeMap::<(u32, u32), (usize, u64)>::new();
+    for &i in &order {
+        let arc = &arcs[i];
+        if arc.from == arc.to {
+            Census::add(&mut census.self_loops, arc, 1);
+        } else {
+            pairs
+                .entry((arc.from.min(arc.to), arc.from.max(arc.to)))
+                .or_insert((i, 0))
+                .1 += 1;
+        }
+    }
     let mut countries: BTreeMap<Node, BTreeSet<&str>> = BTreeMap::new();
     for (s, seg) in segs.iter().enumerate() {
         let arc = &arcs[seg.arc];
@@ -389,10 +410,6 @@ pub fn build_cut(
         }
         adj.entry(seg.from).or_default().push((s, true));
         adj.entry(seg.to).or_default().push((s, false));
-        pairs
-            .entry((seg.from.min(seg.to), seg.from.max(seg.to)))
-            .or_default()
-            .push(s);
     }
 
     let mut anchors: BTreeMap<Node, AnchorKind> = BTreeMap::new();
@@ -423,15 +440,15 @@ pub fn build_cut(
             anchors.insert(node, kind);
         }
     }
-    for (&(a, b), group) in &pairs {
-        if group.len() < 2 {
+    for ((a, b), (first, n)) in pairs {
+        if n < 2 {
             continue;
         }
-        let n = group.len() as u64;
-        let arc = &arcs[segs[group[0]].arc];
-        Census::add(&mut census.parallel_pairs, arc, n * (n - 1) / 2);
+        Census::add(&mut census.parallel_pairs, &arcs[first], n * (n - 1) / 2);
         for node in [a, b] {
-            anchors.entry(node).or_insert(AnchorKind::ParallelArcEnd);
+            anchors
+                .entry(Node::Fra(node))
+                .or_insert(AnchorKind::ParallelArcEnd);
         }
     }
 
@@ -447,9 +464,7 @@ pub fn build_cut(
     for &s in &loops {
         used[s] = true;
         let arc = &arcs[segs[s].arc];
-        let back: Vec<[i64; 2]> = arc.vertices.iter().rev().copied().collect();
-        let forward = arc.vertices <= back;
-        Census::add(&mut census.self_loops, arc, 1);
+        let forward = !flipped(arc);
         chains.push((segs[s].from, segs[s].from, vec![(s, forward)], true));
     }
 
@@ -466,7 +481,10 @@ pub fn build_cut(
             for (j, _) in &path {
                 used[*j] = true;
             }
-            chains.push((a, end, path, false));
+            // A degree-three junction with a returning chain needs a
+            // circular measure. Its anchor remains a junction and the
+            // component does not enter the anchorless census.
+            chains.push((a, end, path, a == end));
         }
     }
 
@@ -630,8 +648,8 @@ impl Carrier {
         nodes: &[SourceNode],
         require_complete: bool,
     ) -> bool {
-        // Internal anchors in Carrier are indexed from the smaller-key
-        // end. build_cut takes positions from the digitized start. The
+        // Internal anchors in Carrier are indexed from the canonical
+        // origin. build_cut takes positions from the digitized start. The
         // mirror transformation is its own inverse on an interior point.
         let mut cuts = Vec::with_capacity(self.cuts.len());
         if !self.cuts.is_empty() {
@@ -728,7 +746,9 @@ pub fn coverage(
     ordered.sort_by_key(|a| a.key);
     for arc in ordered {
         let length = arc.length.get();
-        source_arc_mm += length;
+        source_arc_mm = source_arc_mm
+            .checked_add(length)
+            .ok_or(SchemaError::InvalidMeasure)?;
         let spans = by_arc.get(&arc.key).map_or(&[][..], Vec::as_slice);
         sweep(length, spans, |range, depth| {
             if depth == 0 {

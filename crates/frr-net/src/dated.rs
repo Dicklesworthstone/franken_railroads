@@ -9,21 +9,24 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use frr_claim::{Membership, valid_at};
+use frr_claim::{AsOf, HalfOpenCivil, Membership, TimeBound, ValidWindow, covers, valid_at};
 use frr_core::{
-    ContentHash, key::Sha256, lane::LicenceLane, quantity::Mm, time::SourceArtifactRef,
+    ContentHash,
+    key::Sha256,
+    lane::LicenceLane,
+    quantity::Mm,
+    time::{SourceArtifactRef, UtcMillis},
 };
 use frr_ingest::{
     CommittedSnapshots,
     narn_set::{self, Traversal},
 };
 use frr_net_schema::{
-    AttrKey, ClaimId, ClaimValue, GeometryVersionId, Graph, Ledger, Level, LinkId, LinkVersionRef,
-    NetClaim, NetValue, ProjectionReceipt, ProjectionRequest, SpanRef, Subject, TrackSlot,
+    AttrKey, ClaimId, ClaimValue, Graph, Ledger, Level, LinkId, LinkVersionRef, NetClaim, NetValue,
+    ProjectionReceipt, ProjectionRequest, SpanRef, Subject, TrackSlot,
 };
 
 use crate::{
-    ceiling::within_ceiling,
     ledger::LedgerStore,
     parity::NarnProjector,
     project::{ProjectFault, Projected, Selected, ValidAtInputs},
@@ -36,13 +39,29 @@ pub const PHYSICAL_USE: &str = "physical_use";
 /// The graph is for inspection. A route also needs the decisions and rights.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DatedProjection {
+    as_of: AsOf,
+    at: UtcMillis,
+    leg: Option<HalfOpenCivil>,
     graph: Graph,
     receipt: ProjectionReceipt,
     connections: DatedTraversal,
     availability: Vec<Traversability>,
+    // Original lengths of links only partly inside the requested countries.
+    // An interior boundary is never the link's far junction.
+    pub(crate) partial_lengths: BTreeMap<LinkId, Mm>,
 }
 
 impl DatedProjection {
+    pub fn as_of(&self) -> &AsOf {
+        &self.as_of
+    }
+    pub fn at(&self) -> UtcMillis {
+        self.at
+    }
+    pub fn leg(&self) -> Option<HalfOpenCivil> {
+        self.leg
+    }
+
     pub fn graph(&self) -> &Graph {
         &self.graph
     }
@@ -72,6 +91,7 @@ impl DatedProjection {
             let start = spans.partition_point(|s| s.link().link < id);
             let end = spans.partition_point(|s| s.link().link <= id);
             start < end
+                && !self.partial_lengths.contains_key(&id)
                 && self.availability[start..end]
                     .iter()
                     .all(|&s| s == Traversability::Traversable)
@@ -93,10 +113,17 @@ fn state_tag(state: Traversability) -> u8 {
 fn dated_root(
     original: Sha256,
     inputs: ValidAtInputs<'_>,
+    leg: Option<HalfOpenCivil>,
     connections: &DatedTraversal,
     availability: &[Traversability],
 ) -> Sha256 {
-    let mut b = b"frr.net.dated.v1\0".to_vec();
+    let mut b = if let Some(leg) = leg {
+        let mut bytes = b"frr.net.dated.leg.v1\0".to_vec();
+        bytes.extend(leg.end().get().to_be_bytes());
+        bytes
+    } else {
+        b"frr.net.dated.v1\0".to_vec()
+    };
     b.extend(original.0);
     b.extend(inputs.at.get().to_be_bytes());
     b.extend(connections.coherence.0.as_bytes());
@@ -159,6 +186,7 @@ fn corridor(
 /// touching half-open spans never conflict, even at the seam of a loop.
 #[derive(Default)]
 struct PhysicalCounts {
+    outside: i64,
     open: i64,
     closed: i64,
     unknown: i64,
@@ -208,39 +236,46 @@ fn physical(claim: &NetClaim, membership: Membership) -> Option<Traversability> 
     })
 }
 
+/// Region selection changes span support, never A1 identity, stationing
+/// or the meaning of a dated claim. Some unmarked degree-two joins in
+/// the captured layers change country in the middle of a carrier link.
+#[derive(Default)]
+struct Corridors {
+    full: BTreeMap<LinkId, SpanRef>,
+    outside: BTreeMap<LinkId, Vec<(Mm, Mm)>>,
+    missing_ends: BTreeSet<(LinkId, frr_net_schema::AnchorId)>,
+}
+
 fn identified_corridors(
     p: &NarnProjector<'_>,
     selected: &Selected<'_>,
-) -> Result<BTreeMap<LinkId, SpanRef>, ProjectFault> {
+) -> Result<Corridors, ProjectFault> {
     let ids: BTreeSet<_> = selected.arcs.iter().map(|a| a.key).collect();
-    let mut out = BTreeMap::new();
+    let mut out = Corridors::default();
     for l in &selected.carrier.links {
         let Ok(i) = selected.graph.edges().binary_search_by_key(&l.id, |e| e.0) else {
             continue;
         };
         let (_, a, b) = selected.graph.edges()[i];
-        if l.arcs.iter().any(|(key, _)| !ids.contains(key)) {
-            return Err(ProjectFault::Unsupported("incomplete cross-border link"));
+        let (reference, length) = crate::carrier::link_version(l, p.pin.lines.digest)
+            .ok_or(ProjectFault::ReleaseMismatch)?;
+        out.full
+            .insert(l.id, corridor(reference, Mm::ZERO, length, length, a == b)?);
+        // link_version checked the pairing, positive lengths and their sum.
+        let mut from = Mm::ZERO;
+        for ((key, _), interval) in l.arcs.iter().zip(&l.measures) {
+            let to = Mm::new(from.get() + interval.length().get());
+            if !ids.contains(key) {
+                out.outside.entry(l.id).or_default().push((from, to));
+                if from == Mm::ZERO {
+                    out.missing_ends.insert((l.id, a));
+                }
+                if to == length {
+                    out.missing_ends.insert((l.id, b));
+                }
+            }
+            from = to;
         }
-        let mut bytes = b"frr.net.narn.geometry.v1\0".to_vec();
-        bytes.extend(p.pin.lines.digest.0.as_bytes());
-        bytes.extend(l.id.to_bytes());
-        let mut length = 0u64;
-        for ((arc, forward), measure) in l.arcs.iter().zip(&l.measures) {
-            bytes.extend(arc.to_be_bytes());
-            bytes.push(u8::from(*forward));
-            bytes.extend(measure.from.get().to_be_bytes());
-            bytes.extend(measure.to.get().to_be_bytes());
-            length = length
-                .checked_add(measure.length().get())
-                .ok_or(ProjectFault::ReleaseMismatch)?;
-        }
-        let reference = LinkVersionRef {
-            link: l.id,
-            geometry_version: GeometryVersionId::new(ContentHash::hash(&bytes)),
-        };
-        let length = Mm::new(length);
-        out.insert(l.id, corridor(reference, Mm::ZERO, length, length, a == b)?);
     }
     Ok(out)
 }
@@ -260,22 +295,13 @@ fn lineage<'a>(
             return Err(ProjectFault::ReleaseMismatch);
         }
     }
-    let mut read = BTreeMap::new();
-    let mut stack = selected.to_vec();
-    while let Some(c) = stack.pop() {
-        if read.insert(c.id, c).is_none() {
-            stack.extend(
-                c.provenance
-                    .parents()
-                    .iter()
-                    .filter_map(|id| all.get(id).copied()),
-            );
-        }
-    }
-    Ok(read)
+    Ok(crate::ledger::lineage(selected.iter().copied(), |id| {
+        all.get(id).copied()
+    }))
 }
 
 struct DatedEvidence<'a> {
+    leg: Option<HalfOpenCivil>,
     verdict: Traversal,
     current: Current<'a>,
     sources: BTreeSet<SourceArtifactRef>,
@@ -285,6 +311,14 @@ struct DatedEvidence<'a> {
 
 impl DatedEvidence<'_> {
     fn membership(&self, windows: &[frr_net_schema::ValidWindow]) -> Membership {
+        if let Some(leg) = self.leg {
+            return covers(
+                windows,
+                leg,
+                self.request.as_of.anchor(),
+                self.inputs.evidence,
+            );
+        }
         valid_at(
             windows,
             self.inputs.at,
@@ -293,12 +327,37 @@ impl DatedEvidence<'_> {
         )
     }
 
+    // A short suspension inside a longer trip cannot cover that trip.
+    // It can still invalidate an otherwise applicable InService claim.
+    fn physical_membership(&self, claim: &NetClaim) -> Membership {
+        let w = claim.time.valid.window;
+        let result = self.membership(&[w]);
+        if let Some(leg) = self.leg
+            && result == Membership::Inactive
+            && !matches!(&claim.value,ClaimValue::Exact(NetValue::Text(s)) if s=="InService")
+            && possible_overlap(w, leg)
+        {
+            Membership::Unresolved
+        } else {
+            result
+        }
+    }
+
     fn partition(
         &self,
         selected: &[&NetClaim],
-        ranges: &BTreeMap<LinkId, SpanRef>,
+        ranges: &Corridors,
     ) -> Result<(Vec<SpanRef>, Vec<Traversability>), ProjectFault> {
         let mut indexed = BTreeMap::<LinkId, BTreeMap<Mm, PhysicalCounts>>::new();
+        // Feed the regional boundaries into the same half-open sweep as
+        // the evidence. Claims can begin outside and continue inside.
+        for (&link, gaps) in &ranges.outside {
+            let events = indexed.entry(link).or_default();
+            for &(from, to) in gaps {
+                events.entry(from).or_default().outside += 1;
+                events.entry(to).or_default().outside -= 1;
+            }
+        }
         for &claim in selected {
             let Subject::Span(span) = claim.subject else {
                 continue;
@@ -306,7 +365,7 @@ impl DatedEvidence<'_> {
             if claim.attr.as_str() != PHYSICAL_USE || span.track() != TrackSlot::Corridor {
                 continue;
             }
-            let Some(full) = ranges.get(&span.link().link) else {
+            let Some(full) = ranges.full.get(&span.link().link) else {
                 continue;
             };
             if full.link() != span.link() {
@@ -324,8 +383,7 @@ impl DatedEvidence<'_> {
             {
                 Traversability::Unresolved(Gap::UnverifiedJoin)
             } else {
-                let Some(state) = physical(claim, self.membership(&[claim.time.valid.window]))
-                else {
+                let Some(state) = physical(claim, self.physical_membership(claim)) else {
                     continue;
                 };
                 state
@@ -342,7 +400,7 @@ impl DatedEvidence<'_> {
         }
         let mut spans = vec![];
         let mut states = vec![];
-        for (id, full) in ranges {
+        for (id, full) in &ranges.full {
             let Some(events) = indexed.get_mut(id) else {
                 spans.push(*full);
                 states.push(Traversability::Unresolved(Gap::NoSpanEvidence));
@@ -353,10 +411,11 @@ impl DatedEvidence<'_> {
             let mut from = Mm::ZERO;
             let mut active = PhysicalCounts::default();
             for (&to, delta) in events.iter() {
-                if from < to {
+                if from < to && active.outside == 0 {
                     spans.push(corridor(full.link(), from, to, full.length(), closed)?);
                     states.push(active.state());
                 }
+                active.outside += delta.outside;
                 active.open += delta.open;
                 active.closed += delta.closed;
                 active.unknown += delta.unknown;
@@ -366,6 +425,13 @@ impl DatedEvidence<'_> {
         }
         Ok((spans, states))
     }
+}
+
+fn possible_overlap(w: ValidWindow, leg: HalfOpenCivil) -> bool {
+    use TimeBound::*;
+    let after = matches!(w.start(),Exact(t)|NotBefore(t)|Between{not_before:t,..} if t>=leg.end());
+    let before = matches!(w.end(),Exact(t)|NotAfter(t)|Between{not_after:t,..} if t<=leg.start());
+    !after && !before
 }
 
 impl NarnProjector<'_> {
@@ -378,6 +444,28 @@ impl NarnProjector<'_> {
         ledger: &Ledger,
         req: &ProjectionRequest,
         snapshots: &CommittedSnapshots,
+    ) -> Result<DatedProjection, ProjectFault> {
+        self.physical_view(ledger, req, snapshots, None)
+    }
+
+    /// Require support for the entire traversal. The civil instant in
+    /// ValidAt must resolve to the left endpoint of this interval.
+    pub fn during(
+        &self,
+        ledger: &Ledger,
+        req: &ProjectionRequest,
+        snapshots: &CommittedSnapshots,
+        leg: HalfOpenCivil,
+    ) -> Result<DatedProjection, ProjectFault> {
+        self.physical_view(ledger, req, snapshots, Some(leg))
+    }
+
+    fn physical_view(
+        &self,
+        ledger: &Ledger,
+        req: &ProjectionRequest,
+        snapshots: &CommittedSnapshots,
+        leg: Option<HalfOpenCivil>,
     ) -> Result<DatedProjection, ProjectFault> {
         self.authorize_record(req)?;
         if req.level != Level::Meso || req.attrs.0 != Self::traversal_attributes() {
@@ -392,20 +480,23 @@ impl NarnProjector<'_> {
         let p = &self.carrier;
         let selected = p.select(req)?;
         let inputs = selected.dated.ok_or(ProjectFault::UnresolvedInstant)?;
+        if leg.is_some_and(|interval| interval.start() != inputs.at) {
+            return Err(ProjectFault::UnresolvedInstant);
+        }
         // Release resolution already rebuilt the complete ValidAt carrier.
         // A caller-supplied cut has no authority to create a new turn.
         if !selected.carrier.cuts.is_empty() {
             return Err(ProjectFault::ReleaseMismatch);
         }
         let ranges = identified_corridors(self, &selected)?;
-        let (claims, mut taint) =
+        let (claims, taint) =
             p.authorized_claims(ledger, req, &selected.graph, &BTreeMap::new())?;
         let current = lineage(ledger, req, &claims)?;
-        for c in current.values() {
-            taint = taint.join(c.taint());
-        }
-        within_ceiling(req.lane_ceiling, &taint).map_err(ProjectFault::Ceiling)?;
+        // Include the parents used to establish independence. Never resolve
+        // an instrument on behalf of an unrelated or later claim.
+        inputs.check_times(current.values().copied())?;
         let support = DatedEvidence {
+            leg,
             verdict,
             current,
             inputs,
@@ -416,13 +507,19 @@ impl NarnProjector<'_> {
                 BTreeSet::new()
             },
         };
-        let turns = traversal::decisions(
+        let mut turns = traversal::decisions(
             selected.graph.edges().iter().copied(),
             &support.current,
             verdict,
             &support.sources,
             |windows| support.membership(windows),
         );
+        // Incidence remains inspectable. A turn needs both legs at
+        // this anchor, even if there is evidence for the full network.
+        turns.retain(|turn, _| {
+            !ranges.missing_ends.contains(&(turn.a, turn.at))
+                && !ranges.missing_ends.contains(&(turn.b, turn.at))
+        });
         let connections = DatedTraversal {
             coherence: p.admitted.coherence,
             verdict,
@@ -447,6 +544,7 @@ impl NarnProjector<'_> {
                 graph,
                 carrier: selected.carrier,
                 arcs: &selected.arcs,
+                span_table: Some(self.pin.lines.digest),
                 read: support.current.into_values().collect(),
                 refused,
                 feature_root: None,
@@ -466,12 +564,26 @@ impl NarnProjector<'_> {
             .filter(|(_, s)| **s == Traversability::Traversable)
             .try_fold(0u64, |sum, (span, _)| sum.checked_add(span.length().get()))
             .ok_or(ProjectFault::ReleaseMismatch)?;
-        receipt.merkle_root = dated_root(receipt.merkle_root, inputs, &connections, &availability);
+        receipt.merkle_root = dated_root(
+            receipt.merkle_root,
+            inputs,
+            leg,
+            &connections,
+            &availability,
+        );
         Ok(DatedProjection {
+            as_of: req.as_of.clone(),
+            at: inputs.at,
+            leg,
             graph,
             receipt,
             connections,
             availability,
+            partial_lengths: ranges
+                .outside
+                .keys()
+                .map(|&id| (id, ranges.full[&id].length()))
+                .collect(),
         })
     }
 

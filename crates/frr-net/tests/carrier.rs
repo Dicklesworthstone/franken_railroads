@@ -177,6 +177,109 @@ fn a1_degree2_contraction_iowa_ratio() {
     );
 }
 
+/// BD-0034. The original A-NET-1 CSV was extracted independently of the
+/// two regional NARN query pages. Pin A1 on that census with the archive
+/// snapshot IDs, so a future change to the parser and builder cannot
+/// silently change the offline answer together. Neither is an admission.
+#[test]
+fn iowa_census_pins_regional_snapshot_root() {
+    let mut l = lines();
+    let mut n = nodes();
+    l.snapshot = SnapshotId(
+        "e383d3e46744d3a9b7cd95701f41bfe932ccba5133115bacaa832454cb32f6e1"
+            .parse()
+            .unwrap(),
+    );
+    n.snapshot = SnapshotId(
+        "c2503b580cf5ea7a39d94dc4f0bdcb12600e3f746ef952e3ea2e6b3107c24312"
+            .parse()
+            .unwrap(),
+    );
+    let mut arcs = iowa();
+    let a = carrier::build(LicenceLane::Open, &l, &n, &arcs, &[]).unwrap();
+    arcs.reverse();
+    let b = carrier::build(LicenceLane::Open, &l, &n, &arcs, &[]).unwrap();
+    assert_eq!(a.root(), b.root());
+    assert_eq!(
+        a.root().to_string(),
+        "679cd9cc5e22383228e572d408743e55b93fc52bc06106f2dab176fcbf8db83f"
+    );
+    assert_ne!(a.root(), build(&arcs, &[]).root());
+    println!(
+        "A-NET-1, {} normalized links, reverse order agrees, regional root {}",
+        a.links.len(),
+        a.root()
+    );
+}
+
+/// BD-0034 case 12. Exercise the complete two-member Waybill read,
+/// including the original coordinates, then the actual Roadbed A1 build.
+#[test]
+fn roadbed_s1_iowa_rebuild() {
+    use frr_ingest::{
+        BlobRef,
+        excerpts::offline::{self, Address},
+    };
+    use std::io::Read;
+    let mut objects = BTreeMap::new();
+    for (id, layer, compressed) in [
+        (
+            "e383d3e46744d3a9b7cd95701f41bfe932ccba5133115bacaa832454cb32f6e1",
+            include_bytes!("../../../fixtures/ingest/SRC-NA-001/1.0/layer.json").as_slice(),
+            include_bytes!("../../../fixtures/net/linkage/iowa-lines.jsonl.gz").as_slice(),
+        ),
+        (
+            "c2503b580cf5ea7a39d94dc4f0bdcb12600e3f746ef952e3ea2e6b3107c24312",
+            include_bytes!("../../../fixtures/ingest/SRC-NA-002/1.0/layer.json").as_slice(),
+            include_bytes!("../../../fixtures/net/linkage/iowa-nodes.jsonl.gz").as_slice(),
+        ),
+    ] {
+        let mut data = Vec::new();
+        flate2::read::GzDecoder::new(compressed)
+            .take(6_000_000)
+            .read_to_end(&mut data)
+            .unwrap();
+        let cut = data.iter().position(|b| *b == b'\n').unwrap();
+        let snapshot = SnapshotId(id.parse().unwrap());
+        for raw in [layer, &data[..cut], &data[cut + 1..]] {
+            let key = Address {
+                snapshot,
+                blob: BlobRef::for_bytes(raw),
+                quarantine: false,
+            };
+            assert!(objects.insert(key, raw.to_vec()).is_none());
+        }
+    }
+    assert_eq!(objects.len(), 6);
+    let ia = offline::iowa(&|key: Address| objects.get(&key).cloned()).unwrap();
+    let mut l = lines();
+    let mut n = nodes();
+    l.snapshot = ia.lines.snapshot;
+    n.snapshot = ia.nodes.snapshot;
+    assert_eq!((l.data_edit, n.data_edit), (ia.lines.edit, ia.nodes.edit));
+    let (arcs, nodes) = frr_net::narn::sources(&ia.lines.table.rows, &ia.nodes.table.rows).unwrap();
+    let a = carrier::build(LicenceLane::Open, &l, &n, &arcs, &nodes).unwrap();
+    assert_eq!((arcs.len(), nodes.len(), a.links.len()), (4797, 3868, 4042));
+    assert_eq!(a.root(), ia.expected);
+    let expected = carrier::build(LicenceLane::Open, &l, &n, &iowa(), &[]).unwrap();
+    assert_eq!(a.root(), expected.root());
+    let coverage = carrier::coverage(&l, &arcs, &a.footprints(&arcs), &a.census).unwrap();
+    assert_eq!(
+        (coverage.covered_mm, coverage.source_arc_mm),
+        (8_321_359_325, 8_321_359_325)
+    );
+    assert!(coverage.uncovered.is_empty() && coverage.overlaps.is_empty());
+    println!(
+        "IA lines={} nodes={} root={} mm={}",
+        ia.lines.table.digest.0,
+        ia.nodes.table.digest.0,
+        a.root(),
+        coverage.covered_mm
+    );
+    objects.retain(|k, _| k.snapshot != n.snapshot);
+    assert!(offline::iowa(&|key: Address| objects.get(&key).cloned()).is_err());
+}
+
 /// Test 2 (F-LIN-6 base): a closed three-edge degree-2 component, as is, with
 /// one edge reversed and with ingest permuted, gives one `Closed` link and one
 /// root.

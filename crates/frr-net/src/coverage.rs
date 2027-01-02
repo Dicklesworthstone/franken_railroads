@@ -3,7 +3,6 @@
 //! traversability answer different questions. This module never opens a gate.
 use std::collections::{BTreeMap, BTreeSet};
 
-use frr_claim::InformationCut;
 use frr_core::quantity::Mm;
 use frr_ingest::{
     Interpretation, Parser,
@@ -18,7 +17,7 @@ use frr_net_schema::{
 use frr_src::admission::{AdmissionReceipt, MemberRole, ReadGate, ReadRefusal, ReleaseSetManifest};
 
 use crate::{
-    admitted::AdmittedInputs,
+    admitted::{AdmittedInputs, NarnReader},
     carrier::{self, Carrier, SourceArc},
     geodesy::LengthCheck,
     project::{CarrierProjector, ProjectFault},
@@ -352,15 +351,32 @@ fn census(rows: &mut Rows, carrier: &Carrier) -> Result<(), CoverageFault> {
     Ok(())
 }
 
+/// Exclusive ends of contiguous country runs, in carrier measure. A
+/// degree-two border without an international anchor can lie inside a link.
 #[derive(Default)]
-struct LinkSupport {
-    length: u64,
-    countries: BTreeSet<Jurisdiction>,
+struct CountryRuns(Vec<(Jurisdiction, u64)>);
+
+impl CountryRuns {
+    fn extend(&mut self, country: Jurisdiction, end: u64) {
+        match self.0.last_mut() {
+            Some((last, bound)) if *last == country => *bound = end,
+            _ => self.0.push((country, end)),
+        }
+    }
+
+    fn contains(&self, country: Jurisdiction, from: Mm, to: Mm) -> bool {
+        let start = self.0.partition_point(|&(_, end)| end <= from.get());
+        from < to
+            && self
+                .0
+                .get(start)
+                .is_some_and(|&(c, end)| c == country && to.get() <= end)
+    }
 }
 
 fn parent_lengths(
     rows: &mut Rows,
-    links: &BTreeMap<LinkId, LinkSupport>,
+    links: &BTreeMap<LinkId, CountryRuns>,
     parents: &[ParentArc],
 ) -> Result<(), CoverageFault> {
     let mut seen = BTreeSet::new();
@@ -379,9 +395,7 @@ fn parent_lengths(
         for (id, fp) in &parent.footprints {
             let link = links.get(id).ok_or(CoverageFault::InvalidParent)?;
             if fp.key != parent.key
-                || !link.countries.contains(&parent.country)
-                || fp.s0 >= fp.s1
-                || fp.s1.get() > link.length
+                || !link.contains(parent.country, fp.s0, fp.s1)
                 || fp.source_range.from >= fp.source_range.to
                 || fp.source_range.to > parent.length
             {
@@ -444,7 +458,8 @@ impl Captured<'_> {
             if link.arcs.is_empty() || link.arcs.len() != link.measures.len() {
                 return Err(CoverageFault::InvalidMeasures(link.id));
             }
-            let mut support = LinkSupport::default();
+            let mut support = CountryRuns::default();
+            let mut length = 0;
             for (&(key, _), range) in link.arcs.iter().zip(&link.measures) {
                 let (arc, c, parts) = inventory
                     .get_mut(&key)
@@ -452,13 +467,21 @@ impl Captured<'_> {
                 if range.from > range.to || range.to > arc.length {
                     return Err(CoverageFault::InvalidMeasures(link.id));
                 }
-                add(&mut support.length, range.to.get() - range.from.get())?;
-                support.countries.insert(*c);
+                add(&mut length, range.to.get() - range.from.get())?;
+                if !parents.is_empty() && range.from < range.to {
+                    support.extend(*c, length);
+                }
                 parts.push((range.from.get(), range.to.get()));
             }
-            if support.length == 0 {
-                for c in &support.countries {
-                    rows.get_mut(c).expect("enrolled").zero_length_links += 1;
+            if length == 0 {
+                for (country, row) in &mut rows {
+                    if link
+                        .arcs
+                        .iter()
+                        .any(|(key, _)| inventory[key].1 == *country)
+                    {
+                        row.zero_length_links += 1;
+                    }
                 }
             }
             if !parents.is_empty() && links.insert(link.id, support).is_some() {
@@ -566,36 +589,19 @@ impl ReleasePin<'_> {
         request: &ProjectionRequest,
         scope: &'static str,
     ) -> Result<[&AdmissionReceipt; 2], CoverageFault> {
-        // Resolve the cut and authorize both members for this use before
-        // inspecting either table. SourceRelease is a selector, never a grant.
-        if !matches!(request.as_of.information(), InformationCut::TwinRecord) {
-            return Err(CoverageFault::Projection(ProjectFault::Read(
-                crate::ledger::ReadFault::InformationCut,
-            )));
+        NarnReader {
+            gate: self.gate,
+            lines_path: self.lines_path,
+            nodes_path: self.nodes_path,
         }
-        crate::ceiling::within_ceiling(request.lane_ceiling, &p.carrier_taint)
-            .map_err(|fault| CoverageFault::Projection(ProjectFault::Ceiling(fault)))?;
-        let read = |role, path: &str, snapshot| {
-            let member = self
-                .manifest
-                .members
-                .get(&role)
-                .ok_or(CoverageFault::ReleaseMismatch)?;
-            self.gate
-                .read_member(path, snapshot, scope, *member)
-                .map_err(|e| CoverageFault::Read(role, e))
-        };
-        let lines = read(MemberRole::NarnLines, self.lines_path, p.lines.snapshot)?;
-        let nodes = read(MemberRole::NarnNodes, self.nodes_path, p.nodes.snapshot)?;
-        let cutoff = request.as_of.cutoff();
-        if lines.anchor().first_known_at() > cutoff
-            || nodes.anchor().first_known_at() > cutoff
-            || self.receipt.lines.retrieved_at_ms > cutoff.get()
-            || self.receipt.nodes.retrieved_at_ms > cutoff.get()
-        {
-            return Err(CoverageFault::ReleaseMismatch);
-        }
-        Ok([lines, nodes])
+        .authorize(
+            self.manifest,
+            self.receipt,
+            [p.lines.snapshot, p.nodes.snapshot],
+            request,
+            scope,
+            &p.carrier_taint,
+        )
     }
 
     pub(crate) fn resolve_for(
@@ -695,7 +701,10 @@ impl ReleasePin<'_> {
             p.nodes,
             parts,
             &nodes,
-            matches!(request.selection, NetSelection::ValidAt { .. }),
+            // Coverage can diagnose an omitted link. In replay the same
+            // omission would erase a predecessor or retire it by mistake.
+            scope == crate::replay::READ_SCOPE
+                || matches!(request.selection, NetSelection::ValidAt { .. }),
         ) {
             return Err(CoverageFault::ReleaseMismatch);
         }

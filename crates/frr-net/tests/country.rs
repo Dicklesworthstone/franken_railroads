@@ -344,6 +344,89 @@ fn by_parent_accounting() {
 }
 
 #[test]
+fn parent_support_stops_at_the_country_seam() {
+    // One unmarked, degree-two chain CA CA US CA. A Canadian parent
+    // cannot land in the middle US section, even with Canadian ends.
+    let key = SourceKey {
+        release: release("SRC-CA-001", 3),
+        key: NativeKey::NrwnNid([5; 16]),
+    };
+    let mut arcs: Vec<_> = ["CA", "CA", "US", "CA"]
+        .into_iter()
+        .zip(1..)
+        .map(|(c, k)| SourceArc {
+            from: k,
+            to: k + 1,
+            ..arc(k, c, "M")
+        })
+        .collect();
+    let mut root = None;
+    for reversed in [false, true] {
+        let f = Fixture::new(arcs.clone());
+        assert_eq!(f.carrier.links.len(), 1);
+        let link = &f.carrier.links[0];
+        assert_eq!(
+            root.get_or_insert_with(|| f.carrier.root()),
+            &f.carrier.root()
+        );
+        let land = |lo, hi| {
+            // The carrier can run either way. Express the test positions
+            // along the original chain and keep NRWN distances separate.
+            let (s0, s1) = if link.arcs[0].0 == 1 {
+                (lo, hi)
+            } else {
+                (40_000 - hi, 40_000 - lo)
+            };
+            let fp = Footprint::new(
+                key.clone(),
+                span(0, 7_500),
+                Mm::new(s0),
+                Mm::new(s1),
+                reversed,
+                MatchQuality::Exact,
+            )
+            .unwrap();
+            let parent = ParentArc {
+                key: key.clone(),
+                country: Ca,
+                net: "M".into(),
+                length: Mm::new(9_000),
+                footprints: vec![(link.id, fp)],
+            };
+            f.capture().observe(&[parent], &[])
+        };
+        for (lo, hi) in [(0, 20_000), (30_000, 40_000)] {
+            let report = land(lo, hi).unwrap();
+            assert_eq!(
+                report.rows[&Ca].coverage.by_parent[&key.release.source],
+                (9_000, 7_500)
+            );
+            assert_eq!(report.rows[&Us].coverage.source_arc_mm, 10_000);
+        }
+        for (lo, hi) in [
+            (20_000, 30_000),
+            (10_000, 20_001),
+            (29_999, 35_000),
+            (0, 40_000),
+        ] {
+            assert_eq!(
+                land(lo, hi).err(),
+                Some(CoverageFault::InvalidParent),
+                "Canadian support crossed the US section at [{lo}, {hi}), reversed={reversed}"
+            );
+        }
+        eprintln!(
+            "{}: NRWN spans stop at the US boundaries, reversed={reversed}",
+            f.carrier.root()
+        );
+        for a in &mut arcs {
+            std::mem::swap(&mut a.from, &mut a.to);
+        }
+        arcs.reverse();
+    }
+}
+
+#[test]
 fn net_class_breakdown_sums() {
     let mut arcs: Vec<_> = NET_CLASSES
         .iter()

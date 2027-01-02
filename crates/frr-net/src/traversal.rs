@@ -32,6 +32,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use frr_claim::{EvidenceRead, Membership, valid_at};
 use frr_core::{
     ContentHash,
+    lane::{LicenceLane, Taint},
     time::{SourceArtifactRef, UtcMillis},
 };
 use frr_ingest::narn_set::{self, Traversal};
@@ -43,6 +44,7 @@ use frr_src::admission::MemberRole;
 
 use crate::{
     admitted::AdmittedInputs,
+    ceiling::{CeilingRefusal, ReadSetFault, read_set},
     ledger::{LedgerStore, ReadFault},
     narn::NarnCarrier,
 };
@@ -113,20 +115,30 @@ pub enum TraversalFault {
     /// A `Mixed` set is excluded from dated traversal.
     Excluded,
     Read(ReadFault),
+    Ceiling(CeilingRefusal),
+    /// The claim does not carry the obligations of its admission.
+    Admission,
+    /// The current instruments or lag bounds no longer support the turn.
+    ValidTime,
 }
 
-/// The dated traversal view of `narn` at civil instant `at`, from the claims
-/// current as of `as_of`. `set_sources` are the raw artifacts of the release
-/// set's member snapshots, as source claims name them; `evidence` resolves
-/// witnessed unbounded endpoints at the cut's anchor.
+/// The resolved instant and the evidence available at one knowledge cut.
+#[derive(Clone, Copy)]
+pub struct TurnCut<'a> {
+    pub as_of: &'a AsOf,
+    pub at: UtcMillis,
+    pub evidence: &'a dyn EvidenceRead,
+    pub validity: crate::valid_time::Evidence<'a>,
+}
+
+/// The Open turn view of `narn`. `set_sources` are the raw artifacts of
+/// the release set's member snapshots, as source claims name them.
 pub fn dated(
     narn: &NarnCarrier,
     admitted: &AdmittedInputs,
     ledger: &Ledger,
-    as_of: &AsOf,
-    at: UtcMillis,
+    cut: TurnCut<'_>,
     set_sources: &BTreeSet<SourceArtifactRef>,
-    evidence: &dyn EvidenceRead,
 ) -> Result<DatedTraversal, TraversalFault> {
     let receipt = &narn.receipt;
     if narn.coherence_ref != admitted.coherence
@@ -150,8 +162,8 @@ pub fn dated(
     if verdict == Traversal::Excluded {
         return Err(TraversalFault::Excluded);
     }
-    let current: BTreeMap<ClaimId, &NetClaim> = ledger
-        .current(as_of)
+    let all: BTreeMap<ClaimId, &NetClaim> = ledger
+        .current(cut.as_of)
         .map_err(TraversalFault::Read)?
         .into_iter()
         .map(|c| (c.id, c))
@@ -163,8 +175,27 @@ pub fn dated(
         };
         (link.id, a, b)
     });
+    let anchors: BTreeSet<_> = edges.clone().flat_map(|(_, a, b)| [a, b]).collect();
+    let selected = all.values().copied().filter(|c| {
+        c.attr.as_str() == TURN && matches!(c.subject, Subject::Anchor(a) if anchors.contains(&a))
+    });
+    let current = crate::ledger::lineage(selected, |id| all.get(id).copied());
+    read_set(
+        ledger,
+        current.values().copied(),
+        LicenceLane::Open,
+        Taint::default(),
+    )
+    .map_err(|fault| match fault {
+        ReadSetFault::Ceiling(c) => TraversalFault::Ceiling(c),
+        ReadSetFault::Incomplete => TraversalFault::Admission,
+    })?;
+    for claim in current.values() {
+        crate::valid_time::lint(&claim.time.valid, cut.validity)
+            .map_err(|_| TraversalFault::ValidTime)?;
+    }
     let turns = decisions(edges, &current, verdict, set_sources, |windows| {
-        valid_at(windows, at, as_of.anchor(), evidence)
+        valid_at(windows, cut.at, cut.as_of.anchor(), cut.evidence)
     });
     Ok(DatedTraversal {
         coherence: narn.coherence_ref,

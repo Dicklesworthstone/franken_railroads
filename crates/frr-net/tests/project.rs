@@ -42,6 +42,10 @@ mod admission;
 mod dated;
 #[path = "support/facility.rs"]
 mod facility;
+#[path = "support/linkage.rs"]
+mod linkage;
+#[path = "support/load.rs"]
+mod load;
 #[path = "support/narn.rs"]
 mod narn_fixture;
 #[path = "support/parity.rs"]
@@ -50,6 +54,8 @@ mod parity;
 mod record;
 #[path = "support/shards.rs"]
 mod shards;
+#[path = "support/structural.rs"]
+mod structural;
 use frr_net::{
     admitted::{AdmittedFault, AdmittedInputs},
     cache::{Access, CacheFault, Denied, ProjectionCache},
@@ -373,7 +379,26 @@ fn macro_record_projection() {
     assert_eq!(receipt.coherence, CoherenceReceiptRef(admit::coherence().0));
     assert_eq!(receipt.color_floor, EvidenceColour::Estimated);
     assert_eq!(receipt.det, Determinism::D0);
-    assert!(receipt.attestations.is_empty() && receipt.linkage.is_empty());
+    assert!(receipt.attestations.is_empty());
+    // No point inventory is enumerated on the carrier-only path. Publish
+    // each zero explicitly without implying a match, exclusion or audit.
+    use frr_net::schema::{
+        LinkageDenominators,
+        LinkedObject::{Bridge, Crossing, Milepost, Yard},
+    };
+    assert_eq!(
+        receipt.linkage,
+        [Crossing, Milepost, Bridge, Yard].map(|object| LinkageDenominators {
+            object,
+            enumerated: 0,
+            eligible: 0,
+            uniquely_linked: 0,
+            ambiguous: 0,
+            unmatched: 0,
+            excluded: Vec::new(),
+            precision: None,
+        })
+    );
     assert_eq!(
         (
             receipt.counts.anchors,
@@ -472,6 +497,153 @@ fn private_read_set_refused_under_open_ceiling() {
     // The CA projection does not read the private claim and is served.
     let ca = project(&world, &ledger, &request("CA", LicenceLane::Open));
     assert_eq!(ca.taint.lane(), LicenceLane::Open);
+}
+
+#[test]
+fn read_set_must_preserve_its_admission_on_cold_and_warm_reads() {
+    let world = World::new();
+    let reader = world.projector();
+    let original = ledger(vec![reported(&world, 1, 10)]);
+    let req = request("US", LicenceLane::Open);
+    let mut cache = ProjectionCache::default();
+    let access = Grant(Cell::new(true));
+    let cold = cache.project(&reader, &original, &req, &access).unwrap();
+    assert!(!cold.warm);
+    for lane in [LicenceLane::ShareAlike, LicenceLane::Private] {
+        // The accepted grant and computed obligations are separate wire
+        // fields. A restored version token cannot authorize their mismatch.
+        let mut inconsistent = original.clone();
+        inconsistent
+            .claims_map_mut()
+            .values_mut()
+            .next()
+            .unwrap()
+            .admissibility = Admissibility::Admitted(lane);
+        let loaded = Ledger::from_bytes(&inconsistent.canonical_bytes()).unwrap();
+        assert_eq!(loaded.version(), original.version());
+        let denied = reader
+            .try_project(&loaded, &req)
+            .expect_err("restricted admission served as Open");
+        assert!(matches!(denied, ProjectFault::Ceiling(f) if f.lane == lane));
+        assert!(matches!(
+            cache.project(&reader, &loaded, &req, &access),
+            Err(CacheFault::Project(ProjectFault::Ceiling(f))) if f.lane == lane
+        ));
+        // A higher ceiling still cannot manufacture the missing obligations.
+        assert_eq!(
+            reader
+                .try_project(&loaded, &request("US", lane))
+                .unwrap_err(),
+            ProjectFault::ReleaseMismatch
+        );
+        assert_eq!(
+            project(&world, &loaded, &request("CA", LicenceLane::Open))
+                .counts
+                .claims,
+            0
+        );
+    }
+    let restored = cache.project(&reader, &original, &req, &access).unwrap();
+    assert!(restored.warm);
+    assert_eq!(restored.receipt, cold.receipt);
+    // LicenceLane orders ceilings, but a private scope does not itself
+    // preserve the independent ShareAlike obligation.
+    let scopes = BTreeSet::from([PrivateScope::Partner(PartnerId::new(7))]);
+    let both = |share_alike| {
+        let mut row = claim(
+            6,
+            Subject::Anchor(world.anchor(10)),
+            "track_count",
+            EvidenceClass::Reported,
+            Taint::new(BTreeSet::new(), share_alike, scopes.clone()),
+        );
+        row.admissibility = Admissibility::Admitted(LicenceLane::ShareAlike);
+        ledger(vec![row])
+    };
+    let private = request("US", LicenceLane::Private);
+    assert_eq!(
+        reader.try_project(&both(false), &private).unwrap_err(),
+        ProjectFault::ReleaseMismatch
+    );
+    let received = project(&world, &both(true), &private);
+    assert!(received.taint.share_alike());
+    assert_eq!(received.taint.private(), &scopes);
+    eprintln!(
+        "same version, different admission refused cold and warm without consuming the authorized cache entry"
+    );
+}
+
+#[test]
+fn read_set_keeps_obligations_of_superseded_source_records() {
+    use frr_core::lane::AttributionId;
+    let world = World::new();
+    let support = |id, taint| {
+        claim(
+            id,
+            Subject::Anchor(world.anchor(11)),
+            "source_document",
+            EvidenceClass::Reported,
+            taint,
+        )
+    };
+    let derive = |c: &mut NetClaim, source: ClaimId| {
+        c.provenance = Provenance::new(
+            vec![source],
+            vec![],
+            Some(RecipeRef::from_digest(hash(b"track estimate"))),
+            EvidenceCutId::from_digest(hash(b"cut")),
+            ReadSetRef::from_digest(hash(b"inputs")),
+            ReadSetRef::from_digest(hash(b"reader")),
+            vec![],
+        );
+    };
+    let obligations = Taint::new(
+        BTreeSet::from([AttributionId::new(hash(b"survey attribution"))]),
+        true,
+        BTreeSet::new(),
+    );
+    let mut source = support(1, obligations.clone());
+    source.admissibility = Admissibility::Admitted(LicenceLane::ShareAlike);
+    let mut replacement = support(2, Taint::default());
+    replacement.supersedes = Some(source.id);
+    let mut intermediate = support(3, Taint::default());
+    derive(&mut intermediate, source.id);
+    let mut selected = reported(&world, 4, 10);
+    derive(&mut selected, intermediate.id);
+    let unrelated = support(
+        5,
+        Taint::new(
+            BTreeSet::new(),
+            false,
+            BTreeSet::from([PrivateScope::Partner(PartnerId::new(7))]),
+        ),
+    );
+    let req = request("US", LicenceLane::Open);
+    for changed in [false, true] {
+        let mut rows = vec![
+            source.clone(),
+            intermediate.clone(),
+            selected.clone(),
+            unrelated.clone(),
+        ];
+        if changed {
+            rows.push(replacement.clone());
+        }
+        let book = ledger(rows);
+        assert!(
+            matches!(
+                world.projector().try_project(&book, &req),
+                Err(ProjectFault::Ceiling(f)) if f.lane == LicenceLane::ShareAlike
+            ),
+            "lost actual source licence after replacement = {changed}"
+        );
+        let allowed = project(&world, &book, &request("US", LicenceLane::ShareAlike));
+        assert_eq!(allowed.counts.claims, 1);
+        assert_eq!(allowed.taint, obligations);
+    }
+    eprintln!(
+        "the track estimate retains the survey terms after replacement. Unrelated private data stays out of scope"
+    );
 }
 
 #[test]
@@ -814,27 +986,25 @@ fn narn_artifact() -> SourceArtifactRef {
     SourceArtifactRef::from_digest(hash(b"SRC-NA-001 page-1.json"))
 }
 
-impl NarnSet {
-    fn view(&self, ledger: &Ledger, at: i64) -> Result<DatedTraversal, TraversalFault> {
-        view(&self.narn, &self.admitted, ledger, at)
-    }
-}
-
-fn view(
+fn turn_view(
     narn: &NarnCarrier,
     admitted: &AdmittedInputs,
     ledger: &Ledger,
     at: i64,
+    validity: Evidence<'_>,
 ) -> Result<DatedTraversal, TraversalFault> {
     let req = request("US", LicenceLane::Open);
     traversal::dated(
         narn,
         admitted,
         ledger,
-        &req.as_of,
-        UtcMillis::new(at),
+        traversal::TurnCut {
+            as_of: &req.as_of,
+            at: UtcMillis::new(at),
+            evidence: &FixtureEvidence::new(),
+            validity,
+        },
         &BTreeSet::from([narn_artifact()]),
-        &FixtureEvidence::new(),
     )
 }
 
@@ -896,7 +1066,11 @@ fn coherence_copied_structural_only() {
     assert_eq!(receipt.coherence, set.narn.coherence_ref);
 
     // A shared node preserves incidence only.
-    let bare = set.view(&ledger(vec![]), T0 + DAY).unwrap();
+    let missing = Evidence {
+        instruments: &BTreeMap::new(),
+        lags: &BTreeMap::new(),
+    };
+    let bare = turn_view(&set.narn, &set.admitted, &ledger(vec![]), T0 + DAY, missing).unwrap();
     assert_eq!(bare.coherence, set.narn.coherence_ref);
     assert_eq!(bare.verdict, Traversal::NeedsIndependentSupport);
     eprintln!("candidate turns: {}", bare.turns.len());
@@ -944,7 +1118,14 @@ fn coherence_copied_structural_only() {
         .unwrap();
         book
     };
-    let at = |book: &Ledger, t: i64| set.view(book, t).unwrap().turns[&turn];
+    let validity = Evidence {
+        instruments: &instruments,
+        ..missing
+    };
+    let view = |narn: &NarnCarrier, admitted: &AdmittedInputs, book: &Ledger, at| {
+        turn_view(narn, admitted, book, at, validity)
+    };
+    let at = |book: &Ledger, t: i64| view(&set.narn, &set.admitted, book, t).unwrap().turns[&turn];
     let scan = SourceArtifactRef::from_digest(hash(b"track chart scan"));
 
     // Read off the NARN pair itself, or copied from such a claim: the join.
@@ -959,16 +1140,25 @@ fn coherence_copied_structural_only() {
     // An independent chart decides it by its window; the present but
     // unavailable turn stays in the view.
     let charted = turn_claim(42, turn, (service, chart), vec![], vec![scan]);
+    let saved = book(vec![charted.clone()]);
+    assert_eq!(
+        turn_view(&set.narn, &set.admitted, &saved, T0 + DAY, missing),
+        Err(TraversalFault::ValidTime)
+    );
+    assert_eq!(at(&saved, T0 + DAY), Traversability::Traversable);
     // Without the set's own artifact inventory even a named scan cannot be
     // certified independent of its unverified line-node join.
     let no_inventory = traversal::dated(
         &set.narn,
         &set.admitted,
-        &book(vec![charted.clone()]),
-        &request("US", LicenceLane::Open).as_of,
-        UtcMillis::new(T0 + DAY),
+        &saved,
+        traversal::TurnCut {
+            as_of: &request("US", LicenceLane::Open).as_of,
+            at: UtcMillis::new(T0 + DAY),
+            evidence: &FixtureEvidence::new(),
+            validity,
+        },
         &BTreeSet::new(),
-        &FixtureEvidence::new(),
     )
     .unwrap();
     assert_eq!(
@@ -1018,14 +1208,23 @@ fn coherence_copied_structural_only() {
     ));
     let derived_only = book(vec![derived]);
     assert_eq!(
-        coherent.view(&simulated_only, T0 + DAY).unwrap().turns[&turn],
+        view(
+            &coherent.narn,
+            &coherent.admitted,
+            &simulated_only,
+            T0 + DAY
+        )
+        .unwrap()
+        .turns[&turn],
         Traversability::Unresolved(Gap::NoTurnEvidence)
     );
     eprintln!(
         "simulated turn and copy excluded on both joins, real chart preserved, empty inventory unresolved"
     );
     assert_eq!(
-        coherent.view(&derived_only, T0 + DAY).unwrap().turns[&turn],
+        view(&coherent.narn, &coherent.admitted, &derived_only, T0 + DAY)
+            .unwrap()
+            .turns[&turn],
         Traversability::Traversable
     );
 
@@ -1038,7 +1237,7 @@ fn coherence_copied_structural_only() {
     let mixed = NarnSet::new(lines_table(), false);
     assert!(matches!(mixed.narn.coherence, Coherence::Mixed { .. }));
     assert_eq!(
-        mixed.view(&ledger(vec![]), T0 + DAY),
+        view(&mixed.narn, &mixed.admitted, &ledger(vec![]), T0 + DAY),
         Err(TraversalFault::Excluded)
     );
     let mut promoted = set.narn.clone();
@@ -1211,11 +1410,16 @@ fn valid_at_record_view() {
     let mut req = request("US", LicenceLane::Open);
     req.selection = NetSelection::ValidAt { t: instant.clone() };
     let evidence = FixtureEvidence::new();
+    let validity = Evidence {
+        instruments: &instruments,
+        lags: &lags,
+    };
     let resolved = |t: i64| CarrierProjector {
         valid_at: Some(ValidAtInputs {
             instant: &instant,
             at: UtcMillis::new(t),
             evidence: &evidence,
+            validity,
         }),
         ..world.projector()
     };
@@ -1266,6 +1470,7 @@ fn valid_at_record_view() {
             instant: &other,
             at: UtcMillis::new(T0),
             evidence: &evidence,
+            validity,
         }),
         ..world.projector()
     };
@@ -1280,4 +1485,24 @@ fn valid_at_record_view() {
         let served = cache.project(&projector, &book, &req, &grant).unwrap();
         assert!(!served.warm);
     }
+    // A previously admitted exact bound must still be supported. Even
+    // deciding an old claim is inactive would use that bound.
+    let mut changed = instruments.clone();
+    changed.get_mut(&chart).unwrap().operative = false;
+    for t in [T0 + DAY, T0 + 20 * DAY] {
+        let mut stale = resolved(t);
+        stale.valid_at.as_mut().unwrap().validity.instruments = &changed;
+        assert_eq!(
+            stale.try_project(&book, &req).unwrap_err(),
+            ProjectFault::ReleaseMismatch
+        );
+        assert_eq!(
+            stale.project(&restricted, &req).unwrap_err().code.raw(),
+            330
+        );
+        assert_eq!(stale.try_project(&book, &known).unwrap().1, all);
+    }
+    eprintln!(
+        "withdrawn chart refuses both active and inactive membership, leaving AsKnown intact"
+    );
 }

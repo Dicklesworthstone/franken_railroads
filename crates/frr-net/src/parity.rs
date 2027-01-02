@@ -133,13 +133,42 @@ impl Projector for NarnProjector<'_> {
     }
 }
 
-fn release_fault(fault: CoverageFault) -> ProjectFault {
+pub(crate) fn release_fault(fault: CoverageFault) -> ProjectFault {
     match fault {
         CoverageFault::Read(role, _) => ProjectFault::UseDenied(role),
         CoverageFault::Projection(error) => error,
         CoverageFault::UnsupportedProjection => ProjectFault::Unsupported("level"),
         _ => ProjectFault::ReleaseMismatch,
     }
+}
+
+pub(crate) fn check_parity_request(
+    req: &ProjectionRequest,
+    lines: &ReleaseId,
+) -> Result<(), ProjectFault> {
+    let (ViewMode::NarnParity(mode), NetSelection::SourceRelease(selection)) =
+        (&req.mode, &req.selection)
+    else {
+        return Err(ProjectFault::Unsupported(
+            "expected NarnParity and SourceRelease",
+        ));
+    };
+    if mode != lines || selection != lines {
+        return Err(ProjectFault::ReleaseMismatch);
+    }
+    let mut codes: Vec<_> = req.region.0.split(',').collect();
+    codes.sort_unstable();
+    if req.level != Level::Meso
+        || codes != ["CA", "MX", "US"]
+        || !req.attrs.0.is_empty()
+        || req.det != Determinism::D0
+        || req.as_of.simulation().is_some()
+    {
+        return Err(ProjectFault::Unsupported(
+            "expected complete D0 source release",
+        ));
+    }
+    Ok(())
 }
 
 impl NarnProjector<'_> {
@@ -195,28 +224,7 @@ impl NarnProjector<'_> {
             .authorize(req)
             .map_err(|_| ProjectFault::AccessDenied)?;
         let p = &self.carrier;
-        let (ViewMode::NarnParity(mode), NetSelection::SourceRelease(selection)) =
-            (&req.mode, &req.selection)
-        else {
-            return Err(ProjectFault::Unsupported(
-                "expected NarnParity and SourceRelease",
-            ));
-        };
-        if mode != p.lines || selection != p.lines {
-            return Err(ProjectFault::ReleaseMismatch);
-        }
-        let mut codes: Vec<_> = req.region.0.split(',').collect();
-        codes.sort_unstable();
-        if req.level != Level::Meso
-            || codes != ["CA", "MX", "US"]
-            || !req.attrs.0.is_empty()
-            || req.det != Determinism::D0
-            || req.as_of.simulation().is_some()
-        {
-            return Err(ProjectFault::Unsupported(
-                "expected complete D0 source release",
-            ));
-        }
+        check_parity_request(req, p.lines)?;
         self.resolve(req)?;
 
         let mirror = self.mirror.ok_or(ProjectFault::ReleaseMismatch)?;
@@ -243,6 +251,7 @@ impl NarnProjector<'_> {
                 graph,
                 carrier: p.carrier,
                 arcs: p.arcs,
+                span_table: None,
                 read: vec![],
                 refused: 0,
                 feature_root: Some(mirror.digest()),

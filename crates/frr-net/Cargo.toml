@@ -12,6 +12,8 @@ publish = false
 determinism = "D0"
 
 [dependencies]
+# The session key authenticates shard cursors, never graph or receipt roots.
+blake3.workspace = true
 # The ledger read path matches the request's information cut (`AsOf`, §13).
 frr-claim.workspace = true
 frr-core.workspace = true
@@ -20,6 +22,8 @@ frr-ingest.workspace = true
 frr-net-schema.workspace = true
 # The projector resolves the release-set manifest's members against their admissions.
 frr-src.workspace = true
+# S2 publishes the ledger and diagnostic artifacts through the pure store contract.
+frr-store.workspace = true
 
 [features]
 default = []
@@ -39,8 +43,27 @@ mut-net-mint-visit-order = []
 mut-country-sum-footprints = []
 mut-country-raw-rows = []
 mut-country-us-fallback = []
+# BD-0038. Perturb the correspondence decision, support mapping or metric.
+mut-replay-one-sided = []
+mut-replay-old-offsets = []
+mut-replay-first-candidate = []
+mut-replay-combined-rate = []
+# BD-0040. Alter one decision at a time in the production reducers.
+mut-rights-merge-marks = []
+mut-rights-pool-states = []
+mut-rights-unexplained-coverage = []
+# BD-0041.5. Collapse a siding to one point instead of checking its extent.
+mut-rights-centroid-only = []
+mut-rights-far-end-only = []
+# BD-0041.6. Replace position or footprint support with mere proximity.
+mut-linkage-ignore-position = []
+mut-linkage-yard-centroid = []
 
 [dev-dependencies]
+flate2.workspace = true
+# Offline Week-0 carrier comparison reads the capture index and checks raw SHA-256.
+serde_json.workspace = true
+sha2.workspace = true
 # BD-0036 case 13 reads the sealed Waybill excerpts, including the original bytes.
 frr-ingest = { workspace = true, features = ["fixture-adapter"] }
 

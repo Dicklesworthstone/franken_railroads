@@ -29,6 +29,15 @@ pub fn scoped(
     custody: SnapshotId,
     scopes: &[&str],
 ) -> AdmissionReceipt {
+    scoped_at(interpretation, custody, scopes, UtcMillis::new(ADMITTED_AT))
+}
+
+pub fn scoped_at(
+    interpretation: InterpretationId,
+    custody: SnapshotId,
+    scopes: &[&str],
+    known: UtcMillis,
+) -> AdmissionReceipt {
     let stat = DriftStat {
         value: DriftValue::Count(0),
         threshold: DriftValue::Count(1),
@@ -54,10 +63,7 @@ pub fn scoped(
         frozen_readers: vec![],
         roster: ReaderRosterVersion(h("roster")),
         read_policy: ReadPolicyRef(h("policy")),
-        anchor: RecordStamp::new_checked(
-            UtcMillis::new(ADMITTED_AT),
-            AnchorRef::from_digest(h("anchor")),
-        ),
+        anchor: RecordStamp::new_checked(known, AnchorRef::from_digest(h("anchor"))),
         origin: OriginBinding::Real { custody },
         prev: None,
         uses: scopes

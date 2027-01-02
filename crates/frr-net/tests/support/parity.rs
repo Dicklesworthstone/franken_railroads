@@ -2,12 +2,10 @@
 //! excerpts. The two absent nodes keep this pair Mixed throughout.
 use super::{
     AnchorRef, AsOf, AttrKey, BTreeSet, Cell, Grant, InformationCut, LicenceLane, MemberRole,
-    NarnSet, NetSelection, ProjectFault, ProjectionRequest, Projector, ReleaseId, Taint, UtcMillis,
-    ViewMode, admission::ADMITTED_AT, hash, ledger, request,
+    NarnSet, NetSelection, ProjectFault, ProjectionRequest, Projector, Taint, UtcMillis, ViewMode,
+    admission::ADMITTED_AT, hash, ledger, request,
 };
-use frr_ingest::{
-    CanonicalTable, excerpts::Excerpts, narn_replay::NarnMirror, narn_set::Coherence,
-};
+use frr_ingest::{narn_replay::NarnMirror, narn_set::Coherence};
 use frr_net::{
     carrier::anchor_id,
     coverage::{self, Failure, NarnParity, ReleasePin, Verdict},
@@ -17,36 +15,7 @@ use frr_net::{
 
 const PAGE: &str = include_str!("../../../../fixtures/ingest/SRC-NA-001/1.0/page-1.json");
 
-pub(super) fn fixture(scopes: &[&str], alter: bool) -> (NarnSet, NarnMirror) {
-    let excerpts = Excerpts::load().unwrap();
-    let mirror = excerpts.narn_mirror().unwrap();
-    let (mut lines, nodes) = excerpts.narn().unwrap();
-    if alter {
-        // A freshly hashed different interpretation with unchanged geometry,
-        // endpoints, NET, country and length would give the same carrier.
-        lines.table.rows[0].division = Some("altered".to_string());
-        lines.table = CanonicalTable::new(lines.table.rows);
-    }
-    let l = ReleaseId {
-        source: frr_ingest::narn::lines_schema().source,
-        snapshot: lines.snapshot,
-        published: None,
-        data_edit: lines.edit,
-    };
-    let n = ReleaseId {
-        source: frr_ingest::narn::nodes_schema().source,
-        snapshot: nodes.snapshot,
-        published: None,
-        data_edit: nodes.edit,
-    };
-    let set = NarnSet::with_members(
-        (l, lines.table, mirror.manifest().retrieved_at.get()),
-        (n, nodes.table, 1_796_018_230_215),
-        false,
-        scopes,
-    );
-    (set, mirror)
-}
+pub(super) use super::structural::fixture;
 
 fn pinned<'a>(set: &'a NarnSet, mirror: &'a NarnMirror, access: &'a Grant) -> NarnProjector<'a> {
     NarnProjector {

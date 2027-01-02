@@ -12,7 +12,10 @@
 
 use std::collections::BTreeMap;
 
-use frr_core::{ContentHash, key::SnapshotId};
+mod load;
+pub use load::{LoadedNarn, NarnReader, NarnSource};
+
+use frr_core::key::SnapshotId;
 use frr_net_schema::{CoherenceReceiptRef, InputManifestRef};
 use frr_src::{
     admission::{
@@ -20,8 +23,6 @@ use frr_src::{
     },
     custody::InterpretationId,
 };
-
-const TAG: &[u8] = b"frr.net.admitted_inputs.v1\0";
 
 /// One release-set member as read.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -84,14 +85,12 @@ impl AdmittedInputs {
     /// The content address of the release set and each member's
     /// (admission, interpretation) pair, in role order.
     pub fn digest(&self) -> InputManifestRef {
-        let mut bytes = TAG.to_vec();
-        bytes.extend_from_slice(self.release_set.0.as_bytes());
-        for (role, member) in &self.members {
-            bytes.push(*role as u8);
-            bytes.extend_from_slice(member.admission.0.as_bytes());
-            bytes.extend_from_slice(member.interpretation.0.as_bytes());
-        }
-        InputManifestRef(ContentHash::hash(&bytes))
+        frr_net_schema::opening::manifest_ref(
+            self.release_set.0,
+            self.members
+                .iter()
+                .map(|(role, m)| (*role as u8, m.admission.0, m.interpretation.0)),
+        )
     }
 
     /// The roles `self` reads that `other` does not read identically.

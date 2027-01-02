@@ -100,18 +100,20 @@ fn member(
     Ok(())
 }
 
-/// An arc's path parts with each vertex quantized.
-fn parts(arc: &NarnArc) -> Result<Vec<Vec<[i64; 2]>>, NarnFault> {
+/// Same quantum and tie rule for a point inventory and its carrier.
+pub(crate) fn quantum(text: &str) -> Option<i64> {
     let scale = Rational::from_integer(VERTEX_QUANTA_PER_DEGREE);
-    let quantum = |text: &str| -> Option<i64> {
-        let (n, _) = units::decimal(text)
-            .ok()?
-            .checked_mul(scale)
-            .ok()?
-            .rounded(Rounding::HalfEven)
-            .ok()?;
-        i64::try_from(n).ok()
-    };
+    let (n, _) = units::decimal(text)
+        .ok()?
+        .checked_mul(scale)
+        .ok()?
+        .rounded(Rounding::HalfEven)
+        .ok()?;
+    i64::try_from(n).ok()
+}
+
+/// An arc's path parts with each vertex quantized.
+pub(crate) fn parts(arc: &NarnArc) -> Result<Vec<Vec<[i64; 2]>>, NarnFault> {
     arc.paths
         .iter()
         .map(|part| {
@@ -138,7 +140,7 @@ pub fn lengths(lines: &[NarnArc]) -> Result<(BTreeMap<u32, Mm>, LengthCheck), Na
     let mut geodesic = BTreeMap::new();
     for a in lines {
         let key = u32::try_from(a.arc).map_err(|_| NarnFault::KeyRange(a.arc))?;
-        let measured = geodesy::length(&parts(a)?).ok_or(NarnFault::Vertex(a.arc))?;
+        let measured = geodesy::karney_length(&parts(a)?).ok_or(NarnFault::Vertex(a.arc))?;
         check.add(measured, Mm::new(claim(a)?));
         geodesic.insert(key, measured);
     }
