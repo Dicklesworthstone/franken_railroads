@@ -84,6 +84,7 @@ mod clearance;
 mod graph;
 mod identity;
 mod lrs;
+pub mod opening;
 mod profile_control;
 mod records;
 pub mod rights;
@@ -116,9 +117,10 @@ pub use identity::{
 pub use lrs::{Lrs, LrsCalibration, LrsFitReport, LrsId, LrsRouteRef, MpEquation, MpUnit};
 pub use profile_control::{
     AuthorityRegime, BlockProtection, ControlMethod, ControlState, CorrelatedError, Dim,
-    Enforcement, InterlockingSchema, Known, OperatingStatus, ProfileDigest, ProfileSupport,
-    PtcEvidence, RailProfile, ScopedRuleReceiptRef, SignalPresentation, Step, StructureInterval,
-    StructureIntervalRef, StructureKind, Tri, VerticalDatum, validate_datum_join,
+    Enforcement, GradeSupport, InterlockingSchema, Known, OperatingStatus, ProfileDigest,
+    ProfileSupport, PtcEvidence, RailProfile, ScopedRuleReceiptRef, SignalPresentation, Step,
+    StructureInterval, StructureIntervalRef, StructureKind, Tri, VerticalDatum,
+    validate_datum_join,
 };
 pub use records::{
     AttrSet, AttrState, BorderCrossing, BorderCrossingId, CarrierCoverage, CoherenceReceiptRef,
