@@ -1,0 +1,231 @@
+{
+  "bead": "BDX-0129",
+  "kind": "e2e",
+  "date": "2027-01-01",
+  "commit": "fc0935991b039152d471600e7174191eb62bc66d",
+  "script": "e2e/week0_service_periods.sh",
+  "runner": "week0-minimal",
+  "inputs": {
+    "inventory_digest": "sha256:7da9385a0d4c098ef978306460714d453f4d9aa593a5b9f3a5edb3642c816936",
+    "inventory_source": "registries/archive/week0_inventory.toml at 044a3bd8",
+    "manifest_sha256": "sha256:be38b1fef8aac5650a56bf0ecd4a04eb42ce17748cdc31ab5d8d90e7d3962741",
+    "manifest_lines": 6595,
+    "manifest_head": "sha256:afa4b1b14dc6428e5e591ebb2a94f4de2d70d5e108f3a850e74ae962295bc1cf",
+    "stores": "primary archive/ on the internal disk; second copy on the SSD second-copy root; distinct devices"
+  },
+  "binary": {
+    "sha256": "sha256:68d1fba884ba85dead780315578389a6069b85282cb081be2153bf3dd1022607",
+    "target": "x86_64-unknown-linux-gnu debug",
+    "toolchain": "rustc 1.100.0",
+    "built_by": "rch job rchw-4f340f1e (PeachOrchid, trj worker), the same job whose service_periods test executable is sha256:1ec0732e01b1328563cc6a27893f3d302da113ca75fb5a9df4af8c94be918a75"
+  },
+  "runs": {
+    "positive": {
+      "run_id": "positive",
+      "runner_exit_expected": 0,
+      "verify_exit": 0,
+      "plant": null,
+      "summary": {
+        "denominator": 4,
+        "passed": 4,
+        "failed": 0,
+        "skipped": 0,
+        "unexecuted": 0,
+        "faults": 0,
+        "first_failing": null
+      },
+      "log_sha256": "sha256:55ca48ebbe3f5a04c6b6b78d16effccca94baf1647da713026482787f4f00955",
+      "effective_view": {
+        "checked": 13,
+        "planned": 13,
+        "violations": 0,
+        "first_difference": null,
+        "producer_exits": {
+          "view": 0,
+          "table": 0,
+          "us054-uploads-stb-1145-all-carriers-csv-76a01008": 0,
+          "us054-uploads-stb-1145-bnsf-csv-4234092c": 0,
+          "us054-uploads-stb-1145-cpkc-csv-3650f764": 0,
+          "us054-uploads-stb-1145-csxt-csv-82573277": 0,
+          "us054-uploads-stb-1145-gtc-csv-31b0507a": 0,
+          "us054-uploads-stb-1145-ns-csv-4129596a": 0,
+          "us054-uploads-stb-1145-up-csv-ccf628af": 0,
+          "us054-uploads-stb-1251-all-carriers-csv-507a87aa": 0,
+          "hole": 3,
+          "amendment": 0,
+          "malformed": 3,
+          "digest": 8,
+          "wrong-cut": 8
+        }
+      }
+    },
+    "historic_gap": {
+      "run_id": "historic_gap",
+      "runner_exit_expected": 2,
+      "verify_exit": 2,
+      "plant": "historic_gap",
+      "summary": {
+        "denominator": 4,
+        "passed": 3,
+        "failed": 1,
+        "skipped": 0,
+        "unexecuted": 0,
+        "faults": 0,
+        "first_failing": "effective_view"
+      },
+      "log_sha256": "sha256:a9df55ceb01af2d6cfd6e5a0b5d509b673eb668ca82e1999b3759bb4375a4f9a",
+      "effective_view": {
+        "checked": 13,
+        "planned": 13,
+        "violations": 1,
+        "first_difference": {
+          "field": "us054-uploads-stb-1145-csxt-csv-82573277.export.effective_coverage",
+          "expected": "2024-09-07..2025-08-22 (inclusive reporting periods, 50 rows)",
+          "observed": "2024-09-07..2025-08-22 (inclusive reporting periods, 50 rows); partial: CSXT system outage of 2026-10-27: EP 724 and EP 787 data for the week ending 2026-10-30 omit 2026-10-27 to 2026-10-29; CSX committed to restated reports if the data are recovered (STB notice of 2026-11-05). A restatement is a separate target with revision_of set."
+        },
+        "producer_exits": {
+          "view": 0,
+          "table": 0,
+          "us054-uploads-stb-1145-all-carriers-csv-76a01008": 0,
+          "us054-uploads-stb-1145-bnsf-csv-4234092c": 0,
+          "us054-uploads-stb-1145-cpkc-csv-3650f764": 0,
+          "us054-uploads-stb-1145-csxt-csv-82573277": 0,
+          "us054-uploads-stb-1145-gtc-csv-31b0507a": 0,
+          "us054-uploads-stb-1145-ns-csv-4129596a": 0,
+          "us054-uploads-stb-1145-up-csv-ccf628af": 0,
+          "us054-uploads-stb-1251-all-carriers-csv-507a87aa": 0,
+          "hole": 3,
+          "amendment": 0,
+          "malformed": 3,
+          "digest": 8,
+          "wrong-cut": 8
+        }
+      }
+    }
+  },
+  "foggyspring_rerun": {
+    "host": "Darwin arm64",
+    "toolchain": "CPython 3.15.3",
+    "steps": {
+      "custody": {
+        "sha256": "sha256:0bddc055ed933f7ed8f30633934f99e40b6de76046d3c2be8d4627af83a818b7",
+        "identical_to_positive_run": true,
+        "checked": 8,
+        "planned": 8,
+        "violations": 0
+      },
+      "historical": {
+        "sha256": "sha256:65f54b93e22194a311cc6910ceef9a44307351ba2edd6b774ef0336af3b1b03d",
+        "identical_to_positive_run": true,
+        "checked": 3300,
+        "planned": 3300,
+        "violations": 0
+      },
+      "affected": {
+        "sha256": "sha256:28666e547accc153a1a8a64b0ecbeb9b1be8951e760e88a2a742defc73a370f9",
+        "identical_to_positive_run": true,
+        "checked": 1113,
+        "planned": 1113,
+        "violations": 0
+      }
+    }
+  },
+  "unit": {
+    "ci": {
+      "workflow": "rust (.github/workflows/rust.yml)",
+      "run_id": 52772478474,
+      "job_id": 163340509972,
+      "commit": "f753746ef46941c94d89f6235d04d6c3f3d85a1f"
+    },
+    "lane": "x86_64-linux",
+    "named": {
+      "service_periods_from_rows": "ok",
+      "historical_csxt_excludes_future_outage": "ok",
+      "service_outage_hits_only_affected_slice": "ok",
+      "service_week_hole_is_unknown": "ok",
+      "service_revision_preserves_as_of": "ok",
+      "service_bad_support_stays_unresolved": "ok",
+      "service_capture_and_view_agree": "ok",
+      "service_digest_mismatch_refuses": "ok"
+    },
+    "also_ok": {
+      "service_adoption_links_revisions_and_ignores_http_head_as_data": "ok",
+      "service_manual_capture_checks_reporter_before_annotating": "ok"
+    },
+    "counts": {
+      "ran": 10,
+      "ok": 10,
+      "failed": 0,
+      "ignored": 0
+    },
+    "source_note": "crates/frr-archive and the Week-0 e2e files are unchanged from fc093599 to f753746e and to 6f82be2d (git log over those paths is empty)"
+  },
+  "artifacts": [
+    {
+      "path": "docs/evidence/BDX-0129/2027-01-01/foggyspring-check.txt",
+      "sha256": "sha256:d78faa39dee0a3bcd44fa214e3afddcf822004199029c253b02463303be4edbd"
+    },
+    {
+      "path": "docs/evidence/BDX-0129/2027-01-01/ci-163340509972-service_periods.txt",
+      "sha256": "sha256:3e03510862a1202b864101243407dc6eff028f33d33e6d606d05e5ecd3911943"
+    },
+    {
+      "path": "docs/evidence/BDX-0129/2027-01-01/positive/plan.json",
+      "sha256": "sha256:cfbc81281d0c90471c53e178752bcb7847f3453177cb2d79127de4368ac7f7bb"
+    },
+    {
+      "path": "docs/evidence/BDX-0129/2027-01-01/positive/log.jsonl",
+      "sha256": "sha256:55ca48ebbe3f5a04c6b6b78d16effccca94baf1647da713026482787f4f00955"
+    },
+    {
+      "path": "docs/evidence/BDX-0129/2027-01-01/positive/custody.json",
+      "sha256": "sha256:0bddc055ed933f7ed8f30633934f99e40b6de76046d3c2be8d4627af83a818b7"
+    },
+    {
+      "path": "docs/evidence/BDX-0129/2027-01-01/positive/historical.json",
+      "sha256": "sha256:65f54b93e22194a311cc6910ceef9a44307351ba2edd6b774ef0336af3b1b03d"
+    },
+    {
+      "path": "docs/evidence/BDX-0129/2027-01-01/positive/affected.json",
+      "sha256": "sha256:28666e547accc153a1a8a64b0ecbeb9b1be8951e760e88a2a742defc73a370f9"
+    },
+    {
+      "path": "docs/evidence/BDX-0129/2027-01-01/positive/effective_view.json",
+      "sha256": "sha256:02ff57842549c180c940b7f1bc6a890ea41c149e0920bbe33bd4f0cc10ea112b"
+    },
+    {
+      "path": "docs/evidence/BDX-0129/2027-01-01/historic_gap/plan.json",
+      "sha256": "sha256:e92da464d1c144f55bd00ebb586376ea9820485aef6af58b3bba6f75899b77c1"
+    },
+    {
+      "path": "docs/evidence/BDX-0129/2027-01-01/historic_gap/log.jsonl",
+      "sha256": "sha256:a9df55ceb01af2d6cfd6e5a0b5d509b673eb668ca82e1999b3759bb4375a4f9a"
+    },
+    {
+      "path": "docs/evidence/BDX-0129/2027-01-01/historic_gap/custody.json",
+      "sha256": "sha256:0bddc055ed933f7ed8f30633934f99e40b6de76046d3c2be8d4627af83a818b7"
+    },
+    {
+      "path": "docs/evidence/BDX-0129/2027-01-01/historic_gap/historical.json",
+      "sha256": "sha256:65f54b93e22194a311cc6910ceef9a44307351ba2edd6b774ef0336af3b1b03d"
+    },
+    {
+      "path": "docs/evidence/BDX-0129/2027-01-01/historic_gap/affected.json",
+      "sha256": "sha256:28666e547accc153a1a8a64b0ecbeb9b1be8951e760e88a2a742defc73a370f9"
+    },
+    {
+      "path": "docs/evidence/BDX-0129/2027-01-01/historic_gap/effective_view.json",
+      "sha256": "sha256:96a94e1ad9a5e0376b34b1e2711d81c323b675bc4f6a5297bfb8ddd52653e0f5"
+    }
+  ],
+  "cmd": "W0_SECOND_ROOT=<second-copy root> FRR_ARCHIVE_BIN=<frr-archive> bash e2e/week0_service_periods.sh; repeated with E2E_PLANT=historic_gap; each run checked with python3 -I e2e/lib/week0_service_periods.py verify <run-directory>",
+  "deviations": [
+    "Both runs were executed once, by PeachOrchid, in a network-disabled Linux x86_64 container at the commit. FoggySpring re-executed the custody, historical and affected steps on macOS (byte-identical objects) and checked both complete runs with the committed verifier against the real stores and the binary digest. The effective_view step (8 observer calls, the view and table exports, 5 adverse controls) needs the Linux binary and was not re-executed here: this host has no Linux runtime and local Docker did not answer.",
+    "The unit results come from the hosted job at f753746e. The fc093599 job log (run 52467542475, job 162311099804) is no longer retrievable through the API."
+  ],
+  "no_claim": [
+    "No gate verdict, proof or admission promotion.",
+    "Producer stdout and stderr files (about 4 MB per run) are not committed; effective_view.json binds each by sha256 and the verifier rechecked them."
+  ],
+  "verification": "Filed by FoggySpring, who did not implement BDX-0129. Plant historic_gap is caught only at effective_view with one violation at us054-uploads-stb-1145-csxt-csv-82573277.export.effective_coverage."
+}

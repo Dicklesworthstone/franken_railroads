@@ -1,0 +1,86 @@
+{
+  "bead": "BDX-0049",
+  "kind": "unit",
+  "date": "2027-01-01",
+  "commit": "5aa49e6fe423cec9b031e278e9fdc70abedc8247",
+  "hosts": {
+    "aarch64-macos": {
+      "ci": {
+        "workflow": "e2e (.github/workflows/e2e.yml)",
+        "run_id": 52762781398,
+        "job_id": 163307493056,
+        "job": "obligation-inputs (macos-15, macos)",
+        "commit": "5aa49e6fe423cec9b031e278e9fdc70abedc8247"
+      },
+      "command": "cargo test --locked -p frr-harness --example obligation_evidence -- --show-output",
+      "named": {
+        "paired_difference_oracle": "ok",
+        "case14_specific_failure": "ok",
+        "case13_survival": "ok",
+        "wrong_obligation_receipt": "ok",
+        "one_transition_only": "ok",
+        "prefix_rollback": "ok"
+      },
+      "counts": {
+        "ran": 7,
+        "ok": 7,
+        "failed": 0,
+        "ignored": 0
+      },
+      "artifact": "docs/evidence/BDX-0049/2027-01-01/ci-163307493056-obligation-unit-aarch64-macos.txt"
+    },
+    "x86_64-linux": {
+      "ci": {
+        "workflow": "e2e (.github/workflows/e2e.yml)",
+        "run_id": 52762781398,
+        "job_id": 163307493403,
+        "job": "obligation-inputs (ubuntu-24.04, linux)",
+        "commit": "5aa49e6fe423cec9b031e278e9fdc70abedc8247"
+      },
+      "command": "cargo test --locked -p frr-harness --example obligation_evidence -- --show-output",
+      "named": {
+        "paired_difference_oracle": "ok",
+        "case14_specific_failure": "ok",
+        "case13_survival": "ok",
+        "wrong_obligation_receipt": "ok",
+        "one_transition_only": "ok",
+        "prefix_rollback": "ok"
+      },
+      "counts": {
+        "ran": 7,
+        "ok": 7,
+        "failed": 0,
+        "ignored": 0
+      },
+      "artifact": "docs/evidence/BDX-0049/2027-01-01/ci-163307493403-obligation-unit-x86_64-linux.txt"
+    }
+  },
+  "supporting": {
+    "test": "replay_rejects_each_plant_for_its_exact_cause",
+    "result": "ok",
+    "suite": "crates/frr-harness/tests/obligation_evidence.rs",
+    "ci": {
+      "workflow": "rust (.github/workflows/rust.yml)",
+      "run_id": 52772478474,
+      "job_id": 163340509972,
+      "commit": "f753746ef46941c94d89f6235d04d6c3f3d85a1f"
+    },
+    "lane": "x86_64-linux"
+  },
+  "source_note": "No commit after 5aa49e6f touches the example, its e2e entry points or crates/frr-harness/src/obligations (git log over those paths is empty).",
+  "artifacts": [
+    {
+      "path": "docs/evidence/BDX-0049/2027-01-01/ci-163307493056-obligation-unit-aarch64-macos.txt",
+      "sha256": "sha256:7a44669675d700b23047bfeebd649c9eb96c261b5ade1d86fdd73098d0407ba1"
+    },
+    {
+      "path": "docs/evidence/BDX-0049/2027-01-01/ci-163307493403-obligation-unit-x86_64-linux.txt",
+      "sha256": "sha256:2f51ba7bd0a0aa20214943f501a00775c62e2eab9178c216747d89cb74280298"
+    },
+    {
+      "path": "docs/evidence/BDX-0049/2027-01-01/ci-163340509972-replay-exact-cause.txt",
+      "sha256": "sha256:d276f1a03e895bcd6f5be9d8ef90659646d47d028d0830e1124f692e5cf9641f"
+    }
+  ],
+  "verification": "Filed by FoggySpring from hosted job logs only."
+}

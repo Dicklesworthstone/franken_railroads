@@ -1,0 +1,2 @@
+2026-12-30T15:04:46.6308207Z test runner_capture_write_fault ... ok
+2026-12-30T15:04:46.6779729Z test runner_producer_diag_fault ... ok

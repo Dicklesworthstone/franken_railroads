@@ -1,0 +1,20 @@
+FoggySpring independent check, 2027-01-01, host Darwin arm64 27.0.0, CPython 3.15.3
+scripts: git archive of e2e/ at fc0935991b039152d471600e7174191eb62bc66d
+primary store st_dev 16777234, second-copy store st_dev 436207649
+frr-archive (Linux x86_64, from the rch job) sha256 68d1fba884ba85dead780315578389a6069b85282cb081be2153bf3dd1022607
+
+$ python3 -I e2e/lib/week0_service_periods.py verify <positive run>
+exit 0
+--- stdout
+verified positive with 15 producer calls, expected runner exit 0
+--- stderr (empty)
+
+$ python3 -I e2e/lib/week0_service_periods.py verify <historic_gap run>
+exit 2
+--- stdout
+verified historic_gap with 15 producer calls, expected runner exit 2
+--- stderr (empty)
+
+re-executed custody: sha256:0bddc055ed933f7ed8f30633934f99e40b6de76046d3c2be8d4627af83a818b7 identical to the positive run's custody.json (checked 8/8, violations 0)
+re-executed historical: sha256:65f54b93e22194a311cc6910ceef9a44307351ba2edd6b774ef0336af3b1b03d identical to the positive run's historical.json (checked 3300/3300, violations 0)
+re-executed affected: sha256:28666e547accc153a1a8a64b0ecbeb9b1be8951e760e88a2a742defc73a370f9 identical to the positive run's affected.json (checked 1113/1113, violations 0)

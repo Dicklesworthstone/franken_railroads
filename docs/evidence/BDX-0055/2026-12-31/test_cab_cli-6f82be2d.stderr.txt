@@ -1,0 +1,30 @@
+test_cannot_shift_or_replace_digests (test_cab_cli.CaptureDigest.test_cannot_shift_or_replace_digests) ... ok
+test_harness_cannot_be_chosen_relative_to_the_run (test_cab_cli.CaptureDigest.test_harness_cannot_be_chosen_relative_to_the_run) ... ok
+test_invalid_digest_reply_is_never_partial_credit (test_cab_cli.CaptureDigest.test_invalid_digest_reply_is_never_partial_credit) ... ok
+test_complete_capture (test_cab_cli.CaptureInventory.test_complete_capture) ... ok
+test_each_missing_capture (test_cab_cli.CaptureInventory.test_each_missing_capture) ... ok
+test_extra_optional_command (test_cab_cli.CaptureInventory.test_extra_optional_command) ... ok
+test_final_audit_cannot_be_removed_reordered_or_made_optional (test_cab_cli.CaptureInventory.test_final_audit_cannot_be_removed_reordered_or_made_optional) ... ok
+test_other_script_cannot_replace_the_run (test_cab_cli.CaptureInventory.test_other_script_cannot_replace_the_run) ... ok
+test_pass_verdict_cannot_hide_an_outcome_mismatch (test_cab_cli.CaptureInventory.test_pass_verdict_cannot_hide_an_outcome_mismatch) ... ok
+test_truncated_plan_and_log (test_cab_cli.CaptureInventory.test_truncated_plan_and_log) ... ok
+test_wrong_capture_identity (test_cab_cli.CaptureInventory.test_wrong_capture_identity) ... ok
+test_wrong_run (test_cab_cli.CaptureInventory.test_wrong_run) ... ok
+test_capture_byte_boundary (test_cab_cli.CaptureWire.test_capture_byte_boundary) ... ok
+test_incomplete_or_ambiguous_capture (test_cab_cli.CaptureWire.test_incomplete_or_ambiguous_capture) ... ok
+test_stderr_uses_physical_lines (test_cab_cli.CaptureWire.test_stderr_uses_physical_lines) ... ok
+test_wrong_field_types (test_cab_cli.CaptureWire.test_wrong_field_types) ... ok
+test_each_distinct_request_is_bound_to_one_step (test_cab_cli.CommandIdentity.test_each_distinct_request_is_bound_to_one_step) ... ok
+test_no_refusal_requires_a_logged_null (test_cab_cli.CommandIdentity.test_no_refusal_requires_a_logged_null) ... ok
+test_refusal_must_agree_with_capture (test_cab_cli.CommandIdentity.test_refusal_must_agree_with_capture) ... ok
+test_wrong_logged_identity (test_cab_cli.CommandIdentity.test_wrong_logged_identity) ... ok
+test_budget_is_a_limit_not_a_read_size (test_cab_cli.DiagnosticEvidence.test_budget_is_a_limit_not_a_read_size) ... ok
+test_complete_empty_and_sampled_are_distinct (test_cab_cli.DiagnosticEvidence.test_complete_empty_and_sampled_are_distinct) ... ok
+test_completed_run_reconciles_terminal_rows_and_producer_bytes (test_cab_cli.DiagnosticEvidence.test_completed_run_reconciles_terminal_rows_and_producer_bytes) ... ok
+test_diagnostic_roster_and_swaps (test_cab_cli.DiagnosticEvidence.test_diagnostic_roster_and_swaps) ... ok
+test_only_complete_cab_prefix_may_start_the_audit (test_cab_cli.DiagnosticEvidence.test_only_complete_cab_prefix_may_start_the_audit) ... ok
+
+----------------------------------------------------------------------
+Ran 25 tests in 0.022s
+
+OK

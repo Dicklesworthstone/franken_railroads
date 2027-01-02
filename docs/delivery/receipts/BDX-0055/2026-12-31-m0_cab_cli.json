@@ -1,0 +1,57 @@
+{
+  "bead": "BDX-0055",
+  "kind": "e2e",
+  "date": "2026-12-31",
+  "commit": "5aa49e6fe423cec9b031e278e9fdc70abedc8247",
+  "lane": "x86_64-linux",
+  "runner": "e2e/lib/runner.sh",
+  "run_dir_digest": "sha256:b6578b1505c4d501c802d7a416d2ac128b0d2f74f42618b6922ef8fb8c7905be",
+  "summary": {
+    "tag": "summary",
+    "ts_utc": "2026-12-30T14:41:14.295Z",
+    "run_id": "20261230T144113Z-27608",
+    "script": "m0_cab_cli",
+    "denominator": 15,
+    "passed": 15,
+    "failed": 0,
+    "skipped": 0,
+    "unexecuted": 0,
+    "first_failing": null,
+    "run_manifest": "run_manifest.json",
+    "bead": "BD-0053",
+    "replay_refs": [],
+    "faults": 0,
+    "runner": "frr-harness-e2e/1",
+    "budget": {
+      "byte_budget": 1048576,
+      "bytes_used": 12551,
+      "summary_reserve_bytes": 4096,
+      "interruption_reserve_bytes": 4096,
+      "sampled_bytes_admitted": 1435,
+      "truncated": false
+    },
+    "ci": {
+      "workflow": "e2e (.github/workflows/e2e.yml)",
+      "run_id": 52762781398,
+      "job_id": 163316018768,
+      "commit": "5aa49e6fe423cec9b031e278e9fdc70abedc8247"
+    }
+  },
+  "script_exit": 0,
+  "script_owner": "BD-0053",
+  "negative_controls": [
+    {
+      "plant": "wrong_refusal",
+      "exit_code": 2
+    }
+  ],
+  "tests": [],
+  "artifacts": [
+    {
+      "path": "docs/evidence/BDX-0055/2026-12-31/ci-52762781398-m0_cab_cli.txt",
+      "sha256": "sha256:bb8ffd1b4cc74e7bdd2d1704be29e159607a774ea7eb285a29cb3f85f5f77645"
+    }
+  ],
+  "note": "BDX-0055 (frr-rlt.12) e2e evidence: m0_cab_cli 15/15 at 5aa49e6f; plant wrong_refusal exit 2, isolated at mutating_refused (e2e.yml reported 0 plants without the expected detection). Script owner BD-0053.",
+  "verification": "Filed by FoggySpring from the hosted job log only; no artifact was downloaded. run_dir_digest is the log.jsonl SHA-256 the job printed for this run."
+}

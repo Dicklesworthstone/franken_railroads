@@ -1,0 +1,4 @@
+[e2e-ci] m0_cab_cli exit=0 seconds=1 free=64480M
+[e2e-ci] m0_cab_cli run=20261230T144113Z-27608 log.jsonl sha256=b6578b1505c4d501c802d7a416d2ac128b0d2f74f42618b6922ef8fb8c7905be
+[e2e-ci] m0_cab_cli summary {"tag":"summary","ts_utc":"2026-12-30T14:41:14.295Z","run_id":"20261230T144113Z-27608","script":"m0_cab_cli","denominator":15,"passed":15,"failed":0,"skipped":0,"unexecuted":0,"first_failing":null,"run_manifest":"run_manifest.json","bead":"BD-0053","replay_refs":[],"faults":0,"runner":"frr-harness-e2e/1","budget":{"byte_budget":1048576,"bytes_used":12551,"summary_reserve_bytes":4096,"interruption_reserve_bytes":4096,"sampled_bytes_admitted":1435,"truncated":false}}
+[e2e-plant] m0_cab_cli wrong_refusal exit=2 free=52270M

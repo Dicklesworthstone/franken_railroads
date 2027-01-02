@@ -1,0 +1,10 @@
+2026-12-30T13:55:15.1778176Z [e2e] planned `m0_obligation_evidence` run `52762781398-1` (3 steps) in /home/runner/work/franken_railroads/franken_railroads/target/e2e/m0_obligation_evidence/52762781398-1
+2026-12-30T13:55:15.1845965Z [e2e] step `controls` PASS
+2026-12-30T13:55:15.4211527Z [e2e] step `transition` PASS
+2026-12-30T13:55:16.0201260Z [e2e] step `negatives` PASS
+2026-12-30T13:55:16.0230927Z [e2e] finish `m0_obligation_evidence`: Valid (met=true, faults=false, exit=0)
+2026-12-30T13:55:16.0254913Z [frr-harness] validate-log `/home/runner/work/franken_railroads/franken_railroads/target/e2e/m0_obligation_evidence/52762781398-1`: Valid (met=true, records=4)
+2026-12-30T13:55:16.0381271Z [e2e] planned `m0_obligation_evidence` run `52762781398-1-unrelated` (3 steps) in /home/runner/work/franken_railroads/franken_railroads/target/e2e/m0_obligation_evidence/52762781398-1-unrelated
+2026-12-30T13:55:16.0413774Z [e2e] step `controls` FAILED: predicate `child_exit == 0 && children == 2 && controls_per_host == 2 && len(case14) == 3` evaluated to false
+2026-12-30T13:55:16.0437274Z [e2e] finish `m0_obligation_evidence`: Valid (met=false, faults=false, exit=2)
+2026-12-30T13:55:16.0456339Z [frr-harness] validate-log `/home/runner/work/franken_railroads/franken_railroads/target/e2e/m0_obligation_evidence/52762781398-1-unrelated`: Valid (met=false, unmet_required=["controls", "transition", "negatives"])

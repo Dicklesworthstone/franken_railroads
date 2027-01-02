@@ -1,0 +1,29 @@
+{
+ "run_id": "historic_gap",
+ "script": "week0_service_periods",
+ "bead": "BDX-0129",
+ "runner": "week0-minimal",
+ "steps": [
+  {
+   "step": "custody",
+   "object": "custody.json",
+   "predicate": "violations == 0 && checked == planned && planned > 0 && planned == 8"
+  },
+  {
+   "step": "historical",
+   "object": "historical.json",
+   "predicate": "violations == 0 && checked == planned && planned > 0 && planned == 3300"
+  },
+  {
+   "step": "affected",
+   "object": "affected.json",
+   "predicate": "violations == 0 && checked == planned && planned > 0 && planned == 1113"
+  },
+  {
+   "step": "effective_view",
+   "object": "effective_view.json",
+   "predicate": "violations == 0 && checked == planned && planned > 0 && planned == 13"
+  }
+ ],
+ "plant": "historic_gap"
+}

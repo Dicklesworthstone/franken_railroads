@@ -1,0 +1,15 @@
+2026-12-30T15:00:56.4955266Z      Running tests/service_periods.rs (/home/runner/work/_temp/frr-build/target/debug/build/frr-archive/9623fd89b9f4ee85/out/service_periods-9623fd89b9f4ee85)
+2026-12-30T15:00:56.4992655Z 
+2026-12-30T15:00:56.4992926Z running 10 tests
+2026-12-30T15:00:56.5028654Z test service_bad_support_stays_unresolved ... ok
+2026-12-30T15:00:56.5070894Z test historical_csxt_excludes_future_outage ... ok
+2026-12-30T15:00:56.5109162Z test service_digest_mismatch_refuses ... ok
+2026-12-30T15:00:56.5115216Z test service_outage_hits_only_affected_slice ... ok
+2026-12-30T15:00:56.5121295Z test service_periods_from_rows ... ok
+2026-12-30T15:00:56.5133638Z test service_adoption_links_revisions_and_ignores_http_head_as_data ... ok
+2026-12-30T15:00:56.5146426Z test service_manual_capture_checks_reporter_before_annotating ... ok
+2026-12-30T15:00:56.5164517Z test service_week_hole_is_unknown ... ok
+2026-12-30T15:00:56.5165263Z test service_revision_preserves_as_of ... ok
+2026-12-30T15:00:56.5293804Z test service_capture_and_view_agree ... ok
+2026-12-30T15:00:56.5294131Z 
+2026-12-30T15:00:56.5294464Z test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s

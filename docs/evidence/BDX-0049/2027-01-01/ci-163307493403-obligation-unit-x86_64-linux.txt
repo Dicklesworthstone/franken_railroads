@@ -1,0 +1,48 @@
+2026-12-30T13:48:40.6321837Z      Running unittests examples/obligation_evidence.rs (/home/runner/work/_temp/frr-build/target/debug/build/frr-harness/23495beb74fa94f9/out/obligation_evidence-23495beb74fa94f9)
+2026-12-30T13:48:40.6345728Z 
+2026-12-30T13:48:40.6345898Z running 7 tests
+2026-12-30T13:48:40.6351864Z test collect::compiler_uses_only_reported_dependency_directories ... ok
+2026-12-30T13:48:40.6352434Z test controls::tests::case13_survival ... ok
+2026-12-30T13:48:40.6352850Z test controls::tests::paired_difference_oracle ... ok
+2026-12-30T13:48:40.6353259Z test controls::tests::case14_specific_failure ... ok
+2026-12-30T13:48:40.6353649Z test controls::tests::wrong_obligation_receipt ... ok
+2026-12-30T13:48:40.6354013Z test replay::one_transition_only ... ok
+2026-12-30T13:48:40.6354357Z test controls::tests::prefix_rollback ... ok
+2026-12-30T13:48:40.6354592Z 
+2026-12-30T13:48:40.6354688Z successes:
+2026-12-30T13:48:40.6354801Z 
+2026-12-30T13:48:40.6355039Z ---- collect::compiler_uses_only_reported_dependency_directories stdout ----
+2026-12-30T13:48:40.6355653Z Compiler search paths from the current Cargo build: {"/build/blake3/1/out", "/debug/deps", "/host/deps"}
+2026-12-30T13:48:40.6356046Z 
+2026-12-30T13:48:40.6356185Z ---- controls::tests::case13_survival stdout ----
+2026-12-30T13:48:40.6356555Z case13 verdict: inactive or surviving mut-dr-13-midpoint
+2026-12-30T13:48:40.6356995Z case13 activation: inactive or surviving mut-dr-13-midpoint
+2026-12-30T13:48:40.6357451Z case13 exit_code: inactive or surviving mut-dr-13-midpoint
+2026-12-30T13:48:40.6357721Z 
+2026-12-30T13:48:40.6357903Z ---- controls::tests::paired_difference_oracle stdout ----
+2026-12-30T13:48:40.6358955Z paired and unpaired arms with identical nominal difference: {"bounded":[-3,7],"case":13,"crossing":"Unresolved","paired_bounds":[2,7],"point":5,"unit":"USD minor","unpaired":[-15,25],"witness":"common scenario, draws and support"}
+2026-12-30T13:48:40.6359805Z 
+2026-12-30T13:48:40.6359975Z ---- controls::tests::case14_specific_failure stdout ----
+2026-12-30T13:48:40.6360450Z case14 requires one specific type mismatch at the planted expression
+2026-12-30T13:48:40.6360951Z 
+2026-12-30T13:48:40.6361120Z ---- controls::tests::wrong_obligation_receipt stdout ----
+2026-12-30T13:48:40.6361554Z case13, case15 and duplicate controls cannot replace case14
+2026-12-30T13:48:40.6361832Z 
+2026-12-30T13:48:40.6361967Z ---- replay::one_transition_only stdout ----
+2026-12-30T13:48:40.6362416Z only a new PO-DET-8 transition with all other results intact is accepted
+2026-12-30T13:48:40.6362727Z 
+2026-12-30T13:48:40.6362880Z ---- controls::tests::prefix_rollback stdout ----
+2026-12-30T13:48:40.6363442Z unrelated parent run
+2026-12-30T13:48:40.6363690Z input digest mismatch
+2026-12-30T13:48:40.6363838Z 
+2026-12-30T13:48:40.6363850Z 
+2026-12-30T13:48:40.6363938Z successes:
+2026-12-30T13:48:40.6364254Z     collect::compiler_uses_only_reported_dependency_directories
+2026-12-30T13:48:40.6364646Z     controls::tests::case13_survival
+2026-12-30T13:48:40.6364965Z     controls::tests::case14_specific_failure
+2026-12-30T13:48:40.6365315Z     controls::tests::paired_difference_oracle
+2026-12-30T13:48:40.6365644Z     controls::tests::prefix_rollback
+2026-12-30T13:48:40.6365960Z     controls::tests::wrong_obligation_receipt
+2026-12-30T13:48:40.6366288Z     replay::one_transition_only
+2026-12-30T13:48:40.6366463Z 
+2026-12-30T13:48:40.6366750Z test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
