@@ -1,0 +1,13 @@
+{
+  "origin": "Quarantined test only. Printed pp. 77-80, Schedule 755 numeric columns and both printed line numbers from PDF pages 88-91 via pdftotext 26.04 -layout. Instructions pp. 75-76. https://www.bnsf.com/about-bnsf/financial-information/pdf/25R1.pdf sha256:fae7bce2e56407e01fd8e70d35934d909b5c13567a45ec96d1de569f814ac4dd",
+  "source": "SRC-US-094",
+  "schema": "1.0",
+  "retrieved_at_ms": 1798652804000,
+  "last_modified": "Thu, 02 Apr 2026 09:26:08 GMT",
+  "from": "2025-01-01",
+  "to": "2025-12-31",
+  "input": {
+    "blob": "7a533f78abaf6aaa85e044d979c75e1d24a986315b6e350ec01a491da0db6af7",
+    "snapshot": "98ca88bdcce7de6bb87a2392c868fd0bc54672ef1bbfec037c17d34024f8be99"
+  }
+}

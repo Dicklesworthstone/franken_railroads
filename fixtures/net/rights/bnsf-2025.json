@@ -1,0 +1,18 @@
+{
+  "source": "SRC-US-032",
+  "snapshot": "0fa5c5c46c1e403e04cb84cf5cd7abad5cc2af990debb2581b011ae00b509f7e",
+  "revision": "df44f8bf68b917583bb6f7c97d213790a42cc891b6cc46234c20d68085fcd32f",
+  "respondent": "BNSF",
+  "company": "BNSF RAILWAY COMPANY",
+  "fiscal_year_end": "2025-12-31",
+  "evidence": "Cover A14 and A29, road initials on 700 A1 and 702 N31",
+  "bindings": [
+    {
+      "mark": "BNSF",
+      "respondent": "BNSF",
+      "from": "2025-01-01",
+      "until": "2026-01-01",
+      "evidence": "700 and 702 road initials, reporting scope only"
+    }
+  ]
+}

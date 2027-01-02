@@ -1,0 +1,26 @@
+# BD-0036. Offline NARN excerpt with independent line and node admissions.
+# StructuralOnly limits this fixture to record reads. No shared vintage or route.
+# The two stdout pins are BLAKE3 over the entire Cab envelope including its LF.
+release_set = "0aa6d8d46056ff9498c9ea8ee180172aa07bd5fcfce2adbea8156d80ae7b0310"
+coherence = "e19636230e6985887414676b85e9eded7d055d793e19ab4741457d2828fb673b"
+admitted_inputs = "5eeec44996f9d88b67926299f5e79d3be82801e158dbc67c71b1529fc38322f2"
+feature_root = "138363a2d4720433e43e899e07a6bdae38aa0d6e5943bdb76de1f52678c528b6"
+receipt = "44ed1248925a9b38185d377586464b9783e58914f6a904297ba137d92dec1ac2"
+root = "ff8c034601f0f7f6f0f3fa1c1ee2a8b27e0a30ec522cb5ee61a32730bc2918e4"
+graph = "714fa288395418b669dee2ad4ba867762ae3d30b7ef5a71843751ae4b34e4aa6"
+parity_stdout = "66ffc2f5c8a85bfb6fbc1fdc3f8dc72723384a5451341ec1250d56ae4764d83f"
+record_stdout = "6c45154e3835580791fb1740393db684177c02c39d1e3537a007451f344cd1a0"
+
+[version]
+root = "8a1f1600b570d5b6799d68beadbad4c45f89e4577b39edb1707787e5ffd1a7d6"
+seq = 1
+
+[members.NarnLines]
+admission = "84981d48ca813bcad14691d09226d8f07cb1c1053d3eaa5ff602010fa6ee33ec"
+interpretation = "8063fbb9b34f5c020d6b126712ecdbad81554031d90cc8b0a17bba426adccb7b"
+snapshot = "5217046a4c23e393732427fd4a88b03a094b0c92eb6e01cd9762f9f806de09a3"
+
+[members.NarnNodes]
+admission = "54ad1d416af55dc9d57ab1664863426bf2888d9b97aa20d82a252f772893df99"
+interpretation = "8182b1b8226ce68f6fa256a2d23f6b6f0fe7627a4b474ef8f054a4b7132a0efc"
+snapshot = "e82ddda21abbd9698eae29a34971fd0342308de9ec94fe58faf108ef67ea1970"

@@ -1,0 +1,37 @@
+{
+  "lines": {
+    "origin": "BD-0041.6 Iowa regional extract, fixture only",
+    "source": "SRC-NA-001",
+    "schema": "1.0",
+    "retrieved_at_ms": 1796017834944,
+    "arcgis_edit_ms": 1792540079731,
+    "from": "2026-10-20",
+    "to": "2026-10-20",
+    "input": {
+      "snapshot": "e383d3e46744d3a9b7cd95701f41bfe932ccba5133115bacaa832454cb32f6e1",
+      "blobs": [
+        "e5455632001f1976ed2ce90cb2e1ed42115bd7bfb031965aa50447b2f6aa2dea",
+        "cf9fbd6670d082e48539c326e303d5ac9fc18340cd49259b477277956da28783",
+        "6473ef66ba368622d90d3603b767944532b0e095d9d69598ce2319c46b4fa8af"
+      ]
+    }
+  },
+  "nodes": {
+    "origin": "BD-0041.6 Iowa regional extract, fixture only",
+    "source": "SRC-NA-002",
+    "schema": "1.0",
+    "retrieved_at_ms": 1796018230215,
+    "arcgis_edit_ms": 1792540624611,
+    "from": "2026-10-20",
+    "to": "2026-10-20",
+    "input": {
+      "snapshot": "c2503b580cf5ea7a39d94dc4f0bdcb12600e3f746ef952e3ea2e6b3107c24312",
+      "blobs": [
+        "4ba0542a0783434ce6ed12f32b154258f89cdda6527740a8dc9302c4cbc08b32",
+        "e4ac42ffaa1eae0114ab474990560ac05084db4456a65147e704e0c8fa64b117",
+        "b61bff83af404d66d4e56393bde54b77b4b7ec2e73d9184818d98fc3f077c7a7"
+      ]
+    }
+  },
+  "carrier_root": "679cd9cc5e22383228e572d408743e55b93fc52bc06106f2dab176fcbf8db83f"
+}

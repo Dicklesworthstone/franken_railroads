@@ -1,0 +1,92 @@
+[
+  {
+    "source": "SRC-US-041",
+    "origin": "week0 BNSF four filings us041-all-class-1-railroads-ep724-consolidated-data-through-20-026f1b49 7578938575e690c23991d0a7ff1b8ab8756da9865cc36110de091ab525578e29",
+    "retrieved_at_ms": 1796015087580,
+    "upstream": "Thu, 19 Nov 2026 13:46:35 GMT",
+    "first": "2026-09-01",
+    "last": "2026-11-13",
+    "blob": "439925b9a44477d3dc12f0dde58fa25e279d3f8c5e879e031e060c2b20d540af",
+    "snapshot": "51e1107b6aa60efdbfee8fc8fc088539c33aad640d5a51399e603002308a723b"
+  },
+  {
+    "source": "SRC-US-042",
+    "origin": "week0 BNSF four filings us042-ods-ep724-public-data eeaa15e091033f043ca6a0c587713139c0652d510397f33abde6f1ba8dd6cce7",
+    "retrieved_at_ms": 1796017250489,
+    "upstream": "data_processed=2026-11-20T01:12:54+00:00",
+    "first": "2026-10-17",
+    "last": "2026-11-13",
+    "blob": "973cd7bf14b99ccb4205dc6cce6afe97aa4e0fb16d75114f3e0528527d5149d1",
+    "snapshot": "fa45891d154b9f960fc886c7325ada3edf9af1320e33fa5d102d4c462b18b796"
+  },
+  {
+    "source": "SRC-US-043",
+    "origin": "week0 BNSF four filings us043-9z94-b4fw-data f8fa88635a357aa92c1cfd731277bc64b12ccb3c607c4be57a94da7bff6c75d8",
+    "retrieved_at_ms": 1796015601508,
+    "upstream": 1795098168000,
+    "first": "2026-10-17",
+    "last": "2026-11-13",
+    "blob": "87850c8edb1a48f7c693688324d8f16d6402becbc8adf81837c92be7410063ec",
+    "snapshot": "4a467edaff4752cd33d07b8d6e110dbbcf123ea191175ecde26927c4225e2bdc"
+  },
+  {
+    "source": "SRC-US-044",
+    "origin": "week0 BNSF four filings us044-2wy9-nmz4-data a6248237bee31f9421d430f5762f8160a0f3e3b73e9228895a76e19f1687742a",
+    "retrieved_at_ms": 1796015620464,
+    "upstream": 1795098246000,
+    "first": "2026-10-17",
+    "last": "2026-11-13",
+    "blob": "405063acaf43327e4f1aa4700277f70dae79df18e5075298a0e8a6b5947ec749",
+    "snapshot": "283cca717ad122e88fb8d44f2735b7ddf6929cd67ef1b63bcc7ed99cad4dce43"
+  },
+  {
+    "source": "SRC-US-045",
+    "origin": "week0 BNSF four filings us045-iacs-9uck-data 3f2431e6036ad97e5a0ff92636ed5abf480676650592a60efe6ed4878e96cdf5",
+    "retrieved_at_ms": 1796015660181,
+    "upstream": 1795098055000,
+    "first": "2026-10-17",
+    "last": "2026-11-13",
+    "blob": "40e30dd9201a6ee5d19cde17fea210ea0b44ee8523b037b3ee69ae0939563303",
+    "snapshot": "080757d7d61d1fc7e6d179129e0e5864afcfdfd7b3c309790c22e51d35c24e3f"
+  },
+  {
+    "source": "SRC-US-046",
+    "origin": "week0 BNSF four filings us046-grdc-x6yk-data e69892a38ab5383bf7ebabb5735793f1cdd061ad9b3cd1d014ac1057f630fa1a",
+    "retrieved_at_ms": 1796015678644,
+    "upstream": 1795098019000,
+    "first": "2026-10-17",
+    "last": "2026-11-13",
+    "blob": "c29016dfc097f741239eb521074e247a05e1ae9d5c4b3078696742378478d82f",
+    "snapshot": "78b4894a0f08225b6efcaca931a171823dd015d590af0c42b1740e0f3cab1ee7"
+  },
+  {
+    "source": "SRC-US-047",
+    "origin": "week0 BNSF four filings us047-nwye-ushu-data 0be13bdf4d515a0dfda50521cff8b854726f659372ab9f8353fbbb9cd31a4b51",
+    "retrieved_at_ms": 1796015682027,
+    "upstream": 1795098118000,
+    "first": "2026-10-17",
+    "last": "2026-11-13",
+    "blob": "cc530b6bbfc924ff2a6958ea0df96c8bb7882c1973c3acf330e8c53a5df4ca20",
+    "snapshot": "f5f1ddcc58d7a1a3b1f5486caf0b7dbeec4e491d438e0610ccdcb7d1e57bec05"
+  },
+  {
+    "source": "SRC-US-048",
+    "origin": "week0 BNSF four filings us048-5pbv-pd4d-data 4efbfaada4709d411ee96128fb6f61e61cbbf9a5821a3bf0d102a0cc997c9102",
+    "retrieved_at_ms": 1796015696198,
+    "upstream": 1795098146000,
+    "first": "2026-10-17",
+    "last": "2026-11-13",
+    "blob": "c52536fd2bdd61a80426cb719cbe6d1317b8620d156d6bc0011aea6732efcfc4",
+    "snapshot": "8bab91494002e456363c110843457889eb9633dd3d959b5ecaa46a14ade621d9"
+  },
+  {
+    "source": "SRC-US-049",
+    "origin": "week0 BNSF four filings us049-tb7q-kn5i-data 0b43a904a257bc26f6e3fe355a1db49acf8d2360e4d3bf0570f79df1cf713cc3",
+    "retrieved_at_ms": 1796015733171,
+    "upstream": 1795098243000,
+    "first": "2026-10-18",
+    "last": "2026-11-14",
+    "blob": "4b2e2156a871a50b6f15f8f25e604bfb18dc0c1d670b83860686c9409f12d57b",
+    "snapshot": "7dd2ef5968752870f3c7d80f2a1a1db7ef4c336a079fc78a445dfa8f044d0a39"
+  }
+]

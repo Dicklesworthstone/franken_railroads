@@ -1,0 +1,13 @@
+{
+  "origin": "Quarantined test only. Numeric tables from printed pp. 63 and 64, pdftotext 26.04 -layout. https://www.bnsf.com/about-bnsf/financial-information/pdf/25R1.pdf sha256:fae7bce2e56407e01fd8e70d35934d909b5c13567a45ec96d1de569f814ac4dd",
+  "source": "SRC-US-094",
+  "schema": "1.0",
+  "retrieved_at_ms": 1798652804000,
+  "last_modified": "Thu, 02 Apr 2026 09:26:08 GMT",
+  "from": "2025-01-01",
+  "to": "2025-12-31",
+  "input": {
+    "blob": "968dfc10e66d76f50325d0aa3394dbe8e821911bb635b548c3754de65bb4c978",
+    "snapshot": "72410a47c5658880d02aea1406c46f1bc8f0ff9c1e138e7c87fd4a1ab0eed992"
+  }
+}

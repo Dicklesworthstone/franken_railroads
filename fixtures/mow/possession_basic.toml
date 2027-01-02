@@ -1,0 +1,30 @@
+# Synthetic M1 rail segment and scripted Train Sheet events. Time is in ms.
+asset = 1
+installation = 1
+length_mm = 1000000
+program = 11
+schedule = 12
+job = 13
+window = 1
+maintainer = 14
+attempt = 31
+work = 41
+possession = 51
+
+start = 10000
+end = 100000
+minimum_ms = 30000
+setup_ms = 2000
+release_ms = 1000
+
+propose_at = 1000
+grant_at = 10000
+start_at = 12000
+attempt_at = 13000
+complete_at = 48000
+release_at = 50000
+
+labor_ms = 70000
+equipment_ms = 35000
+opening = 2
+passed_kg = 1000000
