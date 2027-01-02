@@ -6,11 +6,13 @@
 pub mod agtransport;
 pub mod carrier;
 pub mod csv;
+pub mod dwell;
 pub mod ep724;
 #[cfg(feature = "fixture-adapter")]
 pub mod excerpts;
 #[cfg(feature = "fixture-adapter")]
 pub mod fixture;
+pub mod form55;
 pub mod form71;
 pub mod golden;
 pub mod narn;
@@ -18,11 +20,14 @@ pub mod narn_replay;
 pub mod narn_set;
 pub mod portal;
 pub mod query;
+pub mod r1;
 mod registry;
 pub mod schema;
 mod snapshot;
+pub mod tc_crossings;
 pub mod units;
 pub mod xlsx;
+pub mod xwalk;
 
 pub use registry::{ParserRegistration, ParserRegistry, coverage};
 pub use snapshot::CommittedSnapshots;

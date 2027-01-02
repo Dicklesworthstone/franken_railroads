@@ -114,6 +114,7 @@ pub struct Archive<P: Parser> {
     parser: P,
     scope: String,
     target: ReadTarget,
+    roles: Option<frr_claim::RolePlanRef>,
     gate: ReadGate,
     revisions: BTreeMap<AdmissionId, Revision<P::Row>>,
     head: Option<AdmissionId>,
@@ -140,6 +141,7 @@ impl<P: Parser> Archive<P> {
             parser,
             scope,
             target,
+            roles: None,
             gate: ReadGate::default(),
             revisions: BTreeMap::new(),
             head: None,
@@ -150,6 +152,31 @@ impl<P: Parser> Archive<P> {
             cache: BTreeMap::new(),
             hits: 0,
         }
+    }
+    /// A fitted source binds one registered role plan before the first
+    /// revision. Its identity travels in the resolved evidence cut.
+    pub(crate) fn for_role(
+        registry: Registry,
+        parser: P,
+        scope: String,
+        role: frr_src::Role,
+        plan: frr_src::RolePlanId,
+    ) -> Result<Self, ClaimRefusal> {
+        let registered = registry.roles.plans.get(&plan).ok_or_else(authority)?;
+        if registered.id() != plan
+            || !registered
+                .assignments
+                .iter()
+                .any(|a| a.source == parser.source() && a.role == role)
+        {
+            return Err(authority());
+        }
+        let mut archive = Self::new(registry, parser, scope, ReadTarget::RealCut(role));
+        archive.roles = Some(frr_claim::RolePlanRef::from_digest(digest(&(
+            "frr.src.role-plan.v1",
+            plan,
+        ))?));
+        Ok(archive)
     }
     pub fn head(&self) -> Option<AdmissionId> {
         self.head
@@ -419,7 +446,7 @@ impl<P: Parser> Archive<P> {
             return Err(authority());
         }
         evidence.bind(admission, members)?;
-        let (cut, id) = frr_claim::resolve(at, r.snapshot.manifest().lane, None, &evidence)?;
+        let (cut, id) = frr_claim::resolve(at, r.snapshot.manifest().lane, self.roles, &evidence)?;
         if evidence.actor_grant_withdrawn(session.actor, id) {
             return Err(authority());
         }

@@ -472,8 +472,7 @@ fn portal_through_the_registry() {
     let uncut = snapshot(Layout::Railroad, RAILROAD.as_bytes(), UpstreamMeta::Absent);
     let refused = Ep724PortalParser(Layout::Railroad)
         .parse(&uncut, &raw)
-        .err()
-        .expect("a snapshot without a processing time is refused");
+        .expect_err("a snapshot without a processing time is refused");
     assert_eq!(
         refused.detail,
         "revision: snapshot records no portal data_processed time"
@@ -487,8 +486,7 @@ fn portal_through_the_registry() {
     );
     let refused = Ep724PortalParser(Layout::Railroad)
         .parse(&mislabeled, &raw)
-        .err()
-        .expect("another layout's bytes are refused");
+        .expect_err("another layout's bytes are refused");
     assert_eq!(
         refused.detail,
         "layout: column map is not this registration's layout"

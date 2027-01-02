@@ -296,7 +296,7 @@ impl<'a, P: Parser> Evidence<'a, P> {
     fn resolved(&self, id: EvidenceCutId) -> Option<ResolvedCut> {
         let r = self.store.revisions.get(&self.inputs.as_ref()?.admission)?;
         let (cut, actual) =
-            frr_claim::resolve(self.at, r.snapshot.manifest().lane, None, self).ok()?;
+            frr_claim::resolve(self.at, r.snapshot.manifest().lane, self.store.roles, self).ok()?;
         (actual == id).then_some(cut)
     }
 }
@@ -359,7 +359,7 @@ impl<P: Parser> EvidenceRead for Evidence<'_, P> {
     ) -> Option<CutInputManifest> {
         let b = self.inputs.as_ref()?;
         let r = self.store.revisions.get(&b.admission)?;
-        if at != self.at || lane != r.snapshot.manifest().lane || roles.is_some() {
+        if at != self.at || lane != r.snapshot.manifest().lane || roles != self.store.roles {
             return None;
         }
         Some(CutInputManifest {

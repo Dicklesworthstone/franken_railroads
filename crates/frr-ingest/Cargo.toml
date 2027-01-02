@@ -20,6 +20,12 @@ mut-warm-cache-skip-grant = []
 # BD-0032.5.1 test 3. Plant the two movement-population faults.
 mut-population-adds-passenger = []
 mut-mixed-through-as-freight = []
+# BD-0032.4. Round each contribution before computing the filed identity.
+mut-r1-round-each-row = []
+# BD-0290.1. Reclassify after only one qualifying year.
+mut-r1-720-one-year = []
+# BD-0290.2. Substitute non-revenue ton-miles for the filed total.
+mut-r1-755-line103 = []
 
 [dependencies]
 flate2.workspace = true
@@ -33,6 +39,8 @@ serde.workspace = true
 serde_json = { workspace = true, features = ["float_roundtrip", "raw_value"] }
 
 [dev-dependencies]
+# Check Week-0 acquisition rows and original bytes before opening the full crosswalk.
+sha2.workspace = true
 toml.workspace = true
 
 [lints]

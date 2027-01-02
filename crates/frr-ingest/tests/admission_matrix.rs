@@ -40,6 +40,7 @@ struct Matrix {
     crash: BTreeMap<String, u8>,
     cases: BTreeMap<String, Case>,
     readers: BTreeMap<String, [String; 2]>,
+    quarantined: BTreeMap<String, [String; 2]>,
 }
 
 impl Matrix {
@@ -390,7 +391,7 @@ fn old_cut_whole() {
 fn reference_reader_fixtures() {
     let m = Matrix::load();
     let [first] = m.case("reference_reader_fixtures", 51, "pinned-tables");
-    reader::archive(&m.readers);
+    reader::archive(&m.readers, &m.quarantined);
     let f = Fixture::new(&m);
     f.check(first);
 }

@@ -186,38 +186,48 @@ pub struct Fixtures {
     registry: ParserRegistry,
 }
 
+/// Seal the same two manifests for both the bundled demonstration and
+/// the external snapshot store. Only the latter supplies rebuild bytes.
+pub(crate) fn manifests() -> Result<[Snapshot; 2], ParseRefusal> {
+    let pins: Pins =
+        serde_json::from_str(PINS).map_err(|_| refusal(None, "invalid fixture pins"))?;
+    let schema = freight_schema();
+    if pins.source != schema.source || pins.schema != "0.1" || pins.period != "2026-01-01" {
+        return Err(refusal(None, "unexpected freight fixture registration"));
+    }
+    let day = CivilDate::new(2026, 1, 1).expect("fixed fixture date");
+    let seal = |pin: &SnapshotPin| {
+        let snapshot = Snapshot::seal(AcquisitionManifest {
+            source: schema.source.clone(),
+            entry_version: 1,
+            schema: schema.clone(),
+            retrieved_at: UtcMillis::new(pins.retrieved_at_ms),
+            retrieval: Retrieval::Archive {
+                origin: pins.origin.clone(),
+            },
+            raw: vec![pin.blob],
+            upstream: UpstreamMeta::Absent,
+            published: None,
+            data_period: DataPeriod { from: day, to: day },
+            licence_evidence: LicenceEvidenceRef::IsEvidence,
+            lane: LicenceLane::Open,
+            acquisition: AcquisitionDisposition::CompleteUnpinned,
+        });
+        if snapshot.id() != pin.snapshot {
+            return Err(refusal(None, "fixture manifest digest mismatch"));
+        }
+        Ok(snapshot)
+    };
+    Ok([seal(&pins.input)?, seal(&pins.malformed)?])
+}
+
 impl Fixtures {
     pub fn load() -> Result<Self, ParseRefusal> {
-        let pins: Pins =
-            serde_json::from_str(PINS).map_err(|_| refusal(None, "invalid fixture pins"))?;
-        let schema = freight_schema();
-        if pins.source != schema.source || pins.schema != "0.1" || pins.period != "2026-01-01" {
-            return Err(refusal(None, "unexpected freight fixture registration"));
-        }
-        let day = CivilDate::new(2026, 1, 1).expect("fixed fixture date");
+        let [good, bad] = manifests()?;
         let mut snapshots = CommittedSnapshots::default();
-        for (pin, raw) in [(&pins.input, INPUT), (&pins.malformed, MALFORMED)] {
-            let snapshot = Snapshot::seal(AcquisitionManifest {
-                source: schema.source.clone(),
-                entry_version: 1,
-                schema: schema.clone(),
-                retrieved_at: UtcMillis::new(pins.retrieved_at_ms),
-                retrieval: Retrieval::Archive {
-                    origin: pins.origin.clone(),
-                },
-                raw: vec![pin.blob],
-                upstream: UpstreamMeta::Absent,
-                published: None,
-                data_period: DataPeriod { from: day, to: day },
-                licence_evidence: LicenceEvidenceRef::IsEvidence,
-                lane: LicenceLane::Open,
-                acquisition: AcquisitionDisposition::CompleteUnpinned,
-            });
-            if snapshot.id() != pin.snapshot {
-                return Err(refusal(None, "fixture manifest digest mismatch"));
-            }
-            snapshots.commit(snapshot, &Raw(raw))?;
-        }
+        let input = snapshots.commit(good, &Raw(INPUT))?;
+        let malformed = snapshots.commit(bad, &Raw(MALFORMED))?;
+        let schema = freight_schema();
         let registration = ParserRegistration {
             source: schema.source.clone(),
             schema,
@@ -227,8 +237,8 @@ impl Fixtures {
         registry.register(registration.clone(), FreightParser)?;
         Ok(Self {
             snapshots,
-            input: pins.input.snapshot,
-            malformed: pins.malformed.snapshot,
+            input,
+            malformed,
             registration,
             registry,
         })

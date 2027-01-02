@@ -37,7 +37,9 @@ macro_rules! pinned {
     };
 }
 
-const PINNED: [(&str, &str, &str, &str, &str); 16] = [
+const PINNED: [(&str, &str, &str, &str, &str); 18] = [
+    pinned!(excerpts::STB_R1, "SRC-US-032", "1.0"),
+    pinned!(excerpts::FORM55, "SRC-US-028", "1.0"),
     pinned!("agtransport.SRC-US-043", "SRC-US-043", "1.0"),
     pinned!("agtransport.SRC-US-044", "SRC-US-044", "1.0"),
     pinned!("agtransport.SRC-US-045", "SRC-US-045", "1.0"),
@@ -73,6 +75,37 @@ fn excerpts_interpret_to_their_goldens() {
         );
         assert_eq!(record.canonical.0.to_string(), digest.trim(), "{parser}");
     }
+}
+
+#[test]
+fn publisher_test_is_isolated_and_checked_before_read() {
+    use excerpts::{BNSF_KNOWN_ANSWER, bnsf_known_answer};
+    let pins: Value = serde_json::from_str(include_str!(
+        "../../../fixtures/ingest/SRC-US-094/1.0/snapshots.json"
+    ))
+    .unwrap();
+    let id = pins["input"]["snapshot"].as_str().unwrap();
+    let mut open = Excerpts::load().unwrap();
+    assert!(!excerpts::handles(BNSF_KNOWN_ANSWER));
+    assert_eq!(open.snapshot_of(BNSF_KNOWN_ANSWER), None);
+    assert!(open.interpret(id, BNSF_KNOWN_ANSWER).is_err());
+    let other = open.snapshot_of(excerpts::STB_R1).unwrap();
+    assert!(bnsf_known_answer(&other.0.to_string(), || panic!("read before pin check")).is_err());
+    assert!(bnsf_known_answer(id, || None).is_err());
+    let raw = include_bytes!("../../../fixtures/ingest/SRC-US-094/1.0/quarantine/700-702.txt");
+    let mut changed = raw.to_vec();
+    changed[0] ^= 1;
+    assert!(bnsf_known_answer(id, || Some(changed)).is_err());
+    let result = bnsf_known_answer(id, || Some(raw.to_vec())).unwrap();
+    assert_eq!(result.schema.source.as_str(), "SRC-US-094");
+    assert_eq!(
+        result.canonical.0.to_string(),
+        include_str!("../../../fixtures/ingest/SRC-US-094/1.0/expected.digest").trim()
+    );
+    eprintln!(
+        "isolated SRC-US-094 test returned only pinned interpretation {}",
+        result.canonical.0
+    );
 }
 
 #[test]
@@ -157,4 +190,68 @@ fn typed_layer_requires_the_pinned_result_even_for_a_valid_table() {
     eprintln!(
         "NARN: Cab and typed roots agree on all 20 arcs in reverse order, rehashed 19-arc subset refused"
     );
+}
+
+#[test]
+fn operating_schedule_versions_share_the_workbook_but_never_publisher_bytes() {
+    use excerpts::{R1_720, R1_755, STB_R1, publisher_test};
+    let mut open = Excerpts::load().unwrap();
+    let workbook = open.snapshot_of(STB_R1).unwrap();
+    let miles = open.interpret(&workbook.0.to_string(), STB_R1).unwrap();
+    let mut versions = std::collections::BTreeSet::from([miles.parser]);
+    for (name, file, pins, bytes, gold) in [
+        (
+            R1_720,
+            "720.txt",
+            include_str!("../../../fixtures/ingest/SRC-US-094/1.0/schedule720.json"),
+            include_bytes!("../../../fixtures/ingest/SRC-US-094/1.0/quarantine/720.txt").as_slice(),
+            include_str!("../../../fixtures/ingest/SRC-US-094/1.0/schedule720.digest"),
+        ),
+        (
+            R1_755,
+            "755.txt",
+            include_str!("../../../fixtures/ingest/SRC-US-094/1.0/schedule755.json"),
+            include_bytes!("../../../fixtures/ingest/SRC-US-094/1.0/quarantine/755.txt").as_slice(),
+            include_str!("../../../fixtures/ingest/SRC-US-094/1.0/schedule755.digest"),
+        ),
+    ] {
+        assert!(excerpts::handles(name));
+        assert_eq!(open.snapshot_of(name), Some(workbook));
+        let id = workbook.0.to_string();
+        assert!(
+            publisher_test(&id, name, |_| panic!(
+                "Open STB selection touched quarantine"
+            ))
+            .is_none()
+        );
+        let public = open.interpret(&id, name).unwrap();
+        assert!(versions.insert(public.parser));
+        assert_eq!(public.schema, miles.schema);
+        let pins: Value = serde_json::from_str(pins).unwrap();
+        let private = pins["input"]["snapshot"].as_str().unwrap();
+        let other = if name == R1_720 { R1_755 } else { R1_720 };
+        assert!(
+            publisher_test(private, other, |_| panic!("wrong selector opened the file")).is_none()
+        );
+        assert!(open.interpret(private, name).is_err());
+        assert!(publisher_test(private, name, |_| None).unwrap().is_err());
+        let mut changed = bytes.to_vec();
+        changed[0] ^= 1;
+        assert!(
+            publisher_test(private, name, |_| Some(changed))
+                .unwrap()
+                .is_err()
+        );
+        let test = publisher_test(private, name, |path| {
+            assert_eq!(path, file);
+            Some(bytes.to_vec())
+        })
+        .unwrap()
+        .unwrap();
+        assert_eq!(test.canonical.0.to_string(), gold.trim());
+        assert_eq!(test.schema.source.as_str(), "SRC-US-094");
+        assert!(versions.insert(test.parser));
+        assert_eq!(open.interpret(&id, name).unwrap(), public);
+        eprintln!("{name} Open, isolated and post-refusal replay checked");
+    }
 }

@@ -574,6 +574,13 @@ fn legacy_golden() {
     assert_eq!(i.table.rows.len(), 39);
     let bytes = workbook(&sheet_xml("Measure", &fixture()), false);
     assert_eq!(i.receipt.workbook, BlobRef::for_bytes(&bytes));
+    // The archived rebuild input uses a different ZIP encoding of the
+    // same synthetic worksheet. All 39 rows must still match exactly.
+    let staged = ep724::consolidated(include_bytes!(
+        "../../../fixtures/ingest/SRC-US-041/1.0/input.xlsx"
+    ))
+    .unwrap();
+    assert_eq!(staged.table.rows, i.table.rows);
     assert_eq!(i.receipt.filings, 3);
     assert_eq!(i.receipt.through, day(2026, 11, 11));
     assert_eq!(i.receipt.repeated_labels, 1);

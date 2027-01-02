@@ -22,6 +22,7 @@ pub fn coverage(source: &SrcId) -> Option<&'static str> {
         "SRC-MX-001" => "BD-0032.6",
         "SRC-US-052" | "SRC-US-061" | "SRC-US-066" => "BD-0032.7",
         "SRC-US-019" => "BD-0032.8",
+        "SRC-CA-004" => "BDX-0124",
         _ => return None,
     })
 }
@@ -130,14 +131,13 @@ impl ParserRegistry {
         self.interpret_checked(snapshots, id, key, None)
     }
 
-    /// An excerpt has an independently reviewed input and result. Check
-    /// both before inserting even the first record for this registration.
-    pub(crate) fn interpret_checked(
-        &mut self,
+    /// Read the original bytes and compute a fresh result even when a
+    /// record exists. A comparison alone cannot publish an interpretation.
+    pub(crate) fn recompute(
+        &self,
         snapshots: &CommittedSnapshots,
         id: SnapshotId,
         key: &ParserRegistration,
-        pin: Option<(SnapshotId, TableDigest)>,
     ) -> Result<Interpretation, ParseRefusal> {
         let run = self
             .parsers
@@ -153,18 +153,30 @@ impl ParserRegistry {
             }
             run(snapshot, blobs)
         })?;
-        if pin.is_some_and(|expected| expected != (id, canonical)) {
+        Ok(Interpretation {
+            snapshot: id,
+            parser: key.parser,
+            schema: key.schema.clone(),
+            canonical,
+        })
+    }
+
+    /// An excerpt has an independently reviewed input and result. Check
+    /// both before inserting even the first record for this registration.
+    pub(crate) fn interpret_checked(
+        &mut self,
+        snapshots: &CommittedSnapshots,
+        id: SnapshotId,
+        key: &ParserRegistration,
+        pin: Option<(SnapshotId, TableDigest)>,
+    ) -> Result<Interpretation, ParseRefusal> {
+        let record = self.recompute(snapshots, id, key)?;
+        if pin.is_some_and(|expected| expected != (id, record.canonical)) {
             return Err(refusal(
                 None,
                 "interpretation does not match pinned excerpt",
             ));
         }
-        let record = Interpretation {
-            snapshot: id,
-            parser: key.parser,
-            schema: key.schema.clone(),
-            canonical,
-        };
         let previous = self
             .records
             .entry((id, key.parser, key.schema.clone()))

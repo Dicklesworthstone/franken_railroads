@@ -12,7 +12,8 @@ use serde::Deserialize;
 use serde_json::value::RawValue;
 
 use crate::{
-    CommittedSnapshots, ParseRefusal, Parser, SnapshotId, TableDigest, narn::NarnLinesParser,
+    CanonicalTable, CommittedSnapshots, ParseRefusal, Parser, SnapshotId, TableDigest,
+    narn::{NarnArc, NarnLinesParser, NarnNode, NarnNodesParser},
     refusal,
 };
 
@@ -44,8 +45,53 @@ pub struct NarnMirror {
     digest: ContentHash,
 }
 
+/// The admitted A1 loader needs typed tables. Keep each parser on the
+/// snapshot's own read port, without exporting that port or any blob.
+pub fn committed_lines(
+    store: &CommittedSnapshots,
+    id: SnapshotId,
+) -> Result<CanonicalTable<NarnArc>, ParseRefusal> {
+    store.read(id, |snapshot, blobs| {
+        if snapshot.manifest().lane != LicenceLane::Open {
+            return Err(refusal(None, "expected Open NARN lines"));
+        }
+        NarnLinesParser.parse(snapshot, blobs)
+    })
+}
+
+pub fn committed_nodes(
+    store: &CommittedSnapshots,
+    id: SnapshotId,
+) -> Result<CanonicalTable<NarnNode>, ParseRefusal> {
+    store.read(id, |snapshot, blobs| {
+        if snapshot.manifest().lane != LicenceLane::Open {
+            return Err(refusal(None, "expected Open NARN nodes"));
+        }
+        NarnNodesParser.parse(snapshot, blobs)
+    })
+}
+
 impl NarnMirror {
     pub fn read(store: &CommittedSnapshots, id: SnapshotId) -> Result<Self, ParseRefusal> {
+        Self::read_retaining(store, id, drop).map(|(mirror, ())| mirror)
+    }
+
+    /// Read canonical rows and their exact feature mirror in one parse.
+    /// A record-only consumer can use [`committed_lines`] instead.
+    pub fn read_with_table(
+        store: &CommittedSnapshots,
+        id: SnapshotId,
+    ) -> Result<(Self, CanonicalTable<NarnArc>), ParseRefusal> {
+        Self::read_retaining(store, id, std::convert::identity)
+    }
+
+    // Mirror-only consumers can release the canonical rows before
+    // allocating the raw feature objects for the full release.
+    fn read_retaining<T>(
+        store: &CommittedSnapshots,
+        id: SnapshotId,
+        retain: impl FnOnce(CanonicalTable<NarnArc>) -> T,
+    ) -> Result<(Self, T), ParseRefusal> {
         store.read(id, |snapshot, blobs| {
             let manifest = snapshot.manifest();
             if manifest.lane != LicenceLane::Open {
@@ -59,7 +105,7 @@ impl NarnMirror {
                 .collect();
             let count = table.rows.len();
             let digest = table.digest;
-            drop(table);
+            let table = retain(table);
             let mut features = Vec::with_capacity(count);
             let mut root = b"frr.narn.line_features.v1\0".to_vec();
             root.extend_from_slice(&(count as u64).to_be_bytes());
@@ -90,13 +136,16 @@ impl NarnMirror {
             if !remaining.is_empty() || features.len() != count {
                 return Err(refusal(None, "incomplete replay of NARN line features"));
             }
-            Ok(Self {
-                snapshot: id,
-                manifest: manifest.clone(),
-                table: digest,
-                features,
-                digest: ContentHash::hash(&root),
-            })
+            Ok((
+                Self {
+                    snapshot: id,
+                    manifest: manifest.clone(),
+                    table: digest,
+                    features,
+                    digest: ContentHash::hash(&root),
+                },
+                table,
+            ))
         })
     }
 

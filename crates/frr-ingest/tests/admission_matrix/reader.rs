@@ -8,13 +8,16 @@ use frr_ingest::{
     agtransport::{self, AuctionBidParser, FuelSurchargeParser, MirrorParser},
     ep724::Ep724LegacyParser,
     excerpts::{
-        Excerpts, FORM71, FORM71_HISTORY, LEGACY, NARN_LINES, NARN_NODES, PORTAL, PORTAL_CHICAGO,
+        BNSF_KNOWN_ANSWER, Excerpts, FORM55, FORM71, FORM71_HISTORY, LEGACY, NARN_LINES,
+        NARN_NODES, PORTAL, PORTAL_CHICAGO, R1_720, R1_755, STB_R1, publisher_test,
     },
     fixture::{Fixtures, PARSER_ID},
+    form55::Form55Parser,
     form71::{Form71CurrentParser, Form71HistoryParser},
     golden::Golden,
     narn::{self, NarnArc, NarnLinesParser, NarnNode, NarnNodesParser},
     portal::{Ep724PortalParser, Layout},
+    r1::{R1Schedule720Interpreter, R1Schedule755Interpreter, StbParser},
 };
 use frr_src::admission::ReleaseSetId;
 use frr_src::check::{CandidateRef, CodeVersion, ReaderOutcome, ReaderRunRef, ReaderScope};
@@ -25,12 +28,20 @@ use std::{
 };
 
 fn expected(source: &str, schema: &str) -> Golden {
+    table_pin(source, schema, "expected")
+}
+
+fn table_pin(source: &str, schema: &str, table: &str) -> Golden {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../fixtures/ingest")
         .join(source)
         .join(schema);
     let read = |name: &str| fs::read_to_string(dir.join(name)).unwrap();
-    Golden::load(&read("expected.digest"), &read("expected_rows.jsonl")).unwrap()
+    Golden::load(
+        &read(&format!("{table}.digest")),
+        &read(&format!("{table}_rows.jsonl")),
+    )
+    .unwrap()
 }
 
 // Keep this dispatch independent of the registry. Check the complete
@@ -50,6 +61,10 @@ fn check_rows(registry: &Excerpts, name: &str, source: &str, pin: &Golden) {
         NARN_NODES => check(registry, name, NarnNodesParser, pin),
         FORM71 => check(registry, name, Form71CurrentParser, pin),
         FORM71_HISTORY => check(registry, name, Form71HistoryParser, pin),
+        FORM55 => check(registry, name, Form55Parser, pin),
+        STB_R1 => check(registry, name, StbParser, pin),
+        R1_720 => check(registry, name, R1Schedule720Interpreter, pin),
+        R1_755 => check(registry, name, R1Schedule755Interpreter, pin),
         LEGACY => check(registry, name, Ep724LegacyParser, pin),
         PORTAL => check(registry, name, Ep724PortalParser(Layout::Railroad), pin),
         PORTAL_CHICAGO => check(registry, name, Ep724PortalParser(Layout::Chicago), pin),
@@ -67,22 +82,99 @@ fn check_rows(registry: &Excerpts, name: &str, source: &str, pin: &Golden) {
     }
 }
 
-pub fn archive(readers: &BTreeMap<String, [String; 2]>) {
+type Readers = BTreeMap<String, [String; 2]>;
+
+// The publisher tables are separate acquisitions. A shared parser name
+// must never let the private reader open a file for an STB request, or
+// let the Open registry resolve a publisher snapshot.
+fn publisher(registry: &mut Excerpts, readers: &Readers) -> (String, String) {
+    let (source, schema) = ("SRC-US-094", "1.0");
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../fixtures/ingest")
+        .join(source)
+        .join(schema);
+    let workbook = registry.snapshot_of(STB_R1).unwrap().0.to_string();
+    let mut snapshots = BTreeSet::new();
+    assert_eq!(readers.len(), 3);
+    assert_eq!(registry.snapshot_of(BNSF_KNOWN_ANSWER), None);
+    for (name, manifest, table, file) in [
+        (
+            BNSF_KNOWN_ANSWER,
+            "snapshots.json",
+            "expected",
+            "700-702.txt",
+        ),
+        (R1_720, "schedule720.json", "schedule720", "720.txt"),
+        (R1_755, "schedule755.json", "schedule755", "755.txt"),
+    ] {
+        let [src, version] = &readers[name];
+        assert_eq!((src.as_str(), version.as_str()), (source, schema));
+        let metadata: serde_json::Value =
+            serde_json::from_slice(&fs::read(dir.join(manifest)).unwrap()).unwrap();
+        assert_eq!(metadata["source"], source);
+        assert_eq!(metadata["schema"], schema);
+        let id = metadata["input"]["snapshot"].as_str().unwrap();
+        assert!(snapshots.insert(id.to_owned()));
+        assert_ne!(id, workbook);
+        let other = publisher_test(&workbook, name, |_| panic!("private read for STB"));
+        if name == BNSF_KNOWN_ANSWER {
+            assert_eq!(other.unwrap().unwrap_err().code.raw(), 275);
+        } else {
+            assert!(other.is_none(), "intercepted Open {name}");
+        }
+        let result = publisher_test(id, name, |basename| {
+            assert_eq!(basename, file);
+            Some(fs::read(dir.join("quarantine").join(file)).unwrap())
+        })
+        .unwrap()
+        .unwrap();
+        assert_eq!(result.snapshot.0.to_string(), id);
+        assert_eq!(result.schema.source.as_str(), source);
+        assert_eq!(
+            format!("{}.{}", result.schema.major, result.schema.minor),
+            schema
+        );
+        let digest = fs::read_to_string(dir.join(format!("{table}.digest"))).unwrap();
+        assert_eq!(format!("{}\n", result.canonical.0), digest, "{name}");
+        for open in [name, STB_R1] {
+            assert_eq!(registry.interpret(id, open).unwrap_err().code.raw(), 275);
+        }
+        eprintln!("quarantined {source} {schema}: {name} digest matched, Open lookup refused");
+    }
+    (source.to_owned(), schema.to_owned())
+}
+
+pub fn archive(readers: &Readers, quarantined: &Readers) {
     let mut registry = Excerpts::load().unwrap();
     let mut sources = BTreeSet::new();
     let mut schemas = BTreeSet::new();
+    let mut workbook_parsers = BTreeSet::new();
+    let mut workbook_tables = BTreeSet::new();
+    let workbook = registry.snapshot_of(STB_R1).unwrap();
     for (name, [source, schema]) in readers {
         let id = registry.snapshot_of(name).expect("registered excerpt");
         let i = registry.interpret(&id.0.to_string(), name).unwrap();
         assert_eq!(i.snapshot, id);
         assert_eq!(i.schema.source.as_str(), source);
         assert_eq!(&format!("{}.{}", i.schema.major, i.schema.minor), schema);
-        let pin = expected(source, schema);
+        let table = match name.as_str() {
+            R1_720 => "schedule720",
+            R1_755 => "schedule755",
+            _ => "expected",
+        };
+        let pin = table_pin(source, schema, table);
         check_rows(&registry, name, source, &pin);
         assert_eq!(i.canonical, pin.digest(), "{name}");
         assert!(!pin.rows().is_empty());
         sources.insert(source);
-        assert!(schemas.insert((source.clone(), schema.clone())));
+        if matches!(name.as_str(), STB_R1 | R1_720 | R1_755) {
+            assert_eq!(id, workbook);
+            assert!(workbook_parsers.insert(i.parser));
+            assert!(workbook_tables.insert(i.canonical));
+        }
+        if !matches!(name.as_str(), R1_720 | R1_755) {
+            assert!(schemas.insert((source.clone(), schema.clone())));
+        }
         let other = if name == NARN_LINES {
             NARN_NODES
         } else {
@@ -99,7 +191,9 @@ pub fn archive(readers: &BTreeMap<String, [String; 2]>) {
             i.canonical.0
         );
     }
-    assert_eq!((sources.len(), schemas.len()), (15, 16));
+    assert_eq!((workbook_parsers.len(), workbook_tables.len()), (3, 3));
+    assert_eq!((sources.len(), schemas.len(), readers.len()), (17, 18, 20));
+    assert!(schemas.insert(publisher(&mut registry, quarantined)));
     let Err(other) = registry.layer(NARN_LINES, &NarnNodesParser) else {
         panic!("accepted the node reader for the lines layer")
     };

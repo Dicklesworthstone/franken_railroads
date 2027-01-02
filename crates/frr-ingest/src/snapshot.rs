@@ -67,6 +67,21 @@ impl CommittedSnapshots {
         self.0.get(&id).map(|entry| &entry.snapshot)
     }
 
+    /// Parse the Open STB mileage schedules from this snapshot's own
+    /// read port. A consumer must separately verify the current admission.
+    pub fn stb_mileage(
+        &self,
+        id: SnapshotId,
+    ) -> Result<crate::CanonicalTable<crate::r1::FiledLine>, ParseRefusal> {
+        use crate::Parser;
+        self.read(id, |snapshot, blobs| {
+            if snapshot.manifest().lane != frr_core::lane::LicenceLane::Open {
+                return Err(refusal(None, "expected an Open R-1 filing"));
+            }
+            crate::r1::StbParser.parse(snapshot, blobs)
+        })
+    }
+
     pub(crate) fn read<T>(
         &self,
         id: SnapshotId,
