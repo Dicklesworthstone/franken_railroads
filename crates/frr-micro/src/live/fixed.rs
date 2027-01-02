@@ -66,7 +66,21 @@ impl Q32_32 {
         narrow(scaled)
     }
     pub fn checked_div(self, rhs: Self) -> Result<Self, Fault> {
-        narrow(rounded(i128::from(self.0) * SCALE, i128::from(rhs.0))?)
+        if rhs.0 & i64::from(u32::MAX) != 0 {
+            return narrow(rounded(i128::from(self.0) * SCALE, i128::from(rhs.0))?);
+        }
+        // With a whole divisor (e.g. train mass in kg), the two Q scales
+        // cancel exactly. The divisor fits i32, so doubling the absolute
+        // remainder fits i64 even at the most negative divisor.
+        let d = rhs.0 >> 32;
+        if d == 0 {
+            return Err(Fault::DivisionByZero);
+        }
+        let q = self.0.checked_div(d).ok_or(Fault::Overflow)?;
+        let twice = (self.0 % d).abs() * 2;
+        let away = twice > d.abs() || (twice == d.abs() && q & 1 != 0);
+        // A nonzero remainder implies |d| >= 2, leaving room to round.
+        Ok(Self(q + i64::from(away) * self.0.signum() * d.signum()))
     }
     pub(super) fn scaled(self, n: i64, d: i64) -> Result<Self, Fault> {
         narrow(rounded(i128::from(self.0) * i128::from(n), i128::from(d))?)
@@ -152,6 +166,59 @@ impl Scalar for Q32_32 {
         let floor = self.0 >> 1;
         Ok(Self(floor + (self.0 & floor & 1)))
     }
+}
+
+#[test]
+fn division_matches_adjacent_raw_values_on_both_sides_of_whole_divisors() {
+    let mut points = vec![i64::MIN, i64::MIN + 1, 0, i64::MAX - 1, i64::MAX];
+    for n in (0..=62).map(|k| 1_i64 << k).chain([10_000_i64 << 32]) {
+        for x in [n - 1, n, n + 1] {
+            points.extend([x, -x]);
+        }
+    }
+    points.sort_unstable();
+    points.dedup();
+    let (mut whole, mut fractional, mut ties, mut overflow, mut zero) = (0, 0, 0, 0, 0);
+    for &a in &points {
+        for &b in &points {
+            let actual = Q32_32(a).checked_div(Q32_32(b));
+            if b == 0 {
+                assert_eq!(actual, Err(Fault::DivisionByZero), "raw {a} / 0");
+                zero += 1;
+                continue;
+            }
+            // Normalize the sign and compare both neighbours in the
+            // original scale, without truncating the quotient toward zero.
+            let n = i128::from(a) * SCALE * i128::from(b.signum());
+            let d = i128::from(b).abs();
+            let lo = n.div_euclid(d);
+            let low_error = n - lo * d;
+            let high_error = (lo + 1) * d - n;
+            let tie = low_error == high_error;
+            let high = low_error > high_error || (tie && lo % 2 != 0);
+            let expected = i64::try_from(lo + i128::from(high))
+                .map(Q32_32)
+                .map_err(|_| Fault::Overflow);
+            assert_eq!(actual, expected, "raw {a} / {b}");
+            if actual.is_err() {
+                overflow += 1;
+            } else {
+                ties += i32::from(tie);
+                if d % SCALE == 0 {
+                    whole += 1;
+                } else {
+                    fractional += 1;
+                }
+            }
+        }
+    }
+    eprintln!(
+        "Q32 division whole={whole} fractional={fractional} ties={ties} overflow={overflow} zero={zero}"
+    );
+    assert_eq!(
+        (whole, fractional, ties, overflow, zero),
+        (24_764, 101_835, 624, 18_181, 381)
+    );
 }
 
 #[test]

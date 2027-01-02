@@ -51,42 +51,7 @@ pub struct RunTimeRow {
     pub fuel_ml: i64,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum EnforcedTimingBound {
-    MinSeparation {
-        from: MovementMilestone,
-        to: MovementMilestone,
-        min_ms: Tick,
-    },
-    MaxDuration {
-        from: MovementMilestone,
-        to: MovementMilestone,
-        max_ms: Tick,
-    },
-}
-
-impl EnforcedTimingBound {
-    /// Evaluate only at the specified observed origin. This predicts the
-    /// conservative end time. Releasing a claim still needs the actual event.
-    pub fn from_event(
-        self,
-        origin: MovementMilestone,
-        at: Tick,
-    ) -> Option<(MovementMilestone, Tick)> {
-        let (from, to, elapsed) = self.parts();
-        if from != origin {
-            return None;
-        }
-        Some((to, Tick::new(at.get().checked_add(elapsed.get())?)))
-    }
-
-    fn parts(self) -> (MovementMilestone, MovementMilestone, Tick) {
-        match self {
-            Self::MinSeparation { from, to, min_ms } => (from, to, min_ms),
-            Self::MaxDuration { from, to, max_ms } => (from, to, max_ms),
-        }
-    }
-}
+pub use frr_core::timing::EnforcedTimingBound;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RunTimeTable {
@@ -118,6 +83,16 @@ impl fmt::Display for TableError {
     }
 }
 impl std::error::Error for TableError {}
+
+impl frr_core::timing::TimingSource for RunTimeTable {
+    fn pinned_bounds(&self, pin: Blake3) -> Option<&[(TableKey, BoundUse, EnforcedTimingBound)]> {
+        if pin != self.digest {
+            return None;
+        }
+        self.canonical_bytes().ok()?;
+        Some(&self.bounds)
+    }
+}
 
 impl RunTimeTable {
     /// Quantize once, before the immutable table enters replay.

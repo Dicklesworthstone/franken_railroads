@@ -9,56 +9,11 @@
 use std::fmt;
 
 use frr_core::key::ConsistRevision;
-use frr_net_schema::{
-    CorrelatedError, Measure, MethodCardId, ProfileDigest, ProfileSupport, RailProfile,
-    StructureIntervalRef,
-};
+use frr_net_schema::{CorrelatedError, Measure, ProfileDigest, RailProfile};
 
 use super::consist::Consist;
 
-/// What a grade value rests on (§15.13).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum GradeSupport {
-    /// Reconstructed rail grade. The method and smoothing scale are D3's own,
-    /// carried unchanged from the `RailProfile`.
-    Reconstructed {
-        method: MethodCardId,
-        smoothing_m: u32,
-    },
-    /// No admitted rail grade here, such as terrain-only grade on a structure.
-    /// `structure` is the §12.7 key of the structure interval, when there is one.
-    UnsupportedInterval {
-        structure: Option<StructureIntervalRef>,
-    },
-}
-
-impl GradeSupport {
-    /// D3 §12.7's mapping (CO7-I2-3 (b)). `AtGrade`, and `Structure` with a
-    /// `constraint`, are reconstructed. `Unsupported`, and `Structure` without
-    /// a constraint, are unsupported intervals.
-    pub fn from_profile(support: &ProfileSupport, method: MethodCardId, smoothing_m: u32) -> Self {
-        match support {
-            ProfileSupport::AtGrade { .. } => Self::Reconstructed {
-                method,
-                smoothing_m,
-            },
-            ProfileSupport::Structure(interval) if interval.constraint.is_some() => {
-                Self::Reconstructed {
-                    method,
-                    smoothing_m,
-                }
-            }
-            ProfileSupport::Structure(interval) => Self::UnsupportedInterval {
-                structure: Some(interval.key),
-            },
-            ProfileSupport::Unsupported { .. } => Self::UnsupportedInterval { structure: None },
-        }
-    }
-
-    pub const fn is_reconstructed(&self) -> bool {
-        matches!(self, Self::Reconstructed { .. })
-    }
-}
+pub use frr_net_schema::GradeSupport;
 
 /// The line grade over one profile interval `[from_mm, to_mm)`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

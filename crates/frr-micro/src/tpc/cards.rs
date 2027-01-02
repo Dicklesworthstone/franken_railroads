@@ -124,12 +124,6 @@ impl Cards {
     }
 }
 
-impl AdhesionClass {
-    pub const DRY: Self = Self(0);
-    pub const WET: Self = Self(1);
-    pub const LOW: Self = Self(2);
-}
-
 /// Fixed inputs reduced once per consist. Force in N, mass in kg.
 pub(super) struct Load<'a> {
     pub key: TableKey,
