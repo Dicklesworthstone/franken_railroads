@@ -755,14 +755,36 @@ dependencies = [
 name = "frr-cli"
 version = "0.1.0"
 dependencies = [
+ "asupersync",
+ "frr-claim",
  "frr-core",
  "frr-ingest",
  "frr-net",
  "frr-regime",
  "frr-runtime",
+ "frr-src",
+ "frr-store",
  "frr-verbs",
  "serde_json",
  "toml",
+]
+
+[[package]]
+name = "frr-cli-sa"
+version = "0.1.0"
+dependencies = [
+ "asupersync",
+ "frr-claim",
+ "frr-cli",
+ "frr-core",
+ "frr-ingest",
+ "frr-net",
+ "frr-net-sa",
+ "frr-runtime",
+ "frr-src",
+ "frr-store",
+ "fsqlite",
+ "serde_json",
 ]
 
 [[package]]
@@ -786,6 +808,7 @@ dependencies = [
  "serde_json",
  "smallvec",
  "syn 2.0.119",
+ "toml",
 ]
 
 [[package]]
@@ -862,6 +885,7 @@ dependencies = [
  "frr-store",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "toml",
 ]
 
@@ -869,11 +893,15 @@ dependencies = [
 name = "frr-kernel"
 version = "0.1.0"
 dependencies = [
+ "frr-assets",
+ "frr-claim",
  "frr-core",
  "frr-crew",
  "frr-micro",
+ "frr-mow",
  "frr-net-schema",
  "frr-plan",
+ "frr-yard",
  "serde",
  "serde_json",
  "syn 2.0.119",
@@ -902,14 +930,46 @@ dependencies = [
 ]
 
 [[package]]
+name = "frr-mow"
+version = "0.1.0"
+dependencies = [
+ "frr-assets",
+ "frr-core",
+ "frr-degrade",
+ "frr-net-schema",
+ "frr-regime",
+ "serde",
+ "serde_json",
+ "toml",
+]
+
+[[package]]
 name = "frr-net"
 version = "0.1.0"
 dependencies = [
+ "blake3",
+ "flate2",
  "frr-claim",
  "frr-core",
  "frr-ingest",
  "frr-net-schema",
  "frr-src",
+ "frr-store",
+ "serde_json",
+ "sha2 0.10.9",
+]
+
+[[package]]
+name = "frr-net-sa"
+version = "0.1.0"
+dependencies = [
+ "frr-core",
+ "frr-net",
+ "frr-src",
+ "frr-store",
+ "serde",
+ "serde_json",
+ "syn 2.0.119",
 ]
 
 [[package]]
@@ -959,6 +1019,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "toml",
 ]
 
 [[package]]

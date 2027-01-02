@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["xtask", "crates/frr-archive", "crates/frr-assets", "crates/frr-authz", "crates/frr-core", "crates/frr-claim", "crates/frr-store", "crates/frr-crew", "crates/frr-degrade", "crates/frr-econ", "crates/frr-kernel", "crates/frr-ledger", "crates/frr-net-schema", "crates/frr-net", "crates/frr-gen", "crates/frr-plan", "crates/frr-plan-solve", "crates/frr-runtime", "crates/frr-harness", "crates/frr-verbs", "crates/frr-bench", "crates/frr-cli", "crates/frr-src", "crates/frr-ingest", "crates/frr-regime", "crates/frr-yard", "crates/frr-daemon", "crates/frr-micro"]
+members = ["xtask", "crates/frr-archive", "crates/frr-assets", "crates/frr-authz", "crates/frr-core", "crates/frr-claim", "crates/frr-store", "crates/frr-crew", "crates/frr-degrade", "crates/frr-mow", "crates/frr-econ", "crates/frr-kernel", "crates/frr-ledger", "crates/frr-net-schema", "crates/frr-net", "crates/frr-net-sa", "crates/frr-gen", "crates/frr-plan", "crates/frr-plan-solve", "crates/frr-runtime", "crates/frr-harness", "crates/frr-verbs", "crates/frr-bench", "crates/frr-cli", "crates/frr-cli-sa", "crates/frr-src", "crates/frr-ingest", "crates/frr-regime", "crates/frr-yard", "crates/frr-daemon", "crates/frr-micro"]
 
 [workspace.package]
 edition = "2024"
@@ -23,9 +23,11 @@ frr-assets = { path = "crates/frr-assets" }
 frr-authz = { path = "crates/frr-authz" }
 frr-bench = { path = "crates/frr-bench" }
 frr-claim = { path = "crates/frr-claim" }
+frr-cli = { path = "crates/frr-cli" }
 frr-core = { path = "crates/frr-core" }
 frr-crew = { path = "crates/frr-crew" }
 frr-daemon = { path = "crates/frr-daemon" }
+frr-degrade = { path = "crates/frr-degrade" }
 frr-econ = { path = "crates/frr-econ" }
 frr-gen = { path = "crates/frr-gen" }
 frr-harness = { path = "crates/frr-harness" }
@@ -33,11 +35,13 @@ frr-ingest = { path = "crates/frr-ingest", default-features = false }
 frr-kernel = { path = "crates/frr-kernel" }
 frr-ledger = { path = "crates/frr-ledger" }
 frr-micro = { path = "crates/frr-micro" }
+frr-mow = { path = "crates/frr-mow" }
 frr-plan = { path = "crates/frr-plan" }
 frr-plan-solve = { path = "crates/frr-plan-solve" }
 frr-regime = { path = "crates/frr-regime" }
 frr-runtime = { path = "crates/frr-runtime" }
 frr-net = { path = "crates/frr-net" }
+frr-net-sa = { path = "crates/frr-net-sa" }
 frr-net-schema = { path = "crates/frr-net-schema" }
 frr-src = { path = "crates/frr-src" }
 frr-store = { path = "crates/frr-store" }
