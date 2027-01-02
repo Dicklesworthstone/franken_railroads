@@ -51,6 +51,25 @@ def check_union(measures, total):
     require(measures["routed_mm"] == 0, "coverage presented as traversal")
 
 
+def check_row(code, row, source):
+    arcs = [a for a in source.values() if a["country"] == code]
+    lengths = row["lengths"]
+    require(lengths["arcs"] == len(arcs) and lengths["over"] == 0
+            and lengths["passes"] is True and lengths["geodesic_mm"] > 0, f"{code} lengths")
+    require(row["zero_length_links"] == 0 and row["verdict"] == "Pass"
+            and row["reasons"] == [] and row["disposition"] == {"kind": "Included"},
+            f"{code} unexpected disposition")
+    check_union(row["coverage"], sum(a["length_mm"] for a in arcs))
+    require(set(row["by_net"]) == CLASSES, f"{code} classes")
+    for net, part in row["by_net"].items():
+        check_union(part, sum(a["length_mm"] for a in arcs if
+                              (a["net"] if a["net"] in CLASSES else "Unconfirmed") == net))
+    for name in ("closed_components", "self_loops", "parallel_pairs"):
+        require(row["coverage"][name] == sum(x[name] for x in row["by_net"].values()),
+                f"{code} dropped {name}")
+    return len(row["by_net"])
+
+
 def countries(data):
     source = inventory()
     require(set(data["rows"]) == {"US", "CA", "MX"}, "missing country")
@@ -71,23 +90,21 @@ def countries(data):
         require(row["manifest"] is None and row["coherence"] is None
                 and row["support"] == "UnadmittedExcerpt" and row["narn_parity"] == "Unavailable",
                 f"{code} unsupported release claim")
-        arcs = [a for a in source.values() if a["country"] == code]
-        lengths = row["lengths"]
-        require(lengths["arcs"] == len(arcs) and lengths["over"] == 0
-                and lengths["passes"] is True and lengths["geodesic_mm"] > 0, f"{code} lengths")
-        require(row["zero_length_links"] == 0 and row["verdict"] == "Pass"
-                and row["reasons"] == [] and row["disposition"] == {"kind": "Included"},
-                f"{code} unexpected disposition")
-        check_union(row["coverage"], sum(a["length_mm"] for a in arcs))
-        require(set(row["by_net"]) == CLASSES, f"{code} classes")
-        for net, part in row["by_net"].items():
-            check_union(part, sum(a["length_mm"] for a in arcs if
-                                  (a["net"] if a["net"] in CLASSES else "Unconfirmed") == net))
-            bins += 1
-        for name in ("closed_components", "self_loops", "parallel_pairs"):
-            require(row["coverage"][name] == sum(x[name] for x in row["by_net"].values()),
-                    f"{code} dropped {name}")
+        bins += check_row(code, row, source)
     return {"countries": len(data["rows"]), "arcs": len(source), "bins": bins, "source_mm": total}
+
+
+def allocations(source, spec, gaps):
+    assignments = defaultdict(set)
+    for item in spec["fixture_allocations"]:
+        require(source[item["arc"]]["state"] == item["state"], "wrong state assignment")
+        assignments[item["respondent"], item["state"]].add(item["arc"])
+    expected = []
+    for (name, state), keys in sorted(assignments.items()):
+        spans = [gaps[k] for k in sorted(keys.intersection(gaps))]
+        expected.append({"respondent": name, "state": state, "intervals": spans,
+                         "unavailable_mm": sum(s["to_mm"] - s["from_mm"] for s in spans)})
+    return expected
 
 
 def residuals(control, data):
@@ -111,15 +128,7 @@ def residuals(control, data):
     require(data["coverage"]["source_arc_mm"] == control["coverage"]["source_arc_mm"]
             and data["coverage"]["covered_mm"] + missing == data["coverage"]["source_arc_mm"],
             "wrong aggregate after omission")
-    assignments = defaultdict(set)
-    for item in spec["fixture_allocations"]:
-        require(source[item["arc"]]["state"] == item["state"], "wrong state assignment")
-        assignments[item["respondent"], item["state"]].add(item["arc"])
-    expected = []
-    for (name, state), keys in sorted(assignments.items()):
-        spans = [gaps[k] for k in sorted(keys & removed)]
-        expected.append({"respondent": name, "state": state, "intervals": spans,
-                         "unavailable_mm": sum(s["to_mm"] - s["from_mm"] for s in spans)})
+    expected = allocations(source, spec, gaps)
     require(expected == data["residuals"], "wrong respondent, state or interval union")
     return {"groups": len(expected), "gaps": len(gaps), "unavailable_mm": missing}
 

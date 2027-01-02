@@ -70,6 +70,15 @@ hosted_mini_pending() {
 hosted_local_input() {
   local spike="${BUILD_SSD:-}/frr-spike-frankensim-v2"
   case "$1" in
+    m1_tc_crossings)
+      if [[ -z "${FRR_TC_GCI+x}" ]]; then
+        echo "private Transport Canada SRC-CA-004 archive"
+      fi ;;
+    net_m0_po_battery)
+      # An explicit path, even a broken one, must reach the verifier.
+      if [[ -z "${FRR_NET_M0_PEER+x}" ]]; then
+        echo "the other reference ISA's net_licence baseline.json at this commit"
+      fi ;;
     week0_archive_verify|week0_service_periods)
       local manifest="${W0_ARCHIVE_MANIFEST:-archive/week0_manifest.jsonl}"
       local retained="${W0_RETAINED_MANIFEST:-${W0_SECOND_ROOT:-}/${manifest##*/}}"
@@ -456,39 +465,32 @@ hosted_expected_failure() {
   ' "$dir/validate_log.json" || return 1
   case "$name:$plant" in
     regime_register:*) hosted_regime_failure "$dir" "$plant" "$step" ;;
+    m1_possession_grant:no_possession_check)
+      jq -e '.proposed == true and .admitted == true and .refused == false and
+        .usage_count == 1 and .registered == false' "$dir/work_without_possession.json" &&
+      jq -e '(.records[-1] | .denominator == 6 and .passed == 5 and .unexecuted == 0) and
+        any(.records[]; .step == "work_without_possession" and .child_exit == 0 and .verdict == "fail")' \
+        "$dir/validate_log.json" ;;
+    regime_hos_ptc_rows:wrong_threshold)
+      jq -e '.event == "frr.regime.show/1" and .data.result.id == 236032 and
+        .data.result.us_rule.signal.freight_mph == 50 and .data.result.us_rule.signal.passenger_mph == 60' \
+        "$dir/steps/ptc_d2/envelope.json" ;;
+    regime_hos_ptc_rows:domestic_copy)
+      jq -e '.outcome == "loaded" and .row == 2110302 and .jurisdiction == "Us"' "$dir/foreign.json" &&
+      jq -e 'any(.records[]; .step == "foreign" and .child_exit == 0 and .verdict == "fail")' "$dir/validate_log.json" ;;
+    regime_audit_planted:*)
+      python3 -IB e2e/lib/regime_audit.py check "$dir" "$plant" "${FRR_HARNESS_BIN:-${CARGO_TARGET_DIR:-target}/debug/frr-harness}" ;;
     micro_t2a_compile:*) hosted_micro_compile_failure "$dir" "$plant" "$step" ;;
+    net_carrier_build:*)
+      python3 -IB e2e/lib/test_net_carrier_build.py --check-capture "$dir" "$plant" "$step" "$rc" ;;
+    net_sa_firewall_wiring:*)
+      python3 -IB e2e/lib/test_net_sa_firewall.py --check-capture "$dir" "$plant" "$step" "$rc" ;;
     net_coverage_by_country:*)
-      local file expected hash
-      jq -e '.records[-1] | .bead == "BD-0039" and .denominator == 5' \
-        "$dir/validate_log.json" || return 1
-      case "$plant:$step" in
-        missing_country:countries)
-          expected="missing country"
-          jq -e '.data | .coverage_scope == null and (.rows | keys) == ["MX","US"]' \
-            "$dir/steps/capture/envelope.json" || return 1 ;;
-        raw_rows:residuals)
-          expected="raw rows masked the gap"
-          jq -e '.data.rows.MX.coverage | .covered_mm == 0 and .source_arc_mm == 439296' \
-            "$dir/steps/mexico/envelope.json" || return 1 ;;
-        silent_omission:mexico)
-          # The plant repeats the control command. A crash or refusal is unrelated.
-          jq -e --slurpfile mx "$dir/steps/mexico/envelope.json" '
-            .records[0].artifact_digest as $pin |
-            (.records[3] | .step == "mexico" and .tag == "cab_step" and .exit_code == 0 and
-              .refusal_code == null and .artifact_digest == $pin and .verdict == "fail") and
-            ($mx[0] | .artifact_digest == $pin and .data.synthetic == false and
-              .data.rows.MX.disposition.kind == "Included")
-          ' "$dir/validate_log.json"
-          return ;;
-        *) return 1 ;;
-      esac
-      file="$dir/$step.json"
-      hash="$(sha256sum < "$file")" || return 1
-      jq -e --arg step "$step" --arg digest "sha256:${hash%% *}" '
-        any(.records[]; .tag == "artifact_step" and .step == $step and
-          .child_exit == 2 and .digest == $digest and .verdict == "fail")
-      ' "$dir/validate_log.json" &&
-        jq -e --arg expected "$expected" '. == {error:$expected}' "$file" ;;
+      python3 -IB e2e/lib/test_net_coverage_by_country.py --check-capture "$dir" "$plant" "$step" "$rc" ;;
+    net_rights_parity:*)
+      python3 -IB e2e/lib/test_net_rights_parity.py --check-capture "$dir" "$plant" "$step" "$rc" ;;
+    gen_roadbed_family:*|gen_isolation_roadbed:*)
+      python3 -IB "e2e/lib/test_$name.py" --check-capture "$dir" "$plant" "$step" "$rc" ;;
     kernel_border_and_disruption_payloads:*)
       local field checksum
       case "$plant:$step" in
@@ -609,9 +611,7 @@ hosted_expected_failure() {
              elif $plant == "wrong_refusal" then [4,"RC-612"] else [0,null] end)))
       ' "$dir/validate_log.json" ;;
     m0_cab_capture_replay:omit_refusal|m0_cab_capture_pairs:extra_terminator)
-      jq -e '.first_mismatch == "candidate" and .candidate.ok == false and
-        .enrolled > 0 and .executed == .enrolled and .failed == [] and .false_successes == 0 and
-        (if .checks then (.checks | del(.candidate) | all) else .immutable end)' "$dir/$step.json" ;;
+      python3 -IB e2e/lib/cab_pairs.py check "$dir" "$name" "$plant" "$rc" ;;
     m1_kernel_closure:rule_disabled)
       jq -e '
         (.records[-1] | .bead == "BD-0095.3" and .denominator == 6 and

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Same build identity and toolchain for both halves of BDX-0049.
+# Same build identity and toolchain for both halves of BDX-0049 and BD-0046.
 set -euo pipefail
 : "${RUNNER_TEMP:?}" "${GITHUB_SHA:?}" "${GITHUB_RUN_ID:?}" "${GITHUB_RUN_ATTEMPT:?}"
 test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
@@ -27,6 +27,22 @@ test -x "$rch_bin"
 export PATH="${rch_bin%/*}:$PATH"
 out="$RUNNER_TEMP/proof"
 case "$1" in
+  runtime-collect)
+    out="$RUNNER_TEMP/runtime-inputs"
+    rch exec -- cargo test --locked -p frr-harness --example obligation_evidence -- runtime::tests:: --show-output
+    rch exec -- cargo build --locked -p frr-harness --example obligation_evidence
+    "$CARGO_TARGET_DIR/debug/examples/obligation_evidence" runtime-collect "$GITHUB_SHA" "$batch" "$out"
+    git diff --quiet HEAD --
+    pin="$(shasum -a 256 "$out/inputs.json" | awk '{print $1}')"
+    printf '%s=sha256:%s\n' "$host" "$pin" >> "$GITHUB_OUTPUT"
+    ;;
+  runtime-replay)
+    out="$RUNNER_TEMP/runtime-inputs"
+    rch exec -- cargo run --locked -p frr-harness --example obligation_evidence -- runtime-replay \
+      "$GITHUB_SHA" "$batch" "$RUNNER_TEMP/runtime-review" \
+      "$out/linux/inputs.json" "${LINUX_SHA:?}" "$out/macos/inputs.json" "${MACOS_SHA:?}"
+    git diff --quiet HEAD --
+    ;;
   collect)
     rch exec -- cargo test --locked -p frr-harness --example obligation_evidence -- --show-output
     rch exec -- cargo run --locked -p frr-harness --example obligation_evidence -- collect "$GITHUB_SHA" "$batch" "$out"

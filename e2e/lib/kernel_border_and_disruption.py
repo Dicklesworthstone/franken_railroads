@@ -98,7 +98,24 @@ def check_bind(case, data):
     binding = data["binding"]
     check("header", binding[:5], ["frr-kernel/passage", 0xb1, 1, entity(1, 7), data["physical"]])
     check("crossing", binding[5], [[[0, 0, 0, 23], 11, [0] * 15 + [1], [0] * 15 + [2], "Us", "Ca"]])
-    check("roster", len(binding[6][0]["reliefs"]), int(case[0] == "relief"))
+    check("roster_count", len(binding[6]), 1)
+    duty = binding[6][0]
+    check("roster", len(duty["reliefs"]), int(case[0] == "relief"))
+    outgoing, incoming = entity(8, 1), entity(8, 2)
+    expected_history = [(outgoing, -100, -10, "Us"), (outgoing, -10, 20, "Us")]
+    if case[0] == "relief":
+        expected_history.append((incoming, 45, 65, "Ca"))
+        relief = duty["reliefs"][0]
+        check("relief_cause", event_order(relief["physical"]),
+              (65, 0, 3, entity(2, 1), entity(2, 1), 1))
+        check("relief_start", (relief["incoming"]["employee"], relief["incoming"]["from"]),
+              (incoming, 65))
+    check("history_intervals",
+          [(r["employee"], r["from"], r["to"], r["jurisdiction"]) for r in duty["prior"]],
+          expected_history)
+    check("prior_rest", duty["prior"][0]["activity"]["Rest"]["accommodation"], True)
+    check("prior_service", [r["activity"] for r in duty["prior"][1:]],
+          ["AdministrativeHandover"] * (len(expected_history) - 1))
     check("document_count", len(binding[9]), 0 if case[1] == "none" else 2)
     check("initial", bool(DIGEST.fullmatch(data["initial"])), True)
     planned = [(t, phase, target, bytes(body).hex())

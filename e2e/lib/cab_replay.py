@@ -66,7 +66,15 @@ def child(parent, name, script, *args):
 
 
 def control(parent, name):
-    run, run_id, exits, validation = child(parent, name, SCRIPT)
+    return read_control(*child(parent, name, SCRIPT))
+
+
+def doctor_inputs_match(run, plan):
+    return cab.doctor_hashes(cab.doctor_inputs(run)) == plan["breakdown"]["doctor_inputs_sha256"]
+
+
+def read_control(run, run_id, exits, validation):
+    """Apply the same checks on initial execution and when reopening the saved inputs."""
     require(list(exits.values()) == [0, 0] and validation["verdict"] == {
         "verdict": "Valid", "met": True, "unmet_required": [],
     } and validation["plan_bead"] == "BD-0053" and validation["plan_self_test"] is False
@@ -74,6 +82,7 @@ def control(parent, name):
     # Freeze once. No expected observation is derived from a fault view.
     files = {key: cab.regular_bytes(run / key, CAP) for key in META}
     plan = cab.decode_json(files["plan.json"])
+    require(doctor_inputs_match(run, plan), "changed Cab doctor inputs")
     manifest = cab.decode_json(files["run_manifest.json"])
     state = cab.decode_json(files["runner_state.json"])
     records = [cab.decode_json(line) for line in files["log.jsonl"].splitlines()]
@@ -255,6 +264,8 @@ def describe(ref):
 
 
 def unchanged(ref):
+    if not doctor_inputs_match(ref["run"], cab.decode_json(ref["files"]["plan.json"])):
+        return False
     return verify(ref["run"], ref) == ref["control"] and all(
         cab.regular_bytes(ref["run"] / key, len(data)) == data for key, data in ref["files"].items())
 

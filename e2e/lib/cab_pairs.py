@@ -4,6 +4,7 @@ Use only the controls captured by this parent. The reference stays in memory
 while every view goes through the complete BDX-0056 verifier.
 """
 
+import hashlib
 import itertools
 import json
 import os
@@ -44,9 +45,10 @@ def compare_trials(samples, scopes):
     """Missing, reordered, partial and read-free samples cannot support a ratio."""
     rows = {v: [] for v in VARIANTS}
     for key, sample in itertools.zip_longest(schedule(), samples):
-        if (not sample or not key or (sample["phase"], sample["index"], sample["variant"]) != key
-                or sample["ok"] is not True or sample["scope"] != scopes[key[2]]
-                or type(sample["ns"]) is not int or sample["ns"] <= 0):
+        if (not isinstance(sample, dict) or not key or type(sample.get("index")) is not int
+                or (sample.get("phase"), sample["index"], sample.get("variant")) != key
+                or sample.get("ok") is not True or sample.get("scope") != scopes[key[2]]
+                or type(sample.get("ns")) is not int or sample["ns"] <= 0):
             return dict(complete=False, target="unverified", collected=len(samples))
         if key[0] == "trial":
             rows[key[2]].append(sample["ns"])
@@ -237,6 +239,106 @@ def matrix(parent):
                 first_mismatch=next((k for k, v in checks.items() if not v), None))
 
 
+def candidate_matches(seen, plant):
+    """A different failure in the same aggregate step does not detect a plant."""
+    expected = dict(ok=not plant, exit=2 if plant else 0, p15_ok=not plant, errors=[],
+                    bad_stdout=[], bad_stderr=[], wrong_row=[], missing=[], changed=[])
+    if plant == "omit_refusal":
+        expected.update(missing=[replay.capture(replay.RELEASE)],
+                        errors=["missing release_approve/envelope.json"])
+    elif plant == "extra_terminator":
+        expected.update(bad_stdout=[replay.SETUP],
+                        errors=["invalid terminator: runner_setup/envelope.json"])
+    elif plant:
+        return False
+    return all(seen.get(k) == value and type(seen[k]) is type(value)
+               for k, value in expected.items())
+
+
+def saved_control(parent, name, expected):
+    exits = {label: cab.decode_json(cab.regular_bytes(parent / (label + ".exit.json"), replay.CAP))["exit"]
+             for label in (name, name + "-validate")}
+    raw = cab.regular_bytes(parent / (name + "-validate.stdout"), replay.CAP)
+    replay.require(raw == cab.regular_bytes(parent / name / "validate_log.json", replay.CAP),
+                   "changed child validation")
+    ref = replay.read_control(parent / name, parent.name + "-" + name, exits, cab.decode_json(raw))
+    replay.require(replay.describe(ref) == expected, "changed child control " + name)
+    return ref
+
+
+def check_capture(parent, script, plant, rc):
+    """Bind the hosted disposition to the run and the specific negative control."""
+    pair = script == "m0_cab_capture_pairs"
+    replay.require(pair or script == "m0_cab_capture_replay", "unknown Cab replay")
+    bead, steps, fault, count = (("BDX-0057", ["pairs"], "extra_terminator", 248) if pair else
+                                 ("BDX-0056", ["bindings", "fault"], "omit_refusal", 62))
+    replay.require(plant in ("", fault) and rc == (2 if plant else 0), "wrong plant or exit")
+    raw = cab.regular_bytes(parent / "log.jsonl", replay.CAP)
+    rows = [cab.decode_json(line) for line in raw.splitlines()]
+    summary = rows[-1]
+    verified = subprocess.run([os.environ["FRR_HARNESS_BIN"], "validate-log", parent],
+                              stdout=subprocess.PIPE, check=False)
+    replay.require(verified.returncode == rc and verified.stdout == cab.regular_bytes(
+        parent / "validate_log.json", replay.CAP), "saved log validation mismatch")
+    validation = cab.decode_json(verified.stdout)
+    replay.require(validation["records"] == rows and validation["plan_plant"] == (plant or None)
+                   and validation["exit_code"] == rc and validation["plan_bead"] == bead
+                   and validation["plan_self_test"] is False and validation["verdict"] == dict(
+                       verdict="Valid", met=not plant, unmet_required=steps if plant else []),
+                   "wrong validated Cab run")
+    replay.require(all(r["run_id"] == parent.name and r["script"] == script for r in rows)
+                   and summary["tag"] == "summary" and summary["bead"] == bead
+                   and summary["denominator"] == len(steps) and summary["faults"] == summary["skipped"] == 0
+                   and summary["first_failing"] == (steps[0] if plant else None)
+                   and [r["step"] for r in rows[:-1]] == steps, "wrong roster or first failure")
+    if plant:
+        crash = cab.decode_json(cab.regular_bytes(parent / "crash_pack/failing_record.json", replay.CAP))
+        replay.require(crash == rows[0], "wrong crash record")
+    blobs = []
+    for i, row in enumerate(rows[:-1]):
+        expected = "pass" if not plant else ("fail" if i == 0 else "unexecuted")
+        replay.require(row["tag"] == "artifact_step" and row["verdict"] == expected, "step outcome")
+        if expected != "unexecuted":
+            replay.require(row["child_exit"] == rc and row["object"] == steps[i] + ".json", "child exit")
+            blobs.append(cab.regular_bytes(parent / row["object"], replay.CAP))
+    replay.require(cab.capture_digests(b"".join(blobs)) == [r["digest"] for r in rows[:len(blobs)]],
+                   "saved Cab report bytes differ from log")
+    report = cab.decode_json(blobs[0])
+    controls = RUNS if pair else ("original", "independent")
+    first, _ = [saved_control(parent, name, entry)
+                for name, entry in zip(controls, report["controls"], strict=True)]
+    seen = replay.verify(parent / "candidate", first)
+    replay.require(report["ok"] is (not plant) and report["enrolled"] == report["executed"] == count
+                   and report["unexecuted"] == report["skipped"] == report["false_successes"] == 0
+                   and report["failed"] == [] and report["first_mismatch"] == ("candidate" if plant else None)
+                   and seen == report["candidate"] and candidate_matches(seen, plant), "wrong Cab failure cause")
+    if pair:
+        replay.require(report["checks"] == dict(candidate=not plant, genuine_equal=True, immutable=True,
+                                               all_executed=True, no_failed_cases=True, distinct_control=True,
+                                               complete_timing=True), "unrelated pair failure")
+        timing = report["timing"]
+        scopes = {v: expected_scope(first, v) for v in VARIANTS}
+        replay.require(timing["expected_scope"] == scopes and timing["run_id"] == first["id"],
+                       "timing inputs differ from primary")
+        measured = compare_trials(timing["samples"], scopes)
+        replay.require(measured == timing["summary"] and measured["complete"], "incomplete timing")
+        for name, run in zip(RUNS, report["runs"], strict=True):
+            replay.require(run["run_id"] == parent.name + "-" + name
+                           and [tuple(r["pair"]) for r in run["pairs"]] == list(PAIRS)
+                           and [r["case"] for r in run["omissions"]] == [
+                               "omit-" + s + "-" + f for s, f in replay.FILES]
+                           and all(r["ok"] is True for r in run["pairs"] + run["omissions"])
+                           and run["caught"] == run["distinct"] == 91 - run["equivalent"]
+                           and (name != "distinct" or run["caught"] == 91), "wrong pair counts")
+            print("Cab swaps", name, run["caught"], "caught,", run["equivalent"], "equivalent")
+        print("Cab latency", measured, "Python peak bytes", timing["python_peak_bytes"])
+    else:
+        replay.require(report["immutable"] is True and [r["case"] for r in report["cases"]] == replay.roster()
+                       and all(r["ok"] is True for r in report["cases"]), "changed Cab replay roster")
+    print(bead, os.uname().sysname, os.uname().machine, parent.name, count,
+          "cases, exit", rc, "log.jsonl sha256=" + hashlib.sha256(raw).hexdigest())
+
+
 def main(command):
     if command == "plan":
         predicate = "executed == 248 && false_successes == 0 && checks.distinct_control == true"
@@ -254,6 +356,9 @@ def main(command):
 
 if __name__ == "__main__":
     try:
+        if len(sys.argv) == 6 and sys.argv[1] == "check":
+            check_capture(Path(sys.argv[2]), sys.argv[3], sys.argv[4], int(sys.argv[5]))
+            sys.exit(0)
         sys.exit(main(sys.argv[1]) if len(sys.argv) == 2 else 4)
     except (OSError, KeyError, TypeError, ValueError, subprocess.SubprocessError) as error:
         print("Cab pair runner fault:", error, file=sys.stderr)

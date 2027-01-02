@@ -48,6 +48,10 @@ class ReplayInputs(unittest.TestCase):
         slower = [dict(s, ns=s["ns"]+1) if s["variant"] == "guarded" else s for s in samples]
         self.assertEqual(pairs.compare_trials(slower, scopes)["target"], "missed")
         bad = (samples[:-2], samples[2:], samples[::-1], samples + samples[:1],
+               [dict(samples[0], index=False), *samples[1:]],
+               [dict(samples[0], ns=True), *samples[1:]],
+               [dict(samples[0], scope=None), *samples[1:]],
+               [{}, *samples[1:]],
                [dict(samples[0], scope={}), *samples[1:]], [*samples[:-1], dict(samples[-1], ok=False)])
         for rows in bad:
             self.assertEqual(pairs.compare_trials(rows, scopes)["target"], "unverified")
@@ -80,14 +84,45 @@ class ReplayBindings(unittest.TestCase):
                        stderr=json.loads(files["runner_state.json"])["cab_stderr_sha256"],
                        p15=json.loads((clean / "envelopes.json").read_bytes()))
 
-    def check_view(self, changes):
-        view = replay.view(self.root / self._testMethodName / ("fault" if changes else "control"),
+    def test_doctor_inputs_follow_the_run_and_cannot_be_replaced(self):
+        run = self.root / self._testMethodName
+        run.mkdir()
+        hashes = cab.prepare_doctor(run)
+        expected = ("Cargo.lock", "registries/verbs.toml", "registries/licence_positions.toml",
+                    "registries/policy_matrix.toml")
+        self.assertCountEqual(hashes, expected)
+        for name in expected:
+            self.assertEqual((run / name).read_bytes(), (replay.REPO / name).read_bytes(), name)
+        plan = dict(breakdown=dict(doctor_inputs_sha256=hashes))
+        self.assertTrue(replay.doctor_inputs_match(run, plan))
+        with self.assertRaises(FileExistsError):
+            cab.prepare_doctor(run)
+        # A different lock can parse to the same package graph.
+        with (run / "Cargo.lock").open("ab") as output:
+            output.write(b"\n")
+        self.assertFalse(replay.doctor_inputs_match(run, plan))
+
+    def check_view(self, changes, label=None):
+        view = replay.view(self.root / self._testMethodName / (label or ("fault" if changes else "control")),
                            self.ref, changes)
         observed = {}
         p15 = cab.audit(view, view / "absent", observed)
         result = replay.compare(p15, observed, self.ref, [])
         self.assertEqual(result["ok"], not changes, result)
         return result
+
+    def test_hosted_plants_require_the_named_cause(self):
+        self.assertTrue(pairs.candidate_matches(self.check_view({}), ""))
+        for name, plant in ((replay.SETUP, "extra_terminator"), (replay.RELEASE, "omit_refusal"),
+                            ("doctor", None)):
+            key = replay.capture(name)
+            raw = self.ref["files"][key] + b"\n" if name == replay.SETUP else None
+            with self.subTest(name=name):
+                observed = self.check_view({key: raw}, name)
+                for expected in ("extra_terminator", "omit_refusal"):
+                    self.assertEqual(pairs.candidate_matches(observed, expected), plant == expected)
+                    self.assertFalse(pairs.candidate_matches(dict(observed, errors=[]), expected))
+                    self.assertFalse(pairs.candidate_matches(dict(observed, bad_stderr=[name]), expected))
 
     def test_capture_pair_attribution(self):
         clean = self.check_view({})

@@ -66,4 +66,37 @@ run frr-lye.5.1 -p frr-claim --test po_epi_05
 run frr-lye.5.2 -p frr-claim --test po_epi_10
 run frr-lye.5.3 -p frr-claim --test po_epi_13
 run frr-hxt.6 -p frr-micro --test fx_kern_13_m1
+# BDX-0056/0057. The general e2e job is Linux only. Capture each ISA's
+# original sessions, samples and validation on the same default feature set.
+cab_root="$RUNNER_TEMP/cab-captures"
+mkdir "$cab_root"
+export FRR_BIN="$CARGO_TARGET_DIR/debug/frr" FRR_HARNESS_BIN="$CARGO_TARGET_DIR/debug/frr-harness"
+if rch exec -- cargo test --locked -p frr-harness --test runner -- --exact runner_cab_digest_audit --nocapture \
+    2>&1 | tee "$cab_root/digest-audit.log" &&
+    grep -Fq 'test result: ok. 1 passed; 0 failed; 0 ignored;' "$cab_root/digest-audit.log"; then
+  echo "ISA_UNIT frr-rlt.13,frr-rlt.14 ok: runner_cab_digest_audit"
+else
+  echo "ISA_UNIT frr-rlt.13,frr-rlt.14 FAILED: runner_cab_digest_audit"
+  rc=1
+fi
+if rch exec -- cargo build --locked -p frr-cli -p frr-harness --bin frr --bin frr-harness; then
+  shasum -a 256 "$FRR_BIN" "$FRR_HARNESS_BIN"
+  for case_id in replay:omit_refusal pairs:extra_terminator; do
+    name="m0_cab_capture_${case_id%:*}"
+    for plant in "" "${case_id#*:}"; do
+      id="control-$GITHUB_SHA"
+      if [[ -n "$plant" ]]; then id="plant-$plant"; fi
+      dir="$cab_root/$name/$id"
+      result=0
+      E2E_OUT_ROOT="$cab_root" E2E_RUN_ID="$id" E2E_PLANT="$plant" bash "e2e/$name.sh" || result=$?
+      if ! python3 -IB e2e/lib/cab_pairs.py check "$dir" "$name" "$plant" "$result"; then
+        echo "Cab capture failed on $name/$id (exit $result)" >&2
+        rc=1
+      fi
+    done
+  done
+else
+  rc=1
+fi
+git diff --quiet HEAD -- || rc=1
 exit "$rc"

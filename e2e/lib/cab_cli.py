@@ -54,6 +54,8 @@ CAB_COMMANDS = {
 CAB_STEPS = tuple(CAB_COMMANDS)
 CAPTURE_FILES = ("envelope.json", "stderr.diag")
 MAX_ENVELOPE_BYTES = 4 << 20  # Same inclusive stdout limit as frr-harness.
+DOCTOR_INPUTS = ("Cargo.lock", "registries/verbs.toml", "registries/licence_positions.toml",
+                 "registries/policy_matrix.toml")
 
 
 def unique_fields(pairs):
@@ -104,6 +106,28 @@ def regular_bytes(path, limit):
         if os.fstat(stream.fileno()).st_size != len(raw):
             raise CaptureError("capture length changed")
         return raw
+
+
+def doctor_inputs(root):
+    if root.is_symlink() or (root / "registries").is_symlink():
+        raise CaptureError("linked doctor inputs")
+    return {key: regular_bytes(root / key, MAX_ENVELOPE_BYTES) for key in DOCTOR_INPUTS}
+
+
+def doctor_hashes(inputs):
+    return {name: hashlib.sha256(raw).hexdigest() for name, raw in inputs.items()}
+
+
+def prepare_doctor(run):
+    """The runner launches Cab steps in the run, which can be outside the checkout."""
+    inputs = doctor_inputs(Path(__file__).resolve().parents[2])
+    if run.is_symlink():
+        raise CaptureError("linked Cab run")
+    (run / "registries").mkdir()
+    for name, raw in inputs.items():
+        with (run / name).open("xb") as output:
+            output.write(raw)
+    return doctor_hashes(inputs)
 
 
 def metadata(run, name, evidence):
@@ -459,4 +483,8 @@ def envelopes(run_dir, state_dir, out):
 
 if __name__ == "__main__":
     cmd, *args = sys.argv[1:]
-    {"envelopes": envelopes}[cmd](*args)
+    if cmd == "prepare-doctor":
+        run, = args
+        print(json.dumps(prepare_doctor(Path(run)), sort_keys=True))
+    else:
+        {"envelopes": envelopes}[cmd](*args)

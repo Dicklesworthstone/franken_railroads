@@ -75,8 +75,11 @@ mkdir -p "$WORK/home" "$WORK/state" "$WORK/config"
 export HOME="$WORK/home" XDG_STATE_HOME="$WORK/state" XDG_CONFIG_HOME="$WORK/config"
 unset FRR_ROBOT
 
-NVERBS=$(grep -c '^\[\[verb\]\]' "$E2E_REPO/registries/verbs.toml")
-NDECIDE=$(grep -c '^cluster = "decide"' "$E2E_REPO/registries/verbs.toml")
+# Every child runs in E2E_RUN_DIR. Use the same checkout inputs there even
+# when an external output volume has no enclosing Cargo.lock or registries.
+DOCTOR_INPUTS=$(python3 -IB "$HELPER" prepare-doctor "$E2E_RUN_DIR") || exit 3
+NVERBS=$(grep -c '^\[\[verb\]\]' "$E2E_RUN_DIR/registries/verbs.toml")
+NDECIDE=$(grep -c '^cluster = "decide"' "$E2E_RUN_DIR/registries/verbs.toml")
 BIN_SHA=$(python3 -I -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$FRR" || echo missing)
 HOST="$(uname -s) $(uname -m)"
 ZEROS=$(printf '0%.0s' $(seq 1 64))
@@ -108,8 +111,8 @@ cab() { # step expected_exit expected_refusal|- predicate
 # Feed the expanded plan while the runner reads. A large here-document
 # can fill the pipe before Bash starts the reader on macOS.
 cab_plan() {
-  printf '{"bead":"BD-0053","breakdown":{"host":"%s","frr_sha256":"%s","registry_verbs":%s,"plant":"%s"},"steps":[\n' \
-    "$HOST" "$BIN_SHA" "$NVERBS" "${E2E_PLANT:-none}"
+  printf '{"bead":"BD-0053","breakdown":{"host":"%s","frr_sha256":"%s","registry_verbs":%s,"plant":"%s","doctor_inputs_sha256":%s},"steps":[\n' \
+    "$HOST" "$BIN_SHA" "$NVERBS" "${E2E_PLANT:-none}" "$DOCTOR_INPUTS"
   cab runner_setup 0 - "$P1"
   cab verbs 0 - "$P2"
   cab verbs_decide 0 - "$P3"

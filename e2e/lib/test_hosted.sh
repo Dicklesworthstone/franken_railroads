@@ -52,7 +52,14 @@ printf '%s\n' '{"path":"docs/delivery/gates/other/entry.md"}' > "$index"
   printf 'unrelated error\n' > "$dir/steps/withdrawn/producer.diag"
   if hosted_expected_failure gen_seal_generated launcher_skips_seal withdrawn 2; then exit 1; fi
 )
-for name in week0_archive_verify week0_service_periods m0_frankensim_spike w0_gate_ep724_archive; do
+unset FRR_TC_GCI
+[[ -n "$(hosted_local_input m1_tc_crossings)" ]]
+[[ -z "$(FRR_TC_GCI=broken hosted_local_input m1_tc_crossings)" ]]
+[[ -z "$(FRR_TC_GCI='' hosted_local_input m1_tc_crossings)" ]]
+unset FRR_NET_M0_PEER
+[[ -z "$(FRR_NET_M0_PEER=broken hosted_local_input net_m0_po_battery)" ]]
+[[ -z "$(FRR_NET_M0_PEER='' hosted_local_input net_m0_po_battery)" ]]
+for name in week0_archive_verify week0_service_periods m0_frankensim_spike w0_gate_ep724_archive net_m0_po_battery; do
   [[ -n "$(hosted_local_input "$name")" ]] || { echo "missing prerequisite ignored for $name" >&2; exit 1; }
 done
 # A checkout with only the tracked export must exercise the no-DB operator
