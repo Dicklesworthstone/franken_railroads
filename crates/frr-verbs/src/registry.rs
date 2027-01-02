@@ -149,6 +149,8 @@ pub struct VerbEntry {
     pub flags: Vec<String>,
     pub forms: Vec<crate::grammar::Form>,
     pub(crate) v1_flags: Vec<String>,
+    pub(crate) v1_takes_key: bool,
+    pub(crate) v1_paging: Option<PagingRule>,
     pub output_fields: Vec<OutputField>,
     pub growable: bool,
     /// False for `release.*`, `authority.mint` and `delegation.*`: `frr` refuses them (RC-312).
@@ -354,10 +356,15 @@ struct Row {
     #[serde(default)]
     refusals: Vec<RefusalRow>,
     takes_key: bool,
+    /// Keep earlier unkeyed inputs addressable when a read becomes a run.
+    v1_takes_key: Option<bool>,
     #[serde(default)]
     budget: Option<u32>,
     #[serde(default)]
     paging: Option<PagingRow>,
+    /// A newly pageable read must not add cursor/limit to the historical schema.
+    #[serde(default)]
+    paging_since_v2: bool,
     #[serde(default)]
     job_retry_after_ms: Option<u32>,
     projection: String,
@@ -602,7 +609,17 @@ fn convert(r: Row) -> Result<VerbEntry, RegistryError> {
             }),
         name: VerbName(r.name.clone()),
     };
+    if r.paging_since_v2 && (r.forms.is_empty() || paging.is_none()) {
+        return Err(bad(
+            "paging_since_v2 requires a paged input migration".into()
+        ));
+    }
     let flags = if r.forms.is_empty() {
+        if r.v1_takes_key.is_some() {
+            return Err(bad(
+                "v1_takes_key requires a versioned input migration".into()
+            ));
+        }
         if verb.input.version() == 2 {
             return Err(bad("input /2 needs typed forms".into()));
         }
@@ -624,6 +641,8 @@ fn convert(r: Row) -> Result<VerbEntry, RegistryError> {
         flags,
         forms: r.forms,
         v1_flags: r.flags,
+        v1_takes_key: r.v1_takes_key.unwrap_or(r.takes_key),
+        v1_paging: if r.paging_since_v2 { None } else { paging },
         output_fields: r
             .output_fields
             .into_iter()

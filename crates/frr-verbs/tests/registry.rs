@@ -31,6 +31,37 @@ fn seed() -> Registry {
     .expect("seed loads")
 }
 
+#[test]
+fn offline_rebuild_spelling_preserves_wire_strings() {
+    use frr_verbs::grammar::{Input, Readiness};
+    let r = seed();
+    let v = r.lookup("src.interpret").unwrap();
+    let input = Input::parse(
+        v,
+        [],
+        [
+            (3, "--rebuild", None),
+            (4, "--offline", None),
+            (5, "--scope", Some("golden")),
+        ],
+    )
+    .unwrap();
+    assert_eq!(
+        input.fields(),
+        &json!({"offline":"true","rebuild":"true","scope":"golden"})
+    );
+    assert_eq!(input.readiness(), Readiness::NeedsKey);
+    for flag in ["--offline", "--rebuild"] {
+        let request = Input::parse(v, [], [(3, flag, Some("request"))]).unwrap();
+        assert_eq!(request.fields()[&flag[2..]], "request");
+        assert!(Input::parse(v, [], [(3, flag, None), (4, flag, None)]).is_err());
+        assert!(Input::parse(r.lookup("src.compare").unwrap(), [], [(3, flag, None)]).is_err());
+    }
+    assert!(Input::parse(v, [], [(3, "--scope", None)]).is_err());
+    assert!(r.lookup("src.rebuild").is_none());
+    println!("OR2-35 bare switches, old valued requests, duplicate and wrong verb controls");
+}
+
 fn tables() -> (RefusalTable, SubjectTable) {
     let r = std::fs::read_to_string(repo().join("registries/refusals.toml")).unwrap();
     let c = std::fs::read_to_string(repo().join("crates/frr-harness/data/criteria.toml")).unwrap();
@@ -451,6 +482,111 @@ fn fixture_examples_bind_argv_capability_and_golden() {
     eprintln!("fixture argv, digest and duplicate identity checked");
 }
 
+/// BD-0038. Read to run without reinterpreting historical requests.
+#[test]
+fn net_replay_is_a_keyed_run_and_preserves_prior_wire_bytes() {
+    use frr_verbs::grammar::Input;
+    use sha2::{Digest as _, Sha256};
+    let reg = seed();
+    let row = reg.lookup("net.replay").unwrap();
+    assert_eq!(row.provenance.owner, "BD-0038");
+    assert_eq!(row.verb.kind, VerbKind::Run);
+    assert!(row.verb.idem.takes_key);
+    assert_eq!(row.verb.caps.0, ["net:run"]);
+    assert_eq!(row.verb.input.to_string(), "frr.net.replay.input/2");
+    let old = format!("b3:{}", Digest::hash(b"old release"));
+    let new = format!("b3:{}", Digest::hash(b"new release"));
+    let body = json!({"old":old,"new":new,"key":"replay-1"});
+    assert_eq!(Input::from_wire(row, body.clone()).unwrap().fields(), &body);
+    for missing in ["old", "new", "key"] {
+        let mut broken = body.clone();
+        broken.as_object_mut().unwrap().remove(missing);
+        assert!(Input::from_wire(row, broken).is_err(), "{missing}");
+    }
+    for value in [
+        json!(""),
+        json!("latest"),
+        json!(7),
+        json!(old.to_uppercase()),
+        json!(format!("{new}\n")),
+    ] {
+        for field in ["old", "new"] {
+            let mut broken = body.clone();
+            broken[field] = value.clone();
+            assert!(Input::from_wire(row, broken).is_err(), "{field}={value}");
+        }
+    }
+    let generated = schema::generate(&reg);
+    let original = &generated["verbs/frr.net.replay.input.v1.json"];
+    let sha = format!("{:x}", Sha256::digest(original.as_bytes()));
+    eprintln!(
+        "net.replay historical v1 {sha}, live v2 flags {:?}",
+        row.flags
+    );
+    assert_eq!(
+        sha,
+        "36cdd252116b44c03c0194f13145c59506ea8c8a7b400a3579c70a7d37bdb761"
+    );
+}
+
+#[test]
+fn regime_audit_is_a_keyed_run_with_a_preserved_read_input() {
+    use frr_verbs::grammar::Input;
+    use sha2::{Digest as _, Sha256};
+    let reg = seed();
+    let row = reg.lookup("regime.audit").unwrap();
+    assert_eq!(row.provenance.owner, "BD-0089");
+    assert_eq!(row.verb.kind, VerbKind::Run);
+    assert!(row.verb.idem.takes_key);
+    assert_eq!(row.verb.caps.0, ["regime:run"]);
+    assert_eq!(row.verb.input.to_string(), "frr.regime.audit.input/2");
+    assert_eq!(
+        row.verb
+            .refusals
+            .iter()
+            .map(|r| r.raw())
+            .collect::<Vec<_>>(),
+        [612, 613]
+    );
+    let input = json!({"key":"audit-1", "register":"audit cut.json", "blobs":"snapshots"});
+    assert_eq!(
+        Input::from_wire(row, input.clone()).unwrap().fields(),
+        &input
+    );
+    for name in ["register", "key", "blobs"] {
+        let mut body = input.clone();
+        body.as_object_mut().unwrap().remove(name);
+        assert_eq!(
+            Input::from_wire(row, body).is_ok(),
+            name == "blobs",
+            "missing {name}"
+        );
+    }
+    for value in [
+        json!(""),
+        json!(false),
+        json!("line\nbreak"),
+        json!("null\u{0}byte"),
+    ] {
+        for name in ["register", "blobs"] {
+            let mut body = input.clone();
+            body[name] = value.clone();
+            assert!(Input::from_wire(row, body).is_err(), "{name}={value}");
+        }
+    }
+    let schemas = schema::generate(&reg);
+    let old = &schemas["verbs/frr.regime.audit.input.v1.json"];
+    let sha = format!("{:x}", Sha256::digest(old.as_bytes()));
+    eprintln!(
+        "regime.audit prior input sha256 {sha}, flags {:?}",
+        row.flags
+    );
+    assert_eq!(
+        sha,
+        "12132a53d33f710078a4f366d8ccbbb37e7942a39ad31ac2bf0a515951e451a0"
+    );
+}
+
 /// Test 13.
 #[test]
 fn schema_regeneration_empty_diff() {
@@ -597,4 +733,62 @@ fn governance_names_absent() {
         })
     );
     let _ = SchemaId::new("frr.verbs", 1).unwrap();
+}
+
+/// BD-0036. Paging and dated traversal share the checked Cab grammar.
+/// A replay of the excerpt interface still sees the original four flags.
+#[test]
+fn net_project_shard_and_date_forms_preserve_the_unpaged_schema() {
+    use frr_verbs::grammar::Input;
+    use sha2::{Digest as _, Sha256};
+    let reg = seed();
+    let row = reg.lookup("net.project").unwrap();
+    assert_eq!(row.provenance.owner, "BD-0036");
+    assert_eq!(row.verb.kind, VerbKind::Read);
+    assert_eq!(row.verb.input.to_string(), "frr.net.project.input/2");
+    assert_eq!(row.verb.caps.0, ["net:read"]);
+    assert!(!row.verb.idem.takes_key);
+    let files = schema::generate(&reg);
+    let old = &files["verbs/frr.net.project.input.v1.json"];
+    let sha = format!("{:x}", Sha256::digest(old.as_bytes()));
+    assert_eq!(
+        sha,
+        "d8a90b9ee6992bd63f47c2f73024806db2cb7792e604f23f7b231f67cd1c4f70"
+    );
+    assert_eq!(
+        files["verbs/frr.net.project.input.v2.json"],
+        include_str!("../../../schemas/verbs/frr.net.project.input.v2.json")
+    );
+    for body in [
+        json!({"level":"macro","mode":"record","cursor":"page:1","limit":500,"lane_ceiling":"open"}),
+        json!({"mode":"narn-parity","release":Digest::hash(b"release").to_string()}),
+        json!({"view":"dated-traversal","as_of":"2026-02-01"}),
+    ] {
+        let input = Input::from_wire(row, body.clone()).unwrap();
+        let argv = input.argv().unwrap();
+        let (pairs, rest) = argv[2..].as_chunks::<2>();
+        assert!(rest.is_empty(), "missing option value in {argv:?}");
+        let options = pairs
+            .iter()
+            .enumerate()
+            .map(|(i, p)| (2 * i + 3, p[0].as_str(), Some(p[1].as_str())));
+        assert_eq!(Input::parse(row, [], options).unwrap().fields(), &body);
+    }
+    for bad in [
+        json!({}),
+        json!({"level":"meso","limit":0}),
+        json!({"level":"meso","limit":501}),
+        json!({"mode":"record","cursor":""}),
+        json!({"mode":"record","cursor":"a\nb"}),
+        json!({"view":"dated-traversal"}),
+        json!({"as_of":"2026-02-01"}),
+        json!({"view":"dated-traversal","as_of":"2026-02-01","mode":"record"}),
+        json!({"view":"dated-traversal","as_of":"2026-2-01"}),
+        json!({"view":"dated-traversal","as_of":"2026-02-01","release":"other"}),
+    ] {
+        assert!(Input::from_wire(row, bad.clone()).is_err(), "{bad}");
+    }
+    eprintln!(
+        "net.project /1 {sha}, /2 shard limits, command round trips and exclusive date selectors"
+    );
 }

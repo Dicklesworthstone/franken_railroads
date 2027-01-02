@@ -33,6 +33,16 @@ pub(super) enum Field {
     RepairRef,
     Since,
     RequestRef,
+    Old,
+    New,
+    Level,
+    Mode,
+    Release,
+    LaneCeiling,
+    View,
+    AsOf,
+    Register,
+    Blobs,
     Key,
 }
 
@@ -96,6 +106,16 @@ impl Field {
             Self::RepairRef => json!("repair:demo"),
             Self::Since => json!("rc:0041"),
             Self::RequestRef => json!("r:0078"),
+            Self::Old => json!(format!("b3:{}", Digest::hash(b"example predecessor set"))),
+            Self::New => json!(format!("b3:{}", Digest::hash(b"example successor set"))),
+            Self::Level => json!("meso"),
+            Self::Mode => json!("record"),
+            Self::Release => json!(digest.to_string()),
+            Self::LaneCeiling => json!("open"),
+            Self::View => json!("dated-traversal"),
+            Self::AsOf => json!("2025-01-01"),
+            Self::Register => json!("audit.json"),
+            Self::Blobs => json!("blobs"),
             Self::Key => json!("k-78"),
         }
     }
@@ -138,6 +158,8 @@ impl Field {
             Self::Until => json!({"oneOf":[{"enum":[NEXT,"horizon",PENDING]},id(END)]}),
             Self::Dp => text(&format!("dp:{NAME}{{1,64}}(:{NAME}{{1,64}})?")),
             Self::Proposal => text(&format!("p:{HEX}")),
+            Self::Old | Self::New => text(&format!("b3:{HEX}")),
+            Self::Register | Self::Blobs => text(r"[^\x00-\x1f\x7f]+"),
             Self::RepairRef => text(&format!("repair:{NAME}{{1,256}}")),
             Self::RequestRef => json!({"oneOf":[id("r:"),text("req-[0-9a-f]{32}")]}),
             Self::Crew => crew_schema(),
@@ -145,10 +167,18 @@ impl Field {
             Self::Window => id("win:"),
             Self::Key => text("[!-~]{1,128}"),
             Self::Since => text("[!-~]{1,2048}"),
-            Self::Session | Self::Mechanism | Self::Address | Self::Desk => {
+            Self::View => json!({"const":"dated-traversal"}),
+            Self::AsOf => text("[0-9]{4}-[0-9]{2}-[0-9]{2}"),
+            Self::Release | Self::Session | Self::Mechanism | Self::Address | Self::Desk => {
                 text("[A-Za-z0-9._:@/-]{1,256}")
             }
-            Self::Action | Self::Cut | Self::Summary | Self::Variant => id(""),
+            Self::Level
+            | Self::Mode
+            | Self::LaneCeiling
+            | Self::Action
+            | Self::Cut
+            | Self::Summary
+            | Self::Variant => id(""),
         }
     }
 
@@ -204,6 +234,12 @@ impl Field {
             Self::Proposal => s
                 .strip_prefix("p:")
                 .is_some_and(|d| d.parse::<Digest>().is_ok()),
+            Self::Register | Self::Blobs => {
+                !s.is_empty() && !s.bytes().any(|b| b.is_ascii_control())
+            }
+            Self::Old | Self::New => s
+                .strip_prefix("b3:")
+                .is_some_and(|d| d.parse::<Digest>().is_ok()),
             Self::RepairRef => s.strip_prefix("repair:").is_some_and(|x| name(x, 256)),
             Self::RequestRef => {
                 handle(s, "r:")
@@ -219,12 +255,26 @@ impl Field {
                 (1..=if self == Self::Key { 128 } else { 2048 }).contains(&s.len())
                     && s.bytes().all(|b| b.is_ascii_graphic())
             }
-            Self::Session | Self::Mechanism | Self::Address | Self::Desk => {
+            Self::View => s == "dated-traversal",
+            Self::AsOf => {
+                s.len() == 10
+                    && s.bytes().enumerate().all(|(i, c)| match i {
+                        4 | 7 => c == b'-',
+                        _ => c.is_ascii_digit(),
+                    })
+            }
+            Self::Release | Self::Session | Self::Mechanism | Self::Address | Self::Desk => {
                 (1..=256).contains(&s.len())
                     && s.bytes()
                         .all(|b| b.is_ascii_alphanumeric() || b"._:@/-".contains(&b))
             }
-            Self::Action | Self::Cut | Self::Summary | Self::Variant => name(s, 64),
+            Self::Level
+            | Self::Mode
+            | Self::LaneCeiling
+            | Self::Action
+            | Self::Cut
+            | Self::Summary
+            | Self::Variant => name(s, 64),
             _ => false,
         }
     }

@@ -314,7 +314,17 @@ impl<'a> Input<'a> {
                 put(&mut obj, f.name(), json!(constant), position)?;
                 continue;
             }
-            let s = value.ok_or_else(|| format!("{flag} needs a value at argument {position}"))?;
+            // OR2-35 keeps the two switches on src.interpret. Its existing
+            // wire schema uses strings and also carries valued daemon drafts.
+            let s = match value {
+                None if entry.verb.name.0 == "src.interpret"
+                    && matches!(flag, "--rebuild" | "--offline") =>
+                {
+                    "true"
+                }
+                Some(s) => s,
+                None => return Err(format!("{flag} needs a value at argument {position}")),
+            };
             if entry.forms.is_empty() && (s.starts_with("--") || s == "-h") {
                 return Err(bad());
             }

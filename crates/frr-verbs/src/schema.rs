@@ -66,11 +66,21 @@ fn base_input(e: &VerbEntry, flags: &[String], id: &SchemaId) -> Value {
             json!({"type": "string"}),
         );
     }
-    if e.verb.idem.takes_key {
+    let keyed = if id == &e.verb.input {
+        e.verb.idem.takes_key
+    } else {
+        e.v1_takes_key
+    };
+    if keyed {
         props.insert("key".into(), json!({"type": "string", "minLength": 1}));
         required.push("key".to_owned());
     }
-    if let Some(p) = e.verb.paging {
+    let paging = if id == &e.verb.input {
+        e.verb.paging
+    } else {
+        e.v1_paging
+    };
+    if let Some(p) = paging {
         props.insert("limit".into(), json!({"type": "integer", "minimum": 1, "maximum": p.limit_max, "default": p.limit_default}));
         let cursor = match p.cursor {
             CursorKind::Page => "page",
