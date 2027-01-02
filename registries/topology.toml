@@ -35,6 +35,11 @@ edge = [
     { from = "frr-degrade", to = "frr-claim", kind = "normal", feature = "" },
     { from = "frr-degrade", to = "frr-core", kind = "normal", feature = "" },
     { from = "frr-degrade", to = "frr-net-schema", kind = "normal", feature = "" },
+    { from = "frr-mow", to = "frr-assets", kind = "normal", feature = "" },
+    { from = "frr-mow", to = "frr-core", kind = "normal", feature = "" },
+    { from = "frr-mow", to = "frr-degrade", kind = "normal", feature = "" },
+    { from = "frr-mow", to = "frr-net-schema", kind = "normal", feature = "" },
+    { from = "frr-mow", to = "frr-regime", kind = "normal", feature = "" },
     { from = "frr-econ", to = "frr-core", kind = "normal", feature = "" },
     { from = "frr-econ", to = "frr-plan", kind = "normal", feature = "" },
     { from = "xtask", to = "frr-econ", kind = "normal", feature = "" },
@@ -42,7 +47,11 @@ edge = [
     { from = "frr-ledger", to = "frr-core", kind = "normal", feature = "" },
     { from = "frr-plan-solve", to = "frr-net-schema", kind = "dev", feature = "" },
     { from = "xtask", to = "frr-crew", kind = "normal", feature = "" },
+    { from = "frr-kernel", to = "frr-assets", kind = "normal", feature = "" },
+    { from = "frr-kernel", to = "frr-claim", kind = "normal", feature = "" },
+    { from = "frr-kernel", to = "frr-yard", kind = "normal", feature = "" },
     { from = "frr-kernel", to = "frr-crew", kind = "normal", feature = "" },
+    { from = "frr-kernel", to = "frr-mow", kind = "normal", feature = "" },
     { from = "frr-kernel", to = "frr-micro", kind = "dev", feature = "" },
     { from = "frr-crew", to = "frr-core", kind = "normal", feature = "" },
     { from = "frr-crew", to = "frr-regime", kind = "normal", feature = "" },
@@ -85,7 +94,12 @@ edge = [
     { from = "frr-net", to = "frr-ingest", kind = "normal", feature = "" },
     { from = "frr-net", to = "frr-ingest", kind = "dev", feature = "" },
     { from = "frr-net", to = "frr-src", kind = "normal", feature = "" },
+    { from = "frr-net", to = "frr-store", kind = "normal", feature = "" },
     { from = "frr-net", to = "frr-claim", kind = "normal", feature = "" },
+    { from = "frr-net-sa", to = "frr-core", kind = "normal", feature = "" },
+    { from = "frr-net-sa", to = "frr-net", kind = "normal", feature = "" },
+    { from = "frr-net-sa", to = "frr-src", kind = "normal", feature = "" },
+    { from = "frr-net-sa", to = "frr-store", kind = "normal", feature = "" },
     { from = "frr-kernel", to = "frr-core", kind = "normal", feature = "" },
     { from = "frr-store", to = "frr-core", kind = "normal", feature = "" },
     { from = "frr-claim", to = "frr-core", kind = "normal", feature = "" },
@@ -105,7 +119,19 @@ edge = [
     { from = "frr-cli", to = "frr-net", kind = "normal", feature = "" },
     { from = "frr-cli", to = "frr-regime", kind = "normal", feature = "" },
     { from = "frr-cli", to = "frr-runtime", kind = "normal", feature = "" },
+    { from = "frr-cli", to = "frr-store", kind = "dev", feature = "" },
     { from = "frr-cli", to = "frr-verbs", kind = "normal", feature = "" },
+    { from = "frr-cli", to = "frr-src", kind = "normal", feature = "firewall-fixture" },
+    { from = "frr-cli", to = "frr-claim", kind = "normal", feature = "firewall-fixture" },
+    { from = "frr-cli-sa", to = "frr-cli", kind = "normal", feature = "" },
+    { from = "frr-cli-sa", to = "frr-core", kind = "normal", feature = "" },
+    { from = "frr-cli-sa", to = "frr-net", kind = "normal", feature = "" },
+    { from = "frr-cli-sa", to = "frr-net-sa", kind = "normal", feature = "" },
+    { from = "frr-cli-sa", to = "frr-runtime", kind = "normal", feature = "" },
+    { from = "frr-cli-sa", to = "frr-src", kind = "normal", feature = "" },
+    { from = "frr-cli-sa", to = "frr-store", kind = "normal", feature = "" },
+    { from = "frr-cli-sa", to = "frr-claim", kind = "dev", feature = "" },
+    { from = "frr-cli-sa", to = "frr-ingest", kind = "dev", feature = "" },
     { from = "frr-daemon", to = "frr-core", kind = "normal", feature = "" },
     { from = "frr-daemon", to = "frr-runtime", kind = "normal", feature = "" },
     { from = "frr-daemon", to = "frr-store", kind = "normal", feature = "" },
@@ -121,10 +147,17 @@ edge = [
     { from = "frr-regime", to = "frr-core", kind = "normal", feature = "" },
     { from = "frr-regime", to = "frr-net-schema", kind = "normal", feature = "" },
     { from = "frr-regime", to = "frr-src", kind = "normal", feature = "" },
-    { from = "frr-regime", to = "frr-store", kind = "dev", feature = "" },
+    { from = "frr-regime", to = "frr-store", kind = "normal", feature = "" },
     { from = "frr-harness", to = "frr-claim", kind = "normal", feature = "" },
     { from = "frr-harness", to = "frr-core", kind = "normal", feature = "" },
 ]
+
+[[root]]
+id = "frr-mow"
+package = "frr-mow"
+target = "lib"
+lane = "open"
+asupersync = "none"
 
 [[root]]
 id = "frr-econ"
@@ -181,6 +214,13 @@ id = "frr-net"
 package = "frr-net"
 target = "lib"
 lane = "open"
+asupersync = "none"
+
+[[root]]
+id = "frr-net-sa"
+package = "frr-net-sa"
+target = "lib"
+lane = "sharealike"
 asupersync = "none"
 
 [[root]]
@@ -316,6 +356,29 @@ id = "frr-cli"
 package = "frr-cli"
 target = "bin:frr"
 lane = "open"
+asupersync = "0.7.0"
+
+[[root]]
+id = "frr-cli-firewall-fixture"
+package = "frr-cli"
+target = "bin:frr"
+features = ["firewall-fixture"]
+lane = "open"
+asupersync = "0.7.0"
+
+[[root]]
+id = "frr-cli-sa"
+package = "frr-cli-sa"
+target = "lib"
+lane = "sharealike"
+asupersync = "0.7.0"
+
+[[root]]
+id = "frr-cli-sa-firewall-fixture"
+package = "frr-cli-sa"
+target = "bin:frr-sa"
+features = ["firewall-fixture"]
+lane = "sharealike"
 asupersync = "0.7.0"
 
 [[root]]

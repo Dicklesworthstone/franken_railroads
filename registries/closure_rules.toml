@@ -54,7 +54,7 @@ crates = ["frr-belief", "frr-gym", "frr-arena", "frr-agent-ref", "frr-verbs", "f
 
 [[layer]]
 name = "shell"
-crates = ["frr-runtime", "frr-fa-bridge", "frr-daemon", "frr-cli", "frr-tui", "frr-mcp", "frr-release"]
+crates = ["frr-runtime", "frr-fa-bridge", "frr-daemon", "frr-cli", "frr-cli-sa", "frr-tui", "frr-mcp", "frr-release"]
 
 [[layer]]
 name = "proof"

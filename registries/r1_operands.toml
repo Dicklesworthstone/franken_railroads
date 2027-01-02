@@ -1,0 +1,18 @@
+# BD-0290.3. Schedule 720 reports track miles and mean density.
+# Schedule 755 reports freight, including movement over other roads.
+# These definitions establish units, never common reporting populations.
+["720AD"]
+schedule = 720
+lines = [1, 2, 3, 4]
+columns = "b*c"
+unit = "million_gtm"
+scale = 100
+rounding = "half_even"
+
+["755L104"]
+schedule = 755
+lines = [104]
+columns = "b/1000"
+unit = "million_gtm"
+scale = 1000
+rounding = "half_even"

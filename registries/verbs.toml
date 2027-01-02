@@ -1035,17 +1035,20 @@ flags = ["--jurisdiction", "--scope", "--register", "--row", "--blobs"]
 [[verb]]
 name = "regime.audit"
 cluster = "regime"
-kind = "read"
-caps = ["regime:read"]
+kind = "run"
+caps = ["regime:run"]
 modes = ["sim", "replay"]
-input = "frr.regime.audit.input/1"
+input = "frr.regime.audit.input/2"
+forms = [{ required = ["register"], optional = ["blobs"] }]
 output = "frr.regime.audit.output/1"
 event = "frr.regime.audit/1"
-takes_key = false
+refusals = [{ code = 612, exit = 4 }, { code = 613, exit = 5 }]
+takes_key = true
+v1_takes_key = false
 projection = "actor"
 surfaces = { cli = true, mcp = true, tui = true, annex = true }
 capability = "M1.exit.GATE-REG-3"
-provenance = { origin = "owner-proposed", owner = "BD-0087", label = "HYPOTHESIS" }
+provenance = { origin = "owner-proposed", owner = "BD-0089", label = "HYPOTHESIS" }
 
 [[verb]]
 name = "regime.branch"
@@ -1086,9 +1089,24 @@ cluster = "net"
 kind = "read"
 caps = ["net:read"]
 modes = ["sim", "replay"]
-input = "frr.net.project.input/1"
+input = "frr.net.project.input/2"
+forms = [
+  { required = ["level"], optional = ["lane_ceiling"] },
+  { required = ["mode"], optional = ["level", "lane_ceiling", "release"] },
+  { required = ["release"], optional = ["level", "lane_ceiling"] },
+  { required = ["lane_ceiling"] },
+  { required = ["view", "as_of"], optional = ["level", "lane_ceiling"] },
+]
 output = "frr.net.project.output/1"
 event = "frr.net.project/1"
+refusals = [
+  { code = 106, exit = 3 }, { code = 250, exit = 3 },
+  { code = 302, exit = 7 }, { code = 306, exit = 7 },
+  { code = 330, exit = 7 }, { code = 332, exit = 7 },
+  { code = 543, exit = 8 }, { code = 620, exit = 3 },
+]
+paging = { cursor = "page", limit_default = 50, limit_max = 500 }
+paging_since_v2 = true
 takes_key = false
 projection = "actor"
 surfaces = { cli = true, mcp = true, tui = true, annex = true }
@@ -1099,18 +1117,31 @@ flags = ["--level", "--mode", "--release", "--lane-ceiling"]
 [[verb]]
 name = "net.replay"
 cluster = "net"
-kind = "read"
-caps = ["net:read"]
+kind = "run"
+caps = ["net:run"]
 modes = ["sim", "replay"]
-input = "frr.net.replay.input/1"
+input = "frr.net.replay.input/2"
+forms = [{ required = ["old", "new"] }]
 output = "frr.net.replay.output/1"
 event = "frr.net.replay/1"
-takes_key = false
+refusals = [
+  { code = 151, exit = 3 }, { code = 250, exit = 3 },
+  { code = 302, exit = 7 }, { code = 306, exit = 7 }, { code = 330, exit = 7 },
+  { code = 543, exit = 8 }, { code = 612, exit = 4 }, { code = 617, exit = 4 },
+]
+takes_key = true
+v1_takes_key = false
+job_retry_after_ms = 1000
 projection = "actor"
 surfaces = { cli = true, mcp = true, tui = true, annex = true }
 capability = "M0.exit.GATE-NET-REPLAY"
-provenance = { origin = "owner-proposed", owner = "BD-0036", label = "HYPOTHESIS" }
+provenance = { origin = "owner-proposed", owner = "BD-0038", label = "HYPOTHESIS" }
 flags = ["--old", "--new"]
+output_fields = [
+  { name = "before", ty = "digest" }, { name = "after", ty = "digest" },
+  { name = "receipt", ty = "digest" }, { name = "lineage_report", ty = "digest" },
+  { name = "human_queue", ty = "digest" }, { name = "pending", ty = "bool" },
+]
 
 [[verb]]
 name = "net.coverage"

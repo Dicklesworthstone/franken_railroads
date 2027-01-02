@@ -35,6 +35,26 @@ types = [
 ]
 
 [[site]]
+site = "frr_mow::maintenance_key"
+role = "mint"
+note = "BD-0103 binds the simulation-assigned serial to a registered window or slow order kind."
+
+[[site]]
+site = "frr_mow::inspection::machine::obligation"
+role = "mint"
+note = "BD-0103 binds a rail inspection duty to the network, designation, mapping, covered length and opening event."
+
+[[site]]
+site = "frr_regime::us::id"
+role = "decode"
+note = "BD-0088 reads the fixed version keys for the dated duty, interpretation and signal provisions."
+
+[[site]]
+site = "frr_regime::us::rail::id"
+role = "decode"
+note = "BD-0103 reads the nine version keys of the archived inspection paragraphs."
+
+[[site]]
 site = "frr_degrade::law::draw_key"
 role = "mint"
 note = "BD-0102.2 assigns the installation serial to its latent transition stream. Remaps keep that serial."
@@ -130,9 +150,9 @@ role = "mint"
 note = "BD-0065.1 derives an EntityKey from scenario, entity kind and lifecycle. Slot and arrival order are excluded, and collisions and retired serials refuse."
 
 [[site]]
-site = "frr_kernel::authority::reserve"
+site = "frr_kernel::authority::prepare"
 role = "mint"
-note = "the authority ledger allocates the next GrantId"
+note = "BD-0108.1 previews and commits use the same checked next GrantId. Only reserve advances the ledger."
 
 [[site]]
 site = "frr_kernel::authority::wire::decode"
@@ -468,3 +488,18 @@ note = "BD-0122 decodes registered operation identifiers from policy_matrix.toml
 site = "frr_ingest::query::fixture::admit"
 role = "fixture"
 note = "BD-0029.4 stamps the committed reference-store anchor of one synthetic revision for the Waybill desk query."
+
+[[site]]
+site = "frr_ingest::tc_crossings::yard::admit"
+role = "mint"
+note = "BDX-0124 stamps the pinned crossing batch at the intake commit time, independently of the public retrieval witness."
+
+[[site]]
+site = "frr_net::rights::parties::mint"
+role = "mint"
+note = "BD-0040 binds a country and source domain to a reporting code and name or a control docket. The full identity digest guards against PartyId collisions."
+
+[[site]]
+site = "frr_cli::net::rights::query::run"
+role = "fixture"
+note = "BD-0040 uses two fixed parties, candidate and confirmed interchange IDs and a graph-bound record stamp only for the non-admitted overhead-local-v1 control."

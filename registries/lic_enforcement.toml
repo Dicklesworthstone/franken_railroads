@@ -11,9 +11,8 @@ schema_version = 1
 [lic2]
 # frr-net re-exports frr-net-schema unchanged as the Open-lane schema (`frr_net::schema`).
 open_schema = ["crates/frr-net-schema/src", "crates/frr-net/src"]
-# Private-lane identities (a partner, or a Private scope). No ShareAlike store schema exists yet
-# (frr-net-sa); its identity types join this list when it lands.
-restricted = ["PartnerId", "PrivateScope"]
+# Private identities and ShareAlike track and page identities (BD-0037).
+restricted = ["PartnerId", "PrivateScope", "MicroTrackId", "SaPageId"]
 
 [[lic2.allow]]
 file = "crates/frr-net-schema/src/identity.rs"
@@ -35,6 +34,7 @@ enforced_by = "Types; separate stores"
 points = [
     { file = "xtask/src/lic.rs", item = "scan_lic2" },
     { file = "crates/frr-src/src/layout.rs", item = "lane_root" },
+    { file = "crates/frr-net-sa/src/store.rs", item = "attach" },
 ]
 
 [[rule]]
@@ -44,6 +44,7 @@ points = [
     { file = "crates/frr-src/src/taint.rs", item = "taint_of" },
     { file = "crates/frr-src/src/taint.rs", item = "ReadSet" },
     { file = "crates/frr-src/src/taint.rs", item = "check_mixed_scopes" },
+    { file = "crates/frr-net-sa/src/lib.rs", item = "bind" },
     { file = "crates/frr-core/src/lane.rs", item = "Taint" },
 ]
 pending = "BD-0029.2: PO-SRC-2 DAG property suite and the producer-access fixture"
@@ -73,7 +74,10 @@ points = [{ file = "crates/frr-src/src/taint.rs", item = "InputManifest" }]
 [[rule]]
 id = "LIC-8"
 enforced_by = "Read capability refuses it to Open recipes"
-points = [{ file = "crates/frr-src/src/taint.rs", item = "for_principal" }]
+points = [
+    { file = "crates/frr-src/src/taint.rs", item = "for_principal" },
+    { file = "crates/frr-net-sa/src/store.rs", item = "record_metric" },
+]
 
 [[rule]]
 id = "LIC-9"

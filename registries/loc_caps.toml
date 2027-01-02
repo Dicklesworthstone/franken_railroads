@@ -54,9 +54,11 @@ crates = ["frr-net", "frr-net-schema"]
 cap = 22000
 note = "§35.1 Roadbed budget, including its parser-free schema (BD-0327)"
 
-[[crate]]
-name = "frr-net-sa"
+[[group]]
+name = "roadbed-sharealike"
+crates = ["frr-net-sa", "frr-cli-sa"]
 cap = 6000
+note = "BD-0037 keeps the native composition outside the pure source crate and the Open CLI. The entire ShareAlike lane shares the original budget."
 
 [[crate]]
 name = "frr-infer"

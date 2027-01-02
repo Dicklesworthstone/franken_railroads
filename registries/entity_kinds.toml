@@ -48,3 +48,13 @@ owner_section = "20.3"
 code = 10
 name = "Installation"
 owner_section = "18.4"
+
+[[kind]]
+code = 11
+name = "WorkWindow"
+owner_section = "18.6"
+
+[[kind]]
+code = 12
+name = "SlowOrder"
+owner_section = "18.6"
