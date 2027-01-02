@@ -24,6 +24,9 @@ jobs:
   units:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
+    outputs:
+      linux: ${{ steps.runtime.outputs.linux }}
+      macos: ${{ steps.runtime.outputs.macos }}
     strategy:
       fail-fast: false
       matrix:
@@ -34,3 +37,56 @@ jobs:
           persist-credentials: false
       - name: Run the named unit tests that need both ISAs
         run: bash e2e/lib/isa_units.sh
+      - name: Preserve the two Cab controls, timing samples and detected faults
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: cab-captures-${{ github.sha }}-${{ matrix.os }}-${{ github.run_attempt }}
+          # Keep all original bytes and reports. The exchanged copies can
+          # be reconstructed from the recorded roster and the originals.
+          path: |
+            ${{ runner.temp }}/cab-captures
+            !${{ runner.temp }}/cab-captures/*/*/views/**
+          if-no-files-found: error
+      # BD-0046 needs unfiltered lists and terminal streams. The excerpts
+      # from the lane jobs omit the durability test and slice producer.
+      - name: Capture native and memory suites and the eleven runtime mutants
+        id: runtime
+        if: ${{ !cancelled() }}
+        run: bash e2e/lib/obligation_candidate.sh runtime-collect
+      - name: Retain runtime inputs and failure diagnostics
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: runtime-inputs-${{ matrix.os }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/runtime-inputs
+          if-no-files-found: error
+
+  runtime-review:
+    needs: units
+    if: ${{ !cancelled() && needs.units.outputs.linux != '' && needs.units.outputs.macos != '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: runtime-inputs-ubuntu-24.04-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/runtime-inputs/linux
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: runtime-inputs-macos-15-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/runtime-inputs/macos
+      - name: Verify the four runtime obligations in a private copy
+        env:
+          LINUX_SHA: ${{ needs.units.outputs.linux }}
+          MACOS_SHA: ${{ needs.units.outputs.macos }}
+        run: bash e2e/lib/obligation_candidate.sh runtime-replay
+      - name: Keep the verified candidate for review
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: runtime-review-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/runtime-review
+          if-no-files-found: error

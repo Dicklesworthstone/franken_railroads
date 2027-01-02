@@ -86,6 +86,18 @@ jobs:
       - name: Run lane-x86_64-linux
         shell: bash
         run: rch exec -- cargo run -p xtask --locked -- ci-lane lane-x86_64-linux --report "$RUNNER_TEMP/lane-x86_64-linux.json"
+      - name: Audit offline interpretation and model dependencies on every target
+        if: ${{ !cancelled() }}
+        run: |
+          rch exec -- cargo run -p xtask --locked --offline -- audit-fetch-split --report "$RUNNER_TEMP/fetch-split.json"
+          python3 -IB -m unittest discover -s e2e/lib -p test_fetch_split.py
+      - name: Keep the per-consumer dependency paths
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: fetch-split
+          path: ${{ runner.temp }}/fetch-split.json
+          if-no-files-found: error
       - name: Verify native crash recovery, request retries, sweep retirement and Train Sheet clock isolation
         if: ${{ !cancelled() }}
         run: 'rch exec -- cargo test --locked -p frr-runtime --features native-store --lib -- job::rt1_drain:: lab::rt4:: native_store::tests::sweep_store_ native_store::rt2:: lab::rt3:: native_store::restart:: --test-threads=1 --show-output'

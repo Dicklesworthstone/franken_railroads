@@ -174,7 +174,7 @@ jobs:
           rch exec -- cargo build --locked -p xtask -p frr-harness -p frr-cli -p frr-archive -p frr-bench --features frr-bench/native-store --bins
           rch exec -- cargo build --locked -p frr-gen --example shortline_meet
           rch exec -- cargo build --locked -p frr-harness --example obligation_evidence
-          rch exec -- cargo build --locked -p frr-regime --example regime_register
+          rch exec -- cargo build --locked -p frr-regime --example regime_register --example regime_audit --example regime_hos_ptc
           rch exec -- cargo build --locked -p xtask --example e2e_truth_mirror --features plant-truth-accessor
           plant="$RUNNER_TEMP/e2e_truth_mirror_plant"
           test ! -e "$plant"
@@ -227,9 +227,24 @@ jobs:
           pin_driver frr-gen FRR_GEN_DRAWS_BIN test draws test --no-run
           pin_driver xtask FRR_GEN_DISCLOSURES_BIN test gen_disclosures test --no-run
           pin_driver xtask FRR_GEN_SEAL_BIN test sealed_launch test --no-run
+          # The Roadbed scripts run both normal and feature builds. Copy
+          # every mutant first, then restore the ordinary debug targets.
+          pin_driver xtask FRR_ROADBED_SKIP_BIN bin xtask build -p frr-gen --features frr-gen/mut-narn-skip-merkle
+          pin_driver xtask FRR_ROADBED_MERGE_BIN bin xtask build -p frr-gen --features frr-gen/mut-narn-merge-roots
+          rch exec -- cargo build --locked -p xtask --bin xtask
+          pin_driver frr-mow FRR_MOW_PLANT_BIN example mow-harness build --features mut-po-mow-3
+          pin_driver frr-mow FRR_MOW_HARNESS example mow-harness build
+          pin_driver frr-gen FRR_ROADBED_BIN example e2e_roadbed_family build
+          pin_driver frr-gen FRR_ISOLATION_SKIP_BIN example e2e_isolation build --features mut-narn-skip-merkle
+          pin_driver frr-gen FRR_ISOLATION_ADMIT_BIN example e2e_isolation build --features mut-narn-allow-renamed
+          pin_driver frr-gen FRR_ISOLATION_DROP_BIN example e2e_isolation build --features mut-narn-drop-alignment
           pin_driver frr-gen FRR_ISOLATION_LEAK_BIN example e2e_isolation build --features mut-answer-key-leak
           pin_driver frr-gen FRR_ISOLATION_BIN example e2e_isolation build
           pin_driver xtask FRR_YARD_TEST_BIN test yard_battery test --no-run
+          pin_driver frr-cli FRR_NET_CARRIER_BIN example net_carrier_fixture build --features firewall-fixture
+          pin_driver frr-cli FRR_R1_SHORTCUT_BIN example r1_shortcut build
+          pin_driver frr-cli-sa FRR_SA_STORE_TEST test compartment test --no-run
+          pin_driver frr-net-sa FRR_SA_SURFACE_TEST test firewall test --no-run
       - name: Check hosted input handling and build without external adapters
         shell: bash
         run: |
@@ -237,6 +252,9 @@ jobs:
           bash e2e/lib/test_hosted.sh
           python3 -IB e2e/lib/test_gate_epi_7.py
           FRR_BIN="$CARGO_TARGET_DIR/debug/frr" python3 -IB e2e/lib/test_net_coverage_by_country.py
+          python3 -IB e2e/lib/test_net_carrier_build.py
+          python3 -IB e2e/lib/test_gen_roadbed_family.py
+          python3 -IB e2e/lib/test_net_sa_firewall.py
           python3 -IB planning/beads/test_tracker_modes.py ShortlineClosure -v
           python3 -IB -m unittest discover -s e2e/lib -p 'test_gen_shortline_worlds.py'
           python3 -IB -m unittest discover -s e2e/lib -p 'test_gen_disclosure_draws.py'
@@ -553,6 +571,30 @@ jobs:
                 if [[ "$rc" == 0 ]]; then rc=3; fi
               fi
             fi
+            if [[ "$name" == m0_cab_capture_@(replay|pairs) && "$rc" == 0 ]]; then
+              python3 -IB e2e/lib/cab_pairs.py check "$run_dir" "$name" "" "$rc" || rc=3
+            fi
+            if [[ "$name" == net_carrier_build && "$rc" == 0 ]]; then
+              python3 -IB e2e/lib/test_net_carrier_build.py --check-capture "$run_dir" "" "" "$rc" || rc=3
+            fi
+            if [[ "$name" == net_coverage_by_country && "$rc" == 0 ]]; then
+              python3 -IB e2e/lib/test_net_coverage_by_country.py --check-capture "$run_dir" "" "" "$rc" || rc=3
+            fi
+            if [[ "$name" == net_rights_parity && "$rc" == 0 ]]; then
+              python3 -IB e2e/lib/test_net_rights_parity.py --check-capture "$run_dir" "" "" "$rc" || rc=3
+            fi
+            if [[ ( "$name" == gen_roadbed_family || "$name" == gen_isolation_roadbed ) && "$rc" == 0 ]]; then
+              python3 -IB "e2e/lib/test_$name.py" --check-capture "$run_dir" "" "" "$rc" || rc=3
+            fi
+            if [[ "$name" == net_sa_firewall_wiring && "$rc" == 0 ]]; then
+              # Replay only this successful run's captured units. Each negative
+              # evaluates the rules again and verifies both executable hashes.
+              if python3 -IB e2e/lib/test_net_sa_firewall.py --check-capture "$run_dir" "" "" "$rc"; then
+                printf 'FRR_SA_CONTROL_DIR=%s/%s\n' "$PWD" "$run_dir" >> "$GITHUB_ENV" || rc=3
+              else
+                rc=3
+              fi
+            fi
             # BD-0046.1 close evidence: the frr-bench durability-cost receipt the run validated.
             if [[ "$name" == m0_store_crash_cuts && -f "$run_dir/cost/receipt.json" ]]; then
               echo "[e2e-ci] $name cost receipt sha256=$(sha256sum < "$run_dir/cost/receipt.json" | cut -d' ' -f1) $(jq -c . "$run_dir/cost/receipt.json")"
@@ -561,6 +603,38 @@ jobs:
             # digests (BD-0082.1, BD-0082.3) and the twin-pair digests (BD-0329).
             if [[ ( "$name" == gen_shortline_worlds || "$name" == gen_isolation_generated ) && -f "$run_dir/log.jsonl" ]]; then
               jq -c 'select(.tag != "summary")' "$run_dir/log.jsonl" | sed "s/^/[e2e-ci] $name record /"
+            fi
+            case "$name" in
+              fetch_interpret_split)
+                driver=fetch_split
+                plant=fetch_dep
+                pending="4/7 passed, fetch dependency caught, CV-6 controls unregistered" ;;
+              ep724_crosswalk)
+                driver=ep724_crosswalk
+                plant=missing_yard
+                pending="13/15 passed, missing yard caught, frame and backfill refusals unregistered" ;;
+              r1_720_755)
+                driver=r1_720_755
+                plant=shortcut_operand_registered
+                pending="6/8 passed, displayed total caught, operand refusal unregistered" ;;
+              *) driver="" ;;
+            esac
+            # A full log and an exact failure on the negative control are
+            # both required. Never list a partial source run in passed.txt.
+            if [[ -n "$driver" ]]; then
+              check_source=(python3 -IB "e2e/lib/test_$driver.py" --check-capture)
+              if "${check_source[@]}" "$run_dir" "" "$rc"; then
+                E2E_RUN_ID="plant-$plant" E2E_PLANT="$plant" \
+                  hosted_run "$name" "$limit" > "$RUNNER_TEMP/e2e-logs/$name.plant-$plant.log" 2>&1
+                if ! "${check_source[@]}" "target/e2e/$name/plant-$plant" "$plant" "$?"; then
+                  rc=3
+                elif [[ "$rc" == 2 ]]; then
+                  report_result "$rc" "$secs" "$pending"
+                  continue
+                fi
+              else
+                rc=3
+              fi
             fi
             if [[ "$name" == gen_seal_generated ]] && hosted_gen_seal_pending "$rc" "$run_id"; then
               report_result "$rc" "$secs" "0/7 passed, M1 generated seal unfiled"
@@ -650,8 +724,13 @@ jobs:
               gen_shortline_worlds) plants="tampered_card_loads:tampered_card omit_card_citation:card_citations requires_snapshot:clean_rebuild" ;;
               gen_clean_checkout) plants="requires_snapshot:build_mini pass_ingest:plant_ingest_import pass_net:plant_net_import unrefused_claim:public_claim_refused" ;;
               gen_isolation_generated) plants="leak_passes:report_leak wrong_refusal:cross_firm_delivery unequal_twin_bytes:twin_bytes" ;;
+              gen_roadbed_family) plants="accept_tampered_graph:tampered_graph merge_roots:three_roots" ;;
+              gen_isolation_roadbed) plants="accept_substitution:graph_substitution admit_renamed:renamed_real_graph omit_alignment:missed_junction" ;;
               ingest_parsers) plants="wrong_root:framework.fixture_parser accepted_malformed:refusal.malformed_snapshot wrong_repair:refusal.malformed_snapshot" ;;
               regime_register) plants="missing_snapshot:load_register nonoperative_admitted:recorded_refused stale_admitted:stale_refused" ;;
+              regime_audit_planted) plants="omit_error:planted omit_stay:stay replay_clean:repeat" ;;
+              regime_hos_ptc_rows) plants="wrong_threshold:ptc_d2 domestic_copy:foreign" ;;
+              m1_possession_grant) plants="no_possession_check:work_without_possession" ;;
               m0_cab_cli) plants="wrong_refusal:mutating_refused" ;;
               m0_cab_capture_replay) plants="omit_refusal:bindings" ;;
               m0_cab_capture_pairs) plants="extra_terminator:pairs" ;;
@@ -664,7 +743,12 @@ jobs:
               m1_ballast_battery) plants="lost_obligation:restart-battery surviving_mutant:mutation-pass skip:t-kern-17-dry-run" ;;
               m1_yard_battery) plants="drop_replication:ta4-endpoint-filter one_fewer_receiving:queue-references" ;;
               micro_t2a_compile) plants="unchanged:change clean:substitute both:world" ;;
+              net_carrier_build) plants="wrong_member:manifest coverage_sum:coverage drop_coherence:coverage move_anchor:coverage parity_bytes:parity lane_widening:ceiling warm_page:warm independent_turn:dated no_turn_evidence:dated" ;;
               net_coverage_by_country) plants="missing_country:countries silent_omission:mexico raw_rows:residuals" ;;
+              net_rights_parity) plants="duplicate_cell:bound_cells wrong_traffic:grain retained_grant:superseded" ;;
+              net_sa_firewall_wiring)
+                [[ -d "${FRR_SA_CONTROL_DIR:?missing ShareAlike control}/deps/receipts" ]] || exit 1
+                plants="accepted_edge:planted root_changed:unchanged taint_by_rows:unused export_symbol:surface" ;;
               *) plants="$(awk '/case "\$\{E2E_PLANT:-\}" in/{f=1} f && /""\|/{ if (match($0, /""\|[^)]*\)/)) { s=substr($0, RSTART+3, RLENGTH-4); gsub(/\|/, " ", s); print s }; exit }' "e2e/$name.sh")" ;;
             esac
             for entry in $plants; do
@@ -733,6 +817,10 @@ jobs:
             target/e2e/m0_store_crash_cuts/*/*.json*
             target/e2e/m0_store_crash_cuts/*/cost/*.json
             !target/e2e/m0_fsim_firewall/*/work/deps-clean/build/**
+            !target/e2e/net_sa_firewall_wiring/*/deps/build/**
+            !target/e2e/net_sa_firewall_wiring/*/edge/build/**
+            !target/e2e/net_sa_firewall_wiring/*/present/frr/store/**
+            !target/e2e/net_sa_firewall_wiring/*/absent/frr/store/**
             !target/e2e/net_schema_purity/*/step1_target/**
             !target/e2e/net_schema_purity/*/step3_deps/build/**
             !target/e2e/net_schema_purity/*/step4_deps/build/**
