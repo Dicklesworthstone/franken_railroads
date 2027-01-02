@@ -7,7 +7,7 @@ use std::{
     process::{Command, Output, Stdio},
 };
 
-fn capture(root: &Path, name: &str, out: Output, code: i32) -> Result<String> {
+pub(super) fn capture(root: &Path, name: &str, out: Output, code: i32) -> Result<String> {
     write(&root.join(format!("{name}.stdout")), &out.stdout)?;
     write(&root.join(format!("{name}.stderr")), &out.stderr)?;
     if out.status.code() != Some(code) {

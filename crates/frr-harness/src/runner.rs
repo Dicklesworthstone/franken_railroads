@@ -120,28 +120,19 @@ EXIT CODES (CV-4; exit 1 is never emitted):
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PlanSpec {
-    #[serde(default)]
     pub run_id: Option<String>,
-    #[serde(default)]
     pub script: Option<String>,
     pub bead: String,
     #[serde(default)]
     pub self_test: bool,
-    #[serde(default)]
     pub frr_binary: Option<String>,
     #[serde(default)]
     pub secret_values: Vec<String>,
-    #[serde(default)]
     pub byte_budget: Option<u64>,
-    #[serde(default)]
     pub summary_reserve_bytes: Option<u64>,
-    #[serde(default)]
     pub interruption_reserve_bytes: Option<u64>,
-    #[serde(default)]
     pub plant: Option<String>,
-    #[serde(default)]
     pub reruns: Option<String>,
-    #[serde(default)]
     pub breakdown: Option<Value>,
     pub steps: Vec<PlannedStep>,
 }
@@ -161,6 +152,8 @@ struct RunnerState {
     // records a sample, which cannot establish purity of the whole stream.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     cab_stderr_sha256: BTreeMap<String, Option<String>>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    artifacts: BTreeMap<String, String>,
     replay_refs: Vec<ReplayRef>,
 }
 
@@ -595,20 +588,15 @@ pub fn record_interruption(
     )
 }
 
-fn find_planned_step<'a>(plan: &'a Plan, step_id: &str) -> Option<&'a PlannedStep> {
-    plan.steps.iter().find(|s| s.step == step_id)
+fn cab_words(argv: &[String]) -> impl Iterator<Item = &str> {
+    argv.iter()
+        .skip(1)
+        .map(String::as_str)
+        .skip_while(|a| a.starts_with('-') || a.is_empty())
 }
 
 fn extract_cab_verb(argv: &[String]) -> String {
-    if argv.len() <= 1 {
-        return "bare".to_owned();
-    }
-    for arg in &argv[1..] {
-        if !arg.starts_with('-') && !arg.is_empty() {
-            return arg.clone();
-        }
-    }
-    "bare".to_owned()
+    cab_words(argv).next().unwrap_or("bare").into()
 }
 
 fn argv_digest(argv: &[String]) -> String {
@@ -774,6 +762,13 @@ struct PreparedStep<'a> {
 }
 
 impl PreparedStep<'_> {
+    fn secret(&self, word: &str) -> bool {
+        self.plan
+            .secret_values
+            .iter()
+            .any(|s| !s.is_empty() && word.contains(s))
+    }
+
     fn capture_dir(&mut self) -> Result<PathBuf, StepResult> {
         let dir = self.run_dir.join("steps").join(self.step_id);
         fs::create_dir_all(&dir).map_err(|err| {
@@ -907,7 +902,7 @@ fn prepare_step<'a>(
             msg,
         ))
     };
-    let Some(planned) = find_planned_step(&plan, step_id).cloned() else {
+    let Some(planned) = plan.steps.iter().find(|s| s.step == step_id).cloned() else {
         return fault(&format!("step `{step_id}` is not declared in plan.json"));
     };
     if let Some((bad_kind, detail)) = forbidden_kind
@@ -950,42 +945,55 @@ fn parse_cab_envelope(stdout: &[u8], stateful: bool) -> Result<ParsedCabEnvelope
     let flags: EnvelopeFlags = serde_json::from_value(fv.clone())
         .map_err(|e| format!("malformed PO-CAB-1 `flags` object: {e}"))?;
     let observed_refusal = extract_envelope_refusal(obj)?;
-    let (world_digest, artifact_digest) = (
-        extract_optional_digest(obj, "world_digest")?,
-        extract_optional_digest(obj, "artifact_digest")?,
-    );
+    let digest = |field: &str| match obj.get(field) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(s)) => Digest::parse(s)
+            .map(|_| Some(s.clone()))
+            .map_err(|e| format!("invalid envelope `{field}`: {e}")),
+        Some(other) => Err(format!("invalid envelope `{field}`: {other}")),
+    };
+    let (world_digest, artifact_digest) = (digest("world_digest")?, digest("artifact_digest")?);
     let claim_type = match obj.get("claim_type") {
         None | Some(Value::Null) => None,
         Some(Value::String(s)) if is_valid_claim_type(s) => Some(s.clone()),
         Some(other) => return Err(format!("invalid envelope `claim_type`: {other}")),
     };
-    let reality = match obj.get("reality") {
-        None | Some(Value::Null) => "no-claim".into(),
-        Some(Value::String(s)) if !s.trim().is_empty() => s.clone(),
-        Some(other) => return Err(format!("invalid envelope `reality`: {other}")),
+    // BD-0036..40 log the read scope. A twin record confers no
+    // calibration and must never replace a calibrated wire claim.
+    let reality = if env_value["read_scope"] == "record" {
+        if env_value["reality"] != "no-claim"
+            || !matches!(
+                env_value["event"].as_str(),
+                Some("frr.net.project/1" | "frr.net.coverage/1" | "frr.net.rights/1")
+            )
+            || (observed_refusal.is_none()
+                && (artifact_digest.is_none() || env_value["data"]["served"] != true))
+        {
+            return Err("invalid network record scope".into());
+        }
+        "record".into()
+    } else {
+        match obj.get("reality") {
+            None | Some(Value::Null) => "no-claim".into(),
+            Some(Value::String(s)) if !s.trim().is_empty() => s.clone(),
+            Some(other) => return Err(format!("invalid envelope `reality`: {other}")),
+        }
     };
     let opt_str = |k: &str| obj.get(k).and_then(Value::as_str).map(str::to_owned);
     let (anchor_before, anchor_after) = (opt_str("anchor_before"), opt_str("anchor_after"));
-    let receipt_refs = obj.get("receipt_refs").and_then(Value::as_array).map(|a| {
-        a.iter()
-            .filter_map(Value::as_str)
-            .map(str::to_owned)
-            .collect()
-    });
+    let receipt_refs: Option<Vec<String>> =
+        serde_json::from_value(env_value["receipt_refs"].clone())
+            .map_err(|e| format!("invalid receipt_refs: {e}"))?;
     if stateful
         && (anchor_before.as_deref().is_none_or(|s| s.trim().is_empty())
             || anchor_after.as_deref().is_none_or(|s| s.trim().is_empty())
             || receipt_refs.is_none())
     {
         return Err(
-            "stateful Cab step envelope missing anchor_before, anchor_after, or receipt_refs"
-                .into(),
+            "stateful Cab step missing anchor_before, anchor_after, or receipt_refs".into(),
         );
     }
-    let replay_refs = obj
-        .get("replay_refs")
-        .and_then(|v| serde_json::from_value(v.clone()).ok())
-        .unwrap_or_default();
+    let replay_refs = serde_json::from_value(env_value["replay_refs"].clone()).unwrap_or_default();
     Ok(ParsedCabEnvelope {
         env_value,
         flags,
@@ -1164,19 +1172,24 @@ pub fn run_cab_step(run_dir: &Path, step_id: &str, argv: &[String]) -> StepResul
     // A wrapper's first positional argument can be a whole command. Do not
     // copy it into the public verb field if it contains a declared value.
     // argv_digest below still identifies the original invocation.
-    if ctx
-        .plan
-        .secret_values
-        .iter()
-        .any(|s| !s.is_empty() && verb.contains(s.as_str()))
-    {
+    if ctx.secret(&verb) {
         verb = "[REDACTED]".into();
     }
     let arg_dig = argv_digest(argv);
-    let req_payload = json!({ "step": step_id, "verb": verb, "argv_digest": arg_dig });
-    let input_dig = Digest::blake3_bytes(req_payload.to_string().as_bytes())
-        .as_str()
-        .to_owned();
+    let snapshot = ctx.planned.fixture_id.as_deref() == Some("snapshot");
+    let stdout_pin = ctx.planned.fixture_id.as_deref() == Some("stdout");
+    if (snapshot || stdout_pin) && ctx.planned.expected_digest.is_none() {
+        return ctx.fault(FaultPhase::Setup, "Cab step requires a fixture pin");
+    }
+    let mut input_dig = if let Some(id) = ctx.planned.artifact_input() {
+        let Some(digest) = ctx.state.artifacts.get(id) else {
+            return ctx.fault(FaultPhase::Setup, "Cab input artifact has not passed");
+        };
+        digest.clone()
+    } else {
+        let payload = json!({ "step": step_id, "verb": verb, "argv_digest": arg_dig });
+        Digest::blake3_bytes(payload.to_string().as_bytes()).to_string()
+    };
 
     let started = Instant::now();
     let (raw_exit_code, stdout) = match ctx.run_child(
@@ -1200,9 +1213,61 @@ pub fn run_cab_step(run_dir: &Path, step_id: &str, argv: &[String]) -> StepResul
         Err(err) => return ctx.fault(FaultPhase::Output, &err),
     };
     ctx.state.replay_refs.extend(env.replay_refs);
+    // A record read has a checked network event even without a fixture
+    // pin. Require all three identities to agree before logging its name.
+    let data = &env.env_value["data"];
+    let record = env.env_value["read_scope"] == "record";
+    let pinned = snapshot || stdout_pin || ctx.planned.artifact_input().is_some();
+    if let Some(name) = data["verb"].as_str()
+        && ((!record && pinned) || (record && env.env_value["event"] == format!("frr.{name}/1")))
+        && let Some((cluster, op)) = name.split_once('.')
+        && cluster == verb
+        && cab_words(argv).nth(1) == Some(op)
+        && !ctx.secret(name)
+    {
+        verb = name.to_owned();
+    }
 
     let expected_exit = ctx.planned.expected_exit.unwrap_or(0);
     let mut fail_reasons = Vec::new();
+    if snapshot {
+        // A single manifest uses its SHA-256 address. A multi-object
+        // input is the BLAKE3 of the actual ordered SnapshotId set.
+        // Never substitute the plan's expected digest for the observation.
+        if let Some(id) = data["interpretation"]["snapshot"]
+            .as_str()
+            .filter(|s| crate::is_hex_64(s))
+        {
+            input_dig = format!("sha256:{id}");
+            let selected = argv
+                .windows(2)
+                .filter(|w| w[0] == "--snapshot")
+                .map(|w| w[1].as_str());
+            if !selected.eq([id]) {
+                fail_reasons.push("interpretation used another snapshot".into());
+            }
+        } else if let Some(ids) = data["snapshot_set"].as_array()
+            && !argv.iter().any(|a| a == "--snapshot")
+            && !ids.is_empty()
+            && ids.windows(2).all(|w| w[0].as_str() < w[1].as_str())
+            && ids
+                .iter()
+                .all(|id| id.as_str().is_some_and(crate::is_hex_64))
+        {
+            input_dig =
+                Digest::blake3_bytes(data["snapshot_set"].to_string().as_bytes()).to_string();
+        } else {
+            return ctx.fault(
+                FaultPhase::Output,
+                "Cab did not identify its snapshot input",
+            );
+        }
+        if ctx.planned.expected_digest.as_ref() != Some(&input_dig) {
+            fail_reasons.push("snapshot digest differs from fixture pin".into());
+        }
+    } else if stdout_pin && ctx.planned.expected_digest.as_ref() != Some(&output_dig) {
+        fail_reasons.push("Cab stdout differs from fixture pin".into());
+    }
     let logged_exit_code = if raw_exit_code == 1 {
         #[cfg(feature = "mut-run-exit1-ok")]
         {
@@ -1294,20 +1359,6 @@ fn extract_envelope_refusal(obj: &Map<String, Value>) -> Result<Option<String>, 
         Ok(Some(code.to_owned()))
     } else {
         Ok(None)
-    }
-}
-
-fn extract_optional_digest(
-    obj: &Map<String, Value>,
-    field: &str,
-) -> Result<Option<String>, String> {
-    match obj.get(field) {
-        None | Some(Value::Null) => Ok(None),
-        Some(Value::String(s)) => {
-            Digest::parse(s).map_err(|e| format!("invalid envelope `{field}`: {e}"))?;
-            Ok(Some(s.clone()))
-        }
-        Some(other) => Err(format!("invalid envelope `{field}`: {other}")),
     }
 }
 
@@ -1438,10 +1489,7 @@ pub fn run_artifact_step(
     if let Some(exp) = &expected_digest
         && actual_digest.as_str() != exp.as_str()
     {
-        fail_reasons.push(format!(
-            "digest `{}` != expected `{exp}`",
-            actual_digest.as_str()
-        ));
+        fail_reasons.push(format!("digest `{actual_digest}` != expected `{exp}`"));
     }
     if let Some(pred) = &predicate {
         let actx =
@@ -1470,6 +1518,17 @@ pub fn run_artifact_step(
         StepVerdict::Fail
     };
     let mut rec = base_artifact_step(&ctx.plan, step_id.into(), object_arg.into(), verdict);
+    if verdict == StepVerdict::Pass
+        && ctx
+            .plan
+            .steps
+            .iter()
+            .any(|s| s.artifact_input() == Some(step_id))
+    {
+        ctx.state
+            .artifacts
+            .insert(step_id.into(), actual_digest.as_str().into());
+    }
     rec.digest = Some(actual_digest.as_str().to_owned());
     rec.duration_ms = duration_ms;
     rec.predicate = predicate;
@@ -1626,38 +1685,26 @@ pub fn finish_run(run_dir: &Path) -> StepResult {
         };
     }
 
-    let mut seen = BTreeSet::new();
     let (mut pre_summaries, mut has_interruption) = (0usize, false);
-    let mut statuses: BTreeMap<String, &str> = BTreeMap::new();
-    for line in fs::read_to_string(log_path(run_dir))
-        .unwrap_or_default()
-        .lines()
-        .filter(|l| !l.trim().is_empty())
-    {
-        let Ok(val) = serde_json::from_str::<Value>(line.trim()) else {
+    let mut statuses = BTreeMap::new();
+    let log = fs::read_to_string(log_path(run_dir)).unwrap_or_default();
+    for line in log.lines() {
+        let Ok(row) = serde_json::from_str::<Value>(line) else {
             continue;
         };
-        let Some(obj) = val.as_object() else {
-            continue;
-        };
-        match obj.get("tag").and_then(Value::as_str) {
+        match row["tag"].as_str() {
             Some("summary") => pre_summaries += 1,
             Some("interruption") => has_interruption = true,
-            Some(t @ ("cab_step" | "artifact_step" | "runner_fault")) => {
-                if let Some(step) = obj.get("step").and_then(Value::as_str)
-                    && seen.insert(step.to_owned())
-                {
-                    let kind = if t == "runner_fault" {
-                        "fault"
-                    } else {
-                        match obj.get("verdict").and_then(Value::as_str) {
-                            Some("pass") => "pass",
-                            Some("fail") => "fail",
-                            Some("skip") => "skip",
-                            _ => "unexecuted",
-                        }
+            Some(tag @ ("cab_step" | "artifact_step" | "runner_fault")) => {
+                if let Some(step) = row["step"].as_str() {
+                    let kind = match (tag, row["verdict"].as_str()) {
+                        ("runner_fault", _) => "fault",
+                        (_, Some("pass")) => "pass",
+                        (_, Some("fail")) => "fail",
+                        (_, Some("skip")) => "skip",
+                        _ => "unexecuted",
                     };
-                    statuses.insert(step.to_owned(), kind);
+                    statuses.entry(step.to_owned()).or_insert(kind);
                 }
             }
             _ => {}
@@ -1672,7 +1719,7 @@ pub fn finish_run(run_dir: &Path) -> StepResult {
 
     if !state.finished {
         for planned in &plan.steps {
-            if seen.contains(&planned.step) {
+            if statuses.contains_key(&planned.step) {
                 continue;
             }
             let rec = build_unexecuted_record(&plan, planned);
@@ -1707,12 +1754,8 @@ pub fn finish_run(run_dir: &Path) -> StepResult {
                 match statuses.get(&planned.step).copied().unwrap_or("unexecuted") {
                     "pass" => passed += 1,
                     "skip" => skipped += 1,
-                    "fail" => {
-                        failed += 1;
-                        first_failing.get_or_insert_with(|| planned.step.clone());
-                    }
-                    "fault" => {
-                        faults += 1;
+                    state @ ("fail" | "fault") => {
+                        faults += u64::from(state == "fault");
                         failed += 1;
                         first_failing.get_or_insert_with(|| planned.step.clone());
                     }

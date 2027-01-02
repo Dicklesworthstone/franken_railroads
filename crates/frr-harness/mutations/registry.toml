@@ -2320,6 +2320,55 @@ kills = ["material_change_requires_new_draft"]
 bead = "BD-0087.2"
 
 [[mutant]]
+id = "mut-kernel-bound-from-grant"
+package = "frr-kernel"
+test = "witness"
+kills = ["delayed_entry_vectors_match_micro_reference"]
+bead = "BD-0108.2"
+
+[[mutant]]
+id = "mut-rules-from-method-projection"
+package = "frr-kernel"
+test = "legal"
+kills = ["control_state_consumer_fixture"]
+bead = "BD-0108.1"
+
+[[mutant]]
+id = "mut-po-mow-3"
+package = "frr-mow"
+test = "windows"
+kills = ["work_only_inside_possession"]
+bead = "BD-0103"
+
+[[mutant]]
+id = "mut-literal-limbo-default"
+package = "frr-regime"
+test = "hos_ptc"
+kills = ["id52_default_reading"]
+bead = "BD-0088"
+
+[[mutant]]
+id = "mut-merged-interpretation"
+package = "frr-regime"
+test = "hos_ptc"
+kills = ["fra_interpretation_separate"]
+bead = "BD-0088"
+
+[[mutant]]
+id = "mut-label-decides-operation"
+package = "frr-regime"
+test = "hos_ptc"
+kills = ["label_not_operation", "fra_interpretation_separate", "ptc_c2_rows", "ptc_d2_exception_row"]
+bead = "BD-0088"
+
+[[mutant]]
+id = "mut-digest-only-renewal"
+package = "frr-regime"
+test = "audit"
+kills = ["stay_with_unchanged_text", "denominator_complete", "blocked_scopes_per_jurisdiction"]
+bead = "BD-0089"
+
+[[mutant]]
 id = "mut-cut-latest-version"
 package = "frr-ingest"
 test = "evidence_cut"
@@ -2362,6 +2411,27 @@ package = "frr-daemon"
 test = "frrd"
 kills = ["frrd_admission_refusal_typed"]
 bead = "BD-0164"
+
+[[mutant]]
+id = "mut-r1-round-each-row"
+package = "frr-ingest"
+test = "lib:r1::publisher::tests"
+kills = ["r1::publisher::tests::bnsf700_totals"]
+bead = "BD-0032.4"
+
+[[mutant]]
+id = "mut-r1-720-one-year"
+package = "frr-ingest"
+test = "schedule720"
+kills = ["two_year_reclass"]
+bead = "BD-0290.1"
+
+[[mutant]]
+id = "mut-r1-755-line103"
+package = "frr-ingest"
+test = "lib:r1::schedule755::publisher"
+kills = ["r1::schedule755::publisher::bnsf755_line104"]
+bead = "BD-0290.2"
 
 [[mutant]]
 id = "mut-population-adds-passenger"
@@ -2554,7 +2624,20 @@ bead = "BD-0036"
 id = "mut-net-drop-coherence"
 package = "frr-net"
 test = "project"
-kills = ["coherence_copied_structural_only", "macro_record_projection"]
+kills = [
+    "coherence_copied_structural_only",
+    "dated::rights_pairing_resolves_both_release_reads_and_source_spans",
+    "dated::traversal_requires_dated_support_on_each_side_of_the_turn",
+    "facility::admitted_yards_select_only_their_own_facility_claims",
+    "linkage::iowa::roadbed::roadbed_opening_replays_authorized_meso_record",
+    "load::committed_only_carrier_matches_the_issued_record_and_raw_parity",
+    "macro_record_projection",
+    "parity::a_second_admission_on_the_same_bytes_cannot_shadow_or_replace_a_member",
+    "parity::every_release_read_rechecks_cut_principal_and_use",
+    "parity::narn_parity_bit_exact",
+    "parity::parity_passes_coverage_fails",
+    "record::warm_projection_never_bypasses_a_lost_member_binding",
+]
 bead = "BD-0036"
 
 [[mutant]]
@@ -2575,8 +2658,85 @@ bead = "BD-0036"
 id = "mut-net-mint-visit-order"
 package = "frr-net"
 test = "carrier"
-kills = ["a1_closed_triangle_invariant"]
+kills = [
+    "a1_closed_triangle_invariant",
+    "replay_determinism_d0",
+]
 bead = "BD-0036"
+
+[[mutant]]
+id = "mut-sa-rows-used"
+package = "frr-net-sa"
+test = "firewall"
+kills = ["taint_by_could_read"]
+bead = "BD-0037"
+
+[[mutant]]
+id = "mut-sa-export"
+package = "frr-net-sa"
+test = "firewall"
+kills = ["no_export_symbol"]
+bead = "BD-0037"
+
+[[mutant]]
+id = "mut-sa-open-posture"
+package = "xtask"
+test = "net_sa"
+kills = ["open_crate_importing_sa_fails_check_deps", "combined_profile_is_non_open", "topology_rows_registered"]
+bead = "BD-0037"
+
+# BD-0038 runs the entire replay binary, including BD-0041.3's
+# controls on orphaned claims, geometry changes and match rates.
+[[mutant]]
+id = "mut-replay-one-sided"
+package = "frr-net"
+test = "replay"
+kills = [
+    "a2_reciprocal_rekey",
+    "m0::one_sided_rekey",
+]
+bead = "BD-0038"
+
+[[mutant]]
+id = "mut-replay-old-offsets"
+package = "frr-net"
+test = "replay"
+kills = [
+    "a2_realign_new_geometry_version",
+    "m0::po_net4_exact_split_merge_rekey",
+    "m0::po_net4_resurvey_not_failure",
+    "m0::reuse_offsets_changed_geometry",
+    "span_transfer_conserves_1mm",
+]
+bead = "BD-0038"
+
+[[mutant]]
+id = "mut-replay-first-candidate"
+package = "frr-net"
+test = "replay"
+kills = [
+    "a2_competing_assignments_unresolved",
+    "diagnostics_order",
+    "m0::order_dependent_accept",
+    "m0::po_net3_pending_blocks_promotion",
+    "only_open_viewer_can_resolve_the_presented_pair",
+    "po_net1_human_session",
+]
+bead = "BD-0038"
+
+[[mutant]]
+id = "mut-replay-combined-rate"
+package = "frr-net"
+test = "replay"
+kills = [
+    "kill_net2_fires_on_flin2",
+    "m0::flin1_jaccard_09048",
+    "m0::flin2_kill_net2_fires",
+    "m0::po_net14_three_numbers",
+    "metrics_three_numbers",
+    "territory_membership_and_missing_precision_are_local",
+]
+bead = "BD-0038"
 
 # BD-0039. Testing the country consumer is independent of BD-0036's
 # original aggregate coverage and projection targets.
@@ -2600,3 +2760,87 @@ package = "frr-net"
 test = "country"
 kills = ["us_fail_blocks"]
 bead = "BD-0039"
+
+[[mutant]]
+id = "mut-rights-pool-states"
+package = "frr-net"
+test = "rights"
+kills = ["threshold_can_fail"]
+bead = "BD-0040"
+
+[[mutant]]
+id = "mut-rights-merge-marks"
+package = "frr-net"
+test = "rights"
+kills = [
+    "affiliates_distinct",
+    "m0::flin4_two_parties_two_rights",
+    "m0::po_net15_party_relation_property",
+]
+bead = "BD-0040"
+
+[[mutant]]
+id = "mut-rights-unexplained-coverage"
+package = "frr-net"
+test = "rights"
+kills = ["unavailable_coverage_residual_class"]
+bead = "BD-0040"
+
+[[mutant]]
+id = "mut-rights-centroid-only"
+package = "frr-net"
+test = "rights"
+kills = ["interswitching_checks_the_entire_siding_and_the_service_point_separately"]
+bead = "BD-0041.5"
+
+[[mutant]]
+id = "mut-rights-far-end-only"
+package = "frr-net"
+test = "rights"
+kills = ["interswitching_checks_the_entire_siding_and_the_service_point_separately"]
+bead = "BD-0041.5"
+
+[[mutant]]
+id = "mut-linkage-ignore-position"
+package = "frr-net"
+test = "project"
+kills = ["linkage::m0::grade_separated_not_linked"]
+bead = "BD-0041.6"
+
+[[mutant]]
+id = "mut-linkage-yard-centroid"
+package = "frr-net"
+test = "project"
+kills = ["linkage::m0::yard_centroid_not_linked"]
+bead = "BD-0041.6"
+
+[[mutant]]
+id = "mut-narn-skip-merkle"
+package = "frr-gen"
+test = "roadbed"
+kills = ["graph_verifies_against_receipt"]
+bead = "BD-0066"
+
+[[mutant]]
+id = "mut-narn-merge-roots"
+package = "frr-gen"
+test = "roadbed"
+kills = [
+    "movement::missed_junction_changes_delivered_only",
+    "movement::three_roots_committed",
+]
+bead = "BD-0066"
+
+[[mutant]]
+id = "mut-narn-allow-renamed"
+package = "frr-gen"
+test = "isolation_roadbed"
+kills = ["renamed_real_graph_rejected"]
+bead = "BD-0067"
+
+[[mutant]]
+id = "mut-narn-drop-alignment"
+package = "frr-gen"
+test = "isolation_roadbed"
+kills = ["missed_junction_unsealed_mutant_fails"]
+bead = "BD-0067"

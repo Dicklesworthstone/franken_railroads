@@ -38,7 +38,7 @@ struct Batch<'a> {
     required: BTreeMap<String, String>,
 }
 
-fn advance(text: &str, id: &str, paths: &[String]) -> Result<String> {
+pub(super) fn advance(text: &str, id: &str, paths: &[String]) -> Result<String> {
     let key = format!("id = \"{id}\"");
     let (before, after) = text.split_once(&key).ok_or("missing obligation")?;
     let row = after.split("[[obligation]]").next().ok_or("missing row")?;

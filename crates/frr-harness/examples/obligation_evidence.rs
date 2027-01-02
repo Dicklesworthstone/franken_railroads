@@ -8,6 +8,8 @@ mod collect;
 mod controls;
 #[path = "obligation_evidence/replay.rs"]
 mod replay;
+#[path = "obligation_evidence/runtime.rs"]
+mod runtime;
 
 use frr_harness::criteria::sha256_hex;
 use serde::{Deserialize, Serialize};
@@ -149,6 +151,15 @@ fn host_name() -> String {
 fn main() -> ExitCode {
     let argv = env::args().skip(1).collect::<Vec<_>>();
     match argv.as_slice() {
+        [cmd, args @ ..] if matches!(cmd.as_str(), "runtime-collect" | "runtime-replay") => {
+            match runtime::run(cmd, args) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(e) => {
+                    eprintln!("{cmd}: {e}");
+                    ExitCode::from(3)
+                }
+            }
+        }
         [cmd, repo, root, revision] if cmd == "audit" => {
             match replay::audit(Path::new(repo), Path::new(root), revision) {
                 Ok(report) => {

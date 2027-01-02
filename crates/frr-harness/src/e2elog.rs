@@ -448,35 +448,21 @@ pub struct ArtifactStep {
     pub digest: Option<String>,
     pub verdict: StepVerdict,
     pub duration_ms: u64,
-    #[serde(default)]
     pub alloc: Option<AllocInfo>,
-    #[serde(default)]
     pub predicate: Option<String>,
-    #[serde(default)]
     pub child_exit: Option<i32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
-    #[serde(default)]
     pub verb: Option<()>,
-    #[serde(default)]
     pub argv_digest: Option<()>,
-    #[serde(default)]
     pub world_digest: Option<()>,
-    #[serde(default)]
     pub artifact_digest: Option<()>,
-    #[serde(default)]
     pub input_digest: Option<()>,
-    #[serde(default)]
     pub output_digest: Option<()>,
-    #[serde(default)]
     pub exit_code: Option<()>,
-    #[serde(default)]
     pub refusal_code: Option<()>,
-    #[serde(default)]
     pub flags: Option<()>,
-    #[serde(default)]
     pub claim_type: Option<()>,
-    #[serde(default)]
     pub reality: Option<()>,
     /// Extra fields explicitly declared via `plan.steps[].record` (Week-0 `plan_file`).
     #[serde(flatten, default)]
@@ -599,6 +585,14 @@ pub struct PlannedStep {
     pub fixture_id: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub record: Vec<String>,
+}
+
+impl PlannedStep {
+    /// Opt into a previously measured artifact as the Cab input. Other
+    /// fixture IDs retain their original meaning and request digest.
+    pub(crate) fn artifact_input(&self) -> Option<&str> {
+        self.fixture_id.as_deref()?.strip_prefix("artifact:")
+    }
 }
 
 /// Runner-bound step plan written to `plan.json` before execution (§45.2).
@@ -854,7 +848,7 @@ pub fn validate_log_str(plan_json: &str, log_jsonl: &str) -> ValidationReport {
             &plan,
             &planned_by_id,
             &mut seen_steps,
-            records.len(),
+            &records,
         ) {
             Ok(r) => r,
             Err(v) => return fail(v),
@@ -967,7 +961,7 @@ fn parse_and_validate_line(
     plan: &Plan,
     planned_by_id: &BTreeMap<&str, &PlannedStep>,
     seen_steps: &mut BTreeMap<String, usize>,
-    record_idx: usize,
+    prior: &[LogRecord],
 ) -> CheckResult<LogRecord> {
     use ViolationKind as VK;
     let lctx = RecordCtx::new(Some(line_no), None);
@@ -1011,7 +1005,7 @@ fn parse_and_validate_line(
             format!("record failed typed deserialization: {err}"),
         )
     })?;
-    validate_typed_record(&record, line_no, planned_by_id, seen_steps, record_idx)?;
+    validate_typed_record(&record, line_no, planned_by_id, seen_steps, prior)?;
     Ok(record)
 }
 
@@ -1049,16 +1043,7 @@ fn make_report(
 
 fn validate_plan(plan: &Plan) -> CheckResult {
     use ViolationKind as VK;
-    let perr = |rule: &'static str,
-                kind,
-                field: &str,
-                step: Option<&str>,
-                detail: String|
-     -> CheckResult {
-        RecordCtx::empty()
-            .with_step(step)
-            .err(rule, kind, field, detail)
-    };
+    let ctx = RecordCtx::empty();
     for (f, val) in [
         ("run_id", &plan.run_id),
         ("script", &plan.script),
@@ -1066,7 +1051,7 @@ fn validate_plan(plan: &Plan) -> CheckResult {
     ] {
         if val.trim().is_empty() {
             let m = format!("plan.json `{f}` must be non-empty");
-            return perr("V1", VK::InvalidPlan, f, None, m);
+            return ctx.err("V1", VK::InvalidPlan, f, m);
         }
     }
     if let Some(budget) = &plan.budget {
@@ -1075,7 +1060,7 @@ fn validate_plan(plan: &Plan) -> CheckResult {
     for (idx, secret) in plan.secret_values.iter().enumerate() {
         if secret.is_empty() {
             let m = format!("plan.json secret_values[{idx}] must not be empty");
-            return perr("V11", VK::InvalidPlan, "secret_values", None, m);
+            return ctx.err("V11", VK::InvalidPlan, "secret_values", m);
         }
     }
 
@@ -1105,42 +1090,39 @@ fn validate_plan(plan: &Plan) -> CheckResult {
         let m = format!(
             "{src} uses a harness fixture stub under `{HARNESS_STUB_PATH_MARKER}`, permitted only for BD-0049 or BD-0050 with `self_test: true` (got bead `{bd}`, self_test `{st}`)"
         );
-        return perr("V12", VK::StubOutsideSelfTest, "frr_binary", step, m);
+        return ctx
+            .with_step(step)
+            .err("V12", VK::StubOutsideSelfTest, "frr_binary", m);
     }
     if plan.self_test && !allowed {
         let bd = &plan.bead;
         let m = format!("`self_test: true` is permitted only for BD-0049 or BD-0050 (got `{bd}`)");
-        return perr("V12", VK::StubOutsideSelfTest, "self_test", None, m);
+        return ctx.err("V12", VK::StubOutsideSelfTest, "self_test", m);
     }
 
     let mut seen = BTreeSet::new();
     for p in &plan.steps {
         let sid = p.step.as_str();
         if sid.trim().is_empty() {
-            let m = "planned step ID must be non-empty".into();
-            return perr("V1", VK::InvalidPlan, "steps[].step", None, m);
+            let m = "planned step ID must be non-empty";
+            return ctx.err("V1", VK::InvalidPlan, "steps[].step", m);
         }
+        let row = ctx.with_step(Some(sid));
         if !seen.insert(sid) {
             let m = format!("step `{sid}` is declared more than once in plan.json");
-            return perr("V2", VK::RepeatedStep, "steps[].step", Some(sid), m);
+            return row.err("V2", VK::RepeatedStep, "steps[].step", m);
         }
         if let Some(d) = &p.expected_digest
             && let Err(e) = Digest::parse(d)
         {
             let m = format!("invalid planned expected_digest: {e}");
-            return perr("V6", VK::Digest, "expected_digest", Some(sid), m);
+            return row.v6("expected_digest", m);
         }
         if let Some(rc) = &p.expected_refusal
             && !is_valid_refusal_code(rc)
         {
             let m = format!("invalid planned refusal code `{rc}` (expected `RC-NNN`)");
-            return perr(
-                "V1",
-                VK::InvalidFieldValue,
-                "expected_refusal",
-                Some(sid),
-                m,
-            );
+            return row.v1("expected_refusal", m);
         }
     }
     Ok(())
@@ -1333,18 +1315,15 @@ fn check_allowed_keys(
 
 fn check_alloc_raw(val: &Value, ctx: RecordCtx<'_>, allow_null: bool) -> CheckResult {
     let tag = ctx.tag.unwrap_or("");
-    if val.is_null() {
-        return if allow_null {
-            Ok(())
-        } else {
-            ctx.v1(
-                "alloc",
-                format!("{tag} field `alloc` must be an object, not null"),
-            )
-        };
-    }
     let Some(map) = val.as_object() else {
-        return ctx.v1("alloc", format!("{tag} field `alloc` must be an object"));
+        if val.is_null() && allow_null {
+            return Ok(());
+        }
+        let suffix = if val.is_null() { ", not null" } else { "" };
+        return ctx.v1(
+            "alloc",
+            format!("{tag} field `alloc` must be an object{suffix}"),
+        );
     };
     for req in ["cores", "load1"] {
         if !map.contains_key(req) {
@@ -1556,25 +1535,14 @@ fn register_step_v2<'a>(
     record_idx: usize,
 ) -> CheckResult<&'a PlannedStep> {
     let ctx = RecordCtx::line(line_no, tag).with_step(Some(step));
+    let problem = |kind, msg| ctx.raw("V2", kind, Some("step".into()), msg);
     let Some(&planned) = planned_by_id.get(step) else {
-        return Err(ctx
-            .err(
-                "V2",
-                ViolationKind::UnexpectedStep,
-                "step",
-                format!("step `{step}` is not declared in plan.json"),
-            )
-            .unwrap_err());
+        let msg = format!("step `{step}` is not declared in plan.json");
+        return Err(problem(ViolationKind::UnexpectedStep, msg));
     };
     if seen_steps.insert(step.to_owned(), record_idx).is_some() {
-        return Err(ctx
-            .err(
-                "V2",
-                ViolationKind::RepeatedStep,
-                "step",
-                format!("step `{step}` appears more than once in log.jsonl"),
-            )
-            .unwrap_err());
+        let msg = format!("step `{step}` appears more than once in log.jsonl");
+        return Err(problem(ViolationKind::RepeatedStep, msg));
     }
     Ok(planned)
 }
@@ -1584,13 +1552,13 @@ fn validate_typed_record(
     line_no: usize,
     planned_by_id: &BTreeMap<&str, &PlannedStep>,
     seen_steps: &mut BTreeMap<String, usize>,
-    record_idx: usize,
+    prior: &[LogRecord],
 ) -> CheckResult {
     use ViolationKind as VK;
     let tag = record.tag();
     let lctx = RecordCtx::line(line_no, tag);
     let mut reg_step =
-        |step: &str| register_step_v2(step, tag, line_no, planned_by_id, seen_steps, record_idx);
+        |step: &str| register_step_v2(step, tag, line_no, planned_by_id, seen_steps, prior.len());
     let check_skip = |v: StepVerdict, reason: Option<&str>, step: &str, ctx: RecordCtx<'_>| {
         if v == StepVerdict::Skip && reason.is_none_or(|r| r.trim().is_empty()) {
             let m = format!("skipped {tag} `{step}` must carry a non-empty `reason`");
@@ -1632,40 +1600,45 @@ fn validate_typed_record(
             }
             check_skip(c.verdict, c.reason.as_deref(), s, ctx)?;
             if matches!(c.verdict, StepVerdict::Pass | StepVerdict::Fail) {
-                for (f, miss, is_dig, label) in [
-                    (
-                        "input_digest",
-                        c.input_digest.is_none(),
-                        true,
-                        "a non-null `input_digest`",
-                    ),
-                    (
-                        "output_digest",
-                        c.output_digest.is_none(),
-                        true,
-                        "a non-null `output_digest`",
-                    ),
-                    (
-                        "exit_code",
-                        c.exit_code.is_none(),
-                        false,
-                        "a non-null `exit_code`",
-                    ),
-                    (
-                        "flags",
-                        c.flags.is_none(),
-                        false,
-                        "non-null PO-CAB-1 `flags`",
-                    ),
+                for (f, d) in [
+                    ("input_digest", &c.input_digest),
+                    ("output_digest", &c.output_digest),
                 ] {
-                    if miss {
-                        let msg = format!("executed cab_step requires {label}");
-                        return if is_dig {
-                            ctx.v6(f, msg)
-                        } else {
-                            ctx.v1(f, msg)
-                        };
+                    if d.is_none() {
+                        return ctx.v6(f, format!("executed cab_step requires a non-null `{f}`"));
                     }
+                }
+                for (name, absent) in [
+                    ("exit_code", c.exit_code.is_none()),
+                    ("flags", c.flags.is_none()),
+                ] {
+                    if absent {
+                        return ctx.v1(
+                            name,
+                            format!("executed cab_step requires a non-null `{name}`"),
+                        );
+                    }
+                }
+                let pin = planned.fixture_id.as_deref();
+                let (field, observed) = if pin == Some("stdout") {
+                    ("output_digest", &c.output_digest)
+                } else {
+                    ("input_digest", &c.input_digest)
+                };
+                if matches!(pin, Some("snapshot" | "stdout"))
+                    && c.verdict == StepVerdict::Pass
+                    && *observed != planned.expected_digest
+                {
+                    return ctx.v6(field, "Cab digest differs from its fixture pin");
+                }
+                if let Some(id) = planned.artifact_input()
+                    && !matches!(seen_steps.get(id).and_then(|&i| prior.get(i)),
+                        Some(LogRecord::ArtifactStep(a)) if a.verdict == StepVerdict::Pass && a.digest == c.input_digest)
+                {
+                    return ctx.v6(
+                        "input_digest",
+                        format!("Cab input differs from prior passing artifact `{id}`"),
+                    );
                 }
                 if planned.stateful {
                     let blank =

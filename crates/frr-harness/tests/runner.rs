@@ -785,6 +785,7 @@ fn runner_cab_digest_audit() {
         "test_exact_read_cap",
         "test_broken_lineage",
         "test_timing_comparator",
+        "test_hosted_plants_require_the_named_cause",
     ] {
         assert!(
             output
@@ -1324,6 +1325,299 @@ fn dynamic_artifact_sha256_still_checks_planned_predicate() {
         assert_eq!(records[0]["child_exit"], Value::Null);
         eprintln!("dynamic SHA-256 artifact ok={ok}, expected exit {expected}");
     }
+}
+
+#[test]
+fn runner_measures_artifact_input_and_validator_rechecks_order_and_bytes() {
+    let bytes = b"{\"inventory\":[\"primary\",\"copy\"]}";
+    let expected = Digest::blake3_bytes(bytes).as_str().to_owned();
+    let setup = || {
+        let dir = fresh_run_dir("source_inventory");
+        let mut read = cab_planned("read", 0, None, None);
+        read.fixture_id = Some("artifact:setup".into());
+        let mut other = cab_planned("regular", 0, None, None);
+        other.fixture_id = Some("FX-OTHER".into());
+        let plan = self_test_spec(
+            "source_inventory",
+            vec![
+                artifact_planned("setup", "input.json", Some(&expected), None),
+                read,
+                other,
+            ],
+        );
+        assert_eq!(init_plan(&dir, plan, None, None).exit_code, EXIT_OK);
+        fs::write(dir.join("input.json"), bytes).unwrap();
+        dir
+    };
+    let argv = [stub_frr_str(), "flags".into()];
+    let dir = setup();
+    assert_eq!(
+        run_artifact_step(&dir, "setup", "input.json", &expected, &[]).exit_code,
+        EXIT_OK
+    );
+    assert_eq!(run_cab_step(&dir, "read", &argv).exit_code, EXIT_OK);
+    assert_eq!(run_cab_step(&dir, "regular", &argv).exit_code, EXIT_OK);
+    let result = finish_run(&dir);
+    assert_eq!(result.exit_code, EXIT_OK, "{}", result.stderr);
+    let log = read_jsonl_values(&dir);
+    assert_eq!(log[0]["digest"], expected);
+    assert_eq!(log[1]["input_digest"], expected);
+    assert_eq!(log[1]["argv_digest"], log[2]["argv_digest"]);
+    assert_ne!(log[2]["input_digest"], expected);
+    let plan = fs::read_to_string(dir.join("plan.json")).unwrap();
+    let reject = |rows: &[Value]| {
+        let raw = rows
+            .iter()
+            .map(Value::to_string)
+            .collect::<Vec<_>>()
+            .join("\n");
+        let check = frr_harness::e2elog::validate_log_str(&plan, &raw);
+        let ValidationVerdict::Invalid { first } = check.verdict else {
+            panic!("invalid input accepted")
+        };
+        assert_eq!(first.rule, "V6");
+        assert_eq!(first.field.as_deref(), Some("input_digest"));
+    };
+    let mut swapped = log.clone();
+    swapped[1]["input_digest"] = log[2]["input_digest"].clone();
+    reject(&swapped);
+    let mut reordered = log;
+    reordered.swap(0, 1);
+    reject(&reordered);
+    let premature = setup();
+    assert_eq!(
+        run_cab_step(&premature, "read", &argv).exit_code,
+        EXIT_FAULT
+    );
+    assert!(!premature.join("steps/read/envelope.json").exists());
+    assert_eq!(finish_run(&premature).exit_code, EXIT_FAULT);
+    eprintln!(
+        "Artifact-bound and ordinary calls retained the same argv digest. A swapped input, forward reference and premature use all failed."
+    );
+}
+
+#[test]
+fn record_scope_cannot_grant_calibration_or_an_unserved_read() {
+    // Runner parser self-test. Exercise the actual network binaries in
+    // net_carrier_build, net_rights_parity and net_sa_firewall_wiring.
+    let envelope = json!({
+        "event":"frr.net.project/1","read_scope":"record","reality":"no-claim",
+        "flags":{"movement_authority_issued":false,"track_safety_signoff":false,
+                 "regulatory_compliance_claim":false,"real_carrier_forecast":false},
+        "artifact_digest":format!("blake3:{}", "a".repeat(64)),
+        "data":{"served":true,"verb":"net.project"},
+    });
+    for (field, value, exit) in [
+        ("read_scope", json!("record"), EXIT_OK),
+        ("reality", json!("record"), EXIT_FAULT),
+        ("reality", json!({"calibrated":{}}), EXIT_FAULT),
+        ("event", json!("frr.doctor/1"), EXIT_FAULT),
+        ("artifact_digest", Value::Null, EXIT_FAULT),
+        ("data", json!({"served":false}), EXIT_FAULT),
+        ("receipt_refs", json!([0]), EXIT_FAULT),
+    ] {
+        let mut changed = envelope.clone();
+        changed[field] = value;
+        let dir = fresh_run_dir("scope");
+        let spec = self_test_spec("scope", vec![cab_planned("read", 0, None, None)]);
+        assert_eq!(init_plan(&dir, spec, None, None).exit_code, EXIT_OK);
+        fs::write(dir.join("net"), "cat reply.json\n").unwrap();
+        fs::write(dir.join("reply.json"), changed.to_string()).unwrap();
+        let r = run_cab_step(&dir, "read", &["sh".into(), "net".into(), "project".into()]);
+        assert_eq!(r.exit_code, exit, "{field}: {}", r.stderr);
+        assert_eq!(finish_run(&dir).exit_code, exit, "{field}");
+        if exit == EXIT_OK {
+            let read = &read_jsonl_values(&dir)[0];
+            assert_eq!(read["reality"], "record");
+            assert_eq!(read["verb"], "net.project");
+        }
+    }
+    eprintln!("record scope bound to an uncalibrated network read and a real artifact or refusal");
+}
+
+#[test]
+fn unpinned_record_verb_requires_matching_event_data_and_command() {
+    // Match the stateful BD-0039 read and both BD-0040 call shapes.
+    // Neither an operand nor a caller-supplied reality label is a verb.
+    for (op, data, event, stateful, secret, expected) in [
+        ("coverage", "coverage", "coverage", true, "", "net.coverage"),
+        ("rights", "rights", "rights", true, "", "net.rights"),
+        ("rights", "rights", "rights", false, "", "net.rights"),
+        ("coverage", "coverage", "rights", true, "", "net"),
+        ("coverage", "rights", "coverage", true, "", "net"),
+        ("operand", "coverage", "coverage", true, "", "net"),
+        ("coverage", "coverage", "coverage", true, "coverage", "net"),
+        ("coverage", "coverage", "", true, "", "net"),
+    ] {
+        let mut reply = json!({
+            "event":format!("frr.net.{event}/1"),
+            "flags":{"movement_authority_issued":false,"track_safety_signoff":false,
+                     "regulatory_compliance_claim":false,"real_carrier_forecast":false},
+            "artifact_digest":format!("blake3:{}", "c".repeat(64)),
+            "data":{"served":true,"verb":format!("net.{data}")},
+            "anchor_before":"a","anchor_after":"a","receipt_refs":["p","q"],
+            "reality":"no-claim","read_scope":"record"
+        });
+        if event.is_empty() {
+            reply["event"] = json!("frr.net.coverage/1");
+            reply["read_scope"] = Value::Null;
+            reply["reality"] = json!("record");
+        }
+        let dir = fresh_run_dir("record-name");
+        let mut step = cab_planned("read", 0, None, None);
+        step.stateful = stateful;
+        let mut spec = self_test_spec("record-name", vec![step]);
+        if !secret.is_empty() {
+            spec.secret_values.push(secret.into());
+        }
+        assert_eq!(init_plan(&dir, spec, None, None).exit_code, EXIT_OK);
+        fs::write(dir.join("net"), "cat reply.json\n").unwrap();
+        fs::write(dir.join("reply.json"), reply.to_string()).unwrap();
+        let read = run_cab_step(&dir, "read", &["sh".into(), "net".into(), op.into()]);
+        assert_eq!(read.exit_code, EXIT_OK, "{}", read.stderr);
+        let finished = finish_run(&dir);
+        assert_eq!(finished.exit_code, EXIT_OK, "{}", finished.stderr);
+        let row = &read_jsonl_values(&dir)[0];
+        assert_eq!(row["verb"], expected, "{op} {data} {event} {stateful}");
+        eprintln!(
+            "network read op={op} data={data} event={event} stateful={stateful} logged={expected}"
+        );
+    }
+}
+
+#[test]
+fn runner_stdout_pin_measures_the_entire_envelope() {
+    let reply = json!({
+        "ok":true,"flags":{"movement_authority_issued":false,"track_safety_signoff":false,
+            "regulatory_compliance_claim":false,"real_carrier_forecast":false},
+        "data":{"verb":"net.project","claim_type":"Parity"},
+    });
+    let bytes = format!("{reply}\n");
+    let expected = Digest::blake3_bytes(bytes.as_bytes()).to_string();
+    let stripped = Digest::blake3_bytes(bytes.trim_end().as_bytes()).to_string();
+    for (pin, exit) in [
+        (Some(&expected), EXIT_OK),
+        (Some(&stripped), EXIT_UNMET),
+        (None, EXIT_FAULT),
+    ] {
+        let dir = fresh_run_dir("stdout");
+        let mut step = cab_planned("parity", 0, None, None);
+        step.fixture_id = Some("stdout".into());
+        step.expected_digest = pin.cloned();
+        let spec = self_test_spec("stdout", vec![step]);
+        assert_eq!(init_plan(&dir, spec, None, None).exit_code, EXIT_OK);
+        fs::write(dir.join("net"), "cat reply.json\n").unwrap();
+        fs::write(dir.join("reply.json"), &bytes).unwrap();
+        let result = run_cab_step(
+            &dir,
+            "parity",
+            &["sh".into(), "net".into(), "project".into()],
+        );
+        assert_eq!(result.exit_code, exit, "{}", result.stderr);
+        let finished = finish_run(&dir);
+        assert_eq!(finished.exit_code, exit, "{}", finished.stderr);
+        let mut rows = read_jsonl_values(&dir);
+        if exit != EXIT_FAULT {
+            assert_eq!(rows[0]["verb"], "net.project");
+            assert_eq!(rows[0]["output_digest"], expected);
+        }
+        if exit == EXIT_OK {
+            rows[0]["output_digest"] = json!(stripped);
+            let log = rows
+                .iter()
+                .map(Value::to_string)
+                .collect::<Vec<_>>()
+                .join("\n");
+            let plan = fs::read_to_string(dir.join("plan.json")).unwrap();
+            let report = frr_harness::e2elog::validate_log_str(&plan, &log);
+            let ValidationVerdict::Invalid { first } = report.verdict else {
+                panic!("a changed passing stdout digest must invalidate the log");
+            };
+            assert_eq!(first.rule, "V6");
+            assert_eq!(first.field.as_deref(), Some("output_digest"));
+        }
+    }
+    eprintln!(
+        "Cab stdout pin checked including LF, missing pin, wrong pin and altered passing log"
+    );
+}
+
+#[test]
+fn runner_snapshot_input_is_measured_and_bound() {
+    // A BD-0049 runner self-test. The R-1 e2e plan uses the real frr binary.
+    let a = "1".repeat(64);
+    let b = "2".repeat(64);
+    let pin = format!("sha256:{a}");
+    let ids = json!([a, b]);
+    let combined = Digest::blake3_bytes(ids.to_string().as_bytes()).to_string();
+    let check = |data: Value, selected: Option<&str>, expected: Option<&str>, exit: i32| {
+        let dir = fresh_run_dir("snapshot");
+        let mut step = cab_planned("interpret", 0, None, None);
+        step.fixture_id = Some("snapshot".into());
+        step.expected_digest = expected.map(str::to_owned);
+        let spec = self_test_spec("snapshot", vec![step]);
+        assert_eq!(init_plan(&dir, spec, None, None).exit_code, EXIT_OK);
+        let envelope = json!({
+            "ok":true,"flags":{"movement_authority_issued":false,"track_safety_signoff":false,
+                "regulatory_compliance_claim":false,"real_carrier_forecast":false},
+            "data":data,
+        });
+        fs::write(dir.join("src"), "cat reply.json\n").unwrap();
+        fs::write(dir.join("reply.json"), envelope.to_string()).unwrap();
+        let mut args = vec!["sh".to_owned(), "src".into(), "interpret".into()];
+        if let Some(id) = selected {
+            args.extend(["--snapshot".into(), id.into()]);
+        }
+        let result = run_cab_step(&dir, "interpret", &args);
+        assert_eq!(result.exit_code, exit, "{}", result.stderr);
+        let finished = finish_run(&dir);
+        assert_eq!(finished.exit_code, exit, "{}", finished.stderr);
+        let mut rows = read_jsonl_values(&dir);
+        if exit == EXIT_OK {
+            assert_eq!(rows[0]["verb"], "src.interpret");
+            assert_eq!(rows[0]["input_digest"], expected.unwrap());
+            assert_ne!(rows[0]["input_digest"], rows[0]["argv_digest"]);
+            rows[0]["input_digest"] = json!(format!("sha256:{b}"));
+            let log = rows
+                .iter()
+                .map(Value::to_string)
+                .collect::<Vec<_>>()
+                .join("\n");
+            let plan = fs::read_to_string(dir.join("plan.json")).unwrap();
+            let report = frr_harness::e2elog::validate_log_str(&plan, &log);
+            let ValidationVerdict::Invalid { first } = report.verdict else {
+                panic!("a changed input must invalidate the log");
+            };
+            assert_eq!(first.rule, "V6");
+            assert_eq!(first.field.as_deref(), Some("input_digest"));
+        }
+    };
+    let read = || json!({"verb":"src.interpret","interpretation":{"snapshot":a}});
+    check(read(), Some(&a), Some(&pin), EXIT_OK);
+    check(read(), Some(&b), Some(&pin), EXIT_UNMET);
+    check(read(), Some(&a), Some(&combined), EXIT_UNMET);
+    check(read(), Some(&a), None, EXIT_FAULT);
+    let many = || json!({"verb":"src.interpret","snapshot_set":ids});
+    check(many(), None, Some(&combined), EXIT_OK);
+    check(many(), Some(&a), Some(&combined), EXIT_FAULT);
+    for bad in [
+        json!([]),
+        json!([a, a]),
+        json!([b, a]),
+        json!([1]),
+        json!(["short"]),
+        json!(null),
+    ] {
+        check(
+            json!({"snapshot_digest":combined,"snapshot_set":bad}),
+            None,
+            Some(&combined),
+            EXIT_FAULT,
+        );
+    }
+    eprintln!(
+        "Verified single and combined snapshot digests, mismatched selections, invalid sets and edited log inputs"
+    );
 }
 
 #[test]

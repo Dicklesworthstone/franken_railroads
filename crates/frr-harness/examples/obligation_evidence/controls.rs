@@ -22,6 +22,28 @@ pub(super) fn inventory(list: &str, want: &[&str]) -> Result<()> {
 }
 
 pub(super) fn bind(lane: &Lane, candidate: &str, parent: &str, host: &str) -> Result<()> {
+    bind_tools(
+        lane,
+        candidate,
+        parent,
+        host,
+        &[
+            "frr_core",
+            "amount_result",
+            "typed_eq",
+            "xtask",
+            "frr-harness",
+        ],
+    )
+}
+
+pub(super) fn bind_tools(
+    lane: &Lane,
+    candidate: &str,
+    parent: &str,
+    host: &str,
+    tools: &[&str],
+) -> Result<()> {
     require(lane.parent == parent, "unrelated parent run")?;
     require(
         lane.candidate == candidate && lane.profile == "debug" && lane.host == host,
@@ -39,13 +61,7 @@ pub(super) fn bind(lane: &Lane, candidate: &str, parent: &str, host: &str) -> Re
             && lane.toolchain.lines().any(|l| l == "release: 1.100.0"),
         "toolchain or target differs",
     )?;
-    for name in [
-        "frr_core",
-        "amount_result",
-        "typed_eq",
-        "xtask",
-        "frr-harness",
-    ] {
+    for &name in tools {
         let hash = lane
             .binaries
             .get(name)
@@ -56,7 +72,8 @@ pub(super) fn bind(lane: &Lane, candidate: &str, parent: &str, host: &str) -> Re
         )?;
     }
     require(
-        lane.binaries.values().collect::<BTreeSet<_>>().len() == 5 && lane.binaries.len() == 5,
+        lane.binaries.values().collect::<BTreeSet<_>>().len() == tools.len()
+            && lane.binaries.len() == tools.len(),
         "repeated or additional binary",
     )
 }
