@@ -1,0 +1,13 @@
+{
+  "origin": "Quarantined test only. Printed p. 73, Schedule 720 numeric rows from PDF page 84 via pdftotext 26.04 -layout. https://www.bnsf.com/about-bnsf/financial-information/pdf/25R1.pdf sha256:fae7bce2e56407e01fd8e70d35934d909b5c13567a45ec96d1de569f814ac4dd",
+  "source": "SRC-US-094",
+  "schema": "1.0",
+  "retrieved_at_ms": 1798652804000,
+  "last_modified": "Thu, 02 Apr 2026 09:26:08 GMT",
+  "from": "2025-01-01",
+  "to": "2025-12-31",
+  "input": {
+    "blob": "309b1d0e19c69cfeab5c3662fe3a30069976491e8a51c1818919d8c36894567f",
+    "snapshot": "cb723b5f11b20f2cfdba78c19cf7f27ce5c29b1f9f320a3915980c279c4e1833"
+  }
+}

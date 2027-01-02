@@ -1,0 +1,13 @@
+{
+  "origin": "week0 excerpt us041-cp-cp-data-2025-05-14-xlsx-ad1b694d ebd5cb0621a12640fc728c72c09112a99490b11119a34c3b764e70f1ebc3eb36",
+  "source": "SRC-US-041",
+  "schema": "2.0",
+  "retrieved_at_ms": 1796016060009,
+  "last_modified": "Fri, 16 May 2025 15:47:36 GMT",
+  "from": "2025-04-01",
+  "to": "2025-05-10",
+  "input": {
+    "snapshot": "84303d27a93f9d0a6b79f668a078cacca5b509fb4d31ee993524fb180f3a794f",
+    "blob": "4170a96f16c1adf59a347da6dc76e16cdab06c42acd15fb5ed64cef2009ecf9d"
+  }
+}

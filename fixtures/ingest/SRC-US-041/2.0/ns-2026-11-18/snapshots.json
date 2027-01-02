@@ -1,0 +1,13 @@
+{
+  "origin": "week0 excerpt us041-ns-ns-data-2026-11-18-xlsx-5f9eaa37 d8445cd30a9cfba761749501e0e562d42fd067f2f967829c122640008acebc4d",
+  "source": "SRC-US-041",
+  "schema": "2.0",
+  "retrieved_at_ms": 1796015383433,
+  "last_modified": "Thu, 19 Nov 2026 13:44:51 GMT",
+  "from": "2026-11-07",
+  "to": "2026-11-14",
+  "input": {
+    "snapshot": "7383dae66cc6701182f6c5c70beef953cc1606cc1353a96de09f712b3301af72",
+    "blob": "b26a3eb9747311d749771d74d43b681e4c7931eb316b2c7a0905be2105ffdbba"
+  }
+}

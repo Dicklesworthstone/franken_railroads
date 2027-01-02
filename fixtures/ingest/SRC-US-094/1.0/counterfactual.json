@@ -1,0 +1,19 @@
+{
+  "id": "test-only-common-population",
+  "operands": [
+    "720AD",
+    "755L104"
+  ],
+  "scope_evidence": [
+    {
+      "snapshot": "cb723b5f11b20f2cfdba78c19cf7f27ce5c29b1f9f320a3915980c279c4e1833",
+      "table": "361b5ef98c651325cfec36de33037e4c5fe11fcbb742369f9e8d8623fcd7ab39",
+      "synthetic_support": "counterfactual/bnsf-2025/freight"
+    },
+    {
+      "snapshot": "98ca88bdcce7de6bb87a2392c868fd0bc54672ef1bbfec037c17d34024f8be99",
+      "table": "73a9d11ceccd7dbfca04c2b8471feed7c08ee997939b6cc0889cabdfb4796036",
+      "synthetic_support": "counterfactual/bnsf-2025/freight"
+    }
+  ]
+}

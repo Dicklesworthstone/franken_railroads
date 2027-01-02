@@ -184,7 +184,7 @@ pub fn manifest(
             oseq: 0,
         },
     };
-    let prior = vec![
+    let mut prior = vec![
         ActivityRecord {
             from: Tick::new(-100),
             to: Tick::new(-10),
@@ -203,6 +203,18 @@ pub fn manifest(
     ];
     let mut reliefs = Vec::new();
     if relief {
+        // The relief employee's own handover overlaps the outbound
+        // employee's operating duty and ends at the physical passage.
+        prior.push(ActivityRecord {
+            employee: key(8, 2),
+            tour: TourId(7),
+            activity: ActivityKind::AdministrativeHandover,
+            from: Tick::new(45),
+            to: Tick::new(65),
+            jurisdiction: Jurisdiction::Ca,
+            location: LocRef::OnLine(SegId::new_checked(12)),
+            ..facts
+        });
         let physical = motion
             .observations()
             .find(|(_, e)| {

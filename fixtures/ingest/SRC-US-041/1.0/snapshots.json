@@ -1,0 +1,12 @@
+{
+  "origin": "synthetic/BD-0032.3.1/legacy_golden/2026-11-11",
+  "source": "SRC-US-041",
+  "schema": "1.0",
+  "retrieved_at_ms": 1794355200000,
+  "from": "2026-09-01",
+  "to": "2026-11-07",
+  "input": {
+    "snapshot": "10afec59cde0523df5706926f18c4f272325571e03da30460cafb513472b1bcb",
+    "blob": "6751422fc6bbb765155b79daeafef2e77f1825019e2df48fa72b27b2699120a7"
+  }
+}

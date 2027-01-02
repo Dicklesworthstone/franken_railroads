@@ -1,0 +1,63 @@
+Road Initials: BNSF                Year: 2025                                                                                                               63
+                                                       700. MILEAGE OPERATED AT CLOSE OF YEAR
+          (a)               (b)                  (c)             (d)               (e)             (f)            (g)              (h)         (i)
+  1        1              100%                     22,454           4,962              392             2,272         4,768            4,393      39,241     1
+  2       1J               75%                                                                                                            1           1     2
+  3       1J             66.70%                                                                                         2                15          17     3
+  4       1J               50%                       466             111             102               23              96                74         872    4
+  5       1J             33.30%                                                                                         1                 4           5     5
+  6       1J               25%                          5              11              36               2              11                            65    6
+  7       1J               20%                                                                                                                              7
+  8       1J              16.7%                                                                                                                             8
+  9              Total 1J                            471             122             138               25             110               94           960   9
+ 10                                                                                                                                                        10
+ 11              Total 1 and 1J                   22,925           5,084             530            2,297           4,878            4,487      40,201     11
+ 12                                                                                                                                                        12
+ 13        2                                           4                                                                5                            9     13
+ 14        3                                          40                                                5              15              146         206     14
+ 15        4                                          31                                                                2                           33     15
+ 16        5                                       9,858             513               86              93           3,913              251      14,714     16
+ 17                                                                                                                                                        17
+ 57              Grand Total                      32,858           5,597             616            2,395           8,813            4,884      55,163     57
+                   700. CANADIAN MILEAGE OPERATED AT THE CLOSE OF YEAR (INCLUDED IN SCHEDULE 700 ABOVE)
+          (a)               (b)                  (c)             (d)               (e)             (f)           (g)               (h)         (i)
+ 1         1              100%                        22                                                 2             12                 7           43    1
+ 2        1J               50%                                                                                          6                 1            7    2
+ 3               Total 1 and 1J                       22                                                 2             18                 8           50    3
+ 4         2                                           4                                                                5                              9    4
+ 5         5                                          90                4                                3             42                1           140    5
+ 57      Grand Total Canadian Miles                  116                4                               5              65                9           199   57
+                                                                               702. MILES OF ROAD AT CLOSE OF YEAR - BY STATES AND TERRITORIES (SINGLE TRACK)                                                                                        64
+                                                              (a)                  (b)                  (c)                  (d)                  (e)                  (f)                 (g)                  (h)                  (i)
+                                1              Alabama                                     105                                                                                 126                 231                    16                   1
+                                2              Arizona                                     583                                                                                  69                 652                                         2
+                                3              Arkansas                                    190                                                                                 866                1,056                                        3
+                                4              British Columbia                             22                                                                                  25                  47                    16                   4
+                                5              California                                  913                                                                                1,174               2,087                   5                    5
+                                6              Colorado                                    798                                        14                                       526                1,338                                        6
+                                7              Idaho                                       134                                                                                                     134                                         7
+                                8              Illinois                                   1,151                                                              2                 385                1,538                                        8
+                                9              Iowa                                        594                                        26                     4                  35                 659                                         9
+                               10              Kansas                                     1,135                                                                                445                1,580                                       10
+                               11              Kentucky                                                                                                  13                     85                  98                                        11
+                               12              Louisiana                                   238                                                                                 106                 344                                        12
+                               13              Manitoba                                                           4                                                             65                  69                                        13
+                               14              Minnesota                                  1,490                                                                                222                1,712                   9                   14
+                               15              Mississippi                                 166                                                                                  13                 179                                        15
+                               16              Missouri                                   1,417                                                                                182                1,599                   37                  16
+                               17              Montana                                    2,640                                                                                 36                2,676               126                     17
+                               18              Nebraska                                   1,481                                                                                101                1,582                                       18
+                               19              Nevada                                                                                                                          798                 798                                        19
+                               20              New Mexico                                 1,125                                                                                511                1,636                   86                  20
+                               21              North Dakota                               1,552                                                                                 80                1,632               360                     21
+                               22              Oklahoma                                    957                                                                                 330                1,287                                       22
+                               23              Oregon                                      226                                                                                 188                 414                110                     23
+                               24              Saskatchewan                                                                                                                                                                                   24
+                               25              South Dakota                                863                                                               2                  29                 894                                        25
+                               26              Tennessee                                    16                                                                                 121                 137                                        26
+                               27              Texas                                      2,590                                                          10                   2,778               5,378                                       27
+                               28              Utah                                                                                                                            437                 437                                        28
+                               29              Washington                                 1,334                                                                                115                1,449                   98                  29
+                               30              Wisconsin                                   245                                                                                    5                250                                        30
+                               31              Wyoming                                     960                                                                                    5                965                                        31
+                               32    Total Mileage (Single Track)                        22,925                   4                   40                 31                   9,858              32,858               863                     32

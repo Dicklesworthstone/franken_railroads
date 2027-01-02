@@ -1,0 +1,13 @@
+{
+  "origin": "week0 excerpt us028-8wvp-gjhh-data 97bbf6df73eb7e7869892caf6abbf089e0a815dde780cd3ab4f14cec71dbec50",
+  "source": "SRC-US-028",
+  "schema": "1.0",
+  "retrieved_at_ms": 1796017504172,
+  "rows_updated_at_ms": 1795936108000,
+  "from": "2021-08-01",
+  "to": "2026-08-31",
+  "input": {
+    "blob": "152de1645a2beb5069f2b990870de2477d81b9882b4cfcc66ec143d670d9d789",
+    "snapshot": "773f93e2ce6adaed1167d3a5717fa1cec7e9b5c55f02b935acb02e4ad30f2ed7"
+  }
+}

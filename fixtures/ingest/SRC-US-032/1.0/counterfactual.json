@@ -1,0 +1,19 @@
+{
+  "id": "test-only-common-workbook",
+  "operands": [
+    "720AD",
+    "755L104"
+  ],
+  "scope_evidence": [
+    {
+      "snapshot": "0fa5c5c46c1e403e04cb84cf5cd7abad5cc2af990debb2581b011ae00b509f7e",
+      "table": "c3ccdfed6131c12823b2d971c9c570b9b50555c614a58afff8a408688691a3fa",
+      "synthetic_support": "counterfactual/bnsf-2025/freight"
+    },
+    {
+      "snapshot": "0fa5c5c46c1e403e04cb84cf5cd7abad5cc2af990debb2581b011ae00b509f7e",
+      "table": "fbe887d98b37d9cd930edb70a6a637b2183b4d7a9828eb4adbfb10851851f86e",
+      "synthetic_support": "counterfactual/bnsf-2025/freight"
+    }
+  ]
+}

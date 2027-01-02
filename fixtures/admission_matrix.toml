@@ -33,13 +33,17 @@ reference_reader_fixtures = { number = 51, cuts = [1], outcome = "pinned-tables"
 staged_material_unreadable = { number = 53, cuts = [2], outcome = "staging-refused" }
 mutant_head_only_cas = { number = 55, cuts = [2], outcome = "stale-roster" }
 
-# One entry per committed archive excerpt. SRC-US-066 is a separate
-# synthetic parser control and is never counted as an archive source.
+# Open readers. The STB workbook is one snapshot with three readings.
+# Synthetic controls do not contribute to the archive census.
 [readers]
 "narn.lines" = ["SRC-NA-001", "1.0"]
 "narn.nodes" = ["SRC-NA-002", "1.0"]
 "form71.current" = ["SRC-US-021", "1.0"]
 "form71.history" = ["SRC-US-022", "1.0"]
+"form55" = ["SRC-US-028", "1.0"]
+"r1.700_702.stb" = ["SRC-US-032", "1.0"]
+"r1-720" = ["SRC-US-032", "1.0"]
+"r1-755" = ["SRC-US-032", "1.0"]
 "ep724.legacy" = ["SRC-US-041", "2.0"]
 "ep724.portal" = ["SRC-US-042", "1.0"]
 "ep724.portal.chicago" = ["SRC-US-042", "2.0"]
@@ -52,3 +56,9 @@ mutant_head_only_cas = { number = 55, cuts = [2], outcome = "stale-roster" }
 "agtransport.SRC-US-049" = ["SRC-US-049", "1.0"]
 "agtransport.SRC-US-050" = ["SRC-US-050", "1.0"]
 "agtransport.SRC-US-051" = ["SRC-US-051", "1.0"]
+
+# Separate, digest-only test readers. Each schedule has its own snapshot.
+[quarantined]
+"r1.700_702.bnsf_known_answer" = ["SRC-US-094", "1.0"]
+"r1-720" = ["SRC-US-094", "1.0"]
+"r1-755" = ["SRC-US-094", "1.0"]

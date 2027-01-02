@@ -1,0 +1,13 @@
+{
+  "origin": "STB original 2025 R-1 (not revision) https://www.stb.gov/wp-content/uploads/R1-BNSF-2025.xlsx sha256:7173bff68fd9018b9541eb962ca62aafa7bec95f687ebeec4f3d4d88721b4503",
+  "source": "SRC-US-032",
+  "schema": "1.0",
+  "retrieved_at_ms": 1798652815000,
+  "last_modified": "Wed, 01 Apr 2026 18:56:33 GMT",
+  "from": "2025-01-01",
+  "to": "2025-12-31",
+  "input": {
+    "blob": "df44f8bf68b917583bb6f7c97d213790a42cc891b6cc46234c20d68085fcd32f",
+    "snapshot": "0fa5c5c46c1e403e04cb84cf5cd7abad5cc2af990debb2581b011ae00b509f7e"
+  }
+}
