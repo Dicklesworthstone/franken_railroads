@@ -191,6 +191,20 @@ fn sweep_settlement(v: &Json, interrupted: bool, requests: u64) -> Result<(), St
     )
 }
 
+// Reconstruct RT-3's scoped client key without trusting either snapshot.
+// All five protocols run the same move in the east yard, session 18,
+// generation 5. The transport fault does not change operation identity.
+fn protocol_key(seed: u64) -> String {
+    let mut scope = b"rt3/operation/v1\0".to_vec();
+    scope.extend(frr_core::ids::PrincipalId::new(3).to_bytes());
+    scope.extend(Digest::hash(b"east/yard").to_bytes());
+    scope.extend(18_u64.to_be_bytes());
+    scope.extend(5_u64.to_be_bytes());
+    scope.extend(Digest::hash(&seed.to_be_bytes()).to_bytes());
+    scope.extend(b"move/1");
+    Digest::hash(&scope).to_string()
+}
+
 fn scheduled(v: &Json, id: &str) -> Result<(), String> {
     let reopen = &v["restart"]["reopen"];
     ensure(v["schedule"].is_u64(), "missing DPOR schedule")?;
@@ -202,6 +216,12 @@ fn scheduled(v: &Json, id: &str) -> Result<(), String> {
         _ => {
             let before = &v["store"]["before"];
             let after = &v["store"]["after"];
+            // Admission always leaves one row. A publication adds a second,
+            // even when its reply is lost. Only an interrupt that settles
+            // the admission before publish can preclude that second row.
+            let interrupted = v["trace_class"] == "interrupt_first"
+                && matches!(id, "disconnect" | "cancel" | "supervisor_restart");
+            let rows = if interrupted { 1 } else { 2 };
             let expected = if id == "supervisor_restart" {
                 "memory"
             } else {
@@ -209,9 +229,19 @@ fn scheduled(v: &Json, id: &str) -> Result<(), String> {
             };
             ensure(
                 reopen == expected
+                    && v["key"] == protocol_key(number(v, "seed")?)
+                    && v["queue"]["admitted"] == 1
+                    && v["queue"]["depth"] == 0
+                    && v["worker"]["permits_held"] == 1
                     && before["request_key"] == v["key"]
                     && after["request_key"] == v["key"]
+                    && array(before, "heads")?.len() == 1
+                    && array(after, "heads")?.len() == 1
                     && before["heads"][0] == v["checkpoint"]
+                    && after["heads"] != before["heads"]
+                    && before["idempotency_rows"] == 1
+                    && after["idempotency_rows"] == rows
+                    && before["object_reservations"] == 0
                     && before["reservations"] == 1
                     && before["disposition_seq"] == 0
                     && after["disposition_seq"] == 1

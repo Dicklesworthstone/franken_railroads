@@ -68,6 +68,34 @@ fn replay(r: &Receipt, steps: &[&str], plant: Option<(&str, &str)>) -> Checked<V
     )?;
     let validation = decode(read("validate_log.json")?)?;
     let log = read("log.jsonl")?;
+    // CV-7 cites the exact JSONL bytes. A validator report can agree on
+    // every parsed field while describing a different byte stream.
+    let citation = digest(log);
+    if let Some((name, step)) = plant {
+        // Older receipts cite the artifacts alone. Where a producer also
+        // supplies a control inventory, each replay must match its own row.
+        if let Some(declared) = r.body.get("negative_controls") {
+            let count = if steps == ISOLATION { 3 } else { 1 };
+            require(
+                declared.as_array().is_some_and(|rows| {
+                    rows.len() == count
+                        && rows.iter().any(|row| {
+                            row["plant"] == name
+                                && row["exit_code"] == 2
+                                && row["first_failing"] == step
+                                && row["run_dir_digest"] == citation
+                        })
+                }),
+                "plant log citation mismatch",
+            )?;
+        }
+    } else {
+        require(
+            r.field("run_dir_digest") == citation
+                && r.body.get("script_exit").is_none_or(|code| *code == 0),
+            "control log citation mismatch",
+        )?;
+    }
     let records: Vec<Json> = std::str::from_utf8(log)
         .map_err(|_| "invalid log")?
         .lines()

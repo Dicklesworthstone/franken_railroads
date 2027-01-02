@@ -23,6 +23,8 @@ fn code_rev() -> Blake3 {
         include_bytes!("micro_t2a/shortline.rs"),
         include_bytes!("run_physical/equipment.rs"),
         include_bytes!("gen_world/shortline/routes.rs"),
+        include_bytes!("../../crates/frr-core/src/timing.rs"),
+        include_bytes!("../../crates/frr-net-schema/src/profile_control.rs"),
         include_bytes!("../../crates/frr-micro/src/ltd/grade.rs"),
         include_bytes!("../../crates/frr-micro/src/ltd/consist.rs"),
         include_bytes!("../../crates/frr-micro/src/tpc.rs"),

@@ -83,6 +83,9 @@ impl Ledger {
         })
     }
     fn with_observations(edit: impl Fn(&str, &Path, &str)) -> Self {
+        Self::with_evidence(edit, |_, _| {})
+    }
+    fn with_evidence(edit: impl Fn(&str, &Path, &str), envelope: impl Fn(&str, &mut Json)) -> Self {
         let dir = fixture("generated-seal");
         put(&dir, KEY, &read(KEY));
         fs::create_dir_all(dir.join(RECORD).parent().unwrap()).unwrap();
@@ -116,6 +119,7 @@ impl Ledger {
                 r["lane"] = json!("test-fixture");
                 r["tests"] = json!(tests);
                 r["artifacts"] = json!(artifacts);
+                envelope(bead, &mut r);
                 file(&dir, &path, &r.to_string());
                 links.push(path);
             };
@@ -143,10 +147,23 @@ impl Ledger {
                     .unwrap();
                 let control = content(&dir.join(path));
                 let summary = control["records"].as_array().unwrap().last().unwrap();
+                let log =
+                    |p: &str| sha(&fs::read(dir.join(p).with_file_name("log.jsonl")).unwrap());
+                let plants: Vec<_> = sources
+                    .iter()
+                    .filter(|p| p.ends_with("/validate_log.json") && p.contains("/plant-"))
+                    .map(|p| {
+                        let v = content(&dir.join(p));
+                        let last = v["records"].as_array().unwrap().last().unwrap();
+                        json!({"plant":v["plan_plant"],"exit_code":v["exit_code"],
+                               "first_failing":last["first_failing"],"run_dir_digest":log(p)})
+                    })
+                    .collect();
                 issue(
                     "generated",
                     json!({"kind":"e2e","runner":"e2e/lib/runner.sh",
-                    "run_dir_digest":sha(&fs::read(dir.join(path)).unwrap()),"summary":summary}),
+                    "run_dir_digest":log(path),"summary":summary,
+                    "script_exit":control["exit_code"],"negative_controls":plants}),
                     sources,
                 );
             }
@@ -272,6 +289,111 @@ fn record_cites_owner_row() {
     assert_eq!(h["commit"], CITE);
     assert_eq!(h["citations"].as_array().unwrap().len(), 5);
     assert_eq!(l.decide(&["--check", RECORD], 0)["record_matches"], true);
+}
+
+// Change the envelope before it is indexed, leaving the real producer
+// observations, artifact hashes and validator output intact.
+fn changed_envelope(target: &str, edit: impl Fn(&mut Json)) -> Ledger {
+    Ledger::with_evidence(
+        |_, _, _| {},
+        |bead, r| {
+            if bead == target {
+                edit(r);
+            }
+        },
+    )
+}
+
+#[test]
+fn receipt_binds_the_exact_control_log() {
+    for target in ["BD-0083", "BD-0329"] {
+        let l = changed_envelope(target, |r| {
+            let validator = r["artifacts"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|a| {
+                    let path = a["path"].as_str().unwrap();
+                    path.ends_with("/validate_log.json") && !path.contains("/plant-")
+                })
+                .unwrap();
+            let wrong = validator["sha256"].clone();
+            eprintln!(
+                "{target} control {} vs validator {wrong}",
+                r["run_dir_digest"]
+            );
+            assert_ne!(wrong, r["run_dir_digest"]);
+            r["run_dir_digest"] = wrong;
+        });
+        let result = l.write();
+        assert_eq!(result["verdict"], "fail", "{target}");
+        assert_eq!(result["reason"], "control log citation mismatch");
+        assert_eq!(l.header()["measured"], json!([]));
+        l.launch(MINI, false);
+    }
+    let result = changed_envelope("BD-0083", |r| r["script_exit"] = json!(2)).write();
+    assert_eq!(result["reason"], "control log citation mismatch");
+}
+
+#[test]
+fn declared_escapes_bind_individual_runs() {
+    let reversed = changed_envelope("BD-0329", |r| {
+        r["negative_controls"].as_array_mut().unwrap().reverse()
+    });
+    assert_eq!(reversed.write()["verdict"], "pass");
+    for error in ["swap", "duplicate", "missing", "extra", "boundary", "exit"] {
+        let l = changed_envelope("BD-0329", |r| {
+            let rows = r["negative_controls"].as_array_mut().unwrap();
+            eprintln!("BD-0329 change {error} from {rows:?}");
+            match error {
+                "swap" => {
+                    let first = rows[0]["run_dir_digest"].take();
+                    rows[0]["run_dir_digest"] = rows[1]["run_dir_digest"].take();
+                    rows[1]["run_dir_digest"] = first;
+                }
+                "duplicate" => rows[1] = rows[0].clone(),
+                "missing" => {
+                    rows.pop().unwrap();
+                }
+                "extra" => rows.push(rows[0].clone()),
+                "boundary" => rows[0]["first_failing"] = rows[1]["first_failing"].clone(),
+                "exit" => rows[0]["exit_code"] = json!(0),
+                _ => unreachable!(),
+            }
+        });
+        let result = l.write();
+        assert_eq!(result["verdict"], "fail", "{error}");
+        assert_eq!(result["reason"], "plant log citation mismatch");
+    }
+    let result = changed_envelope("BD-0083", |r| {
+        r["negative_controls"][0]["run_dir_digest"] = r["run_dir_digest"].clone();
+    })
+    .write();
+    assert_eq!(result["reason"], "plant log citation mismatch");
+}
+
+#[test]
+fn runner_metadata_is_optional_but_log_replay_is_not() {
+    let l = Ledger::with_evidence(
+        |_, _, _| {},
+        |bead, r| {
+            if bead != "BD-0082" {
+                let envelope = r.as_object_mut().unwrap();
+                envelope.remove("negative_controls").unwrap();
+                envelope.remove("script_exit").unwrap();
+            }
+        },
+    );
+    assert_eq!(l.write()["verdict"], "pass");
+    l.register();
+    l.index_use();
+    l.launch(MINI, true);
+    put(
+        &l.dir,
+        "docs/evidence/BD-0083/2026-12-29/gen_disclosure_draws/plant-average_of_means/log.jsonl",
+        "truncated",
+    );
+    assert_eq!(l.launch(MINI, false)["reason"], "invalid-evidence");
 }
 
 #[test]

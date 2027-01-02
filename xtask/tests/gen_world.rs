@@ -563,7 +563,13 @@ impl<'ast> Visit<'ast> for RuntimeNames {
 
 #[test]
 fn no_runtime_types_named() {
-    for path in ["world.rs", "generated.rs", "generated/tables.rs"] {
+    for path in [
+        "world.rs",
+        "world/seal.rs",
+        "generated.rs",
+        "generated/tables.rs",
+        "movement/inference.rs",
+    ] {
         let code = fs::read_to_string(repo().join("crates/frr-gen/src").join(path)).unwrap();
         let mut scanner = RuntimeNames::default();
         scanner.visit_file(&syn::parse_file(&code).unwrap());

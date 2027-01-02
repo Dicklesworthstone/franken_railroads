@@ -249,48 +249,73 @@ fn load_workspace_packages(repo: &Path) -> Result<BTreeMap<String, WorkspacePack
     }
 }
 
-/// Resolve only ordinary file-backed Rust modules and the existing top-level
-/// `#[path = "<module>_tests.rs"]` convention. Registry data is a Rust suite
-/// name, never an arbitrary filesystem path.
-fn library_test_path(package: &Path, suite: &str) -> Result<String, String> {
-    let invalid = || format!("invalid library test suite {suite}");
-    let unwired = || format!("library test suite {suite} is not wired");
-    let modules = suite.strip_suffix("::tests").ok_or_else(invalid)?;
-    let mut parent = "src/lib.rs".to_owned();
-    let mut directory = "src".to_owned();
-    for name in modules.split("::") {
-        if name.is_empty()
-            || !name
-                .bytes()
-                .enumerate()
-                .all(|(i, b)| b == b'_' || b.is_ascii_alphabetic() || (i > 0 && b.is_ascii_digit()))
-        {
-            return Err(invalid());
+/// A test module can also supply a fixture adapter in non-test builds.
+/// Only a positive test arm counts. In particular, a feature called
+/// "test", a comment and cfg(not(test)) cannot introduce a test suite.
+fn enabled_in_tests(attr: &syn::Attribute) -> bool {
+    if !attr.path().is_ident("cfg") {
+        return false;
+    }
+    match attr.parse_args::<syn::Meta>() {
+        Ok(syn::Meta::Path(path)) => path.is_ident("test"),
+        Ok(syn::Meta::List(list)) if list.path.is_ident("any") => list
+            .parse_args_with(
+                syn::punctuated::Punctuated::<syn::Meta, syn::Token![,]>::parse_terminated,
+            )
+            .is_ok_and(|arms| {
+                arms.iter().any(|arm| {
+                    matches!(arm,
+                        syn::Meta::Path(path) if path.is_ident("test")
+                    )
+                })
+            }),
+        _ => false,
+    }
+}
+
+impl TestSources {
+    /// Resolve only declared file-backed Rust modules. A library suite
+    /// names the module passed to libtest, never an arbitrary file path.
+    fn library_test_path(&mut self, package: &Path, suite: &str) -> Result<String, String> {
+        let invalid = || format!("invalid library test suite {suite}");
+        let unwired = || format!("library test suite {suite} is not wired");
+        let (modules, leaf) = suite.rsplit_once("::").ok_or_else(invalid)?;
+        for name in suite.split("::") {
+            if name.is_empty()
+                || !name.bytes().enumerate().all(|(i, b)| {
+                    b == b'_' || b.is_ascii_alphabetic() || (i > 0 && b.is_ascii_digit())
+                })
+            {
+                return Err(invalid());
+            }
         }
-        let source = fs::read_to_string(package.join(parent)).map_err(|_| unwired())?;
-        let declaration = format!("mod {name};");
-        if !source.lines().map(str::trim).any(|line| {
-            line.strip_prefix("pub ")
-                .or_else(|| line.strip_prefix("pub(crate) "))
-                .unwrap_or(line)
-                == declaration
-        }) {
+        let mut parent = "src/lib.rs".to_owned();
+        let mut directory = "src".to_owned();
+        for name in modules.split("::") {
+            let scope = self.read(&package.join(parent)).map_err(|_| unwired())?;
+            if !matches!(scope.files.get(name), Some(None)) {
+                return Err(unwired());
+            }
+            directory.push('/');
+            directory.push_str(name);
+            parent = format!("{directory}.rs");
+        }
+        let scope = self.read(&package.join(parent)).map_err(|_| unwired())?;
+        if !scope.test_files.contains(leaf) {
             return Err(unwired());
         }
-        directory.push('/');
-        directory.push_str(name);
-        parent = format!("{directory}.rs");
+        match scope.files.get(leaf) {
+            Some(None) => Ok(format!("{directory}/{leaf}.rs")),
+            Some(Some(path))
+                if leaf == "tests"
+                    && !modules.contains("::")
+                    && path == Path::new(&format!("{modules}_tests.rs")) =>
+            {
+                Ok(format!("src/{modules}_tests.rs"))
+            }
+            _ => Err(unwired()),
+        }
     }
-    let source = fs::read_to_string(package.join(parent)).map_err(|_| unwired())?;
-    if !modules.contains("::")
-        && source.contains(&format!("#[path = \"{modules}_tests.rs\"]\nmod tests;"))
-    {
-        return Ok(format!("src/{modules}_tests.rs"));
-    }
-    if source.contains("#[cfg(test)]\nmod tests;") {
-        return Ok(format!("{directory}/tests.rs"));
-    }
-    Err(unwired())
 }
 
 /// Index only actual tests, with their Rust module paths. In particular,
@@ -301,6 +326,7 @@ struct TestScope {
     tests: BTreeSet<String>,
     inline: BTreeMap<String, TestScope>,
     files: BTreeMap<String, Option<PathBuf>>,
+    test_files: BTreeSet<String>,
 }
 
 impl TestScope {
@@ -330,6 +356,9 @@ impl TestScope {
                             }
                             _ => continue,
                         };
+                        if m.attrs.iter().any(enabled_in_tests) {
+                            scope.test_files.insert(name.clone());
+                        }
                         scope.files.insert(name, path);
                     }
                 }
@@ -496,7 +525,7 @@ pub fn validate_registry(repo: &Path, registry_path: &Path) -> Result<Registry, 
         if !row.test.trim().is_empty() {
             let suite = row.test.strip_prefix("lib:");
             let relative = if let Some(suite) = suite {
-                match library_test_path(&pkg.dir, suite) {
+                match test_src_cache.library_test_path(&pkg.dir, suite) {
                     Ok(path) => path,
                     Err(problem) => {
                         problems.push(format!("{label}: {problem}"));

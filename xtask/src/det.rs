@@ -674,7 +674,7 @@ fn cfg_eval(c: &Cfg, features: &BTreeSet<String>) -> Option<bool> {
 }
 
 /// The code under `#[cfg(pred)]` is compiled out of the scanned build.
-fn cfg_off(pred: &str, features: &BTreeSet<String>) -> bool {
+pub(crate) fn cfg_off(pred: &str, features: &BTreeSet<String>) -> bool {
     parse_cfg(pred).is_some_and(|c| cfg_eval(&c, features) == Some(false))
 }
 
@@ -800,13 +800,13 @@ impl Report {
     }
 }
 
-struct Pkg {
+pub(crate) struct Pkg {
     name: String,
     version: String,
-    dir: PathBuf,
-    lib_dir: Option<PathBuf>,
+    pub(crate) dir: PathBuf,
+    lib_src: Option<PathBuf>,
     proc_macro: bool,
-    member: bool,
+    pub(crate) member: bool,
     class: Option<String>,
 }
 
@@ -852,18 +852,14 @@ fn metadata(repo: &Path, cargo: &CargoEnv, features: &[String]) -> Result<Meta, 
                 .flatten()
                 .any(|k| k == "proc-macro")
         });
-        let lib_dir = lib.and_then(|t| {
-            Path::new(t["src_path"].as_str()?)
-                .parent()
-                .map(Path::to_path_buf)
-        });
+        let lib_src = lib.and_then(|t| t["src_path"].as_str().map(PathBuf::from));
         pkgs.insert(
             id.clone(),
             Pkg {
                 name: p["name"].as_str().unwrap_or_default().to_string(),
                 version: p["version"].as_str().unwrap_or_default().to_string(),
                 dir,
-                lib_dir,
+                lib_src,
                 proc_macro,
                 member: members.contains(id.as_str()),
                 class: p["metadata"]["frr"]["determinism"]
@@ -953,6 +949,39 @@ pub(crate) fn visit_selected(
     selections: &BTreeSet<(&str, &str, &str)>,
     mut visit: impl FnMut(&str, &str, bool, &BTreeSet<String>) -> Result<(), String>,
 ) -> Result<(), String> {
+    visit_libraries(
+        repo,
+        root_features,
+        selections,
+        |(name, _, _), source, pkg, features| {
+            let dir = source
+                .parent()
+                .ok_or_else(|| format!("missing library directory for {name}"))?;
+            let files = sources(dir, &BTreeSet::new(), false, features)?;
+            if files.is_empty() {
+                return Err(format!("no library sources for {name}"));
+            }
+            for (file, src) in files {
+                visit(&show(repo, pkg, &file), &src, pkg.member, features)?;
+            }
+            Ok(())
+        },
+    )
+}
+
+/// Share the same unambiguous source lookup for all-features and kernel
+/// audits. The caller selects which source files and public items to visit.
+pub(crate) fn visit_libraries<'a>(
+    repo: &Path,
+    root_features: &[String],
+    selections: &BTreeSet<(&'a str, &'a str, &'a str)>,
+    mut visit: impl FnMut(
+        (&'a str, &'a str, &'a str),
+        &Path,
+        &Pkg,
+        &BTreeSet<String>,
+    ) -> Result<(), String>,
+) -> Result<(), String> {
     let cargo = CargoEnv {
         locked: true,
         ..CargoEnv::default()
@@ -968,8 +997,8 @@ pub(crate) fn visit_selected(
         if candidates.next().is_some() {
             return Err(format!("ambiguous source for {name}@{version}"));
         }
-        let dir = pkg
-            .lib_dir
+        let source = pkg
+            .lib_src
             .as_ref()
             .ok_or_else(|| format!("missing library for {name}"))?;
         let enabled = flags
@@ -977,13 +1006,7 @@ pub(crate) fn visit_selected(
             .filter(|s| !s.is_empty())
             .map(str::to_owned)
             .collect();
-        let files = sources(dir, &BTreeSet::new(), false, &enabled)?;
-        if files.is_empty() {
-            return Err(format!("no library sources for {name}"));
-        }
-        for (file, src) in files {
-            visit(&show(repo, pkg, &file), &src, pkg.member, &enabled)?;
-        }
+        visit((name, version, flags), source, pkg, &enabled)?;
     }
     Ok(())
 }
@@ -1088,7 +1111,7 @@ pub fn run(opt: &Options) -> Result<Report, (u8, String)> {
                 via.push(dp.name.clone());
                 if !dep_cache.contains_key(d) {
                     let mut found = Vec::new();
-                    if let Some(lib_dir) = &dp.lib_dir {
+                    if let Some(lib_dir) = dp.lib_src.as_deref().and_then(Path::parent) {
                         let skip: BTreeSet<PathBuf> = member_dirs
                             .iter()
                             .filter(|m| **m != dp.dir)

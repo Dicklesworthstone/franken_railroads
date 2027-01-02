@@ -345,6 +345,84 @@ fn a_rewritten_kill_list_cannot_substitute_an_unregistered_failure() {
 }
 
 #[test]
+fn protocol_settlement_matches_the_request_and_delivery_order() {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join(BATTERY);
+    let root = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join(format!("ballast-protocol-{}", std::process::id()));
+    copy_run(&source, &root);
+    let path = root.join("schedule.json");
+    let recorded: Json = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    battery(&root, "both protocol orders in the retained run", 0);
+
+    // Leave every verdict, seed, schedule and aggregate digest intact. A
+    // syntactically valid count must still describe this exact settlement.
+    let before = "/store/before/idempotency_rows";
+    let after = "/store/after/idempotency_rows";
+    let staged = "/store/before/object_reservations";
+    for (id, class, field, value) in [
+        ("duplicate", "interrupt_first", before, 0),
+        ("duplicate", "interrupt_first", after, 1),
+        ("reply_loss", "interrupt_first", after, 0),
+        ("cancel", "interrupt_first", after, 2),
+        ("disconnect", "interrupt_first", after, 2),
+        ("supervisor_restart", "interrupt_first", after, 2),
+        ("cancel", "publish_first", after, 1),
+        ("disconnect", "publish_first", staged, 1),
+        ("reply_loss", "publish_first", "/queue/admitted", 2),
+    ] {
+        let mut changed = recorded.clone();
+        let item = changed["items"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .find(|row| row["scenario"] == id && row["trace_class"] == class)
+            .unwrap();
+        let slot = item.pointer_mut(field).unwrap();
+        assert_ne!(*slot, value);
+        *slot = json!(value);
+        fs::write(&path, serde_json::to_vec(&changed).unwrap()).unwrap();
+        let tag = format!("{id}/{class}: {field} = {value}");
+        let error = battery(&root, &tag, 3);
+        assert!(
+            error["detail"].as_str().unwrap().contains("protocol"),
+            "{tag}"
+        );
+    }
+    let other = recorded["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["scenario"] == "duplicate" && row["seed"] != recorded["items"][0]["seed"])
+        .unwrap();
+    for problem in ["unmoved head", "extra head", "substituted request"] {
+        let mut changed = recorded.clone();
+        let row = &mut changed["items"][0];
+        assert_eq!(row["scenario"], "duplicate");
+        match problem {
+            "unmoved head" => {
+                row["store"]["after"]["heads"] = row["store"]["before"]["heads"].clone()
+            }
+            "extra head" => row["store"]["before"]["heads"]
+                .as_array_mut()
+                .unwrap()
+                .push(other["checkpoint"].clone()),
+            _ => {
+                assert_ne!(row["key"], other["key"]);
+                for key in ["key", "checkpoint", "store"] {
+                    row[key] = other[key].clone();
+                }
+            }
+        }
+        fs::write(&path, serde_json::to_vec(&changed).unwrap()).unwrap();
+        let error = battery(&root, problem, 3);
+        assert!(
+            error["detail"].as_str().unwrap().contains("protocol"),
+            "{problem}"
+        );
+    }
+}
+
+#[test]
 fn rehashed_lost_commit_does_not_satisfy_the_battery() {
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join(BATTERY);
     let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("fault-{}", std::process::id()));

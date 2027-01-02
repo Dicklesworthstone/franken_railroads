@@ -518,6 +518,32 @@ fn passage_payload_keys_are_guarded_at_decode() {
     );
 }
 
+#[test]
+fn crossing_record_stamp_requires_the_admission_site() {
+    assert_key_site(
+        "frr_ingest::tc_crossings::yard::admit",
+        "mint",
+        "crates/frr-ingest/src/tc_crossings/yard.rs",
+        "RecordStamp",
+    );
+}
+
+#[test]
+fn rights_party_mint_is_separate_from_the_cab_fixture() {
+    assert_key_site(
+        "frr_net::rights::parties::mint",
+        "mint",
+        "crates/frr-net/src/rights/parties.rs",
+        "PartyId",
+    );
+    assert_key_constructions(
+        "frr_cli::net::rights::query::run",
+        "fixture",
+        "crates/frr-cli/src/net/rights/query.rs",
+        &["RecordStamp", "PartyId", "InterchangeId", "InterchangeId"],
+    );
+}
+
 fn assert_key_site(site: &str, role: &str, path: &str, key: &str) {
     assert_key_constructions(site, role, path, &[key]);
 }

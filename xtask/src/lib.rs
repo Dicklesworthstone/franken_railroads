@@ -24,6 +24,7 @@ mod dispatch_freight;
 mod distribute_empties;
 mod equipment_route;
 pub mod family_freeze;
+pub mod fetch_split;
 pub mod frankensim_spike;
 mod fulfill_orders;
 pub mod gate_record;
@@ -257,6 +258,12 @@ pub const CHECKS: &[Check] = &[
         owner: "BD-0002",
         about: "layer table, dependency bans and build-unit receipts (§35.2)",
         run: Some(deps::check),
+    },
+    Check {
+        name: "audit-fetch-split",
+        owner: "BD-0034",
+        about: "audit Waybill and model dependencies for network access (PO-SRC-5)",
+        run: Some(fetch_split::check),
     },
     Check {
         name: "check-kernel-closure",
@@ -534,6 +541,7 @@ mod tests {
                 "registry-check"
                     | "adr-freeze-check"
                     | "check-deps"
+                    | "audit-fetch-split"
                     | "check-kernel-closure"
                     | "border-replay"
                     | "ballast-battery"

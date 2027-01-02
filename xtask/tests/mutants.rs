@@ -16,7 +16,7 @@ use xtask::mutants::{
 };
 
 static SEQ: AtomicU64 = AtomicU64::new(0);
-const REGISTERED_MUTANTS: usize = 340;
+const REGISTERED_MUTANTS: usize = 358;
 
 fn repo_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -144,6 +144,43 @@ fn mutants_registry_complete() {
         assert_eq!(row.kills, [killer], "{id}");
         eprintln!("{id} requires quantization::{killer}");
     }
+    // A replay intervention must reach both the producer's assertion
+    // and the corresponding M0 consumer. The runner compares every
+    // failure in the unfiltered target, including the other callers.
+    for (id, producer, consumer) in [
+        (
+            "mut-replay-one-sided",
+            "a2_reciprocal_rekey",
+            "m0::one_sided_rekey",
+        ),
+        (
+            "mut-replay-old-offsets",
+            "a2_realign_new_geometry_version",
+            "m0::reuse_offsets_changed_geometry",
+        ),
+        (
+            "mut-replay-first-candidate",
+            "a2_competing_assignments_unresolved",
+            "m0::order_dependent_accept",
+        ),
+        (
+            "mut-replay-combined-rate",
+            "metrics_three_numbers",
+            "m0::po_net14_three_numbers",
+        ),
+    ] {
+        let row = reg.mutant.iter().find(|m| m.id == id).expect(id);
+        assert_eq!(row.package, "frr-net", "{id}");
+        assert_eq!(row.test, "replay", "{id}");
+        assert_eq!(row.bead, "BD-0038", "{id}");
+        for case in [producer, consumer] {
+            assert!(
+                row.kills.iter().any(|k| k == case),
+                "{id} must break {case}"
+            );
+        }
+        eprintln!("{id} requires replay::{producer} and replay::{consumer}");
+    }
     for (id, case) in [
         ("mut-country-sum-footprints", "union_not_sum_mutant"),
         ("mut-country-raw-rows", "parity_passes_coverage_fails"),
@@ -263,6 +300,84 @@ test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; 
 }
 
 #[test]
+fn library_suite_requires_a_positive_test_arm_and_a_real_test() {
+    // r1::schedule755::publisher supplies both an adapter and actual
+    // library tests. Shared modules still require a positive test arm.
+    for (label, declaration, function, error) in [
+        (
+            "any-test",
+            "#[cfg(any(feature = \"reader\", test))] mod publisher;",
+            "#[test] fn total() {}",
+            None,
+        ),
+        (
+            "not-test",
+            "#[cfg(not(test))] mod publisher;",
+            "#[test] fn total() {}",
+            Some("not wired"),
+        ),
+        (
+            "feature-test",
+            "#[cfg(feature = \"test\")] mod publisher;",
+            "#[test] fn total() {}",
+            Some("not wired"),
+        ),
+        (
+            "in-comment",
+            "/* #[cfg(test)]\nmod publisher; */",
+            "#[test] fn total() {}",
+            Some("not wired"),
+        ),
+        (
+            "just-helper",
+            "#[cfg(test)] mod publisher;",
+            "fn total() {}",
+            Some("kill test"),
+        ),
+        (
+            "sibling-test",
+            "#[cfg(test)] mod publisher;",
+            "mod other { #[test] fn total() {} }",
+            Some("kill test"),
+        ),
+    ] {
+        let root = scratch_dir(label);
+        let pkg = root.join("reader");
+        let src = pkg.join("src");
+        fs::create_dir_all(src.join("schedule")).unwrap();
+        fs::write(root.join("Cargo.toml"), "[workspace]\nmembers=['reader']\n").unwrap();
+        fs::write(
+            pkg.join("Cargo.toml"),
+            "[package]\nname='reader'\n[features]\nmut-line=[]\n",
+        )
+        .unwrap();
+        fs::write(src.join("lib.rs"), "pub mod schedule;").unwrap();
+        fs::write(src.join("schedule.rs"), declaration).unwrap();
+        fs::write(src.join("schedule/publisher.rs"), function).unwrap();
+        fs::write(
+            root.join("registry.toml"),
+            r#"[[mutant]]
+id = "mut-line"
+package = "reader"
+test = "lib:schedule::publisher"
+kills = ["schedule::publisher::total"]
+bead = "BD-0290.2"
+"#,
+        )
+        .unwrap();
+        let result = validate_registry(&root, Path::new("registry.toml"));
+        eprintln!("{label} library suite {result:?}");
+        match error {
+            None => assert_eq!(result.unwrap().mutant.len(), 1),
+            Some(want) => assert!(
+                result.unwrap_err().iter().any(|p| p.contains(want)),
+                "{label}"
+            ),
+        }
+    }
+}
+
+#[test]
 fn library_mutants_validate_wiring_and_qualified_kills() {
     let repo = repo_root();
     let raw = fs::read_to_string(repo.join(DEFAULT_REGISTRY)).unwrap();
@@ -314,6 +429,24 @@ fn library_mutants_validate_wiring_and_qualified_kills() {
             "forecast::close::tests::pair_late_comparator",
             "forecast::tests::pair_late_comparator",
             "outside forecast::close::tests",
+        ),
+        (
+            "non-test-publisher-helper",
+            "r1::schedule755::publisher::bnsf755_line104",
+            "r1::schedule755::publisher::read",
+            "src/r1/schedule755/publisher.rs",
+        ),
+        (
+            "other-publisher",
+            "r1::schedule755::publisher::bnsf755_line104",
+            "r1::publisher::tests::bnsf700_totals",
+            "outside r1::schedule755::publisher",
+        ),
+        (
+            "traversal-leaf",
+            "lib:r1::schedule755::publisher",
+            "lib:r1::schedule755::../publisher",
+            "invalid library test suite",
         ),
         (
             "missing-nested-unit",

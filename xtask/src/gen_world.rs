@@ -1,6 +1,7 @@
-//! Build a generated world. No adapter is loaded, and this tool cannot
+//! Build a synthetic operating world. No adapter is loaded, and this tool cannot
 //! issue evidence for a public network or start a sealed run.
 mod mini;
+mod roadbed;
 mod shortline;
 
 pub(crate) use shortline::{line_speed, timing_inputs};
@@ -33,7 +34,7 @@ use std::{
     process::ExitCode,
 };
 
-const USAGE: &str = "cargo xtask gen-world --card <shortline-mini/v1|shortline/v1|hump-fixture/v1> [--seed <u64>] [--family-rotation <u64>] [--load-per-mille <600..950 in steps of 50>] [--claim public-network] --report <path>\n  --family-rotation reads 32 raw bytes of evaluator material from stdin for Shortline discovery only";
+const USAGE: &str = "cargo xtask gen-world --card <shortline-mini/v1|shortline/v1|hump-fixture/v1|roadbed-iowa/v1> [--seed <u64>] [--family-rotation <u64>] [--load-per-mille <600..950 in steps of 50>] [--claim public-network] --report <path>\n  --family-rotation reads 32 raw bytes of evaluator material from stdin for Shortline discovery only\n  roadbed-iowa/v1 accepts [--opening <pinned packet>] [--junction recorded|missed] for synthetic inference only";
 
 struct Options<'a> {
     card: &'a str,
@@ -42,6 +43,8 @@ struct Options<'a> {
     rotation: Option<u64>,
     load: Option<u16>,
     public_network: bool,
+    opening: Option<&'a Path>,
+    missed: bool,
 }
 
 fn parse(args: &[String]) -> Result<Options<'_>, String> {
@@ -49,6 +52,8 @@ fn parse(args: &[String]) -> Result<Options<'_>, String> {
     let (mut card, mut seed, mut report, mut public_network) = (None, None, None, false);
     let mut load = None;
     let mut rotation = None;
+    let mut opening = None;
+    let mut missed = None;
     while let Some(flag) = args.next() {
         let value = args
             .next()
@@ -74,11 +79,22 @@ fn parse(args: &[String]) -> Result<Options<'_>, String> {
                 )
             }
             "--report" if report.is_none() => report = Some(Path::new(value)),
+            "--opening" if opening.is_none() => opening = Some(Path::new(value)),
+            "--junction" if missed.is_none() => {
+                missed = Some(match value {
+                    "recorded" => false,
+                    "missed" => true,
+                    _ => return Err("--junction requires recorded or missed".into()),
+                })
+            }
             "--claim" if !public_network && value == "public-network" => public_network = true,
             _ => return Err(format!("unsupported or repeated option {flag} {value}")),
         }
     }
     let card = card.ok_or("--card is required")?;
+    if (opening.is_some() || missed.is_some()) && !roadbed::accepts(card) {
+        return Err("--opening and --junction require the Roadbed Iowa card".into());
+    }
     if load.is_some() && !matches!(card, hump::ID | "hump-fixture/v1") {
         return Err("--load-per-mille is only valid for the hump fixture".into());
     }
@@ -97,11 +113,17 @@ fn parse(args: &[String]) -> Result<Options<'_>, String> {
         report: report.ok_or("--report is required")?,
         seed: seed.unwrap_or(42),
         public_network,
+        opening,
+        missed: missed.unwrap_or(false),
     })
 }
 
 fn build(opt: &Options<'_>) -> Result<ExitCode, String> {
     let mut store = Evaluator::default();
+    if roadbed::accepts(opt.card) {
+        let (report, status) = roadbed::build(&mut store, opt)?;
+        return write_report(opt, report, status);
+    }
     if let Some(rotation) = opt.rotation {
         // A secret on the command line, in logs, or derived from the
         // public layout seed would expose the scoring law.
@@ -163,8 +185,17 @@ fn build(opt: &Options<'_>) -> Result<ExitCode, String> {
     }
     report["seed"] = json!(opt.seed);
     report["lineage"]["kind"] = json!("Generated");
+    write_report(opt, report, ExitCode::SUCCESS)
+}
+
+fn write_report(
+    opt: &Options<'_>,
+    mut report: serde_json::Value,
+    default: ExitCode,
+) -> Result<ExitCode, String> {
     report["claims"] = json!([]);
-    let status = if opt.public_network {
+    let refuse_claim = opt.public_network && report["built"] == true;
+    let status = if refuse_claim {
         // BDX-0010 / OR1-21 leaves the numeric code for review. An adapter
         // receipt is not a gate receipt. Never emit RC-860 for it by analogy.
         report["refusal"] = json!({
@@ -172,14 +203,14 @@ fn build(opt: &Options<'_>) -> Result<ExitCode, String> {
         });
         ExitCode::FAILURE
     } else {
-        ExitCode::SUCCESS
+        default
     };
     let mut bytes = serde_json::to_vec_pretty(&report).map_err(|e| e.to_string())?;
     bytes.push(b'\n');
     File::create_new(opt.report)
         .and_then(|mut f| f.write_all(&bytes))
         .map_err(|e| format!("{}: {e}", opt.report.display()))?;
-    if opt.public_network {
+    if refuse_claim {
         eprintln!("gen-world: public-network refused (missing_adapter_receipt)");
     }
     Ok(status)
