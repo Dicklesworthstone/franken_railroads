@@ -1,7 +1,31 @@
 {
   "$id": "frr.net.replay.output/1",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "properties": {},
+  "properties": {
+    "after": {
+      "type": "string",
+      "x-frr": "digest"
+    },
+    "before": {
+      "type": "string",
+      "x-frr": "digest"
+    },
+    "human_queue": {
+      "type": "string",
+      "x-frr": "digest"
+    },
+    "lineage_report": {
+      "type": "string",
+      "x-frr": "digest"
+    },
+    "pending": {
+      "type": "boolean"
+    },
+    "receipt": {
+      "type": "string",
+      "x-frr": "digest"
+    }
+  },
   "title": "net.replay output",
   "type": "object"
 }

@@ -1,0 +1,42 @@
+{
+  "$id": "frr.net.replay.input/2",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "oneOf": [
+    {
+      "properties": {},
+      "required": [
+        "old",
+        "new"
+      ]
+    }
+  ],
+  "properties": {
+    "key": {
+      "not": {
+        "pattern": "[\\r\\n]"
+      },
+      "pattern": "^[!-~]{1,128}$",
+      "type": "string"
+    },
+    "new": {
+      "not": {
+        "pattern": "[\\r\\n]"
+      },
+      "pattern": "^b3:[0-9a-f]{64}$",
+      "type": "string"
+    },
+    "old": {
+      "not": {
+        "pattern": "[\\r\\n]"
+      },
+      "pattern": "^b3:[0-9a-f]{64}$",
+      "type": "string"
+    }
+  },
+  "required": [
+    "key"
+  ],
+  "title": "net.replay input",
+  "type": "object"
+}

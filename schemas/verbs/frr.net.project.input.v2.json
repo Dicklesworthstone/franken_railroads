@@ -1,0 +1,116 @@
+{
+  "$id": "frr.net.project.input/2",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "oneOf": [
+    {
+      "properties": {
+        "as_of": false,
+        "mode": false,
+        "release": false,
+        "view": false
+      },
+      "required": [
+        "level"
+      ]
+    },
+    {
+      "properties": {
+        "as_of": false,
+        "view": false
+      },
+      "required": [
+        "mode"
+      ]
+    },
+    {
+      "properties": {
+        "as_of": false,
+        "mode": false,
+        "view": false
+      },
+      "required": [
+        "release"
+      ]
+    },
+    {
+      "properties": {
+        "as_of": false,
+        "level": false,
+        "mode": false,
+        "release": false,
+        "view": false
+      },
+      "required": [
+        "lane_ceiling"
+      ]
+    },
+    {
+      "properties": {
+        "mode": false,
+        "release": false
+      },
+      "required": [
+        "view",
+        "as_of"
+      ]
+    }
+  ],
+  "properties": {
+    "as_of": {
+      "not": {
+        "pattern": "[\\r\\n]"
+      },
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+      "type": "string"
+    },
+    "cursor": {
+      "not": {
+        "pattern": "[\\r\\n]"
+      },
+      "pattern": "^[!-~]{1,2048}$",
+      "type": "string",
+      "x-frr-cursor": "page"
+    },
+    "lane_ceiling": {
+      "not": {
+        "pattern": "[\\r\\n]"
+      },
+      "pattern": "^[A-Za-z0-9._-]{1,64}$",
+      "type": "string"
+    },
+    "level": {
+      "not": {
+        "pattern": "[\\r\\n]"
+      },
+      "pattern": "^[A-Za-z0-9._-]{1,64}$",
+      "type": "string"
+    },
+    "limit": {
+      "default": 50,
+      "maximum": 500,
+      "minimum": 1,
+      "type": "integer"
+    },
+    "mode": {
+      "not": {
+        "pattern": "[\\r\\n]"
+      },
+      "pattern": "^[A-Za-z0-9._-]{1,64}$",
+      "type": "string"
+    },
+    "release": {
+      "not": {
+        "pattern": "[\\r\\n]"
+      },
+      "pattern": "^[A-Za-z0-9._:@/-]{1,256}$",
+      "type": "string"
+    },
+    "view": {
+      "const": "dated-traversal"
+    }
+  },
+  "required": [],
+  "title": "net.project input",
+  "type": "object"
+}
