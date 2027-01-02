@@ -7,7 +7,6 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::os::unix::net::{UnixListener as StdListener, UnixStream as StdStream};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::thread;
 
 use asupersync::Budget;
@@ -34,13 +33,29 @@ fn daemon(rt: &Runtime) -> DaemonRegion {
         .expect("DaemonRegion constructs")
 }
 
-/// A fresh directory per test. Kept short: a Unix socket path has a ~104-byte limit on macOS.
-fn scratch(name: &str) -> PathBuf {
-    static N: AtomicU32 = AtomicU32::new(0);
-    let n = N.fetch_add(1, Ordering::Relaxed);
-    let dir = std::env::temp_dir().join(format!("frrd-{}-{n}-{name}", std::process::id()));
-    fs::create_dir_all(&dir).expect("scratch directory");
-    dir
+#[path = "support/socket_dir.rs"]
+mod socket_dir;
+use socket_dir::scratch;
+
+#[test]
+fn long_worker_temp_paths_still_bind_private_sockets() {
+    let base = std::env::temp_dir().join("é".repeat(70));
+    let dir = socket_dir::scratch_in(&base, "deep");
+    assert!(!dir.starts_with(&base));
+    assert_eq!(mode(&dir), DIR_MODE);
+    let rt = runtime();
+    let daemon = daemon(&rt);
+    rt.block_on(async {
+        let listener = Listener::bind_development(&daemon, &dir.join("run1"))
+            .await
+            .expect("short private path binds");
+        assert_eq!(mode(listener.path()), SOCKET_MODE);
+        eprintln!(
+            "{}-byte base, {}-byte bound socket",
+            base.as_os_str().len(),
+            listener.path().as_os_str().len()
+        );
+    });
 }
 
 fn mode(path: &Path) -> u32 {
@@ -381,6 +396,48 @@ fn socket_long_call_job_handle() {
         assert_eq!(replies[2]["data"]["job"], "job:2");
         assert_eq!(*echo.submitted.borrow(), ["job:1 q:1", "job:2 q:3"]);
         assert_eq!(stats.jobs, 2);
+    });
+}
+
+/// BD-0038. Use the actual registry row over the socket. The dispatch
+/// recorder only observes admission and scheduling, never a replay result.
+#[test]
+fn replay_requires_both_release_digests_and_a_wire_key() {
+    let rt = runtime();
+    let daemon = daemon(&rt);
+    let path = scratch("replay").join(SOCKET_NAME);
+    let echo = Echo::default();
+    rt.block_on(async {
+        let listener = Listener::bind(&daemon, &path, Profile::development(own_uid().unwrap()))
+            .await
+            .unwrap();
+        let mut bytes = Vec::new();
+        let pair = json!({
+            "old": format!("b3:{}", "a".repeat(64)),
+            "new": format!("b3:{}", "b".repeat(64)),
+            "key": "frozen"
+        });
+        for field in ["old", "new", "key", "complete"] {
+            let mut input = pair.clone();
+            input.as_object_mut().unwrap().remove(field);
+            let record = json!({"v":1,"req":field,"verb":"net.replay","input":input});
+            bytes.extend_from_slice(record.to_string().as_bytes());
+            bytes.push(b'\n');
+        }
+        let client = exchange(path.clone(), bytes);
+        let stats = serve_one(&listener, &daemon, registry(), &echo).await;
+        let replies = client.join().unwrap();
+        eprintln!("release-pair NDJSON replies {replies:?}");
+        assert_eq!(replies.len(), 4);
+        for (row, missing) in replies.iter().zip(["old", "new", "key"]) {
+            assert_eq!(row["req"], missing);
+            assert_eq!(row["exit"], 2);
+            assert_eq!(row["data"]["error"], "bad_input");
+        }
+        assert_eq!(replies[3]["event"], "frr.job/1");
+        assert_eq!(replies[3]["data"]["verb"], "net.replay");
+        assert_eq!(*echo.submitted.borrow(), ["job:1 complete"]);
+        assert_eq!((stats.jobs, stats.usage), (1, 3));
     });
 }
 

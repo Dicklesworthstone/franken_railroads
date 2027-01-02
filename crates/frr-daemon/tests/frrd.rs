@@ -8,9 +8,8 @@ use std::fs;
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::fs::MetadataExt;
 use std::os::unix::net::UnixStream;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Child, Command, Stdio};
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -23,13 +22,9 @@ use frr_verbs::VerbName;
 use frr_verbs::idem::{DurableDisposition, IdemStore, KeyScope, conformance};
 use serde_json::{Value, json};
 
-fn scratch(name: &str) -> PathBuf {
-    static N: AtomicU32 = AtomicU32::new(0);
-    let n = N.fetch_add(1, Ordering::Relaxed);
-    let dir = std::env::temp_dir().join(format!("frrd-b-{}-{n}-{name}", std::process::id()));
-    fs::create_dir_all(&dir).expect("scratch directory");
-    dir
-}
+#[path = "support/socket_dir.rs"]
+mod socket_dir;
+use socket_dir::scratch;
 
 fn mode(path: &Path) -> u32 {
     fs::symlink_metadata(path).expect("metadata").mode() & 0o777
