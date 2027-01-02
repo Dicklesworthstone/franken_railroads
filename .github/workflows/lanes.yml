@@ -158,6 +158,26 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
+      # The hosted macos-15 image leaves about 14 GB free, and the debug plus
+      # release workspace builds no longer fit: job 164694384702 (this lane)
+      # and nightly job 164542655775 (mutation) at fc6590d4 both died with "No
+      # space left on device", and the runner lost their logs. Nothing here
+      # uses the Android SDK or a non-selected Xcode.
+      - name: Free runner disk (Android SDK and non-selected Xcodes)
+        shell: bash
+        run: |
+          set -euo pipefail
+          df -h /
+          selected="$(xcode-select -p)"
+          selected="$(cd "${selected%/Contents/Developer}" && pwd -P)"
+          echo "keeping $selected"
+          for app in /Applications/Xcode*.app; do
+            [[ -d "$app" && ! -L "$app" ]] || continue
+            [[ "$(cd "$app" && pwd -P)" == "$selected" ]] && continue
+            sudo rm -rf "$app"
+          done
+          sudo rm -rf "$HOME/Library/Android"
+          df -h /
       - name: Install pinned Rust verification tools (AArch64 macOS)
         shell: bash
         run: |
@@ -595,6 +615,22 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
+      # Same disk limit as lane-aarch64-macos; see the note there.
+      - name: Free runner disk (Android SDK and non-selected Xcodes)
+        shell: bash
+        run: |
+          set -euo pipefail
+          df -h /
+          selected="$(xcode-select -p)"
+          selected="$(cd "${selected%/Contents/Developer}" && pwd -P)"
+          echo "keeping $selected"
+          for app in /Applications/Xcode*.app; do
+            [[ -d "$app" && ! -L "$app" ]] || continue
+            [[ "$(cd "$app" && pwd -P)" == "$selected" ]] && continue
+            sudo rm -rf "$app"
+          done
+          sudo rm -rf "$HOME/Library/Android"
+          df -h /
       - name: Install pinned Rust verification tools (AArch64 macOS)
         shell: bash
         run: |
