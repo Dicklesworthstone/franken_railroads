@@ -8,7 +8,7 @@ use crate::{
     lab::rt3::schedules,
     native_store::{NativeCompartment, tests::directory},
     sweep::{
-        SLICE_CASES, SweepPool,
+        SLICE_CASES, SweepError, SweepPool,
         fixtures::{ReleaseGate, cells, config, daemon, runtime},
     },
 };
@@ -78,10 +78,12 @@ fn slice(lab: &mut LabRuntime, id: &str, dir: &Path, reconnect_as: Option<u32>) 
     let order = Arc::new(Mutex::new(Vec::new()));
     let root = lab.state.create_root_region(Budget::INFINITE);
     let mut tasks = Vec::new();
-    for observer in [seed % 2 == 1, seed % 2 == 0] {
+    // Vary submission order. Only the observed trace determines the class.
+    let submit_observer_first = !seed.is_multiple_of(2);
+    for observer in [submit_observer_first, !submit_observer_first] {
         let client = client.clone();
         let service = pool.clone();
-        let principal = reconnect_as.map_or(p.request.principal, PrincipalId::new);
+        let owner = p.request.principal;
         let compartment = p.compartment;
         let order = order.clone();
         let (task, join) = lab
@@ -89,33 +91,45 @@ fn slice(lab: &mut LabRuntime, id: &str, dir: &Path, reconnect_as: Option<u32>) 
             .create_task(root, Budget::INFINITE, async move {
                 yield_now().await;
                 order.lock().unwrap().push(observer);
-                let mut slot = client.lock().unwrap();
-                if observer && reconnect {
-                    drop(slot.take());
-                    *slot = service.connect(job, principal, compartment).ok();
-                }
-                // Return the outcome through the task. Panicking with this
-                // mutex held would lose both the handle and the failing trace.
-                let Some(handle) = slot.as_ref() else {
-                    return false;
-                };
-                if observer {
-                    handle.progress().active == 1
-                } else {
+                if !observer {
+                    // The protected query is a separate request by the job
+                    // owner. A denied reconnect must neither lend this task
+                    // the observer's identity nor suppress its admission.
+                    let query = service.connect(job, owner, compartment)?;
                     let key = IdemKey::from_digest(Digest::hash(&seed.to_be_bytes()));
-                    matches!(handle.query_active(key), Ok(1))
+                    return query.query_active(key).map(|active| active == 1);
                 }
+                let mut slot = client.lock().unwrap();
+                if reconnect {
+                    let principal = reconnect_as.map_or(owner, PrincipalId::new);
+                    drop(slot.take());
+                    *slot = Some(service.connect(job, principal, compartment)?);
+                }
+                Ok(slot
+                    .as_ref()
+                    .is_some_and(|handle| handle.progress().active == 1))
             })
             .unwrap();
         lab.scheduler
             .lock()
             .schedule(task, Budget::INFINITE.priority);
-        tasks.push(join);
+        tasks.push((observer, join));
     }
     let lab_run = lab.run_until_quiescent_with_report();
-    let joined = tasks
-        .iter_mut()
-        .all(|j| matches!(j.try_join(), Ok(Some(true))));
+    // Even a failed observer has a sibling whose result must be consumed.
+    let mut observer_verified = false;
+    let mut query_verified = false;
+    let mut scope_denied = false;
+    for (observer, mut task) in tasks {
+        let result = task.try_join();
+        if observer {
+            observer_verified = matches!(result, Ok(Some(Ok(true))));
+            scope_denied = matches!(result, Ok(Some(Err(SweepError::WrongScope))));
+        } else {
+            query_verified = matches!(result, Ok(Some(Ok(true))));
+        }
+    }
+    let joined = observer_verified && query_verified;
     let order = order.lock().unwrap().clone();
     let class = match order.as_slice() {
         [true, false] => "observer_first",
@@ -144,6 +158,7 @@ fn slice(lab: &mut LabRuntime, id: &str, dir: &Path, reconnect_as: Option<u32>) 
     let mut item = json!({
         "scenario":id, "seed":seed, "steps":lab_run.steps_delta, "schedule":schedule,
         "schedule_trace_digest":trace.to_string(), "trace_class":class,
+        "query_verified":query_verified, "reconnect_scope_denied":scope_denied,
         "checkpoint":checkpoint.digest().to_string(), "key":before["run"],
         "failure":failure, "replay":{"reconnect_as":reconnect_as}
     });
@@ -186,8 +201,11 @@ fn slice(lab: &mut LabRuntime, id: &str, dir: &Path, reconnect_as: Option<u32>) 
     };
     let settled = after["reservations"] == 0
         && before["reservations"] == 3
+        && before["request_count"] == 2
+        && before["idempotency_rows"] == 2
         && after["idempotency_rows"] == 3
-        && after["request_count"] == 3;
+        && after["request_count"] == 3
+        && query_verified;
     assert_eq!(before["run"], record.run.to_string());
     item.as_object_mut().unwrap().extend(json!({
         "worker":worker(held,metrics.occupancy.sweep_workers),
@@ -231,8 +249,13 @@ fn slices(report: &mut Report, row: &Value) {
 
 #[test]
 fn failed_reconnect_preserves_the_attempt_before_drain() {
+    let mut classes = [2, 3].map(check_failed_reconnect);
+    classes.sort();
+    assert_eq!(classes, ["observer_first", "query_first"]);
+}
+
+fn check_failed_reconnect(seed: u64) -> String {
     let dir = directory();
-    let seed = 2;
     let mut lab =
         LabRuntime::new(asupersync::lab::LabConfig::new(seed).max_steps(schedules::MAX_STEPS));
     let wrong_owner = 8;
@@ -241,8 +264,20 @@ fn failed_reconnect_preserves_the_attempt_before_drain() {
         PrincipalId::new(wrong_owner)
     );
     let item = slice(&mut lab, "reconnect", &dir, Some(wrong_owner));
+    assert!(
+        matches!(
+            item["trace_class"].as_str(),
+            Some("observer_first" | "query_first")
+        ),
+        "seed {seed} did not execute both participants: {item}"
+    );
     assert_eq!(item["failure"], "reconnect_failed");
+    assert_eq!(item["reconnect_scope_denied"], true, "{item}");
+    assert_eq!(item["query_verified"], true, "{item}");
     assert_eq!(item["worker"]["permits_remaining"], 0);
+    assert_eq!(item["restart"]["obligations_resolved"], true, "{item}");
+    assert_eq!(item["publication_verified"], true);
+    assert_eq!(item["fence_verified"], true);
     let mut retained = std::fs::read_dir(&dir)
         .unwrap()
         .map(|e| e.unwrap().path())
@@ -269,7 +304,8 @@ fn failed_reconnect_preserves_the_attempt_before_drain() {
         item["store"]["before"]["run"]
     );
     assert_eq!(path, dir.join(format!("failure-{}.json", digest(&bundle))));
-    eprintln!("wrong owner denied, trace retained through drain {bundle}");
+    eprintln!("wrong owner denied, query committed, trace retained through drain {bundle}");
+    item["trace_class"].as_str().unwrap().to_owned()
 }
 
 fn rerun_cases() -> Vec<Value> {

@@ -9,6 +9,7 @@ use asupersync::runtime::spawn_blocking::DrainedBlockingHandle;
 use frr_core::Digest;
 use frr_store::{
     BlobRef, CellFault,
+    compartment::Database,
     memory::{
         CrashPlan,
         transaction::{Backend, Image, Session},
@@ -76,11 +77,9 @@ fn fault(error: impl std::fmt::Display) -> CellFault {
 // non-Send handle on a worker cannot perform IO in another task.
 thread_local! { static ACTIVE: Cell<u64> = const {Cell::new(0)}; }
 fn admitted() -> Result<()> {
-    if ACTIVE.get() != 0 {
-        Ok(())
-    } else {
-        Err(CellFault::RegionLimit)
-    }
+    (ACTIVE.get() != 0)
+        .then_some(())
+        .ok_or(CellFault::RegionLimit)
 }
 struct Retire;
 impl Drop for Retire {
@@ -130,18 +129,24 @@ fn dispatch_task<T: Send + 'static>(
 pub struct NativeCompartment(Arc<Owner>);
 struct Owner {
     path: PathBuf,
+    database: Database,
     _lock: File,
     profile: NativeDurabilityProfile,
     pins: Arc<Mutex<PinRegistry>>,
     maintenance: RwLock<()>,
 }
 impl NativeCompartment {
-    pub async fn open(daemon: &DaemonRegion, path: PathBuf) -> Result<Self> {
+    pub async fn open(daemon: &DaemonRegion, path: impl Into<Database>) -> Result<Self> {
+        let path = path.into();
         join(dispatch_task(daemon, move || Self::recover(path))?).await
     }
-    fn recover(path: PathBuf) -> Result<Self> {
+    fn marker(&self) -> PathBuf {
+        self.0.path.join("initialized")
+    }
+    fn recover(path: impl Into<Database>) -> Result<Self> {
         admitted()?;
-        let path = path.canonicalize().map_err(fault)?;
+        let db = path.into();
+        let path = db.directory().canonicalize().map_err(fault)?;
         let lock = File::options()
             .read(true)
             .write(true)
@@ -152,6 +157,7 @@ impl NativeCompartment {
         lock.try_lock().map_err(fault)?;
         let owner = Self(Arc::new(Owner {
             profile: NativeDurabilityProfile::observed(&path)?,
+            database: db,
             path,
             pins: Arc::new(Mutex::new(PinRegistry::new())),
             maintenance: RwLock::new(()),
@@ -161,7 +167,7 @@ impl NativeCompartment {
         Session::open(backend, true, CrashPlan::none(0))?;
         // Also finish an initialization interrupted between the first
         // metadata commit and syncing the marker.
-        let marker = owner.0.path.join("initialized");
+        let marker = owner.marker();
         if !marker.try_exists().map_err(fault)? {
             File::create_new(marker)
                 .and_then(|f| f.sync_all())
@@ -177,7 +183,7 @@ impl NativeCompartment {
     }
     fn connect(&self, stamp: Stamp) -> Result<NativeBackend> {
         admitted()?;
-        let conn = Connection::open(self.0.path.join("cells.db")).map_err(fault)?;
+        let conn = Connection::open(self.0.path.join(self.0.database.filename())).map_err(fault)?;
         conn.execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;
             CREATE TABLE IF NOT EXISTS publication (id INTEGER PRIMARY KEY, generation INTEGER NOT NULL,
              profile TEXT NOT NULL, digest TEXT NOT NULL, image BLOB NOT NULL);").map_err(fault)?;
@@ -247,6 +253,10 @@ impl NativeBackend {
 }
 
 impl Backend for NativeBackend {
+    fn database(&self) -> Option<&Database> {
+        Some(&self.owner.0.database)
+    }
+
     fn maintenance_gate(&self) -> &RwLock<()> {
         &self.owner.0.maintenance
     }
@@ -273,16 +283,7 @@ impl Backend for NativeBackend {
             .query_row("SELECT count(*) FROM publication", [], |r| r.get(0))
             .map_err(fault)?;
         let (generation, image) = match count {
-            0 if !self
-                .owner
-                .0
-                .path
-                .join("initialized")
-                .try_exists()
-                .map_err(fault)? =>
-            {
-                (0, Image::default())
-            }
+            0 if !self.owner.marker().try_exists().map_err(fault)? => (0, Image::default()),
             1 => {
                 let (gen_id, saved, digest, bytes): (i64, String, String, Vec<u8>) = db
                     .query_row(
