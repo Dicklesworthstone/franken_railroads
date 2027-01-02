@@ -9,6 +9,8 @@ publish = false
 description = "The robot-first `frr` binary at M0: verbs, robot-docs, triage and doctor generated from the frr-verbs registry; read-only without frrd; never exit 1 (BD-0053)."
 
 [dependencies]
+frr-claim = { workspace = true, optional = true }
+frr-src = { workspace = true, optional = true }
 frr-core.workspace = true
 frr-ingest = { workspace = true, features = ["fixture-adapter"] }
 # Carrier build A1 for the local `net.coverage` read over the NARN excerpts (BD-0036).
@@ -19,8 +21,17 @@ frr-verbs.workspace = true
 serde_json.workspace = true
 toml.workspace = true
 
+[dev-dependencies]
+asupersync.workspace = true
+frr-store.workspace = true
+
 [features]
 default = []
+# Opt-in test of the writer across a native database close and reopen.
+native-replay-tests = ["firewall-fixture", "frr-runtime/native-store"]
+# BD-0037. Read-only, scoped fixture release for the licence firewall.
+# The Open binary has no edge to the ShareAlike package in any selection.
+firewall-fixture = ["dep:frr-claim", "dep:frr-src"]
 # Scheduled CI selects a longer prefix of the same seeded sequence.
 nightly-cab-fuzz = []
 # BD-0055 process and refusal routing defects, only for the mutation lane.
@@ -37,6 +48,17 @@ mut-cli-apply-any-digest = []
 [[bin]]
 name = "frr"
 path = "src/bin/frr.rs"
+
+# Test deployment only. No fixture grants or roots enter the frr binary.
+[[example]]
+name = "net_carrier_fixture"
+required-features = ["firewall-fixture"]
+harness = false
+
+# BD-0290.3. Only this negative control reads the scratch operand registry.
+[[example]]
+name = "r1_shortcut"
+harness = false
 
 [lints]
 workspace = true

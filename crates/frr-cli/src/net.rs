@@ -1,4 +1,5 @@
-//! Local, read-only `net.coverage` and `net.project` over the committed NARN excerpts (BD-0036):
+//! Read-only network dispatch. A bound Roadbed reader uses only the deployment's
+//! resolved inputs. Without one, the local NARN preview (BD-0036) offers
 //! carrier build A1 on the excerpt's lines and nodes, and the build's source
 //! coverage as an interval union (PO-NET-13), and the step-6 check of geodesic
 //! lengths against MILES. `macro_links` counts the macro carrier over the
@@ -22,15 +23,88 @@ use serde_json::{Value, json};
 use crate::out::Emit;
 use crate::table::{refuse, verb_mode};
 
+mod coverage;
+mod project;
+mod rights;
 mod rows;
+
+pub use coverage::CoverageRead;
+pub use frr_net::rights::parity::ParityRead;
+pub use frr_net::rights::view::RightsRead;
+pub use project::Roadbed;
+
+pub(crate) enum Reader<'a> {
+    Compartment(&'a dyn MesoProjection),
+    Roadbed(Roadbed<'a>),
+    Coverage(CoverageRead<'a>),
+    Rights(ParityRead<'a>),
+    Query(RightsRead<'a>),
+}
+
+impl Reader<'_> {
+    /// A bound request never falls through to the public preview. Denied
+    /// network reads retain their requested scope without a receipt.
+    pub(crate) fn serve(self, input: &Input<'_>) -> Emit {
+        let entry = input.entry();
+        let verb = entry.verb.name.0.as_str();
+        let mut reply = match (verb, self) {
+            ("net.project", Self::Roadbed(reader)) => project::serve(input, reader),
+            ("net.coverage", Self::Coverage(reader)) => coverage::serve(input, reader),
+            ("net.rights", Self::Rights(reader)) => rights::admitted::serve(input, reader),
+            ("net.rights", Self::Query(reader)) => rights::record::serve(input, reader),
+            ("net.project", Self::Compartment(reader)) => compartment(input, reader),
+            _ => refuse(entry, None, 302, "verb outside the bound reader's grant"),
+        };
+        reply.record_read = matches!(verb, "net.project" | "net.coverage" | "net.rights");
+        reply
+    }
+}
+
+#[cfg(feature = "firewall-fixture")]
+mod fixture;
+
+/// The selected deployment checks its own could-read set against the
+/// request before Roadbed constructs the receipt. This interface contains
+/// only Open network types.
+pub trait MesoProjection {
+    fn project(
+        &self,
+        projector: frr_net::project::CarrierProjector<'_>,
+        ledger: &frr_net::schema::Ledger,
+        request: &frr_net::schema::ProjectionRequest,
+    ) -> Result<
+        (frr_net::schema::Graph, frr_net::schema::ProjectionReceipt),
+        frr_net::project::ProjectFault,
+    >;
+}
+
+fn compartment(input: &Input<'_>, _reader: &dyn MesoProjection) -> Emit {
+    #[cfg(feature = "firewall-fixture")]
+    if input.fields()["release"] == fixture::RELEASE {
+        return fixture::serve(input, Some(_reader));
+    }
+    refuse(
+        input.entry(),
+        None,
+        302,
+        "release outside the bound reader's grant",
+    )
+}
 
 pub(crate) fn local(input: &Input<'_>) -> Option<Emit> {
     let entry = input.entry();
     if input.readiness() == Readiness::Probe {
         return None;
     }
+    if entry.verb.name.0 == "net.rights" {
+        return rights::serve(input);
+    }
     if entry.verb.name.0 == "net.project" {
-        return project(input);
+        #[cfg(feature = "firewall-fixture")]
+        if input.fields()["release"] == fixture::RELEASE {
+            return Some(fixture::serve(input, None));
+        }
+        return preview(input);
     }
     if entry.verb.name.0 != "net.coverage" {
         return None;
@@ -56,7 +130,7 @@ pub(crate) fn local(input: &Input<'_>) -> Option<Emit> {
     let mut output = match Excerpts::load().and_then(|excerpts| excerpts.narn()) {
         Ok((lines, nodes)) => Emit::ok(
             "frr.net.coverage",
-            coverage(
+            excerpt_coverage(
                 entry.verb.name.0.as_str(),
                 &lines,
                 &nodes,
@@ -78,7 +152,7 @@ pub(crate) fn local(input: &Input<'_>) -> Option<Emit> {
 /// A local preview requires the exact lines snapshot. An unknown release,
 /// partial request or other scope still needs a release service. Do not
 /// manufacture a principal, an admission or a ProjectionReceipt for it.
-fn project(input: &Input<'_>) -> Option<Emit> {
+fn preview(input: &Input<'_>) -> Option<Emit> {
     let fields = input.fields().as_object()?;
     let requested = fields.get("release")?.as_str()?;
     if fields.get("mode")?.as_str()? != "narn-parity"
@@ -139,7 +213,7 @@ fn project(input: &Input<'_>) -> Option<Emit> {
     Some(output)
 }
 
-fn release(source: &str, layer: &Layer<impl Sized>) -> ReleaseId {
+pub(crate) fn release(source: &str, layer: &Layer<impl Sized>) -> ReleaseId {
     ReleaseId {
         source: SrcId::new(source).expect("a registered NARN source"),
         snapshot: layer.snapshot,
@@ -150,7 +224,7 @@ fn release(source: &str, layer: &Layer<impl Sized>) -> ReleaseId {
 
 /// Build the carrier over every excerpt arc and measure the selected arcs. A
 /// build fault on the committed excerpts is reported unserved with its fault.
-fn coverage(
+fn excerpt_coverage(
     verb: &str,
     lines: &Layer<frr_ingest::narn::NarnArc>,
     nodes: &Layer<frr_ingest::narn::NarnNode>,
@@ -221,7 +295,7 @@ fn coverage(
         length_check.arcs += row.lengths.arcs;
         length_check.over += row.lengths.over;
         geodesic_mm += row.geodesic_mm;
-        by_country.insert(country_code(row.country), rows::excerpt(row));
+        by_country.insert(country_code(row.country), rows::render(row));
     }
     let total =
         |f: fn(&CarrierCoverage) -> u64| selected.iter().map(|row| f(&row.coverage)).sum::<u64>();

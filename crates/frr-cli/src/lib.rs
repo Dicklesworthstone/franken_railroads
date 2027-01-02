@@ -19,12 +19,16 @@ pub mod meta;
 mod net;
 mod out;
 mod query;
+pub mod r1;
 mod regime;
 mod table;
+pub mod xwalk;
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
 
+pub use interpret::rebuild;
+pub use net::{CoverageRead, MesoProjection, ParityRead, RightsRead, Roadbed};
 pub use out::{Outcome, data_digest, refusal_exit};
 pub use table::{criteria, registry};
 
@@ -183,11 +187,59 @@ pub fn run_with_input(
     argv: &[String],
     ctx: &Context,
 ) -> (Outcome, Option<frr_verbs::grammar::Input<'static>>) {
+    dispatch(argv, ctx, None)
+}
+
+/// An embedding composition supplies the already authorized record reader.
+/// No argument can grant a profile or open a store.
+pub fn run_with_network(argv: &[String], ctx: &Context, reader: &dyn MesoProjection) -> Outcome {
+    run_guarded_with(argv, ctx, || {
+        dispatch(argv, ctx, Some(net::Reader::Compartment(reader))).0
+    })
+}
+
+/// Dispatch against a deployment's resolved Roadbed cut. The caller
+/// supplies the live reader and cache, never a release path from argv.
+pub fn run_with_roadbed(argv: &[String], ctx: &Context, reader: Roadbed<'_>) -> Outcome {
+    run_guarded_with(argv, ctx, || {
+        dispatch(argv, ctx, Some(net::Reader::Roadbed(reader))).0
+    })
+}
+
+/// Measure the release already selected by the deployment. Respondent
+/// assignments and overlapping parents come from that same cut, never argv.
+pub fn run_with_coverage(argv: &[String], ctx: &Context, reader: CoverageRead<'_>) -> Outcome {
+    run_guarded_with(argv, ctx, || {
+        dispatch(argv, ctx, Some(net::Reader::Coverage(reader))).0
+    })
+}
+
+/// Compare exactly the registered R-1 snapshot with the earliest eligible
+/// NARN capture. The host resolves both grants and the respondent roster.
+pub fn run_with_rights_parity(argv: &[String], ctx: &Context, reader: ParityRead<'_>) -> Outcome {
+    run_guarded_with(argv, ctx, || {
+        dispatch(argv, ctx, Some(net::Reader::Rights(reader))).0
+    })
+}
+
+/// Evaluate the host's exact service request against a fresh dated
+/// projection and operating register. Argv supplies no access credentials.
+pub fn run_with_rights_query(argv: &[String], ctx: &Context, reader: RightsRead<'_>) -> Outcome {
+    run_guarded_with(argv, ctx, || {
+        dispatch(argv, ctx, Some(net::Reader::Query(reader))).0
+    })
+}
+
+fn dispatch(
+    argv: &[String],
+    ctx: &Context,
+    network: Option<net::Reader<'_>>,
+) -> (Outcome, Option<frr_verbs::grammar::Input<'static>>) {
     let req = parse(argv);
     let mut out = out::Out::new(robot_mode(&req, ctx), argv);
     out.diag(DEGRADED_DIAGNOSTIC);
     let mut input = None;
-    table::dispatch(&req, ctx, &mut out, &mut input);
+    table::dispatch(&req, ctx, &mut out, &mut input, network);
     (out.finish(), input)
 }
 

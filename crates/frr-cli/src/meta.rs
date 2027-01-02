@@ -185,7 +185,9 @@ pub(crate) fn verb_help(e: &VerbEntry) -> Emit {
         .into_iter()
         .map(|c| refusal_json(refusal_row(c)))
         .collect();
-    let local = crate::regime::help(&v.name.0).or_else(|| crate::query::help(&v.name.0));
+    let local = crate::regime::help(&v.name.0)
+        .or_else(|| crate::query::help(&v.name.0))
+        .or_else(|| crate::xwalk::help(&v.name.0));
     let (purpose, samples) = local.unwrap_or_else(|| {
         let purpose = format!(
             "{} verb `{}` in cluster `{}`: takes {} and returns {} (purpose text is generated from the \

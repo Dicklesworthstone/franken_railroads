@@ -16,6 +16,8 @@ use frr_core::digest::Digest;
 use frr_core::ids::IdemKey;
 use serde_json::{Value, json};
 
+pub mod replay;
+
 /// The longest `--key` accepted, in bytes.
 pub const MAX_KEY_BYTES: usize = 128;
 

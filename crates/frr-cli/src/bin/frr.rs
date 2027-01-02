@@ -34,33 +34,8 @@ fn invoke() -> u8 {
         .collect();
     let ctx = frr_cli::Context::from_process();
     let out = frr_cli::run_guarded(&argv, &ctx);
-    let mut stdout = std::io::stdout().lock();
-    let sent = stdout
-        .write_all(out.stdout.as_bytes())
-        .and_then(|_| stdout.flush());
+    let exit = out.deliver();
     let mut stderr = std::io::stderr().lock();
-    let _ = stderr.write_all(out.stderr.as_bytes());
-    let exit = match sent {
-        Ok(()) => out.exit,
-        Err(error) => {
-            let registered = frr_core::refusal::RefusalCode::from_registered(613)
-                .and_then(frr_core::refusal::row)
-                .and_then(frr_cli::refusal_exit);
-            if let Some(exit) = registered {
-                let _ = writeln!(
-                    stderr,
-                    "frr: RC-613: could not deliver reply on stdout: {error}"
-                );
-                exit
-            } else {
-                let _ = writeln!(
-                    stderr,
-                    "frr: RC-543: missing transport exit. Please file a bug report."
-                );
-                8
-            }
-        }
-    };
     let _ = writeln!(
         stderr,
         "frr: exit {} after {} ms",

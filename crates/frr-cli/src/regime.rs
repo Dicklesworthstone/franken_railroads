@@ -15,6 +15,8 @@ use crate::{
     table::{refuse, verb_mode},
 };
 
+mod audit;
+
 enum Request<'a> {
     Show(u32),
     Branch(&'a str),
@@ -121,6 +123,9 @@ pub(crate) fn help(verb: &str) -> Option<(String, Vec<Value>)> {
 pub(crate) fn local(input: &Input<'_>, cwd: &Path) -> Option<Emit> {
     let entry = input.entry();
     let verb = entry.verb.name.0.as_str();
+    if verb == "regime.audit" && input.readiness() != Readiness::Probe {
+        return Some(audit::run(input, cwd));
+    }
     if !matches!(verb, "regime.show" | "regime.branch") || input.readiness() == Readiness::Probe {
         return None;
     }

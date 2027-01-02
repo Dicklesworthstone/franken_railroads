@@ -110,6 +110,7 @@ pub(crate) fn dispatch(
     ctx: &Context,
     out: &mut Out,
     handoff: &mut Option<Input<'static>>,
+    network: Option<crate::net::Reader<'_>>,
 ) {
     let w: Vec<&str> = req.words.iter().map(String::as_str).collect();
     let resolved = resolve(&req.words);
@@ -180,7 +181,7 @@ pub(crate) fn dispatch(
         ["doctor", "apply", digest] => out.emit(doctor::apply(ctx, digest)),
         ["next"] => out.emit(meta::next(ctx)),
         ["retry", request_ref] => retry(ctx, request_ref, out),
-        _ => verb(req, resolved, out, handoff, &ctx.cwd),
+        _ => verb(req, resolved, out, handoff, &ctx.cwd, network),
     }
 }
 
@@ -190,6 +191,7 @@ fn verb(
     out: &mut Out,
     handoff: &mut Option<Input<'static>>,
     cwd: &std::path::Path,
+    network: Option<crate::net::Reader<'_>>,
 ) {
     let (entry, consumed) = match resolved {
         Resolved::Verb { entry, consumed } => (entry, consumed),
@@ -253,7 +255,7 @@ fn verb(
     match frr_verbs::grammar::Input::parse(entry, operands, options) {
         Ok(_) if req.help => out.emit(meta::verb_help(entry)),
         Ok(input) => {
-            out.emit(run_verb(&input, cwd));
+            out.emit(run_verb(&input, cwd, network));
             *handoff = Some(input);
         }
         Err(detail) => usage(out, "bad_input", &detail, None),
@@ -283,14 +285,24 @@ fn reserved(req: &Req, entry: &VerbEntry, out: &mut Out) {
 
 /// Dispatch consumes only the checked request. In particular a transport
 /// cannot look up a key or operation in a second interpretation of argv.
-fn run_verb(input: &Input<'_>, cwd: &std::path::Path) -> Emit {
+fn run_verb(
+    input: &Input<'_>,
+    cwd: &std::path::Path,
+    network: Option<crate::net::Reader<'_>>,
+) -> Emit {
+    if let Some(reader) = network {
+        return reader.serve(input);
+    }
     if let Some(result) = crate::regime::local(input, cwd) {
         return result;
     }
-    if let Some(result) = crate::interpret::local(input) {
+    if let Some(result) = crate::interpret::local(input, cwd) {
         return result;
     }
     if let Some(result) = crate::query::local(input) {
+        return result;
+    }
+    if let Some(result) = crate::r1::local(input).or_else(|| crate::xwalk::local(input)) {
         return result;
     }
     if let Some(result) = crate::net::local(input) {
@@ -359,6 +371,10 @@ pub(crate) fn read_without_frrd(entry: &VerbEntry, op: Option<&str>) -> Emit {
 
 /// A usage error: exit 2, no refusal code.
 pub(crate) fn usage(out: &mut Out, kind: &str, detail: &str, hint: Option<&str>) {
+    out.emit(usage_reply(kind, detail, hint));
+}
+
+pub(crate) fn usage_reply(kind: &str, detail: &str, hint: Option<&str>) -> Emit {
     let mut e = Emit::ok(
         "frr.usage",
         json!({"error": kind, "detail": detail, "hint": hint}),
@@ -370,7 +386,7 @@ pub(crate) fn usage(out: &mut Out, kind: &str, detail: &str, hint: Option<&str>)
         "frr verbs".into(),
         "list the registered verbs",
     )];
-    out.emit(e);
+    e
 }
 
 /// The journal of this M0 client: no session exists, so principal and compartment are the local

@@ -18,6 +18,41 @@ pub struct Outcome {
     pub exit: u8,
 }
 
+impl Outcome {
+    /// Deliver one envelope. All deployment profiles share the registered
+    /// transport failure exit and never attempt a second reply.
+    pub fn deliver(&self) -> u8 {
+        use std::io::Write;
+        let mut stdout = std::io::stdout().lock();
+        let sent = stdout
+            .write_all(self.stdout.as_bytes())
+            .and_then(|_| stdout.flush());
+        let mut stderr = std::io::stderr().lock();
+        let _ = stderr.write_all(self.stderr.as_bytes());
+        match sent {
+            Ok(()) => self.exit,
+            Err(error) => {
+                let registered = frr_core::refusal::RefusalCode::from_registered(613)
+                    .and_then(frr_core::refusal::row)
+                    .and_then(refusal_exit);
+                if let Some(exit) = registered {
+                    let _ = writeln!(
+                        stderr,
+                        "frr: RC-613: could not deliver reply on stdout: {error}"
+                    );
+                    exit
+                } else {
+                    let _ = writeln!(
+                        stderr,
+                        "frr: RC-543: missing transport exit. Please file a bug report."
+                    );
+                    8
+                }
+            }
+        }
+    }
+}
+
 /// The digest an envelope's `data` carries as `data_digest`; the human rendering prints the same.
 pub fn data_digest(data: &Value) -> String {
     Digest::hash(data.to_string().as_bytes()).to_string()
@@ -95,6 +130,22 @@ pub(crate) fn refusal_json(r: &RcRow) -> Value {
     })
 }
 
+/// A projection names one complete result even when the reply is paged.
+/// Reports bind the projection and any second receipt (source replay for
+/// coverage, filing admission for mileage parity) plus their own data digest.
+pub(crate) enum NetworkReceipt {
+    Projection(Digest),
+    Query(Digest),
+    Coverage {
+        projection: Digest,
+        parity: Digest,
+    },
+    Rights {
+        projection: Digest,
+        admission: Digest,
+    },
+}
+
 /// One envelope to write.
 pub(crate) struct Emit {
     pub event: SchemaId,
@@ -107,6 +158,18 @@ pub(crate) struct Emit {
     /// (doctor's failing environment check is RC-618, exit 4).
     pub exit: u8,
     pub budget: Option<(bool, Vec<Omitted>)>,
+    /// Only a completed Record projection has a graph Merkle root.
+    pub projection_root: Option<frr_core::key::Sha256>,
+    /// The actual read, bracketed by two observations of the twin.
+    pub network_read: Option<(
+        NetworkReceipt,
+        frr_net::schema::TwinVersion,
+        frr_net::schema::TwinVersion,
+    )>,
+    /// A request scoped to the twin record, including a denied read.
+    /// Gauge reality is independent of this scope.
+    pub record_read: bool,
+    pub next_cursor: Option<frr_verbs::Cursor>,
 }
 
 impl Emit {
@@ -119,6 +182,10 @@ impl Emit {
             refusal: None,
             exit: 0,
             budget: None,
+            projection_root: None,
+            network_read: None,
+            record_read: false,
+            next_cursor: None,
         }
     }
 }
@@ -192,23 +259,74 @@ pub(crate) fn build(argv: &[String], e: Emit) -> (Value, u8) {
         ),
     });
     env.next_actions = e.next;
+    env.page.next_cursor = e.next_cursor;
     if let Some((truncated, omitted)) = e.budget {
         env.budget.truncated = truncated;
         env.budget.omitted = omitted;
     }
     let mut v = env.to_json(Value::clone);
     let digest = data_digest(&v["data"]);
+    if e.record_read {
+        v["read_scope"] = json!("record");
+    }
     // The served network data is the complete read-only report.
     // BD-0049 records the algorithm-tagged digest of that object, separate
     // from the hash of the entire stdout envelope.
     if e.refusal.is_none()
         && matches!(
             v["event"].as_str(),
-            Some("frr.net.coverage/1" | "frr.net.project/1")
+            Some("frr.net.coverage/1" | "frr.net.project/1" | "frr.net.rights/1")
         )
         && v["data"]["served"] == true
     {
-        v["artifact_digest"] = json!(format!("blake3:{digest}"));
+        if let Some((receipt, before, after)) = e.network_read {
+            // The stateful runner consumes the anchors alongside the
+            // envelope, independently of the logical data digest.
+            v["anchor_before"] = json!(format!("{}:{}", before.seq, before.root));
+            v["anchor_after"] = json!(format!("{}:{}", after.seq, after.root));
+            match receipt {
+                NetworkReceipt::Projection(id) => {
+                    let reference = format!("blake3:{id}");
+                    v["receipt_refs"] = json!([reference]);
+                    v["artifact_digest"] = json!(reference);
+                }
+                NetworkReceipt::Query(projection) => {
+                    v["receipt_refs"] = json!([format!("blake3:{projection}")]);
+                    v["artifact_digest"] = json!(format!("blake3:{digest}"));
+                }
+                NetworkReceipt::Coverage {
+                    projection,
+                    parity: second,
+                }
+                | NetworkReceipt::Rights {
+                    projection,
+                    admission: second,
+                } => {
+                    v["receipt_refs"] =
+                        json!([format!("blake3:{projection}"), format!("blake3:{second}")]);
+                    v["artifact_digest"] = json!(format!("blake3:{digest}"));
+                }
+            }
+            if v["data"]["mode"] == "narn-parity" {
+                v["claim_type"] = json!("Parity");
+            }
+        } else if let Some(root) = e.projection_root {
+            v["artifact_digest"] = json!(format!("blake3:{root}"));
+            v["read_scope"] = json!("record");
+        } else {
+            v["artifact_digest"] = json!(format!("blake3:{digest}"));
+        }
+        if v["event"] == "frr.net.coverage/1" && v["data"]["admitted"] == true {
+            // The coverage artifact binds all rows and residuals. The two
+            // underlying receipt digests identify the separate projections.
+            v["claim_type"] = json!("Parity");
+        }
+        if v["event"] == "frr.net.rights/1" {
+            v["read_scope"] = json!("record");
+            if v["data"]["op"] == "parity" {
+                v["claim_type"] = json!("Parity");
+            }
+        }
     }
     v["data_digest"] = json!(digest);
     let exit = match e.refusal {

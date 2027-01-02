@@ -4,8 +4,8 @@ use frr_ingest::{excerpts::Layer, narn::NarnArc};
 use frr_net::{
     carrier::Carrier,
     coverage::{
-        Attribution, CountryCoverageRow, CoverageDisposition, CoverageReport, Failure, NarnParity,
-        RespondentState, Scope, Verdict, country_code,
+        Attribution, Ceiling, CountryCoverageRow, CoverageDisposition, CoverageReport, Failure,
+        NarnParity, RespondentState, Scope, Verdict, country_code,
     },
     schema::{CarrierCoverage, NativeKey, ReleaseId, SourceKey, SourceMeasureRange},
 };
@@ -129,8 +129,7 @@ fn release(r: &ReleaseId) -> Value {
         "data_edit_ms":r.data_edit.map(|d|d.get())})
 }
 
-pub(super) fn excerpt(r: &CountryCoverageRow) -> Value {
-    // No admitted manifest or parity can be minted from these excerpts.
+pub(super) fn render(r: &CountryCoverageRow) -> Value {
     let (verdict, why) = match &r.verdict {
         Verdict::Pass => ("Pass", Vec::new()),
         Verdict::Fail { reasons: r } => ("Fail", reasons(r)),
@@ -152,14 +151,31 @@ pub(super) fn excerpt(r: &CountryCoverageRow) -> Value {
         NarnParity::Pass => "Pass",
         NarnParity::Fail => "Fail",
     };
-    json!({
+    let mut row = json!({
         "country":country_code(r.country),"lines":release(&r.lines),"nodes":release(&r.nodes),
         "manifest":null,"coherence":null,"support":"UnadmittedExcerpt","provisional_identity":r.provisional_identity,
         "coverage":measures(&r.coverage),"by_net":by_net,
         "lengths":{"arcs":r.lengths.arcs,"over":r.lengths.over,"passes":r.lengths.passes(),"geodesic_mm":r.geodesic_mm},
         "zero_length_links":r.zero_length_links,"narn_parity":parity,
         "verdict":verdict,"reasons":why,"disposition":disposition
-    })
+    });
+    if let Some(s) = &r.support {
+        row["support"] = json!("BoundReleaseSet");
+        row["manifest"] = json!(s.manifest.id().0);
+        row["admitted_inputs"] = json!(s.admitted.digest().0);
+        row["coherence_receipt"] = json!(s.manifest.coherence.0);
+        row["coherence"] = json!(match &s.coherence {
+            frr_ingest::narn_set::Coherence::Coherent { .. } => "Coherent",
+            frr_ingest::narn_set::Coherence::StructuralOnly => "StructuralOnly",
+            frr_ingest::narn_set::Coherence::Mixed { .. } => "Mixed",
+        });
+        row["ceiling"] = json!(match s.ceiling {
+            Ceiling::Coherent => "Coherent",
+            Ceiling::M0ExactPin => "M0ExactPin",
+            Ceiling::Mixed => "Mixed",
+        });
+    }
+    row
 }
 
 pub(super) fn residuals(r: &CoverageReport) -> Vec<Value> {

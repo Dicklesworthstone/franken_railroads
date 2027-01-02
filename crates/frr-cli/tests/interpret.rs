@@ -5,6 +5,7 @@ use std::process::Command;
 
 fn run(args: &[&str], expected: i32) -> Value {
     let out = Command::new(env!("CARGO_BIN_EXE_frr"))
+        .env("E2E_REPO", concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))
         .args(["--robot", "src", "interpret"])
         .args(args)
         .output()
@@ -157,6 +158,88 @@ fn agtransport_excerpt_interprets() {
 }
 
 #[test]
+fn publisher_bytes_are_not_available_to_the_ordinary_binary() {
+    let pins: Value = serde_json::from_str(include_str!(
+        "../../../fixtures/ingest/SRC-US-094/1.0/snapshots.json"
+    ))
+    .unwrap();
+    let id = pins["input"]["snapshot"].as_str().unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_frr"))
+        .env_remove("E2E_REPO")
+        .args([
+            "--robot",
+            "src",
+            "interpret",
+            "--snapshot",
+            id,
+            "--parser",
+            frr_ingest::excerpts::BNSF_KNOWN_ANSWER,
+        ])
+        .output()
+        .unwrap();
+    eprint!("{}", String::from_utf8_lossy(&out.stderr));
+    assert_eq!(out.status.code(), Some(3));
+    let error: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(error["refusal"]["code"], "RC-275");
+    assert!(error["data"].get("interpretation").is_none());
+}
+
+#[test]
+fn r1_and_form55_interpret_only_their_own_snapshots() {
+    use frr_ingest::excerpts::{BNSF_KNOWN_ANSWER, FORM55, STB_R1};
+    macro_rules! pin {
+        ($name:expr,$src:literal) => {{
+            let pins: Value = serde_json::from_str(include_str!(concat!(
+                "../../../fixtures/ingest/",
+                $src,
+                "/1.0/snapshots.json"
+            )))
+            .unwrap();
+            (
+                $name,
+                $src,
+                pins["input"]["snapshot"].as_str().unwrap().to_owned(),
+                include_str!(concat!(
+                    "../../../fixtures/ingest/",
+                    $src,
+                    "/1.0/expected.digest"
+                ))
+                .trim(),
+            )
+        }};
+    }
+    let pins = [
+        pin!(STB_R1, "SRC-US-032"),
+        pin!(BNSF_KNOWN_ANSWER, "SRC-US-094"),
+        pin!(FORM55, "SRC-US-028"),
+    ];
+    for (name, source, snapshot, root) in &pins {
+        let env = run(&["--snapshot", snapshot, "--parser", name], 0);
+        let data = &env["data"];
+        assert_eq!(data["synthetic"], false);
+        assert_eq!(data["admitted"], false);
+        assert_eq!(
+            data.get("quarantined_test_only").and_then(Value::as_bool),
+            (*name == BNSF_KNOWN_ANSWER).then_some(true)
+        );
+        assert!(data.get("rows").is_none());
+        let rec = &data["interpretation"];
+        assert_eq!(rec["snapshot"].as_str(), Some(snapshot.as_str()));
+        assert_eq!(rec["schema"]["source"], *source);
+        assert_eq!(rec["canonical"], *root);
+        for (other, _, _, _) in &pins {
+            if name == other {
+                continue;
+            }
+            let wrong = run(&["--snapshot", snapshot, "--parser", other], 3);
+            assert_eq!(wrong["refusal"]["code"], "RC-275");
+            assert!(wrong["data"].get("interpretation").is_none());
+        }
+        eprintln!("{name} accepted its own pin and refused both cross-source swaps");
+    }
+}
+
+#[test]
 fn same_source_portal_layouts_select_their_own_pins() {
     use frr_ingest::excerpts::{Excerpts, PORTAL, PORTAL_CHICAGO};
     let excerpts = Excerpts::load().unwrap();
@@ -192,5 +275,77 @@ fn same_source_portal_layouts_select_their_own_pins() {
         );
         assert!(swapped["data"].get("interpretation").is_none());
         eprintln!("SRC-US-042 {major}.0: {parser} matched the reviewed table, {other} refused");
+    }
+}
+
+#[test]
+fn operating_schedules_through_src_interpret() {
+    let stbpins: Value = serde_json::from_str(include_str!(
+        "../../../fixtures/ingest/SRC-US-032/1.0/snapshots.json"
+    ))
+    .unwrap();
+    let workbook = stbpins["input"]["snapshot"].as_str().unwrap();
+    for (parser, expected, pin, private_digest) in [
+        (
+            "r1-720",
+            include_str!("../../../fixtures/ingest/SRC-US-032/1.0/schedule720.digest"),
+            include_str!("../../../fixtures/ingest/SRC-US-094/1.0/schedule720.json"),
+            include_str!("../../../fixtures/ingest/SRC-US-094/1.0/schedule720.digest"),
+        ),
+        (
+            "r1-755",
+            include_str!("../../../fixtures/ingest/SRC-US-032/1.0/schedule755.digest"),
+            include_str!("../../../fixtures/ingest/SRC-US-094/1.0/schedule755.json"),
+            include_str!("../../../fixtures/ingest/SRC-US-094/1.0/schedule755.digest"),
+        ),
+    ] {
+        let pins: Value = serde_json::from_str(pin).unwrap();
+        let publisher = pins["input"]["snapshot"].as_str().unwrap();
+        let wrong = if parser == "r1-755" {
+            "r1-720"
+        } else {
+            "r1-755"
+        };
+        let refused = run(&["--snapshot", publisher, "--parser", wrong], 3);
+        assert_eq!(refused["refusal"]["code"], "RC-275");
+        assert!(refused["data"].get("interpretation").is_none());
+        let missing = Command::new(env!("CARGO_BIN_EXE_frr"))
+            .env_remove("E2E_REPO")
+            .args([
+                "--robot",
+                "src",
+                "interpret",
+                "--snapshot",
+                publisher,
+                "--parser",
+                parser,
+            ])
+            .output()
+            .unwrap();
+        assert_eq!(missing.status.code(), Some(3));
+        let denied: Value = serde_json::from_slice(&missing.stdout).unwrap();
+        assert_eq!(denied["refusal"]["code"], "RC-275");
+        assert!(denied["data"].get("interpretation").is_none());
+        for (snapshot, source, root, quarantine) in [
+            (workbook, "SRC-US-032", expected, false),
+            (publisher, "SRC-US-094", private_digest, true),
+        ] {
+            let ok = run(&["--snapshot", snapshot, "--parser", parser], 0);
+            let data = &ok["data"];
+            assert_eq!(data["interpretation"]["snapshot"], snapshot);
+            assert_eq!(data["interpretation"]["schema"]["source"], source);
+            assert_eq!(data["interpretation"]["canonical"], root.trim());
+            assert_eq!(
+                data["quarantined_test_only"].as_bool(),
+                quarantine.then_some(true)
+            );
+            assert_eq!(data["synthetic"], false);
+            assert_eq!(data["admitted"], false);
+            assert!(data.get("rows").is_none());
+        }
+        let crossed = run(&["--snapshot", publisher, "--parser", "r1.700_702.stb"], 3);
+        assert_eq!(crossed["refusal"]["code"], "RC-275");
+        assert!(crossed["data"].get("interpretation").is_none());
+        eprintln!("{parser} emitted only the pinned public and quarantined interpretation digests");
     }
 }
