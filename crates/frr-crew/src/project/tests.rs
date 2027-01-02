@@ -10,6 +10,7 @@ use crate::hos::*;
 mod boundaries;
 mod fixtures;
 mod imports;
+mod us;
 
 use fixtures::*;
 

@@ -10,6 +10,9 @@ mod history;
 mod limits;
 mod rest;
 mod rolling;
+mod us;
+
+pub use us::us_freight;
 
 pub use calendar::{Calendar, Month};
 pub use classify::{Cause, Context, Facilities, Territory, project, try_project};
