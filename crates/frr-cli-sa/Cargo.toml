@@ -1,0 +1,39 @@
+[package]
+name = "frr-cli-sa"
+version = "0.1.0"
+description = "Non-Open native composition of Roadbed and the ShareAlike recipe store"
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+asupersync.workspace = true
+frr-cli.workspace = true
+frr-core.workspace = true
+frr-net.workspace = true
+frr-net-sa.workspace = true
+frr-runtime = { workspace = true, features = ["native-store"] }
+frr-src.workspace = true
+frr-store.workspace = true
+
+[dev-dependencies]
+# BD-0041.1 exercises both store conditions in the native test host.
+# No Open target gains a dependency on the compartment or its driver.
+frr-claim.workspace = true
+frr-ingest = { workspace = true, features = ["fixture-adapter"] }
+fsqlite.workspace = true
+serde_json.workspace = true
+
+[features]
+default = []
+firewall-fixture = ["frr-cli/firewall-fixture"]
+
+[[bin]]
+name = "frr-sa"
+path = "src/bin/frr-sa.rs"
+required-features = ["firewall-fixture"]
+
+[lints]
+workspace = true
